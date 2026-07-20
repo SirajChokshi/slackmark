@@ -131,6 +131,15 @@ export class StandardBudgetLedger implements BudgetLedger {
     };
   }
 
+  restore(snapshot: BudgetSnapshot): void {
+    this.blocks = snapshot.blocks;
+    this.tableChars = snapshot.tableChars;
+    this.dataTableChars = snapshot.dataTableChars;
+    this.markdownChars = snapshot.markdownChars;
+    this.charts = snapshot.charts;
+    this.totalChars = snapshot.totalChars;
+  }
+
   resetForNewMessage(): void {
     this.blocks = 0;
     this.tableChars = 0;

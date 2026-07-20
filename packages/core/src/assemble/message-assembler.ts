@@ -33,28 +33,46 @@ export class MessageAssembler {
     footnoteBlocks: ReadonlyArray<Block>,
   ): ReadonlyArray<ConversionMessage> {
     const coalesced = coalesceRichText(blocks);
-    const withNotes = [...coalesced, ...footnoteBlocks];
     const overflow: OverflowMode = ctx.config.overflow;
 
-    if (overflow === Overflow.Split || withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
-      return this.splitMessages(withNotes, ctx, overflow);
+    if (overflow === Overflow.Split) {
+      return this.splitMessages([...coalesced, ...footnoteBlocks], ctx, overflow);
     }
 
-    const clipped = withNotes.slice(0, MAX_BLOCKS_PER_MESSAGE);
-    if (withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
+    // Degrade: reserve trailing slots for footnotes so they are not sliced off.
+    const noteCount = footnoteBlocks.length;
+    const bodyCap = Math.max(0, MAX_BLOCKS_PER_MESSAGE - noteCount);
+    const clippedBody = coalesced.slice(0, bodyCap);
+    if (coalesced.length > bodyCap) {
       ctx.degradations.add({
         nodeType: "message",
-        from: `${String(withNotes.length)} blocks`,
-        to: `${String(MAX_BLOCKS_PER_MESSAGE)} blocks`,
-        reason: "overflow=degrade truncated to 50 blocks",
+        from: `${String(coalesced.length)} body blocks`,
+        to: `${String(bodyCap)} body blocks`,
+        reason:
+          noteCount > 0
+            ? `overflow=degrade truncated body to reserve ${String(noteCount)} footnote blocks`
+            : "overflow=degrade truncated to 50 blocks",
         path: ctx.path,
       });
     }
 
+    let notes = footnoteBlocks;
+    if (notes.length > MAX_BLOCKS_PER_MESSAGE) {
+      notes = footnoteBlocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
+      ctx.degradations.add({
+        nodeType: "footnote",
+        from: `${String(footnoteBlocks.length)} footnote blocks`,
+        to: `${String(MAX_BLOCKS_PER_MESSAGE)} footnote blocks`,
+        reason: "Footnote blocks alone exceed 50; truncated",
+        path: ctx.path,
+      });
+    }
+
+    const finalBlocks = [...clippedBody, ...notes];
     return [
       {
-        blocks: clipped,
-        text: this.plainText.renderFromBlocks(clipped),
+        blocks: finalBlocks,
+        text: this.plainText.renderFromBlocks(finalBlocks),
       },
     ];
   }

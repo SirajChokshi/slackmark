@@ -126,6 +126,15 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.blocks.some((b) => b.type === "image")).toBe(true);
   });
 
+  it("releases budget when html emit is empty so later content fits", async () => {
+    const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
+    const md = `${headers}\n\n<div></div>\n\nFinal para`;
+    const result = await convert(md, { overflow: "degrade" });
+    validateBlocks(result.blocks);
+    expect(result.text).toContain("Final");
+    expect(result.blocks.length).toBeLessThanOrEqual(50);
+  });
+
   it("records degradation for heading levels above 4", async () => {
     const result = await convert("##### Deep");
     validateBlocks(result.blocks);

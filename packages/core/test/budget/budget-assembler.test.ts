@@ -67,6 +67,20 @@ pie title ${n}
     ).toBe(true);
   });
 
+  it("preserves footnote blocks when degrading near the 50-block cap", async () => {
+    const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
+    const md = `${headers}\n\nSee note[^a].\n\n[^a]: Footnote body`;
+    const result = await convert(md, { overflow: "degrade" });
+    expect(result.blocks.length).toBeLessThanOrEqual(50);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "context")).toBe(true);
+    expect(
+      result.degradations.some(
+        (d) => d.reason.includes("footnote") || d.reason.includes("truncated body"),
+      ),
+    ).toBe(true);
+  });
+
   it("split mode resets chart budget per message", async () => {
     const chart = (n: string): string => `\`\`\`mermaid
 pie title ${n}

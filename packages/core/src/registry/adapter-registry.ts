@@ -23,15 +23,29 @@ export class AdapterRegistry {
       }
       const candidates = adapter.plan(node, ctx);
       let budgetBlocked = false;
+      let emittedEmpty = false;
       for (const candidate of candidates) {
         if (!capabilitiesAllow(candidate.requires, ctx)) {
           continue;
         }
+        const beforeClaim = ctx.budget.snapshot();
         if (!tryClaim(candidate.budget, ctx)) {
           budgetBlocked = true;
           continue;
         }
-        return await candidate.emit(ctx);
+        const blocks = await candidate.emit(ctx);
+        if (blocks.length === 0) {
+          // Release the reservation and try the next candidate (e.g. mermaid fallback).
+          ctx.budget.restore(beforeClaim);
+          emittedEmpty = true;
+          continue;
+        }
+        return blocks;
+      }
+      // Intentional empty emits (SkipAdapter, empty HTML) already recorded their own
+      // degradations; do not double-flag when nothing was budget-blocked.
+      if (emittedEmpty && !budgetBlocked) {
+        return [];
       }
       ctx.degradations.add({
         nodeType: node.type,
