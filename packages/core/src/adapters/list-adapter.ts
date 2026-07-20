@@ -22,29 +22,56 @@ export class ListAdapter implements NodeAdapter {
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const list = node as List;
     const hoistCount = countHoistableImagesInList(list, ctx);
-    return [
+    const candidates: Candidate[] = [
       {
         budget: { blocks: 1 + hoistCount },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          const { elements, hoistedImages } = emitListTree(list, 0, emitCtx);
-          const block: RichTextBlock = { type: "rich_text", elements };
-          const blocks: Block[] = [block];
-          for (const h of hoistedImages) {
-            blocks.push({
-              type: "image",
-              image_url: h.url,
-              alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", emitCtx, "alt_text"),
-              title:
-                h.title !== undefined && h.title.length > 0
-                  ? { type: "plain_text", text: clampImageText(h.title, emitCtx, "title") }
-                  : undefined,
-            });
-          }
-          return blocks;
+          return emitListBlocks(list, emitCtx, true);
         },
       },
     ];
+    if (hoistCount > 0) {
+      candidates.push({
+        budget: { blocks: 1 },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          emitCtx.degradations.add({
+            nodeType: "list",
+            from: "rich_text+images",
+            to: "rich_text",
+            reason: "Budget exhausted for hoisted list images; emitting text only",
+            path: emitCtx.path,
+          });
+          return emitListBlocks(list, emitCtx, false);
+        },
+      });
+    }
+    return candidates;
   }
+}
+
+function emitListBlocks(
+  list: List,
+  emitCtx: ConversionContext,
+  hoistImages: boolean,
+): ReadonlyArray<Block> {
+  const { elements, hoistedImages } = emitListTree(list, 0, emitCtx);
+  const block: RichTextBlock = { type: "rich_text", elements };
+  const blocks: Block[] = [block];
+  if (!hoistImages) {
+    return blocks;
+  }
+  for (const h of hoistedImages) {
+    blocks.push({
+      type: "image",
+      image_url: h.url,
+      alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", emitCtx, "alt_text"),
+      title:
+        h.title !== undefined && h.title.length > 0
+          ? { type: "plain_text", text: clampImageText(h.title, emitCtx, "title") }
+          : undefined,
+    });
+  }
+  return blocks;
 }
 
 export function isTaskList(list: List): boolean {

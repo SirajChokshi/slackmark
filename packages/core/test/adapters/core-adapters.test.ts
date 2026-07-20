@@ -175,6 +175,17 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     ).toBe(true);
   });
 
+  it("clamps lone-image section fallback text to 3000 chars", async () => {
+    const url = `http://localhost/${"a".repeat(3200)}`;
+    const result = await convert(`![x](${url})`);
+    validateBlocks(result.blocks);
+    const section = result.blocks.find((b) => b.type === "section");
+    expect(section?.type).toBe("section");
+    if (section?.type !== "section" || section.text === undefined) return;
+    expect(section.text.text.length).toBeLessThanOrEqual(3000);
+    expect(result.degradations.some((d) => d.reason.includes("3000"))).toBe(true);
+  });
+
   it("omits math preformatted language when capability is off", async () => {
     const result = await convert("$$\nx^2\n$$", {
       enableMath: true,
@@ -252,18 +263,20 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
 
   it("reserves budget for hoisted paragraph images", async () => {
     // 49 headers (1 block each) + paragraph with text + hoisted image would be 51
-    // without image budgeting; with budgeting the paragraph/image must degrade.
+    // without image budgeting; with budgeting the image hoist falls back to text-only.
     const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
     const md = `${headers}\n\nHello ![cat](https://example.com/cat.png) world`;
     const result = await convert(md, { overflow: "degrade" });
     validateBlocks(result.blocks);
     expect(result.blocks.length).toBeLessThanOrEqual(50);
-    // Either omitted via budget or truncated at assemble — must not silently exceed.
+    expect(result.blocks.some((b) => b.type === "image")).toBe(false);
     expect(
-      result.blocks.length < 50 ||
-        result.degradations.some(
-          (d) => d.reason.includes("budget exhausted") || d.nodeType === "message",
-        ),
+      result.degradations.some(
+        (d) =>
+          d.reason.includes("hoisted paragraph images") ||
+          d.reason.includes("budget exhausted") ||
+          d.nodeType === "message",
+      ),
     ).toBe(true);
   });
 });

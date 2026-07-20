@@ -192,7 +192,7 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
   };
 }
 
-function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, _header: boolean): TableCell {
+function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
   const plain = toString(cell);
   const styled = cell.children.some(
     (c) =>
@@ -203,7 +203,8 @@ function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, _header: bool
       c.type === "inlineCode",
   );
   if (!styled) {
-    if (/^-?\d+(\.\d+)?$/.test(plain.trim())) {
+    // Header row titles must stay text — numeric-looking labels like "2024" are not values.
+    if (!header && /^-?\d+(\.\d+)?$/.test(plain.trim())) {
       const value = Number(plain.trim());
       return { type: "raw_number", value, text: plain.trim() };
     }
@@ -248,9 +249,9 @@ function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> 
 function countEmittedCellChars(table: Table, ctx: ConversionContext): number {
   const probe = ctx.withDegradations(new RecordingDegradationCollector());
   let n = 0;
-  for (const row of table.children) {
+  for (const [rowIndex, row] of table.children.entries()) {
     for (const cell of row.children) {
-      n += slackCellCharCount(cellToSlack(cell, probe, false));
+      n += slackCellCharCount(cellToSlack(cell, probe, rowIndex === 0));
     }
   }
   return n;
