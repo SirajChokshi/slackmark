@@ -106,6 +106,7 @@
       "files": [
         "**/vitest.config.ts",
         "**/vite.config.ts",
+        "**/waku.config.ts",
         "**/tsup.config.ts",
         "**/oxlint.config.*",
         "**/oxfmt.config.*"
@@ -117,6 +118,13 @@
     {
       "files": ["packages/react-renderer/src/index.ts"],
       "rules": {
+        "import/no-unassigned-import": "off"
+      }
+    },
+    {
+      "files": ["apps/demo/src/pages/**/*.tsx"],
+      "rules": {
+        "import/no-default-export": "off",
         "import/no-unassigned-import": "off"
       }
     }
