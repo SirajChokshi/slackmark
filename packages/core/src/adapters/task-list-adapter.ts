@@ -1,0 +1,134 @@
+import type { List, ListItem, RootContent } from "mdast";
+import { toString } from "mdast-util-to-string";
+
+import type {
+  Block,
+  MarkdownBlock,
+  RichTextBlock,
+  RichTextList,
+  RichTextSection,
+} from "../blocks/types.js";
+import type { ConversionContext } from "../budget/conversion-context.js";
+import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
+
+import { isTaskList } from "./list-adapter.js";
+import type { Candidate, NodeAdapter } from "./node-adapter.js";
+
+/**
+ * Task lists → markdown block (checkboxes); fallback unicode in rich_text_list.
+ */
+export class TaskListAdapter implements NodeAdapter {
+  match(node: RootContent, _ctx: ConversionContext): boolean {
+    return node.type === "list" && isTaskList(node);
+  }
+
+  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+    const list = node as List;
+    const md = serializeTaskList(list);
+    return [
+      {
+        requires: ["markdownBlock"],
+        budget: { blocks: 1, markdownChars: md.length },
+        emit: (): ReadonlyArray<Block> => {
+          const block: MarkdownBlock = { type: "markdown", text: md };
+          return [block];
+        },
+      },
+      {
+        budget: { blocks: 1 },
+        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+          ctx.degradations.add({
+            nodeType: "list",
+            from: "markdown.task_list",
+            to: "rich_text_list.unicode_checkbox",
+            reason: "markdownBlock unavailable or budget exhausted",
+            path: ctx.path,
+          });
+          return [unicodeTaskList(list, ctx)];
+        },
+      },
+    ];
+  }
+}
+
+function serializeTaskList(list: List, indent = 0): string {
+  const pad = "  ".repeat(indent);
+  const lines: string[] = [];
+  for (const item of list.children) {
+    const checked = item.checked === true;
+    const box = checked ? "[x]" : "[ ]";
+    const text = itemText(item);
+    lines.push(`${pad}- ${box} ${text}`);
+    for (const child of item.children) {
+      if (child.type === "list") {
+        lines.push(serializeTaskList(child, indent + 1));
+      }
+    }
+  }
+  return lines.join("\n");
+}
+
+function itemText(item: ListItem): string {
+  const parts: string[] = [];
+  for (const child of item.children) {
+    if (child.type === "paragraph") {
+      parts.push(toString(child));
+    } else if (child.type !== "list") {
+      parts.push(toString(child));
+    }
+  }
+  return parts.join(" ").trim();
+}
+
+function unicodeTaskList(list: List, ctx: ConversionContext): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: emitUnicodeTaskTree(list, 0, ctx),
+  };
+}
+
+function emitUnicodeTaskTree(
+  list: List,
+  indent: number,
+  ctx: ConversionContext,
+): Array<RichTextList> {
+  let effectiveIndent = indent;
+  if (effectiveIndent > RICH_TEXT_LIST_INDENT_MAX) {
+    ctx.degradations.add({
+      nodeType: "list",
+      from: `indent:${String(effectiveIndent)}`,
+      to: `indent:${String(RICH_TEXT_LIST_INDENT_MAX)}`,
+      reason: "Task list indent clamped at 6",
+      path: ctx.path,
+    });
+    effectiveIndent = RICH_TEXT_LIST_INDENT_MAX;
+  }
+
+  const sections: RichTextSection[] = [];
+  const nested: RichTextList[] = [];
+
+  for (const item of list.children) {
+    const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
+    sections.push({
+      type: "rich_text_section",
+      elements: [{ type: "text", text: `${prefix}${itemText(item)}` }],
+    });
+    for (const child of item.children) {
+      if (child.type === "list") {
+        nested.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
+      }
+    }
+  }
+
+  const primary: RichTextList = {
+    type: "rich_text_list",
+    style: "bullet",
+    elements:
+      sections.length > 0
+        ? sections
+        : [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
+    indent: effectiveIndent,
+  };
+
+  return [primary, ...nested];
+}

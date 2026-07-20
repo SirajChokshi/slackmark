@@ -1,0 +1,85 @@
+/**
+ * gfm-to-slack — GitHub-Flavored Markdown → Slack Block Kit.
+ */
+
+export type { NodeAdapter, Candidate, BudgetClaim } from "./adapters/node-adapter.js";
+export type { Block } from "./blocks/types.js";
+export type {
+  RichTextBlock,
+  HeaderBlock,
+  DividerBlock,
+  SectionBlock,
+  ImageBlock,
+  ContextBlock,
+  MarkdownBlock,
+  TableBlock,
+  DataTableBlock,
+  DataVisualizationBlock,
+  ContainerBlock,
+  TableCell,
+  RichTextInline,
+  RichTextElement,
+} from "./blocks/types.js";
+
+export {
+  CAPABILITY_PRESETS,
+  CapabilityPresetName,
+  resolveCapabilities,
+} from "./capabilities/capabilities.js";
+export type {
+  CapabilityFlags,
+  CapabilityFlag,
+  CapabilityFlagsPartial,
+} from "./capabilities/capabilities.js";
+
+export { StandardBudgetLedger } from "./budget/standard-budget-ledger.js";
+export { RecordingDegradationCollector } from "./budget/recording-degradation-collector.js";
+export { ConversionContext } from "./budget/conversion-context.js";
+export type { ResolvedConfig } from "./budget/conversion-context.js";
+
+export { AdapterRegistry } from "./registry/adapter-registry.js";
+export { MessageAssembler } from "./assemble/message-assembler.js";
+export { DeterministicPlainTextRenderer } from "./assemble/text-fallback.js";
+export { RemarkMarkdownParser } from "./parsers/remark-markdown-parser.js";
+export { MermaidPieParser } from "./mermaid/mermaid-pie-parser.js";
+export { MermaidXyChartParser } from "./mermaid/mermaid-xychart-parser.js";
+
+export { GfmToSlackConverter } from "./converter/gfm-to-slack-converter.js";
+export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
+export type { CreateConverterOptions } from "./converter/create-converter.js";
+
+export { ConfigurationError } from "./errors.js";
+export { validateBlocks } from "./validate/validate-blocks.js";
+export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
+
+export type {
+  ConversionResult,
+  ConversionMessage,
+  ConversionMessagesResult,
+  ConvertOptions,
+  Degradation,
+  DegradationCollector,
+  BudgetLedger,
+  BudgetSnapshot,
+  ImageRenderer,
+  SlackUploader,
+  RenderRequest,
+  RenderedImage,
+  BytesImage,
+  UrlImage,
+  PlainTextRenderer,
+  MarkdownParser,
+  ParserOptions,
+  MermaidChartParser,
+  MermaidParseResult,
+  MermaidPieAst,
+  MermaidXyChartAst,
+  MentionResolvers,
+  OverflowMode,
+  ConversionStrategy,
+} from "./types.js";
+
+export {
+  OverflowMode as OverflowModes,
+  ConversionStrategy as ConversionStrategies,
+} from "./types.js";

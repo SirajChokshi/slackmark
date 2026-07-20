@@ -1,0 +1,644 @@
+import type { Emphasis, Link, LinkReference, PhrasingContent, Strong, Text } from "mdast";
+import { toString } from "mdast-util-to-string";
+
+import type {
+  RichTextEmoji,
+  RichTextInline,
+  RichTextLink,
+  RichTextStyle,
+  RichTextText,
+} from "../blocks/types.js";
+import type { ConversionContext } from "../budget/conversion-context.js";
+import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, IMAGE_URL_MAX_CHARS } from "../constants.js";
+
+const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
+
+/** Small gemoji↔Slack overlap set for shortcode → emoji element. */
+const KNOWN_SLACK_EMOJI = new Set<string>([
+  "smile",
+  "grinning",
+  "wink",
+  "blush",
+  "wave",
+  "thumbsup",
+  "thumbsdown",
+  "tada",
+  "rocket",
+  "fire",
+  "heart",
+  "eyes",
+  "thinking_face",
+  "sweat_smile",
+  "joy",
+  "sob",
+  "clap",
+  "100",
+  "white_check_mark",
+  "x",
+  "warning",
+  "bulb",
+  "memo",
+  "mag",
+  "link",
+  "gear",
+  "bug",
+  "sparkles",
+  "+1",
+  "-1",
+  "ok_hand",
+  "pray",
+  "star",
+  "zap",
+  "check",
+  "heavy_check_mark",
+]);
+
+const HTTP_URL_RE = /^(https?:|mailto:)/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
+
+export interface InlineEmitResult {
+  readonly elements: ReadonlyArray<RichTextInline>;
+  readonly hoistedImages: ReadonlyArray<{
+    readonly url: string;
+    readonly alt: string;
+    readonly title: string | undefined;
+  }>;
+}
+
+/**
+ * Convert mdast phrasing content into rich_text inline elements.
+ */
+export function emitPhrasing(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+  baseStyle: RichTextStyle = {},
+): InlineEmitResult {
+  const elements: RichTextInline[] = [];
+  const hoistedImages: InlineEmitResult["hoistedImages"][number][] = [];
+  // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
+  let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+
+  const flushPendingAnchor = (): void => {
+    if (pendingAnchor === undefined) {
+      return;
+    }
+    const label = pendingAnchor.textParts.join("");
+    elements.push({
+      type: "link",
+      url: pendingAnchor.href,
+      text: label.length > 0 ? label : pendingAnchor.href,
+      style: styleOrUndefined(pendingAnchor.style),
+    });
+    pendingAnchor = undefined;
+  };
+
+  for (const node of nodes) {
+    if (pendingAnchor !== undefined) {
+      if (node.type === "html" && /^<\/a\s*>$/i.test(node.value.trim())) {
+        flushPendingAnchor();
+        continue;
+      }
+      if (node.type === "text") {
+        pendingAnchor.textParts.push(node.value);
+        continue;
+      }
+      if (node.type === "break") {
+        pendingAnchor.textParts.push("\n");
+        continue;
+      }
+      pendingAnchor.textParts.push(toString(node));
+      continue;
+    }
+
+    if (node.type === "html") {
+      const trimmed = node.value.trim();
+      const openOnly = /^<a\b([^>]{0,500})>\s*$/i.exec(trimmed);
+      if (openOnly !== null) {
+        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
+        const href = hrefMatch?.[1];
+        if (href !== undefined && isValidLinkUrl(href)) {
+          pendingAnchor = { href, style: baseStyle, textParts: [] };
+          continue;
+        }
+      }
+      elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
+      continue;
+    }
+
+    switch (node.type) {
+      case "text": {
+        elements.push(...emitTextWithMentionsAndEmoji(node as Text, baseStyle, ctx));
+        break;
+      }
+      case "strong": {
+        const inner = emitPhrasing((node as Strong).children, ctx, { ...baseStyle, bold: true });
+        elements.push(...inner.elements);
+        hoistedImages.push(...inner.hoistedImages);
+        break;
+      }
+      case "emphasis": {
+        const inner = emitPhrasing((node as Emphasis).children, ctx, {
+          ...baseStyle,
+          italic: true,
+        });
+        elements.push(...inner.elements);
+        hoistedImages.push(...inner.hoistedImages);
+        break;
+      }
+      case "delete": {
+        const inner = emitPhrasing(node.children, ctx, { ...baseStyle, strike: true });
+        elements.push(...inner.elements);
+        hoistedImages.push(...inner.hoistedImages);
+        break;
+      }
+      case "inlineCode": {
+        const el: RichTextText = {
+          type: "text",
+          text: node.value,
+          style: styleOrUndefined({ ...baseStyle, code: true }),
+        };
+        elements.push(el);
+        break;
+      }
+      case "break": {
+        elements.push({ type: "text", text: "\n", style: styleOrUndefined(baseStyle) });
+        break;
+      }
+      case "link": {
+        elements.push(...emitLink(node, ctx, baseStyle));
+        break;
+      }
+      case "linkReference": {
+        elements.push(...emitLinkReference(node, ctx, baseStyle));
+        break;
+      }
+      case "image": {
+        const url = node.url;
+        if (isPublicImageUrl(url)) {
+          hoistedImages.push({
+            url,
+            alt: node.alt ?? "",
+            title: node.title ?? undefined,
+          });
+          elements.push({
+            type: "link",
+            url,
+            text: node.alt && node.alt.length > 0 ? node.alt : url,
+            style: styleOrUndefined(baseStyle),
+          });
+        } else {
+          ctx.degradations.add({
+            nodeType: "image",
+            from: "image",
+            to: "link",
+            reason: "Image URL is not a public http(s) png/jpg/gif ≤3000 chars",
+            path: ctx.path,
+          });
+          elements.push({
+            type: "link",
+            url: url.length > 0 ? url : "#",
+            text: node.alt && node.alt.length > 0 ? node.alt : url,
+            style: styleOrUndefined(baseStyle),
+          });
+        }
+        break;
+      }
+      case "imageReference": {
+        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        if (def === undefined) {
+          elements.push({
+            type: "text",
+            text: node.alt ?? node.identifier,
+            style: styleOrUndefined(baseStyle),
+          });
+          break;
+        }
+        const asImage = emitPhrasing(
+          [
+            {
+              type: "image",
+              url: def.url,
+              alt: node.alt ?? undefined,
+              title: def.title ?? undefined,
+            },
+          ],
+          ctx,
+          baseStyle,
+        );
+        elements.push(...asImage.elements);
+        hoistedImages.push(...asImage.hoistedImages);
+        break;
+      }
+      case "footnoteReference": {
+        const idx = ctx.footnoteOrder.indexOf(node.identifier);
+        const n = idx >= 0 ? idx + 1 : 1;
+        elements.push({
+          type: "text",
+          text: `[${String(n)}]`,
+          style: styleOrUndefined(baseStyle),
+        });
+        break;
+      }
+      case "inlineMath": {
+        elements.push({
+          type: "text",
+          text: node.value,
+          style: styleOrUndefined({ ...baseStyle, code: true }),
+        });
+        ctx.degradations.add({
+          nodeType: "inlineMath",
+          from: "inlineMath",
+          to: "style.code",
+          reason: "Math rendering not configured; emitted as inline code",
+          path: ctx.path,
+        });
+        break;
+      }
+      default: {
+        const text = toString(node);
+        if (text.length > 0) {
+          elements.push({ type: "text", text, style: styleOrUndefined(baseStyle) });
+        }
+        break;
+      }
+    }
+  }
+
+  flushPendingAnchor();
+  return { elements: coalesceText(elements), hoistedImages };
+}
+
+/**
+ * Plain string from phrasing (strips styles) — for headers etc.
+ */
+export function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
+  return toString({ type: "paragraph", children: nodes as PhrasingContent[] });
+}
+
+export function isPublicImageUrl(url: string): boolean {
+  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
+    return false;
+  }
+  if (!HTTP_URL_RE.test(url)) {
+    return false;
+  }
+  if (
+    /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+      url,
+    )
+  ) {
+    return false;
+  }
+  return IMAGE_EXT_RE.test(url);
+}
+
+/**
+ * Count images that {@link emitPhrasing} would hoist into separate image blocks.
+ */
+export function countHoistableImages(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): number {
+  let count = 0;
+  for (const node of nodes) {
+    switch (node.type) {
+      case "image": {
+        if (isPublicImageUrl(node.url)) {
+          count += 1;
+        }
+        break;
+      }
+      case "imageReference": {
+        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        if (def !== undefined && isPublicImageUrl(def.url)) {
+          count += 1;
+        }
+        break;
+      }
+      case "strong":
+      case "emphasis":
+      case "delete": {
+        count += countHoistableImages(node.children, ctx);
+        break;
+      }
+      case "text":
+      case "inlineCode":
+      case "break":
+      case "link":
+      case "linkReference":
+      case "footnoteReference":
+      case "html":
+      case "inlineMath":
+        break;
+      default: {
+        // Other phrasing (e.g. extensions) cannot hoist images.
+        break;
+      }
+    }
+  }
+  return count;
+}
+
+export function truncateLabel(label: string, max: number): { text: string; truncated: boolean } {
+  if (label.length <= max) {
+    return { text: label, truncated: false };
+  }
+  return { text: `${label.slice(0, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
+}
+
+/** Clamp image alt/title to Slack limits and record a degradation when clipped. */
+export function clampImageText(
+  value: string,
+  ctx: ConversionContext,
+  field: "alt_text" | "title",
+): string {
+  if (value.length <= IMAGE_ALT_MAX_CHARS) {
+    return value;
+  }
+  ctx.degradations.add({
+    nodeType: "image",
+    from: field,
+    to: "truncated",
+    reason: `Image ${field} truncated to ${String(IMAGE_ALT_MAX_CHARS)} chars`,
+    path: ctx.path,
+  });
+  return value.slice(0, IMAGE_ALT_MAX_CHARS);
+}
+
+export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
+  if (
+    style.bold === true ||
+    style.italic === true ||
+    style.strike === true ||
+    style.code === true ||
+    style.underline === true
+  ) {
+    return style;
+  }
+  return undefined;
+}
+
+// Require a non-identifier boundary so emails like user@example.com are not mentions.
+const MENTION_RE =
+  /(?<![A-Za-z0-9._-])@([a-zA-Z0-9._-]{1,64})|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
+
+/** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
+export function phrasingNeedsMentionResolution(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): boolean {
+  const resolvers = ctx.config.mentionResolvers;
+  if (resolvers?.resolveUser === undefined && resolvers?.resolveChannel === undefined) {
+    return false;
+  }
+  const plain = phrasingToPlain(nodes);
+  MENTION_RE.lastIndex = 0;
+  return MENTION_RE.test(plain);
+}
+
+function emitTextWithMentionsAndEmoji(
+  node: Text,
+  style: RichTextStyle,
+  ctx: ConversionContext,
+): RichTextInline[] {
+  const resolvers = ctx.config.mentionResolvers;
+  const canUser = resolvers?.resolveUser !== undefined;
+  const canChannel = resolvers?.resolveChannel !== undefined;
+  if (!canUser && !canChannel) {
+    return emitTextWithEmoji(node.value, style);
+  }
+
+  const value = node.value;
+  const out: RichTextInline[] = [];
+  MENTION_RE.lastIndex = 0;
+  let last = 0;
+  let match: RegExpExecArray | null = MENTION_RE.exec(value);
+  while (match !== null) {
+    const start = match.index;
+    if (start > last) {
+      out.push(...emitTextWithEmoji(value.slice(last, start), style));
+    }
+    const userHandle = match[1];
+    const channelName = match[2];
+    if (userHandle !== undefined && canUser) {
+      const userId = resolvers.resolveUser?.(userHandle);
+      if (userId !== undefined && userId.length > 0) {
+        out.push({ type: "user", user_id: userId, style: styleOrUndefined(style) });
+      } else {
+        out.push(...emitTextWithEmoji(match[0], style));
+      }
+    } else if (channelName !== undefined && canChannel) {
+      const channelId = resolvers.resolveChannel?.(channelName);
+      if (channelId !== undefined && channelId.length > 0) {
+        out.push({ type: "channel", channel_id: channelId, style: styleOrUndefined(style) });
+      } else {
+        out.push(...emitTextWithEmoji(match[0], style));
+      }
+    } else {
+      out.push(...emitTextWithEmoji(match[0], style));
+    }
+    last = start + match[0].length;
+    match = MENTION_RE.exec(value);
+  }
+  if (last < value.length) {
+    out.push(...emitTextWithEmoji(value.slice(last), style));
+  }
+  if (out.length === 0) {
+    out.push(...emitTextWithEmoji(value, style));
+  }
+  return out;
+}
+
+function emitTextWithEmoji(value: string, style: RichTextStyle): RichTextInline[] {
+  const out: RichTextInline[] = [];
+  EMOJI_SHORTCODE_RE.lastIndex = 0;
+  let last = 0;
+  let match: RegExpExecArray | null = EMOJI_SHORTCODE_RE.exec(value);
+  while (match !== null) {
+    const start = match.index;
+    if (start > last) {
+      out.push({ type: "text", text: value.slice(last, start), style: styleOrUndefined(style) });
+    }
+    const name = match[1] ?? "";
+    if (KNOWN_SLACK_EMOJI.has(name)) {
+      const emoji: RichTextEmoji = { type: "emoji", name };
+      out.push(emoji);
+    } else {
+      out.push({ type: "text", text: match[0], style: styleOrUndefined(style) });
+    }
+    last = start + match[0].length;
+    match = EMOJI_SHORTCODE_RE.exec(value);
+  }
+  if (last < value.length) {
+    out.push({ type: "text", text: value.slice(last), style: styleOrUndefined(style) });
+  }
+  if (out.length === 0) {
+    out.push({ type: "text", text: value, style: styleOrUndefined(style) });
+  }
+  return out;
+}
+
+function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
+  const url = node.url;
+  const text = phrasingToPlain(node.children);
+  if (!isValidLinkUrl(url)) {
+    ctx.degradations.add({
+      nodeType: "link",
+      from: "link",
+      to: "text",
+      reason: "Invalid or oversized URL",
+      path: ctx.path,
+    });
+    const suffix = url.length > 0 ? ` (${url})` : "";
+    return [{ type: "text", text: `${text}${suffix}`, style: styleOrUndefined(style) }];
+  }
+  const link: RichTextLink = {
+    type: "link",
+    url,
+    text: text.length > 0 ? text : url,
+    style: styleOrUndefined(style),
+  };
+  return [link];
+}
+
+function emitLinkReference(
+  node: LinkReference,
+  ctx: ConversionContext,
+  style: RichTextStyle,
+): RichTextInline[] {
+  const def = ctx.definitions.get(node.identifier.toLowerCase());
+  if (def === undefined) {
+    return [
+      {
+        type: "text",
+        text: phrasingToPlain(node.children) || node.identifier,
+        style: styleOrUndefined(style),
+      },
+    ];
+  }
+  return emitLink(
+    {
+      type: "link",
+      url: def.url,
+      title: def.title ?? undefined,
+      children: node.children,
+    },
+    ctx,
+    style,
+  );
+}
+
+function isValidLinkUrl(url: string): boolean {
+  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
+    return false;
+  }
+  return HTTP_URL_RE.test(url) || url.startsWith("#") || url.startsWith("/");
+}
+
+const INLINE_TAG_RE = /<\/?(b|strong|i|em|s|del|code|br|a)(\s+[^>]{0,200})?>|[^<]+/gi;
+
+function emitInlineHtml(
+  html: string,
+  style: RichTextStyle,
+  ctx: ConversionContext,
+): RichTextInline[] {
+  const out: RichTextInline[] = [];
+  const stack: Array<{ tag: string; style: RichTextStyle }> = [];
+  let current = style;
+  let openAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+  INLINE_TAG_RE.lastIndex = 0;
+  let m: RegExpExecArray | null = INLINE_TAG_RE.exec(html);
+  let matched = false;
+  while (m !== null) {
+    matched = true;
+    const token = m[0];
+    if (token.startsWith("<")) {
+      const tag = (m[1] ?? "").toLowerCase();
+      const closing = token.startsWith("</");
+      if (tag === "br") {
+        if (openAnchor !== undefined) {
+          openAnchor.textParts.push("\n");
+        } else {
+          out.push({ type: "text", text: "\n", style: styleOrUndefined(current) });
+        }
+      } else if (closing) {
+        if (tag === "a" && openAnchor !== undefined) {
+          const label = openAnchor.textParts.join("");
+          out.push({
+            type: "link",
+            url: openAnchor.href,
+            text: label.length > 0 ? label : openAnchor.href,
+            style: styleOrUndefined(openAnchor.style),
+          });
+          openAnchor = undefined;
+        }
+        stack.pop();
+        current = stack.length > 0 ? (stack[stack.length - 1]?.style ?? style) : style;
+      } else if (tag === "a") {
+        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(token);
+        const href = hrefMatch?.[1];
+        stack.push({ tag, style: current });
+        if (href !== undefined && isValidLinkUrl(href)) {
+          // Collect label text until </a>; do not emit yet.
+          openAnchor = { href, style: current, textParts: [] };
+        }
+      } else {
+        const next = { ...current };
+        if (tag === "b" || tag === "strong") next.bold = true;
+        if (tag === "i" || tag === "em") next.italic = true;
+        if (tag === "s" || tag === "del") next.strike = true;
+        if (tag === "code") next.code = true;
+        stack.push({ tag, style: next });
+        current = next;
+      }
+    } else if (token.length > 0) {
+      if (openAnchor !== undefined) {
+        openAnchor.textParts.push(token);
+      } else {
+        out.push({ type: "text", text: token, style: styleOrUndefined(current) });
+      }
+    }
+    m = INLINE_TAG_RE.exec(html);
+  }
+  if (openAnchor !== undefined) {
+    const label = openAnchor.textParts.join("");
+    out.push({
+      type: "link",
+      url: openAnchor.href,
+      text: label.length > 0 ? label : openAnchor.href,
+      style: styleOrUndefined(openAnchor.style),
+    });
+  }
+  if (!matched) {
+    ctx.degradations.add({
+      nodeType: "html",
+      from: "html",
+      to: "text",
+      reason: "Unrecognized inline HTML stripped to text",
+      path: ctx.path,
+    });
+    const stripped = html.replace(/<[^>]{0,200}>/g, "");
+    if (stripped.length > 0) {
+      out.push({ type: "text", text: stripped, style: styleOrUndefined(style) });
+    }
+  }
+  return out;
+}
+
+function coalesceText(elements: ReadonlyArray<RichTextInline>): RichTextInline[] {
+  const out: RichTextInline[] = [];
+  for (const el of elements) {
+    const prev = out[out.length - 1];
+    if (
+      el.type === "text" &&
+      prev !== undefined &&
+      prev.type === "text" &&
+      JSON.stringify(prev.style) === JSON.stringify(el.style)
+    ) {
+      out[out.length - 1] = { type: "text", text: prev.text + el.text, style: prev.style };
+    } else {
+      out.push(el);
+    }
+  }
+  return out;
+}
