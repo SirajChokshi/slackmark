@@ -108,6 +108,12 @@ export class GfmToSlackConverter {
 
       let index = 0;
       for (const node of tree.children) {
+        // Message boundaries are chosen after emission. In split mode, validate
+        // each semantic unit against an empty message, then let the assembler
+        // enforce cumulative limits for the messages it creates.
+        if (splitting) {
+          budget.resetForNewMessage();
+        }
         const ctx = new ConversionContext({
           config,
           budget,
@@ -205,6 +211,9 @@ export class GfmToSlackConverter {
       ];
     } else {
       for (const chunk of chunks) {
+        if (config.overflow === OverflowMode.Split) {
+          budget.resetForNewMessage();
+        }
         if (!budget.tryReserveClaim({ blocks: 1, markdownChars: chunk.length })) {
           degradations.add({
             nodeType: "document",
