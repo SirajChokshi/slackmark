@@ -207,6 +207,11 @@ function selectionOptions(
   return element.option_groups?.flatMap((group) => group.options) ?? [];
 }
 
+interface SelectChoice {
+  readonly label: string;
+  readonly value: string;
+}
+
 type SelectElementData = Extract<
   InteractiveElementData,
   {
@@ -224,6 +229,87 @@ type SelectElementData = Extract<
       | "users_select";
   }
 >;
+
+function optionChoices(options: readonly OptionData[]): readonly SelectChoice[] {
+  return options.map((option, index) => ({
+    label: option.text.text,
+    value: optionValue(option, index),
+  }));
+}
+
+function identifierChoices(identifiers: readonly string[]): readonly SelectChoice[] {
+  return identifiers.map((identifier) => ({
+    label: identifier,
+    value: identifier,
+  }));
+}
+
+function selectChoices(element: SelectElementData): readonly SelectChoice[] {
+  switch (element.type) {
+    case "static_select":
+    case "multi_static_select":
+      return optionChoices(selectionOptions(element));
+    case "overflow":
+      return optionChoices(element.options);
+    case "external_select":
+      return element.initial_option === undefined ? [] : optionChoices([element.initial_option]);
+    case "multi_external_select":
+      return optionChoices(element.initial_options ?? []);
+    case "users_select":
+      return identifierChoices(element.initial_user === undefined ? [] : [element.initial_user]);
+    case "multi_users_select":
+      return identifierChoices(element.initial_users ?? []);
+    case "channels_select":
+      return identifierChoices(
+        element.initial_channel === undefined ? [] : [element.initial_channel],
+      );
+    case "multi_channels_select":
+      return identifierChoices(element.initial_channels ?? []);
+    case "conversations_select":
+      return identifierChoices(
+        element.initial_conversation === undefined ? [] : [element.initial_conversation],
+      );
+    case "multi_conversations_select":
+      return identifierChoices(element.initial_conversations ?? []);
+  }
+  return assertNever(element);
+}
+
+function selectedOptionValues(
+  options: readonly OptionData[],
+  selected: readonly OptionData[] | undefined,
+): readonly string[] {
+  return options.flatMap((option, index) =>
+    isSelected(option, selected) ? [optionValue(option, index)] : [],
+  );
+}
+
+function initialSelectValues(
+  element: SelectElementData,
+  choices: readonly SelectChoice[],
+): readonly string[] {
+  switch (element.type) {
+    case "static_select":
+      return selectedOptionValues(
+        selectionOptions(element),
+        element.initial_option === undefined ? undefined : [element.initial_option],
+      );
+    case "multi_static_select":
+      return selectedOptionValues(selectionOptions(element), element.initial_options);
+    case "external_select":
+    case "multi_external_select":
+    case "users_select":
+    case "multi_users_select":
+    case "channels_select":
+    case "multi_channels_select":
+    case "conversations_select":
+    case "multi_conversations_select":
+      return choices.map((choice) => choice.value);
+    case "overflow":
+      return [];
+  }
+  return assertNever(element);
+}
 
 function selectLabel(element: SelectElementData): string {
   if ("placeholder" in element && element.placeholder !== undefined) {
@@ -263,19 +349,16 @@ export function SelectElement({
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.select);
   const isMulti = element.type.startsWith("multi_");
-  const options =
-    element.type === "static_select" || element.type === "multi_static_select"
-      ? selectionOptions(element)
-      : element.type === "overflow"
-        ? element.options
-        : [];
+  const choices = selectChoices(element);
+  const initialValues = initialSelectValues(element, choices);
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
     if (element.action_id !== undefined) {
+      const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
       onAction?.({
         actionId: element.action_id,
         type: element.type,
-        value: event.currentTarget.value,
         ...(blockId === undefined ? {} : { blockId }),
+        ...(isMulti ? { values } : { value: event.currentTarget.value }),
       });
     }
   };
@@ -285,19 +368,19 @@ export function SelectElement({
       {...sx}
       aria-label={selectLabel(element)}
       className={joinClassNames(sx.className, className)}
-      defaultValue={isMulti ? [] : ""}
+      defaultValue={isMulti ? initialValues : (initialValues[0] ?? "")}
       multiple={isMulti}
       onChange={onChange}
     >
       <option disabled value="">
         {selectLabel(element)}
       </option>
-      {options.length === 0 ? (
+      {choices.length === 0 ? (
         <option value="preview">Preview option</option>
       ) : (
-        options.map((option, index) => (
-          <option key={optionValue(option, index)} value={optionValue(option, index)}>
-            {option.text.text}
+        choices.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
           </option>
         ))
       )}
@@ -323,6 +406,25 @@ type InputElementData = Extract<
 
 export interface InputElementProps extends ActionElementProps {
   readonly element: InputElementData;
+}
+
+function padDateTimePart(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function localDateTimeValue(timestamp: number | undefined): string | undefined {
+  if (timestamp === undefined) {
+    return undefined;
+  }
+  const date = new Date(timestamp * 1000);
+  if (Number.isNaN(date.getTime())) {
+    return undefined;
+  }
+  return `${String(date.getFullYear())}-${padDateTimePart(
+    date.getMonth() + 1,
+  )}-${padDateTimePart(date.getDate())}T${padDateTimePart(
+    date.getHours(),
+  )}:${padDateTimePart(date.getMinutes())}`;
 }
 
 export function InputElement({
@@ -424,11 +526,7 @@ export function InputElement({
         <input
           {...sx}
           className={joinClassNames(sx.className, className)}
-          defaultValue={
-            element.initial_date_time === undefined
-              ? undefined
-              : new Date(element.initial_date_time * 1000).toISOString().slice(0, 16)
-          }
+          defaultValue={localDateTimeValue(element.initial_date_time)}
           onChange={onChange}
           type="datetime-local"
         />
@@ -462,6 +560,9 @@ export function InputElement({
           {...sx}
           className={joinClassNames(sx.className, className)}
           contentEditable
+          onInput={(event) => {
+            emit(event.currentTarget.textContent ?? "");
+          }}
           role="textbox"
           suppressContentEditableWarning
         >

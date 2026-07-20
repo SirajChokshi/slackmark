@@ -81,6 +81,126 @@ describe("<BlockKit />", () => {
     ]);
   });
 
+  it("renders initial selections and emits every multi-select value", () => {
+    const actions: BlockKitAction[] = [];
+    const alpha = {
+      text: { type: "plain_text" as const, text: "Alpha" },
+      value: "alpha",
+    };
+    const beta = {
+      text: { type: "plain_text" as const, text: "Beta" },
+      value: "beta",
+    };
+    const data: BlockKitData = [
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "static_select",
+            action_id: "single",
+            placeholder: { type: "plain_text", text: "Pick one" },
+            initial_option: beta,
+            options: [alpha, beta],
+          },
+          {
+            type: "multi_static_select",
+            action_id: "multi",
+            placeholder: { type: "plain_text", text: "Pick many" },
+            initial_options: [beta],
+            options: [alpha, beta],
+          },
+        ],
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    const single = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Pick one",
+    });
+    const multi = screen.getByRole<HTMLSelectElement>("listbox", {
+      name: "Pick many",
+    });
+
+    expect(single.value).toBe("beta");
+    expect(Array.from(multi.selectedOptions, (option) => option.value)).toEqual(["beta"]);
+
+    for (const option of multi.options) {
+      option.selected = option.value === "alpha" || option.value === "beta";
+    }
+    fireEvent.change(multi);
+
+    expect(actions.at(-1)).toEqual({
+      actionId: "multi",
+      type: "multi_static_select",
+      values: ["alpha", "beta"],
+    });
+  });
+
+  it("uses local datetime values and emits rich-text edits", () => {
+    const actions: BlockKitAction[] = [];
+    const timestamp = 1_720_000_000;
+    const date = new Date(timestamp * 1000);
+    const pad = (value: number): string => String(value).padStart(2, "0");
+    const expectedDateTime = `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(
+      date.getDate(),
+    )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const data: BlockKitData = [
+      {
+        type: "input",
+        label: { type: "plain_text", text: "When" },
+        element: {
+          type: "datetimepicker",
+          action_id: "when",
+          initial_date_time: timestamp,
+        },
+      },
+      {
+        type: "input",
+        label: { type: "plain_text", text: "Notes" },
+        element: {
+          type: "rich_text_input",
+          action_id: "notes",
+          initial_value: {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: "Initial" }],
+              },
+            ],
+          },
+        },
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+
+    expect(screen.getByDisplayValue(expectedDateTime)).toBeTruthy();
+    const editor = screen.getByRole("textbox");
+    editor.textContent = "Edited";
+    fireEvent.input(editor);
+
+    expect(actions.at(-1)).toEqual({
+      actionId: "notes",
+      type: "rich_text_input",
+      value: "Edited",
+    });
+  });
+
   it("renders rich text styles and resolved references", () => {
     const data: BlockKitData = {
       blocks: [
@@ -144,6 +264,31 @@ describe("<BlockKit />", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Linus")).toBeTruthy();
     expect(screen.queryByText("Ada")).toBeNull();
+  });
+
+  it("renders data-table row headers with table semantics", () => {
+    const data: BlockKitData = [
+      {
+        type: "data_table",
+        caption: "People",
+        row_header_column_index: 0,
+        rows: [
+          [
+            { type: "raw_text", text: "Name" },
+            { type: "raw_text", text: "Score" },
+          ],
+          [
+            { type: "raw_text", text: "Ada" },
+            { type: "raw_number", value: 10, text: "10" },
+          ],
+        ],
+      },
+    ];
+
+    render(<BlockKit data={data} />);
+
+    expect(screen.getByRole("columnheader", { name: "Name" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Ada" })).toBeTruthy();
   });
 
   it("marks light and dark themes without global state", () => {

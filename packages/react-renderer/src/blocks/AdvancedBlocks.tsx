@@ -100,6 +100,7 @@ export interface TableCellProps {
   readonly className?: string | undefined;
   readonly header?: boolean | undefined;
   readonly path?: string | undefined;
+  readonly scope?: "col" | "row" | undefined;
   readonly wrapped?: boolean | undefined;
 }
 
@@ -109,6 +110,7 @@ export function TableCell({
   className,
   header = false,
   path = "cell",
+  scope = "col",
   wrapped = false,
 }: TableCellProps): ReactElement {
   const sx = stylex.props(
@@ -128,7 +130,7 @@ export function TableCell({
     <th
       {...sx}
       className={joinClassNames(sx.className, className)}
-      scope="col"
+      scope={scope}
       style={{ textAlign: align }}
     >
       {content}
@@ -144,10 +146,17 @@ interface TableViewProps {
   readonly columnSettings?: TableBlockData["column_settings"];
   readonly header: boolean;
   readonly path: string;
+  readonly rowHeaderColumnIndex?: number | undefined;
   readonly rows: readonly (readonly TableCellData[])[];
 }
 
-function TableView({ columnSettings, header, path, rows }: TableViewProps): ReactElement {
+function TableView({
+  columnSettings,
+  header,
+  path,
+  rowHeaderColumnIndex,
+  rows,
+}: TableViewProps): ReactElement {
   return (
     <div {...stylex.props(styles.tableScroller)}>
       <table {...stylex.props(styles.table)}>
@@ -176,8 +185,10 @@ function TableView({ columnSettings, header, path, rows }: TableViewProps): Reac
                   <TableCell
                     align={columnSettings?.[cellIndex]?.align}
                     cell={cell}
+                    header={cellIndex === rowHeaderColumnIndex}
                     key={`cell-${String(cellIndex)}`}
                     path={`${path}[${String(sourceIndex)}][${String(cellIndex)}]`}
+                    scope="row"
                     wrapped={columnSettings?.[cellIndex]?.is_wrapped}
                   />
                 ))}
@@ -226,7 +237,12 @@ export function DataTableBlock({
 
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
-      <TableView header path={`${path}.rows`} rows={visibleRows} />
+      <TableView
+        header
+        path={`${path}.rows`}
+        rowHeaderColumnIndex={block.row_header_column_index ?? 0}
+        rows={visibleRows}
+      />
       {pageCount <= 1 ? null : (
         <div {...stylex.props(styles.actions, styles.smallText)}>
           <button

@@ -291,6 +291,7 @@ export interface BlockKitAction {
   readonly blockId?: string;
   readonly type: string;
   readonly value?: string;
+  readonly values?: readonly string[];
 }
 
 export interface BlockKitResolvers {
