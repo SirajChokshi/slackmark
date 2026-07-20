@@ -187,20 +187,7 @@ export class GfmToSlackConverter {
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
     const chunks = chunkMarkdown(markdown, 12_000);
-    const blocks: Block[] = [];
-    for (const chunk of chunks) {
-      if (!budget.tryReserveClaim({ blocks: 1, markdownChars: chunk.length })) {
-        degradations.add({
-          nodeType: "document",
-          from: "markdown-block",
-          to: "truncated",
-          reason: "markdown 12k cumulative budget exhausted",
-          path: "root",
-        });
-        break;
-      }
-      blocks.push({ type: "markdown", text: chunk });
-    }
+    let blocks: Block[] = [];
     if (!config.capabilities.markdownBlock) {
       degradations.add({
         nodeType: "document",
@@ -210,24 +197,42 @@ export class GfmToSlackConverter {
         path: "root",
       });
       const text = safeNotificationText(this.plainText, markdown, degradations);
-      return {
-        messages: [
-          {
-            blocks: [
-              {
-                type: "section",
-                text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
-              },
-            ],
-            text,
-          },
-        ],
-        degradations: degradations.all(),
-      };
+      blocks = [
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
+        },
+      ];
+    } else {
+      for (const chunk of chunks) {
+        if (!budget.tryReserveClaim({ blocks: 1, markdownChars: chunk.length })) {
+          degradations.add({
+            nodeType: "document",
+            from: "markdown-block",
+            to: "truncated",
+            reason: "markdown 12k cumulative budget exhausted",
+            path: "root",
+          });
+          break;
+        }
+        blocks.push({ type: "markdown", text: chunk });
+      }
     }
-    const text = safeNotificationText(this.plainText, markdown, degradations);
+
+    const assembleCtx = new ConversionContext({
+      config,
+      budget,
+      degradations,
+      definitions: new Map(),
+      footnotes: new Map(),
+      footnoteOrder: [],
+      precedingHeading: undefined,
+      path: "assemble",
+    });
+    // Markdown strategy has no GFM footnote pass; assembler still applies overflow split/degrade.
+    const messages = this.assembler.assemble(blocks, assembleCtx, []);
     return {
-      messages: [{ blocks, text }],
+      messages,
       degradations: degradations.all(),
     };
   }

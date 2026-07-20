@@ -175,6 +175,26 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     ).toBe(true);
   });
 
+  it("omits math preformatted language when capability is off", async () => {
+    const result = await convert("$$\nx^2\n$$", {
+      enableMath: true,
+      capabilityOverrides: { preformattedLanguage: false },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    expect(rich?.type).toBe("rich_text");
+    if (rich?.type !== "rich_text") return;
+    const pre = rich.elements[0];
+    expect(pre?.type).toBe("rich_text_preformatted");
+    if (pre?.type !== "rich_text_preformatted") return;
+    expect(pre.language).toBeUndefined();
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "math" && d.reason.includes("preformattedLanguage"),
+      ),
+    ).toBe(true);
+  });
+
   it("uses anchor label text for inline HTML links", async () => {
     const result = await convert(`<a href="https://example.com">Click me</a>`);
     validateBlocks(result.blocks);

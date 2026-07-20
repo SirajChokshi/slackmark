@@ -51,14 +51,30 @@ export class HeadingAdapter implements NodeAdapter {
       ];
     }
 
-    return [
+    const richCandidates: Candidate[] = [
       {
         budget: { blocks: 1 + hoistCount },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          return emitRichHeading(heading, emitCtx);
+          return emitRichHeading(heading, emitCtx, true);
         },
       },
     ];
+    if (hoistCount > 0) {
+      richCandidates.push({
+        budget: { blocks: 1 },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          emitCtx.degradations.add({
+            nodeType: "heading",
+            from: "rich_text+images",
+            to: "rich_text",
+            reason: "Budget exhausted for hoisted heading images; emitting text only",
+            path: emitCtx.path,
+          });
+          return emitRichHeading(heading, emitCtx, false);
+        },
+      });
+    }
+    return richCandidates;
   }
 }
 
@@ -96,7 +112,11 @@ function emitPlainHeader(heading: Heading, withLevel: boolean): ReadonlyArray<Bl
   return [block];
 }
 
-function emitRichHeading(heading: Heading, ctx: ConversionContext): ReadonlyArray<Block> {
+function emitRichHeading(
+  heading: Heading,
+  ctx: ConversionContext,
+  hoistImages: boolean,
+): ReadonlyArray<Block> {
   const plain = phrasingToPlain(heading.children);
   const depth = heading.depth;
   if (depth > HEADER_LEVEL_MAX) {
@@ -140,6 +160,9 @@ function emitRichHeading(heading: Heading, ctx: ConversionContext): ReadonlyArra
     ],
   };
   const blocks: Block[] = [rich];
+  if (!hoistImages) {
+    return blocks;
+  }
   for (const h of inline.hoistedImages) {
     blocks.push({
       type: "image",

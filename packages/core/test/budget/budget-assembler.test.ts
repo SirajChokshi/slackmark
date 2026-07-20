@@ -81,6 +81,34 @@ pie title ${n}
     ).toBe(true);
   });
 
+  it("markdown-block strategy still goes through assembler for overflow", async () => {
+    const md = "hello world";
+    const result = await convertToMessages(md, {
+      strategy: "markdown-block",
+      overflow: "split",
+    });
+    expect(result.messages.length).toBe(1);
+    validateBlocks(result.messages[0]?.blocks ?? []);
+    expect(result.messages[0]?.blocks.some((b) => b.type === "markdown")).toBe(true);
+    expect(result.messages[0]?.text.trim().length).toBeGreaterThan(0);
+  });
+
+  it("rich heading falls back to text-only when image budget is exhausted", async () => {
+    const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
+    const md = `${headers}\n\n# Title ![cat](https://example.com/cat.png)`;
+    const result = await convert(md, { overflow: "degrade" });
+    validateBlocks(result.blocks);
+    expect(result.blocks.length).toBeLessThanOrEqual(50);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(
+      result.degradations.some(
+        (d) =>
+          d.nodeType === "heading" &&
+          (d.reason.includes("hoisted heading images") || d.reason.includes("budget exhausted")),
+      ),
+    ).toBe(true);
+  });
+
   it("split mode resets chart budget per message", async () => {
     const chart = (n: string): string => `\`\`\`mermaid
 pie title ${n}
