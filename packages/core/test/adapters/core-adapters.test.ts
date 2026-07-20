@@ -160,6 +160,20 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.nodeType === "heading")).toBe(true);
   });
 
+  it("does not treat email local-parts as @mentions", async () => {
+    const result = await convert("Email user@example.com please", {
+      mentionResolvers: {
+        resolveUser: () => "U999",
+      },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "user")).toBe(false);
+  });
+
   it("records degradations when headerLevel / preformattedLanguage are off", async () => {
     const result = await convert("# Title\n\n```js\nconst x = 1;\n```", {
       capabilityOverrides: { headerLevel: false, preformattedLanguage: false },

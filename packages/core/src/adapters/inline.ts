@@ -378,7 +378,9 @@ export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefine
   return undefined;
 }
 
-const MENTION_RE = /@([a-zA-Z0-9._-]{1,64})|#([a-zA-Z0-9_-]{1,80})/g;
+// Require a non-identifier boundary so emails like user@example.com are not mentions.
+const MENTION_RE =
+  /(?<![A-Za-z0-9._-])@([a-zA-Z0-9._-]{1,64})|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
 
 /** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
 export function phrasingNeedsMentionResolution(

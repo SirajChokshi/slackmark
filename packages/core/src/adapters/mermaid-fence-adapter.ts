@@ -101,7 +101,7 @@ export class MermaidFenceAdapter implements NodeAdapter {
           reason: "No native chart / renderer image; emitting mermaid source",
           path: emitCtx.path,
         });
-        return [preformattedMermaid(source)];
+        return [preformattedMermaid(source, emitCtx)];
       },
     });
 
@@ -335,7 +335,17 @@ async function tryRenderers(
   return undefined;
 }
 
-function preformattedMermaid(source: string): RichTextBlock {
+function preformattedMermaid(source: string, ctx: ConversionContext): RichTextBlock {
+  const withLang = ctx.config.capabilities.preformattedLanguage;
+  if (!withLang) {
+    ctx.degradations.add({
+      nodeType: "code.mermaid",
+      from: "preformatted.language",
+      to: "preformatted",
+      reason: "preformattedLanguage capability unavailable; omitting language",
+      path: ctx.path,
+    });
+  }
   return {
     type: "rich_text",
     elements: [
@@ -343,7 +353,7 @@ function preformattedMermaid(source: string): RichTextBlock {
         type: "rich_text_preformatted",
         elements: [{ type: "text", text: source.length > 0 ? source : " " }],
         border: 0,
-        language: "mermaid",
+        language: withLang ? "mermaid" : undefined,
       },
     ],
   };
