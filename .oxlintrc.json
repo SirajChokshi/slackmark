@@ -1,0 +1,117 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "unicorn", "jsdoc", "vitest", "promise", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "off",
+    "style": "off",
+    "restriction": "off"
+  },
+  "options": {
+    "typeAware": true
+  },
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/*.md", "pnpm-lock.yaml", "scripts/**"],
+  "rules": {
+    "no-console": "error",
+    "no-shadow": "off",
+    "import/no-default-export": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
+    "import/max-dependencies": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/parameter-properties": "error",
+    "typescript/prefer-readonly": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/explicit-member-accessibility": ["error", { "accessibility": "no-public" }],
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "eslint/preserve-caught-error": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-lines": "off",
+    "eslint/require-await": "off",
+    "eslint/require-unicode-regexp": "off",
+    "eslint/no-negated-condition": "off",
+    "unicorn/no-negated-condition": "off",
+    "unicorn/prefer-string-replace-all": "off",
+    "unicorn/prefer-at": "off",
+    "unicorn/explicit-length-check": "off",
+    "unicorn/prefer-native-coercion-functions": "off",
+    "unicorn/prefer-import-meta-properties": "off",
+    "vitest/no-conditional-in-test": "off",
+    "vitest/no-conditional-expect": "off"
+  },
+  "overrides": [
+    {
+      "files": ["packages/core/src/**/*.ts"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "process",
+            "message": "Core is universal. Config enters through the API only."
+          },
+          {
+            "name": "Buffer",
+            "message": "Use Uint8Array."
+          },
+          {
+            "name": "__dirname",
+            "message": "Core is universal."
+          },
+          {
+            "name": "__filename",
+            "message": "Core is universal."
+          },
+          {
+            "name": "require",
+            "message": "ESM only."
+          }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "Core is universal; runtime-specific code lives in sibling packages."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.ts", "**/test/**/*.ts"],
+      "rules": {
+        "vitest/no-restricted-vi-methods": [
+          "error",
+          {
+            "mock": "Module mocking is banned; inject a hand-written fake through the constructor.",
+            "doMock": "Module mocking is banned.",
+            "unmock": "Module mocking is banned.",
+            "doUnmock": "Module mocking is banned.",
+            "importMock": "Module mocking is banned.",
+            "hoisted": "vi.hoisted only exists to serve vi.mock; banned."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/vitest.config.ts",
+        "**/tsup.config.ts",
+        "**/oxlint.config.*",
+        "**/oxfmt.config.*"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    }
+  ]
+}
