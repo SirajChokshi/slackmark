@@ -75,8 +75,56 @@ export function emitPhrasing(
 ): InlineEmitResult {
   const elements: RichTextInline[] = [];
   const hoistedImages: InlineEmitResult["hoistedImages"][number][] = [];
+  // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
+  let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+
+  const flushPendingAnchor = (): void => {
+    if (pendingAnchor === undefined) {
+      return;
+    }
+    const label = pendingAnchor.textParts.join("");
+    elements.push({
+      type: "link",
+      url: pendingAnchor.href,
+      text: label.length > 0 ? label : pendingAnchor.href,
+      style: styleOrUndefined(pendingAnchor.style),
+    });
+    pendingAnchor = undefined;
+  };
 
   for (const node of nodes) {
+    if (pendingAnchor !== undefined) {
+      if (node.type === "html" && /^<\/a\s*>$/i.test(node.value.trim())) {
+        flushPendingAnchor();
+        continue;
+      }
+      if (node.type === "text") {
+        pendingAnchor.textParts.push(node.value);
+        continue;
+      }
+      if (node.type === "break") {
+        pendingAnchor.textParts.push("\n");
+        continue;
+      }
+      pendingAnchor.textParts.push(toString(node));
+      continue;
+    }
+
+    if (node.type === "html") {
+      const trimmed = node.value.trim();
+      const openOnly = /^<a\b([^>]{0,500})>\s*$/i.exec(trimmed);
+      if (openOnly !== null) {
+        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
+        const href = hrefMatch?.[1];
+        if (href !== undefined && isValidLinkUrl(href)) {
+          pendingAnchor = { href, style: baseStyle, textParts: [] };
+          continue;
+        }
+      }
+      elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
+      continue;
+    }
+
     switch (node.type) {
       case "text": {
         elements.push(...emitTextWithEmoji(node as Text, baseStyle));
@@ -191,10 +239,6 @@ export function emitPhrasing(
         });
         break;
       }
-      case "html": {
-        elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
-        break;
-      }
       case "inlineMath": {
         elements.push({
           type: "text",
@@ -220,6 +264,7 @@ export function emitPhrasing(
     }
   }
 
+  flushPendingAnchor();
   return { elements: coalesceText(elements), hoistedImages };
 }
 
@@ -411,6 +456,7 @@ function emitInlineHtml(
   const out: RichTextInline[] = [];
   const stack: Array<{ tag: string; style: RichTextStyle }> = [];
   let current = style;
+  let openAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
   INLINE_TAG_RE.lastIndex = 0;
   let m: RegExpExecArray | null = INLINE_TAG_RE.exec(html);
   let matched = false;
@@ -421,23 +467,31 @@ function emitInlineHtml(
       const tag = (m[1] ?? "").toLowerCase();
       const closing = token.startsWith("</");
       if (tag === "br") {
-        out.push({ type: "text", text: "\n", style: styleOrUndefined(current) });
+        if (openAnchor !== undefined) {
+          openAnchor.textParts.push("\n");
+        } else {
+          out.push({ type: "text", text: "\n", style: styleOrUndefined(current) });
+        }
       } else if (closing) {
+        if (tag === "a" && openAnchor !== undefined) {
+          const label = openAnchor.textParts.join("");
+          out.push({
+            type: "link",
+            url: openAnchor.href,
+            text: label.length > 0 ? label : openAnchor.href,
+            style: styleOrUndefined(openAnchor.style),
+          });
+          openAnchor = undefined;
+        }
         stack.pop();
         current = stack.length > 0 ? (stack[stack.length - 1]?.style ?? style) : style;
       } else if (tag === "a") {
         const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(token);
         const href = hrefMatch?.[1];
-        // Keep text until close via stack marker; simplified: treat as style only
         stack.push({ tag, style: current });
         if (href !== undefined && isValidLinkUrl(href)) {
-          // defer — collect following text as link in a second pass; keep simple
-          out.push({
-            type: "link",
-            url: href,
-            text: href,
-            style: styleOrUndefined(current),
-          });
+          // Collect label text until </a>; do not emit yet.
+          openAnchor = { href, style: current, textParts: [] };
         }
       } else {
         const next = { ...current };
@@ -449,9 +503,22 @@ function emitInlineHtml(
         current = next;
       }
     } else if (token.length > 0) {
-      out.push({ type: "text", text: token, style: styleOrUndefined(current) });
+      if (openAnchor !== undefined) {
+        openAnchor.textParts.push(token);
+      } else {
+        out.push({ type: "text", text: token, style: styleOrUndefined(current) });
+      }
     }
     m = INLINE_TAG_RE.exec(html);
+  }
+  if (openAnchor !== undefined) {
+    const label = openAnchor.textParts.join("");
+    out.push({
+      type: "link",
+      url: openAnchor.href,
+      text: label.length > 0 ? label : openAnchor.href,
+      style: styleOrUndefined(openAnchor.style),
+    });
   }
   if (!matched) {
     ctx.degradations.add({

@@ -126,6 +126,30 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.blocks.some((b) => b.type === "image")).toBe(true);
   });
 
+  it("uses anchor label text for inline HTML links", async () => {
+    const result = await convert(`<a href="https://example.com">Click me</a>`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    expect(rich?.type).toBe("rich_text");
+    if (rich?.type !== "rich_text") return;
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const link = section.elements.find((e) => e.type === "link");
+    expect(link?.type).toBe("link");
+    if (link?.type === "link") {
+      expect(link.url).toBe("https://example.com");
+      expect(link.text).toBe("Click me");
+    }
+  });
+
+  it("hoists public images from headings", async () => {
+    const result = await convert(`# Title ![cat](https://example.com/cat.png)`);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "image")).toBe(true);
+    expect(result.degradations.some((d) => d.nodeType === "heading")).toBe(true);
+  });
+
   it("releases budget when html emit is empty so later content fits", async () => {
     const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
     const md = `${headers}\n\n<div></div>\n\nFinal para`;
