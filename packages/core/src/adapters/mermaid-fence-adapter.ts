@@ -1,0 +1,331 @@
+import type { Code, RootContent } from "mdast";
+
+import type { Block, DataVisualizationBlock, ImageBlock, RichTextBlock } from "../blocks/types.js";
+import type { ConversionContext } from "../budget/conversion-context.js";
+import {
+  CHART_LABEL_MAX_CHARS,
+  CHART_POINTS_MAX,
+  CHART_SEGMENTS_MAX,
+  CHART_SERIES_MAX,
+  CHART_TITLE_MAX_CHARS,
+  IMAGE_ALT_MAX_CHARS,
+  IMAGE_URL_MAX_CHARS,
+} from "../constants.js";
+import type {
+  MermaidChartParser,
+  MermaidPieAst,
+  MermaidXyChartAst,
+  RenderRequest,
+  SlackUploader,
+} from "../types.js";
+
+import { truncateLabel } from "./inline.js";
+import type { Candidate, NodeAdapter } from "./node-adapter.js";
+
+export interface MermaidFenceAdapterDeps {
+  readonly pieParser: MermaidChartParser;
+  readonly xyParser: MermaidChartParser;
+}
+
+/**
+ * Mermaid fences → data_visualization / image renderer / preformatted.
+ */
+export class MermaidFenceAdapter implements NodeAdapter {
+  private readonly pieParser: MermaidChartParser;
+  private readonly xyParser: MermaidChartParser;
+
+  constructor(deps: MermaidFenceAdapterDeps) {
+    this.pieParser = deps.pieParser;
+    this.xyParser = deps.xyParser;
+  }
+
+  match(node: RootContent, _ctx: ConversionContext): boolean {
+    return node.type === "code" && (node.lang ?? "").toLowerCase() === "mermaid";
+  }
+
+  plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
+    const code = node as Code;
+    const source = code.value;
+    const kind = detectMermaidKind(source);
+    const candidates: Candidate[] = [];
+
+    if (kind === "pie") {
+      const parsed = this.pieParser.parse(source);
+      if (parsed.ok && parsed.value.kind === "pie") {
+        const block = tryPieBlock(parsed.value, ctx);
+        if (block !== undefined) {
+          candidates.push({
+            requires: ["dataVisualization"],
+            budget: { blocks: 1, chart: true },
+            emit: (): ReadonlyArray<Block> => [block],
+          });
+        } else {
+          // tryPieBlock already recorded degradations for limit overflow
+        }
+      } else if (!parsed.ok) {
+        ctx.degradations.add({
+          nodeType: "code.mermaid.pie",
+          from: "data_visualization",
+          to: "fallback",
+          reason: parsed.reason,
+          path: ctx.path,
+        });
+      }
+    } else if (kind === "xychart-beta") {
+      const parsed = this.xyParser.parse(source);
+      if (parsed.ok && parsed.value.kind === "xychart-beta") {
+        const block = tryXyBlock(parsed.value, ctx);
+        if (block !== undefined) {
+          candidates.push({
+            requires: ["dataVisualization"],
+            budget: { blocks: 1, chart: true },
+            emit: (): ReadonlyArray<Block> => [block],
+          });
+        }
+      } else if (!parsed.ok) {
+        ctx.degradations.add({
+          nodeType: "code.mermaid.xychart",
+          from: "data_visualization",
+          to: "fallback",
+          reason: parsed.reason,
+          path: ctx.path,
+        });
+      }
+    }
+
+    candidates.push({
+      budget: { blocks: 1 },
+      emit: async (emitCtx: ConversionContext): Promise<ReadonlyArray<Block>> => {
+        const rendered = await tryRenderers(source, emitCtx);
+        if (rendered !== undefined) {
+          return [rendered];
+        }
+        emitCtx.degradations.add({
+          nodeType: "code.mermaid",
+          from: kind,
+          to: "rich_text_preformatted",
+          reason: "No native chart / renderer image; emitting mermaid source",
+          path: emitCtx.path,
+        });
+        return [preformattedMermaid(source)];
+      },
+    });
+
+    return candidates;
+  }
+}
+
+function detectMermaidKind(source: string): "pie" | "xychart-beta" | "other" {
+  const first = source
+    .split(/\r?\n/)
+    .map((l) => l.replace(/%%[^\n]{0,500}/, "").trim())
+    .find((l) => l.length > 0);
+  if (first === undefined) {
+    return "other";
+  }
+  if (/^pie\b/i.test(first)) {
+    return "pie";
+  }
+  if (/^xychart-beta\b/i.test(first)) {
+    return "xychart-beta";
+  }
+  return "other";
+}
+
+function tryPieBlock(
+  ast: MermaidPieAst,
+  ctx: ConversionContext,
+): DataVisualizationBlock | undefined {
+  if (ast.segments.length > CHART_SEGMENTS_MAX) {
+    ctx.degradations.add({
+      nodeType: "code.mermaid.pie",
+      from: "data_visualization",
+      to: "fallback",
+      reason: `Pie has ${String(ast.segments.length)} segments (max ${String(CHART_SEGMENTS_MAX)})`,
+      path: ctx.path,
+    });
+    return undefined;
+  }
+  const segments = ast.segments.map((s) => {
+    const t = truncateLabel(s.label, CHART_LABEL_MAX_CHARS);
+    if (t.truncated) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid.pie",
+        from: s.label,
+        to: t.text,
+        reason: "Pie label truncated to 20 chars",
+        path: ctx.path,
+      });
+    }
+    return { label: t.text, value: s.value };
+  });
+  const titleRaw =
+    ast.title ??
+    (ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
+      ? ctx.precedingHeading
+      : "Chart");
+  return {
+    type: "data_visualization",
+    title: truncateLabel(titleRaw, CHART_TITLE_MAX_CHARS).text,
+    chart: { type: "pie", segments },
+  };
+}
+
+function tryXyBlock(
+  ast: MermaidXyChartAst,
+  ctx: ConversionContext,
+): DataVisualizationBlock | undefined {
+  const categories = ast.categories.map((c) => {
+    const t = truncateLabel(c, CHART_LABEL_MAX_CHARS);
+    if (t.truncated) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid.xychart",
+        from: c,
+        to: t.text,
+        reason: "Category label truncated to 20 chars",
+        path: ctx.path,
+      });
+    }
+    return t.text;
+  });
+
+  if (categories.length > CHART_POINTS_MAX) {
+    ctx.degradations.add({
+      nodeType: "code.mermaid.xychart",
+      from: "data_visualization",
+      to: "fallback",
+      reason: `xychart has ${String(categories.length)} points (max ${String(CHART_POINTS_MAX)})`,
+      path: ctx.path,
+    });
+    return undefined;
+  }
+
+  let chartType: "bar" | "line" = "bar";
+  let seriesValues = ast.bars;
+  if (ast.bars.length > 0 && ast.lines.length > 0) {
+    ctx.degradations.add({
+      nodeType: "code.mermaid.xychart",
+      from: "mixed bar+line",
+      to: "bar",
+      reason: "Slack charts are single-type; preferring bar",
+      path: ctx.path,
+    });
+  } else if (ast.bars.length === 0) {
+    chartType = "line";
+    seriesValues = ast.lines;
+  }
+
+  if (seriesValues.length === 0 || seriesValues.length > CHART_SERIES_MAX) {
+    ctx.degradations.add({
+      nodeType: "code.mermaid.xychart",
+      from: "data_visualization",
+      to: "fallback",
+      reason: `Invalid series count (${String(seriesValues.length)})`,
+      path: ctx.path,
+    });
+    return undefined;
+  }
+
+  const series = seriesValues.map((values, i) => ({
+    name: truncateLabel(`Series ${String(i + 1)}`, CHART_LABEL_MAX_CHARS).text,
+    data: categories.map((label, idx) => ({
+      label,
+      value: values[idx] ?? 0,
+    })),
+  }));
+
+  const titleRaw =
+    ast.title ??
+    (ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
+      ? ctx.precedingHeading
+      : "Chart");
+
+  return {
+    type: "data_visualization",
+    title: truncateLabel(titleRaw, CHART_TITLE_MAX_CHARS).text,
+    chart: {
+      type: chartType,
+      series,
+      axis_config: {
+        categories,
+        x_label:
+          ast.xLabel !== undefined
+            ? truncateLabel(ast.xLabel, CHART_TITLE_MAX_CHARS).text
+            : undefined,
+        y_label:
+          ast.yLabel !== undefined
+            ? truncateLabel(ast.yLabel, CHART_TITLE_MAX_CHARS).text
+            : undefined,
+      },
+    },
+  };
+}
+
+async function tryRenderers(
+  source: string,
+  ctx: ConversionContext,
+): Promise<ImageBlock | undefined> {
+  const req: RenderRequest = {
+    lang: "mermaid",
+    source,
+    altText: "mermaid diagram",
+  };
+  for (const renderer of ctx.config.renderers) {
+    if (!renderer.canRender(req)) {
+      continue;
+    }
+    const result = await renderer.render(req);
+    if (result === null) {
+      continue;
+    }
+    if (result.kind === "url") {
+      if (result.imageUrl.length > IMAGE_URL_MAX_CHARS) {
+        ctx.degradations.add({
+          nodeType: "code.mermaid",
+          from: "image.url",
+          to: "skip",
+          reason: "Renderer URL exceeds 3000 chars",
+          path: ctx.path,
+        });
+        continue;
+      }
+      return {
+        type: "image",
+        image_url: result.imageUrl,
+        alt_text: result.altText.slice(0, IMAGE_ALT_MAX_CHARS),
+      };
+    }
+    const uploader: SlackUploader | undefined = ctx.config.uploader;
+    if (uploader === undefined) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid",
+        from: "image.bytes",
+        to: "skip",
+        reason: "Bytes renderer requires options.uploader",
+        path: ctx.path,
+      });
+      continue;
+    }
+    const uploaded = await uploader.upload(result);
+    return {
+      type: "image",
+      alt_text: result.altText.slice(0, IMAGE_ALT_MAX_CHARS),
+      slack_file: { id: uploaded.fileId },
+    };
+  }
+  return undefined;
+}
+
+function preformattedMermaid(source: string): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_preformatted",
+        elements: [{ type: "text", text: source.length > 0 ? source : " " }],
+        border: 0,
+        language: "mermaid",
+      },
+    ],
+  };
+}

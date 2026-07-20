@@ -1,0 +1,441 @@
+import type { Emphasis, Link, LinkReference, PhrasingContent, Strong, Text } from "mdast";
+import { toString } from "mdast-util-to-string";
+
+import type {
+  RichTextEmoji,
+  RichTextInline,
+  RichTextLink,
+  RichTextStyle,
+  RichTextText,
+} from "../blocks/types.js";
+import type { ConversionContext } from "../budget/conversion-context.js";
+import { ELLIPSIS, IMAGE_URL_MAX_CHARS } from "../constants.js";
+
+const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
+
+/** Small gemoji↔Slack overlap set for shortcode → emoji element. */
+const KNOWN_SLACK_EMOJI = new Set<string>([
+  "smile",
+  "grinning",
+  "wink",
+  "blush",
+  "wave",
+  "thumbsup",
+  "thumbsdown",
+  "tada",
+  "rocket",
+  "fire",
+  "heart",
+  "eyes",
+  "thinking_face",
+  "sweat_smile",
+  "joy",
+  "sob",
+  "clap",
+  "100",
+  "white_check_mark",
+  "x",
+  "warning",
+  "bulb",
+  "memo",
+  "mag",
+  "link",
+  "gear",
+  "bug",
+  "sparkles",
+  "+1",
+  "-1",
+  "ok_hand",
+  "pray",
+  "star",
+  "zap",
+  "check",
+  "heavy_check_mark",
+]);
+
+const HTTP_URL_RE = /^(https?:|mailto:)/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
+
+export interface InlineEmitResult {
+  readonly elements: ReadonlyArray<RichTextInline>;
+  readonly hoistedImages: ReadonlyArray<{
+    readonly url: string;
+    readonly alt: string;
+    readonly title: string | undefined;
+  }>;
+}
+
+/**
+ * Convert mdast phrasing content into rich_text inline elements.
+ */
+export function emitPhrasing(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+  baseStyle: RichTextStyle = {},
+): InlineEmitResult {
+  const elements: RichTextInline[] = [];
+  const hoistedImages: InlineEmitResult["hoistedImages"][number][] = [];
+
+  for (const node of nodes) {
+    switch (node.type) {
+      case "text": {
+        elements.push(...emitTextWithEmoji(node as Text, baseStyle));
+        break;
+      }
+      case "strong": {
+        const inner = emitPhrasing((node as Strong).children, ctx, { ...baseStyle, bold: true });
+        elements.push(...inner.elements);
+        hoistedImages.push(...inner.hoistedImages);
+        break;
+      }
+      case "emphasis": {
+        const inner = emitPhrasing((node as Emphasis).children, ctx, {
+          ...baseStyle,
+          italic: true,
+        });
+        elements.push(...inner.elements);
+        hoistedImages.push(...inner.hoistedImages);
+        break;
+      }
+      case "delete": {
+        const inner = emitPhrasing(node.children, ctx, { ...baseStyle, strike: true });
+        elements.push(...inner.elements);
+        hoistedImages.push(...inner.hoistedImages);
+        break;
+      }
+      case "inlineCode": {
+        const el: RichTextText = {
+          type: "text",
+          text: node.value,
+          style: styleOrUndefined({ ...baseStyle, code: true }),
+        };
+        elements.push(el);
+        break;
+      }
+      case "break": {
+        elements.push({ type: "text", text: "\n", style: styleOrUndefined(baseStyle) });
+        break;
+      }
+      case "link": {
+        elements.push(...emitLink(node, ctx, baseStyle));
+        break;
+      }
+      case "linkReference": {
+        elements.push(...emitLinkReference(node, ctx, baseStyle));
+        break;
+      }
+      case "image": {
+        const url = node.url;
+        if (isPublicImageUrl(url)) {
+          hoistedImages.push({
+            url,
+            alt: node.alt ?? "",
+            title: node.title ?? undefined,
+          });
+          elements.push({
+            type: "link",
+            url,
+            text: node.alt && node.alt.length > 0 ? node.alt : url,
+            style: styleOrUndefined(baseStyle),
+          });
+        } else {
+          ctx.degradations.add({
+            nodeType: "image",
+            from: "image",
+            to: "link",
+            reason: "Image URL is not a public http(s) png/jpg/gif ≤3000 chars",
+            path: ctx.path,
+          });
+          elements.push({
+            type: "link",
+            url: url.length > 0 ? url : "#",
+            text: node.alt && node.alt.length > 0 ? node.alt : url,
+            style: styleOrUndefined(baseStyle),
+          });
+        }
+        break;
+      }
+      case "imageReference": {
+        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        if (def === undefined) {
+          elements.push({
+            type: "text",
+            text: node.alt ?? node.identifier,
+            style: styleOrUndefined(baseStyle),
+          });
+          break;
+        }
+        const asImage = emitPhrasing(
+          [
+            {
+              type: "image",
+              url: def.url,
+              alt: node.alt ?? undefined,
+              title: def.title ?? undefined,
+            },
+          ],
+          ctx,
+          baseStyle,
+        );
+        elements.push(...asImage.elements);
+        hoistedImages.push(...asImage.hoistedImages);
+        break;
+      }
+      case "footnoteReference": {
+        const idx = ctx.footnoteOrder.indexOf(node.identifier);
+        const n = idx >= 0 ? idx + 1 : 1;
+        elements.push({
+          type: "text",
+          text: `[${String(n)}]`,
+          style: styleOrUndefined(baseStyle),
+        });
+        break;
+      }
+      case "html": {
+        elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
+        break;
+      }
+      case "inlineMath": {
+        elements.push({
+          type: "text",
+          text: node.value,
+          style: styleOrUndefined({ ...baseStyle, code: true }),
+        });
+        ctx.degradations.add({
+          nodeType: "inlineMath",
+          from: "inlineMath",
+          to: "style.code",
+          reason: "Math rendering not configured; emitted as inline code",
+          path: ctx.path,
+        });
+        break;
+      }
+      default: {
+        const text = toString(node);
+        if (text.length > 0) {
+          elements.push({ type: "text", text, style: styleOrUndefined(baseStyle) });
+        }
+        break;
+      }
+    }
+  }
+
+  return { elements: coalesceText(elements), hoistedImages };
+}
+
+/**
+ * Plain string from phrasing (strips styles) — for headers etc.
+ */
+export function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
+  return toString({ type: "paragraph", children: nodes as PhrasingContent[] });
+}
+
+export function isPublicImageUrl(url: string): boolean {
+  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
+    return false;
+  }
+  if (!HTTP_URL_RE.test(url)) {
+    return false;
+  }
+  if (
+    /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+      url,
+    )
+  ) {
+    return false;
+  }
+  return IMAGE_EXT_RE.test(url);
+}
+
+export function truncateLabel(label: string, max: number): { text: string; truncated: boolean } {
+  if (label.length <= max) {
+    return { text: label, truncated: false };
+  }
+  return { text: `${label.slice(0, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
+}
+
+export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
+  if (
+    style.bold === true ||
+    style.italic === true ||
+    style.strike === true ||
+    style.code === true ||
+    style.underline === true
+  ) {
+    return style;
+  }
+  return undefined;
+}
+
+function emitTextWithEmoji(node: Text, style: RichTextStyle): RichTextInline[] {
+  const value = node.value;
+  const out: RichTextInline[] = [];
+  EMOJI_SHORTCODE_RE.lastIndex = 0;
+  let last = 0;
+  let match: RegExpExecArray | null = EMOJI_SHORTCODE_RE.exec(value);
+  while (match !== null) {
+    const start = match.index;
+    if (start > last) {
+      out.push({ type: "text", text: value.slice(last, start), style: styleOrUndefined(style) });
+    }
+    const name = match[1] ?? "";
+    if (KNOWN_SLACK_EMOJI.has(name)) {
+      const emoji: RichTextEmoji = { type: "emoji", name };
+      out.push(emoji);
+    } else {
+      out.push({ type: "text", text: match[0], style: styleOrUndefined(style) });
+    }
+    last = start + match[0].length;
+    match = EMOJI_SHORTCODE_RE.exec(value);
+  }
+  if (last < value.length) {
+    out.push({ type: "text", text: value.slice(last), style: styleOrUndefined(style) });
+  }
+  if (out.length === 0) {
+    out.push({ type: "text", text: value, style: styleOrUndefined(style) });
+  }
+  return out;
+}
+
+function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
+  const url = node.url;
+  const text = phrasingToPlain(node.children);
+  if (!isValidLinkUrl(url)) {
+    ctx.degradations.add({
+      nodeType: "link",
+      from: "link",
+      to: "text",
+      reason: "Invalid or oversized URL",
+      path: ctx.path,
+    });
+    const suffix = url.length > 0 ? ` (${url})` : "";
+    return [{ type: "text", text: `${text}${suffix}`, style: styleOrUndefined(style) }];
+  }
+  const link: RichTextLink = {
+    type: "link",
+    url,
+    text: text.length > 0 ? text : url,
+    style: styleOrUndefined(style),
+  };
+  return [link];
+}
+
+function emitLinkReference(
+  node: LinkReference,
+  ctx: ConversionContext,
+  style: RichTextStyle,
+): RichTextInline[] {
+  const def = ctx.definitions.get(node.identifier.toLowerCase());
+  if (def === undefined) {
+    return [
+      {
+        type: "text",
+        text: phrasingToPlain(node.children) || node.identifier,
+        style: styleOrUndefined(style),
+      },
+    ];
+  }
+  return emitLink(
+    {
+      type: "link",
+      url: def.url,
+      title: def.title ?? undefined,
+      children: node.children,
+    },
+    ctx,
+    style,
+  );
+}
+
+function isValidLinkUrl(url: string): boolean {
+  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
+    return false;
+  }
+  return HTTP_URL_RE.test(url) || url.startsWith("#") || url.startsWith("/");
+}
+
+const INLINE_TAG_RE = /<\/?(b|strong|i|em|s|del|code|br|a)(\s+[^>]{0,200})?>|[^<]+/gi;
+
+function emitInlineHtml(
+  html: string,
+  style: RichTextStyle,
+  ctx: ConversionContext,
+): RichTextInline[] {
+  const out: RichTextInline[] = [];
+  const stack: Array<{ tag: string; style: RichTextStyle }> = [];
+  let current = style;
+  INLINE_TAG_RE.lastIndex = 0;
+  let m: RegExpExecArray | null = INLINE_TAG_RE.exec(html);
+  let matched = false;
+  while (m !== null) {
+    matched = true;
+    const token = m[0];
+    if (token.startsWith("<")) {
+      const tag = (m[1] ?? "").toLowerCase();
+      const closing = token.startsWith("</");
+      if (tag === "br") {
+        out.push({ type: "text", text: "\n", style: styleOrUndefined(current) });
+      } else if (closing) {
+        stack.pop();
+        current = stack.length > 0 ? (stack[stack.length - 1]?.style ?? style) : style;
+      } else if (tag === "a") {
+        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(token);
+        const href = hrefMatch?.[1];
+        // Keep text until close via stack marker; simplified: treat as style only
+        stack.push({ tag, style: current });
+        if (href !== undefined && isValidLinkUrl(href)) {
+          // defer — collect following text as link in a second pass; keep simple
+          out.push({
+            type: "link",
+            url: href,
+            text: href,
+            style: styleOrUndefined(current),
+          });
+        }
+      } else {
+        const next = { ...current };
+        if (tag === "b" || tag === "strong") next.bold = true;
+        if (tag === "i" || tag === "em") next.italic = true;
+        if (tag === "s" || tag === "del") next.strike = true;
+        if (tag === "code") next.code = true;
+        stack.push({ tag, style: next });
+        current = next;
+      }
+    } else if (token.length > 0) {
+      out.push({ type: "text", text: token, style: styleOrUndefined(current) });
+    }
+    m = INLINE_TAG_RE.exec(html);
+  }
+  if (!matched) {
+    ctx.degradations.add({
+      nodeType: "html",
+      from: "html",
+      to: "text",
+      reason: "Unrecognized inline HTML stripped to text",
+      path: ctx.path,
+    });
+    const stripped = html.replace(/<[^>]{0,200}>/g, "");
+    if (stripped.length > 0) {
+      out.push({ type: "text", text: stripped, style: styleOrUndefined(style) });
+    }
+  }
+  return out;
+}
+
+function coalesceText(elements: ReadonlyArray<RichTextInline>): RichTextInline[] {
+  const out: RichTextInline[] = [];
+  for (const el of elements) {
+    const prev = out[out.length - 1];
+    if (
+      el.type === "text" &&
+      prev !== undefined &&
+      prev.type === "text" &&
+      JSON.stringify(prev.style) === JSON.stringify(el.style)
+    ) {
+      out[out.length - 1] = { type: "text", text: prev.text + el.text, style: prev.style };
+    } else {
+      out.push(el);
+    }
+  }
+  return out;
+}

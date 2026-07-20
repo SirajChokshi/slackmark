@@ -1,0 +1,258 @@
+import type { Definition, FootnoteDefinition, Heading, Root, RootContent } from "mdast";
+import { toString } from "mdast-util-to-string";
+
+import type { NodeAdapter } from "../adapters/node-adapter.js";
+import type { Block } from "../blocks/types.js";
+import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
+import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
+import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
+import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
+import type { AdapterRegistry } from "../registry/adapter-registry.js";
+import { MAX_BLOCKS_PER_MESSAGE } from "../constants.js";
+import type {
+  ConversionMessagesResult,
+  ConversionResult,
+  ConvertOptions,
+  MarkdownParser,
+  PlainTextRenderer,
+} from "../types.js";
+import { ConversionStrategy, OverflowMode } from "../types.js";
+
+import { resolveConfig } from "./resolve-config.js";
+
+export interface GfmToSlackConverterDeps {
+  readonly parser: MarkdownParser;
+  readonly registry: AdapterRegistry;
+  readonly assembler: MessageAssembler;
+  readonly plainText: PlainTextRenderer;
+  readonly defaultOptions: ConvertOptions;
+  /** Extra adapters already folded into registry; kept for API clarity. */
+  readonly adapters: ReadonlyArray<NodeAdapter>;
+}
+
+/**
+ * Primary public API class — stateless across concurrent convert() calls.
+ */
+export class GfmToSlackConverter {
+  private readonly parser: MarkdownParser;
+  private readonly registry: AdapterRegistry;
+  private readonly assembler: MessageAssembler;
+  private readonly plainText: PlainTextRenderer;
+  private readonly defaultOptions: ConvertOptions;
+
+  constructor(deps: GfmToSlackConverterDeps) {
+    this.parser = deps.parser;
+    this.registry = deps.registry;
+    this.assembler = deps.assembler;
+    this.plainText = deps.plainText;
+    this.defaultOptions = deps.defaultOptions;
+  }
+
+  /**
+   * Convert markdown to a single message (degrades on overflow unless options say otherwise).
+   */
+  async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
+    const multi = await this.convertToMessages(markdown, {
+      ...options,
+      overflow: options?.overflow ?? this.defaultOptions.overflow ?? "degrade",
+    });
+    const first = multi.messages[0] ?? { blocks: [], text: " " };
+    if (multi.messages.length > 1) {
+      // convert() collapses to first message when not split — already degraded inside
+    }
+    return {
+      blocks: first.blocks,
+      text: first.text,
+      degradations: multi.degradations,
+    };
+  }
+
+  /**
+   * Convert markdown into one or more messages at semantic boundaries.
+   */
+  async convertToMessages(
+    markdown: string,
+    options?: ConvertOptions,
+  ): Promise<ConversionMessagesResult> {
+    const config = resolveConfig({
+      defaults: this.defaultOptions,
+      overrides: options,
+    });
+    const degradations = new RecordingDegradationCollector();
+    // When splitting across messages, do not hard-stop emission at 50 blocks;
+    // the assembler enforces the per-message cap at semantic boundaries.
+    const budget = new StandardBudgetLedger(
+      config.overflow === OverflowMode.Split ? Number.MAX_SAFE_INTEGER : MAX_BLOCKS_PER_MESSAGE,
+    );
+
+    try {
+      if (config.strategy === ConversionStrategy.MarkdownBlock) {
+        return this.emitAsMarkdownBlocks(markdown, config, degradations, budget);
+      }
+
+      const tree = await this.parser.parse(markdown, {
+        enableMath: config.enableMath,
+        enableFrontmatter: config.enableFrontmatter,
+      });
+
+      const { definitions, footnotes, footnoteOrder } = collectRefs(tree);
+      let precedingHeading: string | undefined;
+      const emitted: Block[] = [];
+
+      let index = 0;
+      for (const node of tree.children) {
+        const ctx = new ConversionContext({
+          config,
+          budget,
+          degradations,
+          definitions,
+          footnotes,
+          footnoteOrder,
+          precedingHeading,
+          path: `root[${String(index)}]`,
+        });
+
+        if (node.type === "heading") {
+          precedingHeading = toString(node as Heading);
+        }
+
+        const blocks = await this.registry.emit(node as RootContent, ctx);
+        emitted.push(...blocks);
+        index += 1;
+      }
+
+      const footnoteEntries = footnoteOrder.map((id, i) => {
+        const def = footnotes.get(id);
+        return {
+          n: i + 1,
+          text: def !== undefined ? toString(def).trim() : id,
+        };
+      });
+      const footnoteBlocks = buildFootnoteBlocks(footnoteEntries);
+
+      const assembleCtx = new ConversionContext({
+        config,
+        budget,
+        degradations,
+        definitions,
+        footnotes,
+        footnoteOrder,
+        precedingHeading,
+        path: "assemble",
+      });
+      const messages = this.assembler.assemble(emitted, assembleCtx, footnoteBlocks);
+
+      return {
+        messages,
+        degradations: degradations.all(),
+      };
+    } catch (err) {
+      // User markdown must never throw — degrade to a single section.
+      degradations.add({
+        nodeType: "document",
+        from: "convert",
+        to: "section",
+        reason: err instanceof Error ? err.message : "Unknown conversion error",
+        path: "root",
+      });
+      const text = this.plainText.render(markdown);
+      return {
+        messages: [
+          {
+            blocks: [
+              {
+                type: "section",
+                text: { type: "mrkdwn", text: text.slice(0, 3000) },
+              },
+            ],
+            text,
+          },
+        ],
+        degradations: degradations.all(),
+      };
+    }
+  }
+
+  private emitAsMarkdownBlocks(
+    markdown: string,
+    config: ResolvedConfig,
+    degradations: RecordingDegradationCollector,
+    budget: StandardBudgetLedger,
+  ): ConversionMessagesResult {
+    const chunks = chunkMarkdown(markdown, 12_000);
+    const blocks: Block[] = [];
+    for (const chunk of chunks) {
+      if (!budget.tryReserveClaim({ blocks: 1, markdownChars: chunk.length })) {
+        degradations.add({
+          nodeType: "document",
+          from: "markdown-block",
+          to: "truncated",
+          reason: "markdown 12k cumulative budget exhausted",
+          path: "root",
+        });
+        break;
+      }
+      blocks.push({ type: "markdown", text: chunk });
+    }
+    if (!config.capabilities.markdownBlock) {
+      degradations.add({
+        nodeType: "document",
+        from: "markdown-block",
+        to: "section",
+        reason: "markdownBlock capability off; emitting section fallback",
+        path: "root",
+      });
+      const text = this.plainText.render(markdown);
+      return {
+        messages: [
+          {
+            blocks: [
+              {
+                type: "section",
+                text: { type: "mrkdwn", text: text.slice(0, 3000) },
+              },
+            ],
+            text,
+          },
+        ],
+        degradations: degradations.all(),
+      };
+    }
+    const text = this.plainText.render(markdown);
+    return {
+      messages: [{ blocks, text }],
+      degradations: degradations.all(),
+    };
+  }
+}
+
+function collectRefs(tree: Root): {
+  definitions: Map<string, Definition>;
+  footnotes: Map<string, FootnoteDefinition>;
+  footnoteOrder: string[];
+} {
+  const definitions = new Map<string, Definition>();
+  const footnotes = new Map<string, FootnoteDefinition>();
+  const footnoteOrder: string[] = [];
+  for (const node of tree.children) {
+    if (node.type === "definition") {
+      definitions.set(node.identifier.toLowerCase(), node);
+    }
+    if (node.type === "footnoteDefinition") {
+      footnotes.set(node.identifier, node);
+      footnoteOrder.push(node.identifier);
+    }
+  }
+  return { definitions, footnotes, footnoteOrder };
+}
+
+function chunkMarkdown(text: string, max: number): string[] {
+  if (text.length <= max) {
+    return [text.length > 0 ? text : " "];
+  }
+  const out: string[] = [];
+  for (let i = 0; i < text.length; i += max) {
+    out.push(text.slice(i, i + max));
+  }
+  return out;
+}

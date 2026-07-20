@@ -1,0 +1,285 @@
+import type { AlignType, RootContent, Table, TableCell as MdastTableCell } from "mdast";
+import { toString } from "mdast-util-to-string";
+
+import type {
+  Block,
+  DataTableBlock,
+  MarkdownBlock,
+  RichTextBlock,
+  TableBlock,
+  TableCell,
+  TableColumnSetting,
+} from "../blocks/types.js";
+import type { ConversionContext } from "../budget/conversion-context.js";
+import {
+  DATA_TABLE_MAX_DATA_ROWS,
+  TABLE_CELL_WRAP_THRESHOLD,
+  TABLE_MAX_COLS,
+  TABLE_PREFERRED_MAX_ROWS,
+} from "../constants.js";
+
+import { emitPhrasing } from "./inline.js";
+import type { Candidate, NodeAdapter } from "./node-adapter.js";
+
+/**
+ * GFM tables → table / data_table / markdown / ASCII fallbacks.
+ */
+export class TableAdapter implements NodeAdapter {
+  match(node: RootContent, _ctx: ConversionContext): boolean {
+    return node.type === "table";
+  }
+
+  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+    const table = node as Table;
+    const rowCount = table.children.length;
+    const colCount = table.children[0]?.children.length ?? 0;
+    const cellChars = countCellChars(table);
+
+    if (colCount > TABLE_MAX_COLS) {
+      return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
+    }
+
+    if (rowCount <= TABLE_PREFERRED_MAX_ROWS) {
+      return [
+        {
+          requires: ["tableBlock"],
+          budget: { blocks: 1, tableChars: cellChars },
+          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+            return [buildTableBlock(table, ctx)];
+          },
+        },
+        ...markdownThenAscii(table, cellChars, "tableBlock unavailable or char budget"),
+      ];
+    }
+
+    // >50 rows → data_table (≤200 data rows)
+    const dataRows = Math.max(0, rowCount - 1);
+    if (dataRows <= DATA_TABLE_MAX_DATA_ROWS) {
+      return [
+        {
+          requires: ["dataTable"],
+          budget: { blocks: 1, dataTableChars: cellChars },
+          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+            ctx.degradations.add({
+              nodeType: "table",
+              from: "table",
+              to: "data_table",
+              reason: `Table has ${String(rowCount)} rows (>${String(TABLE_PREFERRED_MAX_ROWS)}); using data_table`,
+              path: ctx.path,
+            });
+            return [buildDataTable(table, ctx)];
+          },
+        },
+        {
+          requires: ["tableBlock"],
+          budget: { blocks: 1, tableChars: cellChars },
+          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+            ctx.degradations.add({
+              nodeType: "table",
+              from: "data_table",
+              to: "table",
+              reason: "dataTable unavailable; truncating to table block capacity",
+              path: ctx.path,
+            });
+            return [buildTableBlock(truncateRows(table, TABLE_PREFERRED_MAX_ROWS), ctx)];
+          },
+        },
+        ...markdownThenAscii(table, cellChars, "native table unavailable"),
+      ];
+    }
+
+    // >200 data rows → split warning + first chunk as data_table / table
+    return [
+      {
+        requires: ["dataTable"],
+        budget: { blocks: 1, dataTableChars: cellChars },
+        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+          ctx.degradations.add({
+            nodeType: "table",
+            from: "table",
+            to: "data_table.split",
+            reason: `Table has ${String(dataRows)} data rows; emitting first ${String(DATA_TABLE_MAX_DATA_ROWS)}`,
+            path: ctx.path,
+          });
+          return [buildDataTable(truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1), ctx)];
+        },
+      },
+      ...markdownThenAscii(table, cellChars, "oversized table"),
+    ];
+  }
+}
+
+function markdownThenAscii(table: Table, cellChars: number, reason: string): Candidate[] {
+  const md = toPipeMarkdown(table);
+  return [
+    {
+      requires: ["markdownBlock"],
+      budget: { blocks: 1, markdownChars: md.length },
+      emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+        ctx.degradations.add({
+          nodeType: "table",
+          from: "native_table",
+          to: "markdown",
+          reason,
+          path: ctx.path,
+        });
+        const block: MarkdownBlock = { type: "markdown", text: md };
+        return [block];
+      },
+    },
+    {
+      budget: { blocks: 1 },
+      emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+        ctx.degradations.add({
+          nodeType: "table",
+          from: "markdown",
+          to: "ascii_preformatted",
+          reason: `${reason}; markdown unavailable (chars≈${String(cellChars)})`,
+          path: ctx.path,
+        });
+        return [asciiTableBlock(table)];
+      },
+    },
+  ];
+}
+
+function buildTableBlock(table: Table, ctx: ConversionContext): TableBlock {
+  const rows = table.children.map((row, rowIndex) =>
+    row.children.map((cell) => cellToSlack(cell, ctx, rowIndex === 0)),
+  );
+  return {
+    type: "table",
+    rows,
+    column_settings: columnSettings(table),
+  };
+}
+
+function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
+  const caption =
+    ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
+      ? ctx.precedingHeading.slice(0, 150)
+      : "Table";
+  const rows = table.children.map((row, rowIndex) =>
+    row.children.map((cell) => {
+      if (rowIndex === 0) {
+        return { type: "raw_text" as const, text: toString(cell) };
+      }
+      return cellToSlack(cell, ctx, false);
+    }),
+  );
+  return {
+    type: "data_table",
+    caption,
+    rows,
+    page_size: 5,
+    row_header_column_index: 0,
+  };
+}
+
+function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, _header: boolean): TableCell {
+  const plain = toString(cell);
+  const styled = cell.children.some(
+    (c) =>
+      c.type === "strong" ||
+      c.type === "emphasis" ||
+      c.type === "delete" ||
+      c.type === "link" ||
+      c.type === "inlineCode",
+  );
+  if (!styled) {
+    if (/^-?\d+(\.\d+)?$/.test(plain.trim())) {
+      const value = Number(plain.trim());
+      return { type: "raw_number", value, text: plain.trim() };
+    }
+    return { type: "raw_text", text: plain };
+  }
+  const inline = emitPhrasing(cell.children, ctx);
+  const rich: RichTextBlock = {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: inline.elements.length > 0 ? inline.elements : [{ type: "text", text: plain }],
+      },
+    ],
+  };
+  return rich;
+}
+
+function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> {
+  const align = table.align ?? [];
+  const colCount = table.children[0]?.children.length ?? 0;
+  const settings: Array<TableColumnSetting | null> = [];
+  for (let i = 0; i < colCount; i += 1) {
+    const a = align[i] as AlignType | null | undefined;
+    const long = table.children.some(
+      (row) =>
+        toString(row.children[i] ?? { type: "text", value: "" }).length > TABLE_CELL_WRAP_THRESHOLD,
+    );
+    const alignVal = a === "left" || a === "center" || a === "right" ? a : undefined;
+    if (alignVal === undefined && !long) {
+      settings.push(null);
+    } else {
+      settings.push({
+        align: alignVal,
+        is_wrapped: long ? true : undefined,
+      });
+    }
+  }
+  return settings;
+}
+
+function countCellChars(table: Table): number {
+  let n = 0;
+  for (const row of table.children) {
+    for (const cell of row.children) {
+      n += toString(cell).length;
+    }
+  }
+  return n;
+}
+
+function truncateRows(table: Table, maxRows: number): Table {
+  return {
+    ...table,
+    children: table.children.slice(0, maxRows),
+  };
+}
+
+function toPipeMarkdown(table: Table): string {
+  const rows = table.children.map((row) =>
+    row.children.map((c) => toString(c).replace(/\|/g, "\\|")),
+  );
+  if (rows.length === 0) {
+    return "";
+  }
+  const header = rows[0] ?? [];
+  const align = table.align ?? [];
+  const sep = header.map((_, i) => {
+    const a = align[i];
+    if (a === "center") return ":---:";
+    if (a === "right") return "---:";
+    if (a === "left") return ":---";
+    return "---";
+  });
+  const lines = [
+    `| ${header.join(" | ")} |`,
+    `| ${sep.join(" | ")} |`,
+    ...rows.slice(1).map((r) => `| ${r.join(" | ")} |`),
+  ];
+  return lines.join("\n");
+}
+
+function asciiTableBlock(table: Table): RichTextBlock {
+  const md = toPipeMarkdown(table);
+  return {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_preformatted",
+        elements: [{ type: "text", text: md.length > 0 ? md : " " }],
+        border: 0,
+      },
+    ],
+  };
+}
