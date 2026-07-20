@@ -9,7 +9,11 @@ import type {
 } from "../blocks/types.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { CONTEXT_ELEMENTS_MAX, MAX_BLOCKS_PER_MESSAGE } from "../constants.js";
+import {
+  CONTEXT_ELEMENTS_MAX,
+  MAX_BLOCKS_PER_MESSAGE,
+  MESSAGE_TEXT_SAFETY_MAX_CHARS,
+} from "../constants.js";
 import type { BudgetClaim, ConversionMessage, OverflowMode, PlainTextRenderer } from "../types.js";
 import { OverflowMode as Overflow } from "../types.js";
 
@@ -69,12 +73,7 @@ export class MessageAssembler {
     }
 
     const finalBlocks = [...clippedBody, ...notes];
-    return [
-      {
-        blocks: finalBlocks,
-        text: this.plainText.renderFromBlocks(finalBlocks),
-      },
-    ];
+    return [this.toMessage(finalBlocks, ctx)];
   }
 
   private splitMessages(
@@ -91,7 +90,7 @@ export class MessageAssembler {
         path: ctx.path,
       });
       const clipped = blocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
-      return [{ blocks: clipped, text: this.plainText.renderFromBlocks(clipped) }];
+      return [this.toMessage(clipped, ctx)];
     }
 
     const messages: ConversionMessage[] = [];
@@ -102,10 +101,7 @@ export class MessageAssembler {
       if (current.length === 0) {
         return;
       }
-      messages.push({
-        blocks: current,
-        text: this.plainText.renderFromBlocks(current),
-      });
+      messages.push(this.toMessage(current, ctx));
       current = [];
       ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
     };
@@ -141,6 +137,21 @@ export class MessageAssembler {
     }
 
     return messages.length > 0 ? messages : [{ blocks: [], text: " " }];
+  }
+
+  private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
+    const raw = this.plainText.renderFromBlocks(blocks);
+    if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+      return { blocks, text: raw };
+    }
+    ctx.degradations.add({
+      nodeType: "message",
+      from: `${String(raw.length)} text chars`,
+      to: `${String(MESSAGE_TEXT_SAFETY_MAX_CHARS)} text chars`,
+      reason: "Notification text truncated to 40k safety limit",
+      path: ctx.path,
+    });
+    return { blocks, text: raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS) };
   }
 }
 

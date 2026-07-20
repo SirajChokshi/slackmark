@@ -161,7 +161,7 @@ function tryPieBlock(
       : "Chart");
   return {
     type: "data_visualization",
-    title: truncateLabel(titleRaw, CHART_TITLE_MAX_CHARS).text,
+    title: truncateChartTitle(titleRaw, ctx, "code.mermaid.pie"),
     chart: { type: "pie", segments },
   };
 }
@@ -237,7 +237,7 @@ function tryXyBlock(
 
   return {
     type: "data_visualization",
-    title: truncateLabel(titleRaw, CHART_TITLE_MAX_CHARS).text,
+    title: truncateChartTitle(titleRaw, ctx, "code.mermaid.xychart"),
     chart: {
       type: chartType,
       series,
@@ -245,15 +245,29 @@ function tryXyBlock(
         categories,
         x_label:
           ast.xLabel !== undefined
-            ? truncateLabel(ast.xLabel, CHART_TITLE_MAX_CHARS).text
+            ? truncateChartTitle(ast.xLabel, ctx, "code.mermaid.xychart")
             : undefined,
         y_label:
           ast.yLabel !== undefined
-            ? truncateLabel(ast.yLabel, CHART_TITLE_MAX_CHARS).text
+            ? truncateChartTitle(ast.yLabel, ctx, "code.mermaid.xychart")
             : undefined,
       },
     },
   };
+}
+
+function truncateChartTitle(raw: string, ctx: ConversionContext, nodeType: string): string {
+  const t = truncateLabel(raw, CHART_TITLE_MAX_CHARS);
+  if (t.truncated) {
+    ctx.degradations.add({
+      nodeType,
+      from: raw,
+      to: t.text,
+      reason: `Chart title truncated to ${String(CHART_TITLE_MAX_CHARS)} chars`,
+      path: ctx.path,
+    });
+  }
+  return t.text;
 }
 
 async function tryRenderers(

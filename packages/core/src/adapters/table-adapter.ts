@@ -11,6 +11,7 @@ import type {
   TableColumnSetting,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import {
   DATA_TABLE_MAX_DATA_ROWS,
   TABLE_CELL_WRAP_THRESHOLD,
@@ -29,11 +30,12 @@ export class TableAdapter implements NodeAdapter {
     return node.type === "table";
   }
 
-  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+  plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const table = node as Table;
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
-    const cellChars = countCellChars(table);
+    // Match validateBlocks measurement (JSON size for rich_text cells).
+    const cellChars = countEmittedCellChars(table, ctx);
 
     if (colCount > TABLE_MAX_COLS) {
       return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
@@ -229,14 +231,22 @@ function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> 
   return settings;
 }
 
-function countCellChars(table: Table): number {
+function countEmittedCellChars(table: Table, ctx: ConversionContext): number {
+  const probe = ctx.withDegradations(new RecordingDegradationCollector());
   let n = 0;
   for (const row of table.children) {
     for (const cell of row.children) {
-      n += toString(cell).length;
+      n += slackCellCharCount(cellToSlack(cell, probe, false));
     }
   }
   return n;
+}
+
+function slackCellCharCount(cell: TableCell): number {
+  if (cell.type === "raw_text" || cell.type === "raw_number") {
+    return cell.text.length;
+  }
+  return JSON.stringify(cell).length;
 }
 
 function truncateRows(table: Table, maxRows: number): Table {
