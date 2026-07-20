@@ -135,7 +135,7 @@ export class GfmToSlackConverter {
           text: def !== undefined ? toString(def).trim() : id,
         };
       });
-      const footnoteBlocks = buildFootnoteBlocks(footnoteEntries);
+      const footnoteBlocks = buildFootnoteBlocks(footnoteEntries, degradations);
 
       const assembleCtx = new ConversionContext({
         config,

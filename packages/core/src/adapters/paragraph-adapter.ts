@@ -2,9 +2,7 @@ import type { Paragraph, RootContent } from "mdast";
 
 import type { Block, ImageBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { IMAGE_ALT_MAX_CHARS } from "../constants.js";
-
-import { countHoistableImages, emitPhrasing, isPublicImageUrl } from "./inline.js";
+import { clampImageText, countHoistableImages, emitPhrasing, isPublicImageUrl } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -32,14 +30,18 @@ export class ParagraphAdapter implements NodeAdapter {
           if (loneImage !== undefined) {
             const img = loneImage;
             if (isPublicImageUrl(img.url)) {
-              const alt = (img.alt ?? "image").slice(0, IMAGE_ALT_MAX_CHARS);
+              const altRaw = img.alt ?? "image";
+              const alt = clampImageText(altRaw.length > 0 ? altRaw : "image", emitCtx, "alt_text");
               const block: ImageBlock = {
                 type: "image",
                 image_url: img.url,
-                alt_text: alt.length > 0 ? alt : "image",
+                alt_text: alt,
                 title:
                   img.title !== null && img.title !== undefined && img.title.length > 0
-                    ? { type: "plain_text", text: img.title.slice(0, IMAGE_ALT_MAX_CHARS) }
+                    ? {
+                        type: "plain_text",
+                        text: clampImageText(img.title, emitCtx, "title"),
+                      }
                     : undefined,
               };
               return [block];
@@ -79,10 +81,10 @@ export class ParagraphAdapter implements NodeAdapter {
             blocks.push({
               type: "image",
               image_url: h.url,
-              alt_text: (h.alt.length > 0 ? h.alt : "image").slice(0, IMAGE_ALT_MAX_CHARS),
+              alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", emitCtx, "alt_text"),
               title:
                 h.title !== undefined && h.title.length > 0
-                  ? { type: "plain_text", text: h.title.slice(0, IMAGE_ALT_MAX_CHARS) }
+                  ? { type: "plain_text", text: clampImageText(h.title, emitCtx, "title") }
                   : undefined,
             });
           }

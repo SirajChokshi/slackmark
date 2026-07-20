@@ -3,9 +3,9 @@ import { toString } from "mdast-util-to-string";
 
 import type { Block, RichTextBlock, RichTextList, RichTextSection } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { IMAGE_ALT_MAX_CHARS, RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
+import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
-import { countHoistableImages, emitPhrasing } from "./inline.js";
+import { clampImageText, countHoistableImages, emitPhrasing } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -33,10 +33,10 @@ export class ListAdapter implements NodeAdapter {
             blocks.push({
               type: "image",
               image_url: h.url,
-              alt_text: (h.alt.length > 0 ? h.alt : "image").slice(0, IMAGE_ALT_MAX_CHARS),
+              alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", emitCtx, "alt_text"),
               title:
                 h.title !== undefined && h.title.length > 0
-                  ? { type: "plain_text", text: h.title.slice(0, IMAGE_ALT_MAX_CHARS) }
+                  ? { type: "plain_text", text: clampImageText(h.title, emitCtx, "title") }
                   : undefined,
             });
           }

@@ -9,7 +9,6 @@ import {
   CHART_SEGMENTS_MAX,
   CHART_SERIES_MAX,
   CHART_TITLE_MAX_CHARS,
-  IMAGE_ALT_MAX_CHARS,
   IMAGE_URL_MAX_CHARS,
 } from "../constants.js";
 import type {
@@ -20,7 +19,7 @@ import type {
   SlackUploader,
 } from "../types.js";
 
-import { truncateLabel } from "./inline.js";
+import { clampImageText, truncateLabel } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 export interface MermaidFenceAdapterDeps {
@@ -221,6 +220,17 @@ function tryXyBlock(
     return undefined;
   }
 
+  for (const [i, values] of seriesValues.entries()) {
+    if (values.length !== categories.length) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid.xychart",
+        from: `series[${String(i)}].length=${String(values.length)}`,
+        to: `categories.length=${String(categories.length)}`,
+        reason: "xychart series length mismatched categories; padded/truncated by index",
+        path: ctx.path,
+      });
+    }
+  }
   const series = seriesValues.map((values, i) => ({
     name: truncateLabel(`Series ${String(i + 1)}`, CHART_LABEL_MAX_CHARS).text,
     data: categories.map((label, idx) => ({
@@ -301,7 +311,7 @@ async function tryRenderers(
       return {
         type: "image",
         image_url: result.imageUrl,
-        alt_text: result.altText.slice(0, IMAGE_ALT_MAX_CHARS),
+        alt_text: clampImageText(result.altText, ctx, "alt_text"),
       };
     }
     const uploader: SlackUploader | undefined = ctx.config.uploader;
@@ -318,7 +328,7 @@ async function tryRenderers(
     const uploaded = await uploader.upload(result);
     return {
       type: "image",
-      alt_text: result.altText.slice(0, IMAGE_ALT_MAX_CHARS),
+      alt_text: clampImageText(result.altText, ctx, "alt_text"),
       slack_file: { id: uploaded.fileId },
     };
   }

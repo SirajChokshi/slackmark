@@ -9,7 +9,7 @@ import type {
   RichTextText,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { ELLIPSIS, IMAGE_URL_MAX_CHARS } from "../constants.js";
+import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, IMAGE_URL_MAX_CHARS } from "../constants.js";
 
 const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
 
@@ -344,6 +344,25 @@ export function truncateLabel(label: string, max: number): { text: string; trunc
     return { text: label, truncated: false };
   }
   return { text: `${label.slice(0, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
+}
+
+/** Clamp image alt/title to Slack limits and record a degradation when clipped. */
+export function clampImageText(
+  value: string,
+  ctx: ConversionContext,
+  field: "alt_text" | "title",
+): string {
+  if (value.length <= IMAGE_ALT_MAX_CHARS) {
+    return value;
+  }
+  ctx.degradations.add({
+    nodeType: "image",
+    from: field,
+    to: "truncated",
+    reason: `Image ${field} truncated to ${String(IMAGE_ALT_MAX_CHARS)} chars`,
+    path: ctx.path,
+  });
+  return value.slice(0, IMAGE_ALT_MAX_CHARS);
 }
 
 export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {

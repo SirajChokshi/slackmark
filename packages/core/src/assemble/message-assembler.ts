@@ -15,7 +15,13 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import type { BudgetClaim, ConversionMessage, OverflowMode, PlainTextRenderer } from "../types.js";
+import type {
+  BudgetClaim,
+  ConversionMessage,
+  DegradationCollector,
+  OverflowMode,
+  PlainTextRenderer,
+} from "../types.js";
 import { OverflowMode as Overflow } from "../types.js";
 
 export interface MessageAssemblerDeps {
@@ -161,6 +167,7 @@ export class MessageAssembler {
  */
 export function buildFootnoteBlocks(
   entries: ReadonlyArray<{ readonly n: number; readonly text: string }>,
+  degradations?: DegradationCollector,
 ): ReadonlyArray<Block> {
   if (entries.length === 0) {
     return [];
@@ -169,10 +176,18 @@ export function buildFootnoteBlocks(
   const elements: ContextBlockElements = [];
   for (const e of entries) {
     const note = `[${String(e.n)}] ${e.text}`;
-    elements.push({
-      type: "mrkdwn",
-      text: note.length > SECTION_TEXT_MAX_CHARS ? note.slice(0, SECTION_TEXT_MAX_CHARS) : note,
-    });
+    if (note.length > SECTION_TEXT_MAX_CHARS) {
+      degradations?.add({
+        nodeType: "footnote",
+        from: `${String(note.length)} chars`,
+        to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
+        reason: "Footnote context text truncated to 3000 chars",
+        path: "footnote",
+      });
+      elements.push({ type: "mrkdwn", text: note.slice(0, SECTION_TEXT_MAX_CHARS) });
+    } else {
+      elements.push({ type: "mrkdwn", text: note });
+    }
   }
   for (let i = 0; i < elements.length; i += CONTEXT_ELEMENTS_MAX) {
     const chunk = elements.slice(i, i + CONTEXT_ELEMENTS_MAX);

@@ -2,9 +2,9 @@ import type { Heading, RootContent } from "mdast";
 
 import type { Block, HeaderBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { HEADER_LEVEL_MAX, HEADER_TEXT_MAX_CHARS, IMAGE_ALT_MAX_CHARS } from "../constants.js";
+import { HEADER_LEVEL_MAX, HEADER_TEXT_MAX_CHARS } from "../constants.js";
 
-import { countHoistableImages, emitPhrasing, phrasingToPlain } from "./inline.js";
+import { clampImageText, countHoistableImages, emitPhrasing, phrasingToPlain } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -127,10 +127,10 @@ function emitRichHeading(heading: Heading, ctx: ConversionContext): ReadonlyArra
     blocks.push({
       type: "image",
       image_url: h.url,
-      alt_text: (h.alt.length > 0 ? h.alt : "image").slice(0, IMAGE_ALT_MAX_CHARS),
+      alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", ctx, "alt_text"),
       title:
         h.title !== undefined && h.title.length > 0
-          ? { type: "plain_text", text: h.title.slice(0, IMAGE_ALT_MAX_CHARS) }
+          ? { type: "plain_text", text: clampImageText(h.title, ctx, "title") }
           : undefined,
     });
   }
