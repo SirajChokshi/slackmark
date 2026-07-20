@@ -8,7 +8,11 @@ import { RecordingDegradationCollector } from "../budget/recording-degradation-c
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
-import { MAX_BLOCKS_PER_MESSAGE, MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../constants.js";
+import {
+  MAX_BLOCKS_PER_MESSAGE,
+  MESSAGE_TEXT_SAFETY_MAX_CHARS,
+  SECTION_TEXT_MAX_CHARS,
+} from "../constants.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
@@ -165,7 +169,7 @@ export class GfmToSlackConverter {
             blocks: [
               {
                 type: "section",
-                text: { type: "mrkdwn", text: text.slice(0, 3000) },
+                text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
               },
             ],
             text,
@@ -212,7 +216,7 @@ export class GfmToSlackConverter {
             blocks: [
               {
                 type: "section",
-                text: { type: "mrkdwn", text: text.slice(0, 3000) },
+                text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
               },
             ],
             text,
@@ -246,6 +250,20 @@ function safeNotificationText(
     path: "root",
   });
   return raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS);
+}
+
+function clampSectionFallback(text: string, degradations: DegradationCollector): string {
+  if (text.length <= SECTION_TEXT_MAX_CHARS) {
+    return text;
+  }
+  degradations.add({
+    nodeType: "section",
+    from: `${String(text.length)} chars`,
+    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
+    reason: "Section text truncated to 3000 chars",
+    path: "root",
+  });
+  return text.slice(0, SECTION_TEXT_MAX_CHARS);
 }
 
 function collectRefs(tree: Root): {

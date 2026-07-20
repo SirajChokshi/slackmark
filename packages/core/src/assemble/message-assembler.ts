@@ -13,6 +13,7 @@ import {
   CONTEXT_ELEMENTS_MAX,
   MAX_BLOCKS_PER_MESSAGE,
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
+  SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
 import type { BudgetClaim, ConversionMessage, OverflowMode, PlainTextRenderer } from "../types.js";
 import { OverflowMode as Overflow } from "../types.js";
@@ -167,9 +168,10 @@ export function buildFootnoteBlocks(
   const blocks: Block[] = [{ type: "divider" }];
   const elements: ContextBlockElements = [];
   for (const e of entries) {
+    const note = `[${String(e.n)}] ${e.text}`;
     elements.push({
       type: "mrkdwn",
-      text: `[${String(e.n)}] ${e.text}`.slice(0, 3000),
+      text: note.length > SECTION_TEXT_MAX_CHARS ? note.slice(0, SECTION_TEXT_MAX_CHARS) : note,
     });
   }
   for (let i = 0; i < elements.length; i += CONTEXT_ELEMENTS_MAX) {

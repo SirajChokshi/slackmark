@@ -57,33 +57,35 @@ export class TableAdapter implements NodeAdapter {
     // >50 rows → data_table (≤200 data rows)
     const dataRows = Math.max(0, rowCount - 1);
     if (dataRows <= DATA_TABLE_MAX_DATA_ROWS) {
+      const preferredTable = truncateRows(table, TABLE_PREFERRED_MAX_ROWS);
+      const preferredChars = countEmittedCellChars(preferredTable, ctx);
       return [
         {
           requires: ["dataTable"],
           budget: { blocks: 1, dataTableChars: cellChars },
-          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-            ctx.degradations.add({
+          emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+            emitCtx.degradations.add({
               nodeType: "table",
               from: "table",
               to: "data_table",
               reason: `Table has ${String(rowCount)} rows (>${String(TABLE_PREFERRED_MAX_ROWS)}); using data_table`,
-              path: ctx.path,
+              path: emitCtx.path,
             });
-            return [buildDataTable(table, ctx)];
+            return [buildDataTable(table, emitCtx)];
           },
         },
         {
           requires: ["tableBlock"],
-          budget: { blocks: 1, tableChars: cellChars },
-          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-            ctx.degradations.add({
+          budget: { blocks: 1, tableChars: preferredChars },
+          emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+            emitCtx.degradations.add({
               nodeType: "table",
               from: "data_table",
               to: "table",
               reason: "dataTable unavailable; truncating to table block capacity",
-              path: ctx.path,
+              path: emitCtx.path,
             });
-            return [buildTableBlock(truncateRows(table, TABLE_PREFERRED_MAX_ROWS), ctx)];
+            return [buildTableBlock(preferredTable, emitCtx)];
           },
         },
         ...markdownThenAscii(table, cellChars, "native table unavailable"),
@@ -91,19 +93,21 @@ export class TableAdapter implements NodeAdapter {
     }
 
     // >200 data rows → split warning + first chunk as data_table / table
+    const dataChunk = truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1);
+    const dataChunkChars = countEmittedCellChars(dataChunk, ctx);
     return [
       {
         requires: ["dataTable"],
-        budget: { blocks: 1, dataTableChars: cellChars },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-          ctx.degradations.add({
+        budget: { blocks: 1, dataTableChars: dataChunkChars },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          emitCtx.degradations.add({
             nodeType: "table",
             from: "table",
             to: "data_table.split",
             reason: `Table has ${String(dataRows)} data rows; emitting first ${String(DATA_TABLE_MAX_DATA_ROWS)}`,
-            path: ctx.path,
+            path: emitCtx.path,
           });
-          return [buildDataTable(truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1), ctx)];
+          return [buildDataTable(dataChunk, emitCtx)];
         },
       },
       ...markdownThenAscii(table, cellChars, "oversized table"),
