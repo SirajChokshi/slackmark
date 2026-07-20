@@ -4,7 +4,13 @@ import type { Block, HeaderBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { HEADER_LEVEL_MAX, HEADER_TEXT_MAX_CHARS } from "../constants.js";
 
-import { clampImageText, countHoistableImages, emitPhrasing, phrasingToPlain } from "./inline.js";
+import {
+  clampImageText,
+  countHoistableImages,
+  emitPhrasing,
+  phrasingNeedsMentionResolution,
+  phrasingToPlain,
+} from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -18,7 +24,7 @@ export class HeadingAdapter implements NodeAdapter {
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const heading = node as Heading;
     const hoistCount = countHoistableImages(heading.children, ctx);
-    const needsRich = headingNeedsRichText(heading);
+    const needsRich = headingNeedsRichText(heading, ctx);
 
     if (!needsRich) {
       return [
@@ -31,7 +37,14 @@ export class HeadingAdapter implements NodeAdapter {
         },
         {
           budget: { blocks: 1 },
-          emit: (): ReadonlyArray<Block> => {
+          emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+            emitCtx.degradations.add({
+              nodeType: "heading",
+              from: "header.level",
+              to: "header",
+              reason: "headerLevel capability unavailable; omitting level",
+              path: emitCtx.path,
+            });
             return emitPlainHeader(heading, false);
           },
         },
@@ -49,12 +62,15 @@ export class HeadingAdapter implements NodeAdapter {
   }
 }
 
-function headingNeedsRichText(heading: Heading): boolean {
+function headingNeedsRichText(heading: Heading, ctx: ConversionContext): boolean {
   if (heading.depth > HEADER_LEVEL_MAX) {
     return true;
   }
   const plain = phrasingToPlain(heading.children);
   if (plain.length > HEADER_TEXT_MAX_CHARS) {
+    return true;
+  }
+  if (phrasingNeedsMentionResolution(heading.children, ctx)) {
     return true;
   }
   return heading.children.some(
@@ -104,7 +120,8 @@ function emitRichHeading(heading: Heading, ctx: ConversionContext): ReadonlyArra
       nodeType: "heading",
       from: "header",
       to: "rich_text.bold",
-      reason: "Heading contains inline styles/links/images unsupported by header",
+      reason:
+        "Heading contains inline content unsupported by header (styles, links, images, or mentions)",
       path: ctx.path,
     });
   }

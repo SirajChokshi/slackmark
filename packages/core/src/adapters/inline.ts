@@ -380,6 +380,20 @@ export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefine
 
 const MENTION_RE = /@([a-zA-Z0-9._-]{1,64})|#([a-zA-Z0-9_-]{1,80})/g;
 
+/** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
+export function phrasingNeedsMentionResolution(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): boolean {
+  const resolvers = ctx.config.mentionResolvers;
+  if (resolvers?.resolveUser === undefined && resolvers?.resolveChannel === undefined) {
+    return false;
+  }
+  const plain = phrasingToPlain(nodes);
+  MENTION_RE.lastIndex = 0;
+  return MENTION_RE.test(plain);
+}
+
 function emitTextWithMentionsAndEmoji(
   node: Text,
   style: RichTextStyle,

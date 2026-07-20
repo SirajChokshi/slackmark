@@ -16,6 +16,7 @@ export class CodeFenceAdapter implements NodeAdapter {
 
   plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
     const code = node as Code;
+    const hasLang = code.lang !== null && code.lang !== undefined && code.lang.length > 0;
     return [
       {
         requires: ["preformattedLanguage"],
@@ -24,7 +25,18 @@ export class CodeFenceAdapter implements NodeAdapter {
       },
       {
         budget: { blocks: 1 },
-        emit: (): ReadonlyArray<Block> => [preformatted(code, false)],
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          if (hasLang) {
+            emitCtx.degradations.add({
+              nodeType: "code",
+              from: "preformatted.language",
+              to: "preformatted",
+              reason: "preformattedLanguage capability unavailable; omitting language",
+              path: emitCtx.path,
+            });
+          }
+          return [preformatted(code, false)];
+        },
       },
     ];
   }

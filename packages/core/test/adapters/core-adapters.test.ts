@@ -144,6 +144,37 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     );
   });
 
+  it("resolves mentions in headings via rich_text (header is plain_text only)", async () => {
+    const result = await convert("# Hello @alice", {
+      mentionResolvers: {
+        resolveUser: (handle) => (handle === "alice" ? "U123" : undefined),
+      },
+    });
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "header")).toBe(false);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "user" && e.user_id === "U123")).toBe(true);
+    expect(result.degradations.some((d) => d.nodeType === "heading")).toBe(true);
+  });
+
+  it("records degradations when headerLevel / preformattedLanguage are off", async () => {
+    const result = await convert("# Title\n\n```js\nconst x = 1;\n```", {
+      capabilityOverrides: { headerLevel: false, preformattedLanguage: false },
+    });
+    validateBlocks(result.blocks);
+    expect(
+      result.degradations.some((d) => d.nodeType === "heading" && d.reason.includes("headerLevel")),
+    ).toBe(true);
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "code" && d.reason.includes("preformattedLanguage"),
+      ),
+    ).toBe(true);
+  });
+
   it("uses anchor label text for inline HTML links", async () => {
     const result = await convert(`<a href="https://example.com">Click me</a>`);
     validateBlocks(result.blocks);
