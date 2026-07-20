@@ -7,8 +7,9 @@ pnpm workspace for **gfm-to-slack** — GitHub-Flavored Markdown → Slack Block
 | Package | Path | npm name |
 | --- | --- | --- |
 | Core library | [`packages/core`](./packages/core) | `gfm-to-slack` |
+| React renderer | [`packages/react-renderer`](./packages/react-renderer) | `gfm-to-slack-react` |
 
-Future siblings (not yet): renderer adapters, CLI.
+Future siblings (not yet): CLI.
 
 ## Scripts
 
@@ -18,7 +19,9 @@ pnpm verify   # typecheck + oxlint + oxfmt --check + layer/vi-mock checks + test
 pnpm build
 ```
 
-See [`packages/core/README.md`](./packages/core/README.md) for the library API. Lint rule mapping: [`docs/linting.md`](./docs/linting.md).
+See [`packages/core/README.md`](./packages/core/README.md) for conversion and
+[`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for
+preview rendering. Lint rule mapping: [`docs/linting.md`](./docs/linting.md).
 
 ## License
 

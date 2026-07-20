@@ -1,0 +1,533 @@
+import * as stylex from "@stylexjs/stylex";
+import type { ChangeEvent, ReactElement } from "react";
+import { assertNever } from "../assert-never.js";
+import { useBlockKitContext } from "../context.js";
+import { joinClassNames, styles } from "../styles.js";
+import type {
+  ButtonElementData,
+  ImageElementData,
+  InteractiveElementData,
+  OptionData,
+} from "../types.js";
+import { assertImageElementData, assertInteractiveElementData } from "../validation.js";
+import { RichText } from "../text/RichText.js";
+
+function safeHref(href: string | undefined): string | undefined {
+  return href !== undefined && /^(?:https?:|mailto:)/.test(href) ? href : undefined;
+}
+
+function imageSource(element: ImageElementData): string | undefined {
+  if ("image_url" in element) {
+    return element.image_url;
+  }
+  if ("url" in element.slack_file) {
+    return element.slack_file.url;
+  }
+  return undefined;
+}
+
+export interface ImageElementProps {
+  readonly className?: string | undefined;
+  readonly element: ImageElementData;
+  readonly path?: string | undefined;
+}
+
+export function ImageElement({
+  className,
+  element,
+  path = "element",
+}: ImageElementProps): ReactElement {
+  assertImageElementData(element, path);
+  const sx = stylex.props(styles.image);
+  const source = imageSource(element);
+  if (source === undefined) {
+    return (
+      <div
+        {...sx}
+        aria-label={element.alt_text}
+        className={joinClassNames(sx.className, className)}
+        role="img"
+      />
+    );
+  }
+  return (
+    <img
+      {...sx}
+      alt={element.alt_text}
+      className={joinClassNames(sx.className, className)}
+      src={source}
+    />
+  );
+}
+
+interface ActionElementProps {
+  readonly blockId?: string | undefined;
+  readonly className?: string | undefined;
+  readonly path?: string | undefined;
+}
+
+export interface ButtonElementProps extends ActionElementProps {
+  readonly element: ButtonElementData;
+}
+
+export function ButtonElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: ButtonElementProps): ReactElement {
+  assertInteractiveElementData(element, path);
+  const { onAction } = useBlockKitContext();
+  const sx = stylex.props(
+    styles.button,
+    element.style === "primary" && styles.buttonPrimary,
+    element.style === "danger" && styles.buttonDanger,
+  );
+  const action = (): void => {
+    if (element.action_id !== undefined) {
+      onAction?.({
+        actionId: element.action_id,
+        type: element.type,
+        ...(blockId === undefined ? {} : { blockId }),
+        ...(element.value === undefined ? {} : { value: element.value }),
+      });
+    }
+  };
+  const href = safeHref(element.url);
+  if (href !== undefined) {
+    return (
+      <a
+        {...sx}
+        aria-label={element.accessibility_label}
+        className={joinClassNames(sx.className, className)}
+        href={href}
+        onClick={action}
+        rel="noreferrer"
+      >
+        {element.text.text}
+      </a>
+    );
+  }
+  return (
+    <button
+      {...sx}
+      aria-label={element.accessibility_label}
+      className={joinClassNames(sx.className, className)}
+      onClick={action}
+      type="button"
+    >
+      {element.text.text}
+    </button>
+  );
+}
+
+function optionValue(option: OptionData, index: number): string {
+  return option.value ?? `${option.text.text}-${String(index)}`;
+}
+
+function isSelected(option: OptionData, selected: readonly OptionData[] | undefined): boolean {
+  return (
+    selected?.some(
+      (candidate) => candidate.value === option.value && candidate.text.text === option.text.text,
+    ) ?? false
+  );
+}
+
+interface ChoiceGroupProps extends ActionElementProps {
+  readonly element: Extract<
+    InteractiveElementData,
+    { readonly type: "checkboxes" | "radio_buttons" }
+  >;
+}
+
+export function ChoiceGroup({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: ChoiceGroupProps): ReactElement {
+  assertInteractiveElementData(element, path);
+  const { onAction } = useBlockKitContext();
+  const sx = stylex.props(styles.choiceGroup);
+  const selected =
+    element.type === "checkboxes"
+      ? element.initial_options
+      : element.initial_option === undefined
+        ? undefined
+        : [element.initial_option];
+
+  return (
+    <fieldset
+      {...sx}
+      className={joinClassNames(sx.className, className)}
+      data-element-type={element.type}
+    >
+      {element.options.map((option, index) => {
+        const value = optionValue(option, index);
+        return (
+          <label {...stylex.props(styles.choice)} key={value}>
+            <input
+              defaultChecked={isSelected(option, selected)}
+              name={element.action_id}
+              onChange={() => {
+                if (element.action_id !== undefined) {
+                  onAction?.({
+                    actionId: element.action_id,
+                    type: element.type,
+                    value,
+                    ...(blockId === undefined ? {} : { blockId }),
+                  });
+                }
+              }}
+              type={element.type === "checkboxes" ? "checkbox" : "radio"}
+              value={value}
+            />
+            <span>
+              {option.text.text}
+              {option.description === undefined ? null : (
+                <span {...stylex.props(styles.smallText)}> {option.description.text}</span>
+              )}
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function selectionOptions(
+  element: Extract<
+    InteractiveElementData,
+    { readonly type: "multi_static_select" | "static_select" }
+  >,
+): readonly OptionData[] {
+  if (element.options !== undefined) {
+    return element.options;
+  }
+  return element.option_groups?.flatMap((group) => group.options) ?? [];
+}
+
+type SelectElementData = Extract<
+  InteractiveElementData,
+  {
+    readonly type:
+      | "channels_select"
+      | "conversations_select"
+      | "external_select"
+      | "multi_channels_select"
+      | "multi_conversations_select"
+      | "multi_external_select"
+      | "multi_static_select"
+      | "multi_users_select"
+      | "overflow"
+      | "static_select"
+      | "users_select";
+  }
+>;
+
+function selectLabel(element: SelectElementData): string {
+  if ("placeholder" in element && element.placeholder !== undefined) {
+    return element.placeholder.text;
+  }
+  switch (element.type) {
+    case "users_select":
+    case "multi_users_select":
+      return "Select people";
+    case "channels_select":
+    case "multi_channels_select":
+      return "Select channels";
+    case "conversations_select":
+    case "multi_conversations_select":
+      return "Select conversations";
+    case "external_select":
+    case "multi_external_select":
+    case "multi_static_select":
+    case "overflow":
+    case "static_select":
+      return "Select an option";
+  }
+  return assertNever(element);
+}
+
+export interface SelectElementProps extends ActionElementProps {
+  readonly element: SelectElementData;
+}
+
+export function SelectElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: SelectElementProps): ReactElement {
+  assertInteractiveElementData(element, path);
+  const { onAction } = useBlockKitContext();
+  const sx = stylex.props(styles.select);
+  const isMulti = element.type.startsWith("multi_");
+  const options =
+    element.type === "static_select" || element.type === "multi_static_select"
+      ? selectionOptions(element)
+      : element.type === "overflow"
+        ? element.options
+        : [];
+  const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
+    if (element.action_id !== undefined) {
+      onAction?.({
+        actionId: element.action_id,
+        type: element.type,
+        value: event.currentTarget.value,
+        ...(blockId === undefined ? {} : { blockId }),
+      });
+    }
+  };
+
+  return (
+    <select
+      {...sx}
+      aria-label={selectLabel(element)}
+      className={joinClassNames(sx.className, className)}
+      defaultValue={isMulti ? [] : ""}
+      multiple={isMulti}
+      onChange={onChange}
+    >
+      <option disabled value="">
+        {selectLabel(element)}
+      </option>
+      {options.length === 0 ? (
+        <option value="preview">Preview option</option>
+      ) : (
+        options.map((option, index) => (
+          <option key={optionValue(option, index)} value={optionValue(option, index)}>
+            {option.text.text}
+          </option>
+        ))
+      )}
+    </select>
+  );
+}
+
+type InputElementData = Extract<
+  InteractiveElementData,
+  {
+    readonly type:
+      | "datepicker"
+      | "datetimepicker"
+      | "email_text_input"
+      | "file_input"
+      | "number_input"
+      | "plain_text_input"
+      | "rich_text_input"
+      | "timepicker"
+      | "url_text_input";
+  }
+>;
+
+export interface InputElementProps extends ActionElementProps {
+  readonly element: InputElementData;
+}
+
+export function InputElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: InputElementProps): ReactElement {
+  assertInteractiveElementData(element, path);
+  const { onAction } = useBlockKitContext();
+  const sx = stylex.props(styles.input);
+  const emit = (value: string): void => {
+    if (element.action_id !== undefined) {
+      onAction?.({
+        actionId: element.action_id,
+        type: element.type,
+        value,
+        ...(blockId === undefined ? {} : { blockId }),
+      });
+    }
+  };
+  const onChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+    emit(event.currentTarget.value);
+  };
+
+  switch (element.type) {
+    case "plain_text_input":
+      return element.multiline === true ? (
+        <textarea
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_value}
+          maxLength={element.max_length}
+          minLength={element.min_length}
+          onChange={onChange}
+          placeholder={element.placeholder?.text}
+          rows={4}
+        />
+      ) : (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_value}
+          maxLength={element.max_length}
+          minLength={element.min_length}
+          onChange={onChange}
+          placeholder={element.placeholder?.text}
+          type="text"
+        />
+      );
+    case "email_text_input":
+      return (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_value}
+          onChange={onChange}
+          placeholder={element.placeholder?.text}
+          type="email"
+        />
+      );
+    case "url_text_input":
+      return (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_value}
+          onChange={onChange}
+          placeholder={element.placeholder?.text}
+          type="url"
+        />
+      );
+    case "number_input":
+      return (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_value}
+          max={element.max_value}
+          min={element.min_value}
+          onChange={onChange}
+          placeholder={element.placeholder?.text}
+          step={element.is_decimal_allowed ? "any" : 1}
+          type="number"
+        />
+      );
+    case "datepicker":
+      return (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_date}
+          onChange={onChange}
+          type="date"
+        />
+      );
+    case "datetimepicker":
+      return (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={
+            element.initial_date_time === undefined
+              ? undefined
+              : new Date(element.initial_date_time * 1000).toISOString().slice(0, 16)
+          }
+          onChange={onChange}
+          type="datetime-local"
+        />
+      );
+    case "timepicker":
+      return (
+        <input
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          defaultValue={element.initial_time}
+          onChange={onChange}
+          type="time"
+        />
+      );
+    case "file_input":
+      return (
+        <input
+          {...sx}
+          accept={element.filetypes?.map((type) => `.${type}`).join(",")}
+          className={joinClassNames(sx.className, className)}
+          multiple={(element.max_files ?? 10) > 1}
+          onChange={(event) => {
+            emit(event.currentTarget.files?.[0]?.name ?? "");
+          }}
+          type="file"
+        />
+      );
+    case "rich_text_input":
+      return (
+        <div
+          {...sx}
+          className={joinClassNames(sx.className, className)}
+          contentEditable
+          role="textbox"
+          suppressContentEditableWarning
+        >
+          {element.initial_value === undefined ? null : (
+            <RichText block={element.initial_value} path={`${path}.initial_value`} />
+          )}
+        </div>
+      );
+  }
+  return assertNever(element);
+}
+
+export interface InteractiveElementProps extends ActionElementProps {
+  readonly element: InteractiveElementData;
+}
+
+export function InteractiveElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: InteractiveElementProps): ReactElement {
+  if (element.type === "image") {
+    return <ImageElement className={className} element={element} path={path} />;
+  }
+  assertInteractiveElementData(element, path);
+  switch (element.type) {
+    case "button":
+      return (
+        <ButtonElement blockId={blockId} className={className} element={element} path={path} />
+      );
+    case "checkboxes":
+    case "radio_buttons":
+      return <ChoiceGroup blockId={blockId} className={className} element={element} path={path} />;
+    case "channels_select":
+    case "conversations_select":
+    case "external_select":
+    case "multi_channels_select":
+    case "multi_conversations_select":
+    case "multi_external_select":
+    case "multi_static_select":
+    case "multi_users_select":
+    case "overflow":
+    case "static_select":
+    case "users_select":
+      return (
+        <SelectElement blockId={blockId} className={className} element={element} path={path} />
+      );
+    case "datepicker":
+    case "datetimepicker":
+    case "email_text_input":
+    case "file_input":
+    case "number_input":
+    case "plain_text_input":
+    case "rich_text_input":
+    case "timepicker":
+    case "url_text_input":
+      return <InputElement blockId={blockId} className={className} element={element} path={path} />;
+    case "workflow_button": {
+      const sx = stylex.props(styles.button);
+      return (
+        <button {...sx} className={joinClassNames(sx.className, className)} type="button">
+          {element.text.text}
+        </button>
+      );
+    }
+  }
+  return assertNever(element);
+}

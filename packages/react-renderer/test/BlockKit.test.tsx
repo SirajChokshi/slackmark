@@ -1,0 +1,177 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { convert } from "gfm-to-slack";
+import { describe, expect, it } from "vitest";
+import {
+  BlockKit,
+  BlockKitProvider,
+  SectionBlock,
+  type BlockKitAction,
+  type BlockKitData,
+} from "../src/index.js";
+
+describe("<BlockKit />", () => {
+  it("renders the converter's deeply readonly output directly", async () => {
+    const result = await convert("# Release **ready**\n\n- Build\n- Ship");
+
+    render(<BlockKit data={result.blocks} />);
+
+    expect(screen.getByText("Release ready")).toBeTruthy();
+    expect(screen.getByText("Build")).toBeTruthy();
+    expect(screen.getByText("Ship")).toBeTruthy();
+  });
+
+  it("renders JSON strings with mrkdwn, links, and mentions", () => {
+    const data = JSON.stringify({
+      blocks: [
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "Hello *team* — <https://example.com|open> for <@U123>",
+          },
+        },
+      ],
+    });
+
+    render(<BlockKit data={data} resolvers={{ user: (id) => (id === "U123" ? "Ada" : id) }} />);
+
+    expect(screen.getByText("team").tagName).toBe("STRONG");
+    expect(screen.getByRole("link", { name: "open" }).getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(screen.getByText("@Ada")).toBeTruthy();
+  });
+
+  it("emits typed actions from interactive elements", () => {
+    const actions: BlockKitAction[] = [];
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "actions",
+          block_id: "approval",
+          elements: [
+            {
+              type: "button",
+              action_id: "approve",
+              value: "request-42",
+              text: { type: "plain_text", text: "Approve" },
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(actions).toEqual([
+      {
+        actionId: "approve",
+        blockId: "approval",
+        type: "button",
+        value: "request-42",
+      },
+    ]);
+  });
+
+  it("renders rich text styles and resolved references", () => {
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "text", text: "Bold", style: { bold: true } },
+                { type: "text", text: " and " },
+                { type: "channel", channel_id: "C123" },
+              ],
+            },
+            {
+              type: "rich_text_list",
+              style: "ordered",
+              offset: 2,
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [{ type: "text", text: "Third" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <BlockKit data={data} resolvers={{ channel: (id) => (id === "C123" ? "general" : id) }} />,
+    );
+
+    expect(screen.getByText("Bold").tagName).toBe("SPAN");
+    expect(screen.getByText("#general")).toBeTruthy();
+    expect(screen.getByRole("list").getAttribute("start")).toBe("3");
+  });
+
+  it("renders and paginates data tables", () => {
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "data_table",
+          caption: "People",
+          page_size: 2,
+          rows: [
+            [{ type: "raw_text", text: "Name" }],
+            [{ type: "raw_text", text: "Ada" }],
+            [{ type: "raw_text", text: "Grace" }],
+            [{ type: "raw_text", text: "Linus" }],
+          ],
+        },
+      ],
+    };
+
+    render(<BlockKit data={data} />);
+    expect(screen.getByText("Ada")).toBeTruthy();
+    expect(screen.queryByText("Linus")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Linus")).toBeTruthy();
+    expect(screen.queryByText("Ada")).toBeNull();
+  });
+
+  it("marks light and dark themes without global state", () => {
+    const { rerender } = render(<BlockKit data={[{ type: "divider" }]} theme="light" />);
+    expect(screen.getByRole("article").getAttribute("data-theme")).toBe("light");
+
+    rerender(<BlockKit data={[{ type: "divider" }]} theme="dark" />);
+    expect(screen.getByRole("article").getAttribute("data-theme")).toBe("dark");
+  });
+
+  it("keeps every block component independently composable", () => {
+    render(
+      <BlockKitProvider surface="message">
+        <SectionBlock
+          block={{
+            type: "section",
+            text: { type: "plain_text", text: "Standalone section" },
+          }}
+        />
+      </BlockKitProvider>,
+    );
+
+    expect(screen.getByText("Standalone section")).toBeTruthy();
+  });
+
+  it("throws an invariant error before rendering illegal JSON", () => {
+    expect(() => {
+      render(<BlockKit data='{"blocks":[{"type":"section"}]}' />);
+    }).toThrow(/requires text or fields/);
+  });
+});

@@ -1,0 +1,15 @@
+@layer gfm-to-slack-react.base {
+  [data-block-kit-root],
+  [data-block-kit-root] *,
+  [data-block-kit-root] *::before,
+  [data-block-kit-root] *::after {
+    box-sizing: border-box;
+  }
+
+  [data-block-kit-root] button,
+  [data-block-kit-root] input,
+  [data-block-kit-root] select,
+  [data-block-kit-root] textarea {
+    font: inherit;
+  }
+}
