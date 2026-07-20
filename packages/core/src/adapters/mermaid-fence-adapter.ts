@@ -2,6 +2,7 @@ import type { Code, RootContent } from "mdast";
 
 import type { Block, DataVisualizationBlock, ImageBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import {
   CHART_LABEL_MAX_CHARS,
   CHART_POINTS_MAX,
@@ -49,47 +50,41 @@ export class MermaidFenceAdapter implements NodeAdapter {
     const kind = detectMermaidKind(source);
     const candidates: Candidate[] = [];
 
+    // Probe native chart viability with a throwaway collector so plan-time
+    // parse/limit failures are not recorded unless the native candidate emits.
+    const probeCtx = ctx.withDegradations(new RecordingDegradationCollector());
+
     if (kind === "pie") {
       const parsed = this.pieParser.parse(source);
       if (parsed.ok && parsed.value.kind === "pie") {
-        const block = tryPieBlock(parsed.value, ctx);
-        if (block !== undefined) {
+        const probe = tryPieBlock(parsed.value, probeCtx);
+        if (probe !== undefined) {
+          const ast = parsed.value;
           candidates.push({
             requires: ["dataVisualization"],
             budget: { blocks: 1, chart: true },
-            emit: (): ReadonlyArray<Block> => [block],
+            emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+              const block = tryPieBlock(ast, emitCtx);
+              return block !== undefined ? [block] : [];
+            },
           });
-        } else {
-          // tryPieBlock already recorded degradations for limit overflow
         }
-      } else if (!parsed.ok) {
-        ctx.degradations.add({
-          nodeType: "code.mermaid.pie",
-          from: "data_visualization",
-          to: "fallback",
-          reason: parsed.reason,
-          path: ctx.path,
-        });
       }
     } else if (kind === "xychart-beta") {
       const parsed = this.xyParser.parse(source);
       if (parsed.ok && parsed.value.kind === "xychart-beta") {
-        const block = tryXyBlock(parsed.value, ctx);
-        if (block !== undefined) {
+        const probe = tryXyBlock(parsed.value, probeCtx);
+        if (probe !== undefined) {
+          const ast = parsed.value;
           candidates.push({
             requires: ["dataVisualization"],
             budget: { blocks: 1, chart: true },
-            emit: (): ReadonlyArray<Block> => [block],
+            emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+              const block = tryXyBlock(ast, emitCtx);
+              return block !== undefined ? [block] : [];
+            },
           });
         }
-      } else if (!parsed.ok) {
-        ctx.degradations.add({
-          nodeType: "code.mermaid.xychart",
-          from: "data_visualization",
-          to: "fallback",
-          reason: parsed.reason,
-          path: ctx.path,
-        });
       }
     }
 

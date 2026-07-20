@@ -52,7 +52,15 @@ function emitHeading(
   const depth = heading.depth;
 
   if (depth > HEADER_LEVEL_MAX || plain.length > HEADER_TEXT_MAX_CHARS || hasStyled) {
-    if (depth <= HEADER_LEVEL_MAX && (plain.length > HEADER_TEXT_MAX_CHARS || hasStyled)) {
+    if (depth > HEADER_LEVEL_MAX) {
+      ctx.degradations.add({
+        nodeType: "heading",
+        from: `header.h${String(depth)}`,
+        to: "rich_text.bold",
+        reason: `Heading level ${String(depth)} exceeds max ${String(HEADER_LEVEL_MAX)}`,
+        path: ctx.path,
+      });
+    } else {
       ctx.degradations.add({
         nodeType: "heading",
         from: "header",

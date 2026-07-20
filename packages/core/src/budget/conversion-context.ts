@@ -85,4 +85,17 @@ export class ConversionContext {
       path: this.path,
     });
   }
+
+  withDegradations(degradations: DegradationCollector): ConversionContext {
+    return new ConversionContext({
+      config: this.config,
+      budget: this.budget,
+      degradations,
+      definitions: this.definitions,
+      footnotes: this.footnotes,
+      footnoteOrder: this.footnoteOrder,
+      precedingHeading: this.precedingHeading,
+      path: this.path,
+    });
+  }
 }

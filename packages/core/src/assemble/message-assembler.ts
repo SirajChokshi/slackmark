@@ -97,19 +97,14 @@ export class MessageAssembler {
       if (!ledger.tryReserveClaim(claim)) {
         flush();
         if (!ledger.tryReserveClaim(claim)) {
-          // Single block exceeds an empty message budget — emit alone and continue.
+          // Single block exceeds an empty message budget (e.g. oversized table) — omit.
           ctx.degradations.add({
             nodeType: "message",
             from: block.type,
-            to: "own-message",
-            reason: "Block exceeds per-message budget; placed in its own message",
+            to: "omitted",
+            reason: "Block exceeds per-message budget; omitted",
             path: ctx.path,
           });
-          messages.push({
-            blocks: [block],
-            text: this.plainText.renderFromBlocks([block]),
-          });
-          ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
           continue;
         }
       }

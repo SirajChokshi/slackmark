@@ -78,12 +78,13 @@ export class GfmToSlackConverter {
       overrides: options,
     });
     const degradations = new RecordingDegradationCollector();
-    // When splitting across messages, lift emission caps; the assembler enforces
-    // per-message block/chart/table/markdown budgets while packing messages.
+    // When splitting, lift the block + chart caps during emission; the assembler
+    // re-applies per-message budgets. Table/markdown/total char caps stay on so
+    // oversized single blocks cannot be emitted.
     const splitting = config.overflow === OverflowMode.Split;
     const budget = new StandardBudgetLedger(
       splitting ? Number.MAX_SAFE_INTEGER : MAX_BLOCKS_PER_MESSAGE,
-      { enforceResourceCaps: !splitting },
+      { enforceChartCap: !splitting },
     );
 
     try {

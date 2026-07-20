@@ -126,6 +126,28 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.blocks.some((b) => b.type === "image")).toBe(true);
   });
 
+  it("records degradation for heading levels above 4", async () => {
+    const result = await convert("##### Deep");
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(
+      result.degradations.some((d) => d.nodeType === "heading" && d.reason.includes("exceeds max")),
+    ).toBe(true);
+  });
+
+  it("keeps nested task list items in unicode fallback", async () => {
+    const result = await convert(
+      `- [ ] parent
+  - [x] child`,
+      { capabilities: "conservative" },
+    );
+    validateBlocks(result.blocks);
+    const text = JSON.stringify(result.blocks);
+    expect(text).toContain("parent");
+    expect(text).toContain("child");
+    expect(text).toContain("☑");
+  });
+
   it("reserves budget for hoisted paragraph images", async () => {
     // 49 headers (1 block each) + paragraph with text + hoisted image would be 51
     // without image budgeting; with budgeting the paragraph/image must degrade.
