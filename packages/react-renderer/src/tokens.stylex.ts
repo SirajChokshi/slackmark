@@ -5,6 +5,7 @@ type TokenName =
   | "borderStrong"
   | "codeSurface"
   | "controlBorder"
+  | "contextText"
   | "danger"
   | "dangerHover"
   | "focus"
@@ -49,9 +50,10 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   text: "#1d1c1d",
   textSecondary: "#616061",
   textFaint: "#868686",
+  contextText: "#616061",
   link: "#1264a3",
   linkHover: "#0b4c8c",
-  border: "#e2e2e2",
+  border: "#dddddd",
   borderStrong: "#b7b7b7",
   focus: "#1d9bd1",
   primary: "#007a5a",
@@ -90,9 +92,10 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   text: "#1d1c1d",
   textSecondary: "#454447",
   textFaint: "#5e5d60",
+  contextText: "#616061",
   link: "#1264a3",
   linkHover: "#0b4c8c",
-  border: "#e2e2e2",
+  border: "#dddddd",
   borderStrong: "#b7b7b7",
   focus: "#1d9bd1",
   primary: "#007a5a",
@@ -131,6 +134,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   text: "#d1d2d3",
   textSecondary: "#b9babd",
   textFaint: "#8d8e90",
+  contextText: "#ababad",
   link: "#2ba5ce",
   linkHover: "#36c5f0",
   border: "#35373b",

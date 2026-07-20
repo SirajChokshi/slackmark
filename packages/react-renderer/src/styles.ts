@@ -113,9 +113,8 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   fields: {
     display: "grid",
     columnGap: tokens.space4,
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    marginTop: tokens.space2,
-    rowGap: tokens.space2,
+    gridTemplateColumns: "repeat(2, minmax(0, calc(50% - 16px)))",
+    rowGap: 0,
   },
   accessory: {
     flexShrink: 0,
@@ -219,20 +218,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "pre",
   },
   heading: {
-    fontWeight: 700,
-    marginBlock: 0,
+    fontWeight: 900,
+    marginBlock: tokens.space1,
   },
   heading1: {
-    fontSize: "22px",
-    lineHeight: "28px",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
   },
   heading2: {
-    fontSize: "18px",
-    lineHeight: "24px",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
   },
   heading3: {
-    fontSize: "16px",
-    lineHeight: "22px",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
   },
   heading4: {
     fontSize: tokens.fontSize,
@@ -264,12 +263,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   context: {
     alignItems: "center",
-    color: tokens.textSecondary,
+    color: tokens.contextText,
     display: "flex",
     flexWrap: "wrap",
     fontSize: tokens.smallFontSize,
     gap: tokens.space2,
     lineHeight: tokens.smallLineHeight,
+    marginBlock: tokens.space1,
   },
   contextImage: {
     borderRadius: "2px",
@@ -315,7 +315,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
       default: tokens.primary,
       ":hover": tokens.primaryHover,
     },
-    borderColor: tokens.primary,
+    borderWidth: 0,
     color: "#ffffff",
   },
   buttonDanger: {

@@ -9,6 +9,7 @@ import {
   type BlockKitData,
 } from "gfm-to-slack-react";
 import { DEFAULT_JSON } from "../default-payload.js";
+import { PreviewFrame } from "./preview-frame.js";
 
 const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 
@@ -53,24 +54,7 @@ export function Playground(): ReactElement {
   const isUpdating = source !== deferredSource;
 
   return (
-    <section className="playground" aria-labelledby="playground-title">
-      <div className="playground-heading">
-        <div>
-          <p className="eyebrow">Interactive playground</p>
-          <h2 id="playground-title">Edit JSON. See Slack.</h2>
-        </div>
-        <button
-          className="quiet-button"
-          onClick={() => {
-            setSource(DEFAULT_JSON);
-            setLastAction(undefined);
-          }}
-          type="button"
-        >
-          Reset example
-        </button>
-      </div>
-
+    <section className="playground" aria-label="Block Kit playground">
       <div className="playground-grid">
         <section className="workspace-panel editor-panel" aria-label="Payload editor">
           <div className="panel-toolbar">
@@ -78,19 +62,31 @@ export function Playground(): ReactElement {
               <span className="panel-kicker">Payload</span>
               <span className="panel-caption">Block Kit JSON</span>
             </div>
-            <span
-              className={`status ${parseResult.ok ? "status-valid" : "status-error"}`}
-              role="status"
-            >
-              {isUpdating ? "Updating" : parseResult.ok ? "Valid" : "Invalid"}
-            </span>
+            <div className="panel-actions">
+              <span
+                className={`status ${parseResult.ok ? "status-valid" : "status-error"}`}
+                role="status"
+              >
+                {isUpdating ? "Updating" : parseResult.ok ? "Valid" : "Invalid"}
+              </span>
+              <button
+                className="quiet-button"
+                onClick={() => {
+                  setSource(DEFAULT_JSON);
+                  setLastAction(undefined);
+                }}
+                type="button"
+              >
+                Reset
+              </button>
+            </div>
           </div>
           <Suspense fallback={<div className="editor-loading">Loading JSON editor…</div>}>
             <CodeMirror
               aria-label="Block Kit JSON"
               basicSetup={EDITOR_SETUP}
               extensions={editorExtensions}
-              height="520px"
+              height="calc(100vh - 138px)"
               onChange={setSource}
               theme="light"
               value={source}
@@ -109,47 +105,49 @@ export function Playground(): ReactElement {
               <span className="panel-kicker">Preview</span>
               <span className="panel-caption">Desktop message</span>
             </div>
-            <span className="live-dot">
-              <span aria-hidden="true" />
-              Live
-            </span>
+            {lastAction === undefined ? (
+              <span className="live-dot">
+                <span aria-hidden="true" />
+                Live
+              </span>
+            ) : (
+              <span className="action-status" role="status">
+                Action · {lastAction}
+              </span>
+            )}
           </div>
 
           <div className="preview-canvas">
-            <article className="slack-message">
-              <div className="app-avatar" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="message-body">
-                <div className="message-meta">
-                  <strong>Blocksmith</strong>
-                  <span className="app-badge">APP</span>
-                  <span>10:42 AM</span>
+            <PreviewFrame>
+              <article className="slack-message">
+                <div className="app-avatar" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
                 </div>
-                {parseResult.ok ? (
-                  <BlockKit
-                    data={parseResult.data}
-                    onAction={(action) => {
-                      setLastAction(actionLabel(action));
-                    }}
-                  />
-                ) : (
-                  <div className="preview-empty">
-                    <span aria-hidden="true">{"{ }"}</span>
-                    <strong>Fix the JSON to restore the preview.</strong>
-                    <p>Your last valid message stays safely out of the way.</p>
+                <div className="message-body">
+                  <div className="message-meta">
+                    <strong>Your App</strong>
+                    <span className="app-badge">APP</span>
+                    <span>10:42 AM</span>
                   </div>
-                )}
-                {lastAction === undefined ? null : (
-                  <p className="action-receipt" role="status">
-                    Action received · {lastAction}
-                  </p>
-                )}
-              </div>
-            </article>
+                  {parseResult.ok ? (
+                    <BlockKit
+                      data={parseResult.data}
+                      onAction={(action) => {
+                        setLastAction(actionLabel(action));
+                      }}
+                    />
+                  ) : (
+                    <div className="preview-empty">
+                      <span aria-hidden="true">{"{ }"}</span>
+                      <strong>Fix the JSON to restore the preview.</strong>
+                    </div>
+                  )}
+                </div>
+              </article>
+            </PreviewFrame>
           </div>
         </section>
       </div>

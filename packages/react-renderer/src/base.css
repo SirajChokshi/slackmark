@@ -12,4 +12,8 @@
   [data-block-kit-root] textarea {
     font: inherit;
   }
+
+  [data-block-kit-root] > [data-block-type="section"]:not(:first-child) {
+    margin-block-start: 8px;
+  }
 }

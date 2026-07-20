@@ -1,4 +1,4 @@
-# Blocksmith demo
+# Block Kit demo
 
 Static one-page demo for `gfm-to-slack-react`, built with
 [Waku](https://waku.gg/).

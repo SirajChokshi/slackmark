@@ -8,3 +8,4 @@ coverage/
 !.env.example
 pnpm-debug.log*
 .turbo/
+**/src/pages.gen.ts
