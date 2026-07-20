@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+
+import { convert } from "../../src/index.js";
+import { validateBlocks } from "../../src/validate/validate-blocks.js";
+
+describe("core adapters", () => {
+  it("maps headings, paragraphs, lists, divider, quote", async () => {
+    const md = `# H1
+
+Hello **world** and *italic* and ~~strike~~ and \`code\`.
+
+## H2
+
+- one
+- two
+
+1. a
+2. b
+
+---
+
+> quote line
+`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "header")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "divider")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(result.text.trim().length).toBeGreaterThan(0);
+  });
+
+  it("emits emoji elements for known shortcodes", async () => {
+    const result = await convert("Hi :wave: there");
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    expect(rich?.type).toBe("rich_text");
+    if (rich?.type !== "rich_text") return;
+    const section = rich.elements[0];
+    expect(section?.type).toBe("rich_text_section");
+    if (section?.type !== "rich_text_section") return;
+    expect(section.elements.some((e) => e.type === "emoji" && e.name === "wave")).toBe(true);
+  });
+
+  it("task lists prefer markdown block", async () => {
+    const result = await convert(`- [ ] todo
+- [x] done`);
+    validateBlocks(result.blocks);
+    expect(result.blocks[0]?.type).toBe("markdown");
+    if (result.blocks[0]?.type === "markdown") {
+      expect(result.blocks[0].text).toContain("- [ ]");
+      expect(result.blocks[0].text).toContain("- [x]");
+    }
+  });
+
+  it("task lists fall back to unicode when markdownBlock off", async () => {
+    const result = await convert(`- [ ] todo`, {
+      capabilities: "conservative",
+    });
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(result.degradations.some((d) => d.to.includes("unicode"))).toBe(true);
+  });
+
+  it("admonitions get styled first line", async () => {
+    const result = await convert(`> [!NOTE]
+> Be careful`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const quote = rich.elements.find((e) => e.type === "rich_text_quote");
+    if (quote?.type !== "rich_text_quote") throw new Error("expected quote");
+    const first = quote.elements[0];
+    expect(first?.type).toBe("text");
+    if (first?.type === "text") {
+      expect(first.text).toContain("Note");
+      expect(first.style?.bold).toBe(true);
+    }
+  });
+
+  it("code fence preserves language when flagged", async () => {
+    const result = await convert("```ts\nconst x = 1;\n```");
+    validateBlocks(result.blocks);
+    const rich = result.blocks[0];
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const pre = rich.elements[0];
+    if (pre?.type !== "rich_text_preformatted") throw new Error("expected pre");
+    expect(pre.language).toBe("ts");
+  });
+
+  it("images validate public urls", async () => {
+    const ok = await convert("![cat](https://example.com/cat.png)");
+    validateBlocks(ok.blocks);
+    expect(ok.blocks.some((b) => b.type === "image")).toBe(true);
+
+    const bad = await convert("![x](http://localhost/a.png)");
+    validateBlocks(bad.blocks);
+    expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
+  });
+});

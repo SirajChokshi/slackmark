@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+
+import { MermaidPieParser } from "../../src/mermaid/mermaid-pie-parser.js";
+
+describe("MermaidPieParser", () => {
+  const parser = new MermaidPieParser();
+
+  it("parses title, showData, and quoted entries", () => {
+    const src = `pie showData title Pets
+"Dogs" : 386
+"Cats" : 85.5
+"Rats" : 15
+`;
+    const result = parser.parse(src);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.kind).toBe("pie");
+    if (result.value.kind !== "pie") return;
+    expect(result.value.title).toBe("Pets");
+    expect(result.value.showData).toBe(true);
+    expect(result.value.segments).toEqual([
+      { label: "Dogs", value: 386 },
+      { label: "Cats", value: 85.5 },
+      { label: "Rats", value: 15 },
+    ]);
+  });
+
+  it("ignores %% comments", () => {
+    const src = `pie
+%% ignored
+"A" : 1
+`;
+    const result = parser.parse(src);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    if (result.value.kind !== "pie") return;
+    expect(result.value.segments).toHaveLength(1);
+  });
+
+  it("rejects non-positive values", () => {
+    const result = parser.parse(`pie\n"A" : 0\n`);
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects negative values", () => {
+    const result = parser.parse(`pie\n"A" : -3\n`);
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects non-pie headers", () => {
+    expect(parser.parse("flowchart TD").ok).toBe(false);
+  });
+});

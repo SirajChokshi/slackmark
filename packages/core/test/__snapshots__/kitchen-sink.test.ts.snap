@@ -1,0 +1,438 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`kitchen sink snapshot > converts comprehensively 1`] = `
+{
+  "blocks": [
+    {
+      "level": 1,
+      "text": {
+        "text": "Kitchen Sink",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "elements": [
+        {
+          "elements": [
+            {
+              "style": undefined,
+              "text": "Intro with ",
+              "type": "text",
+            },
+            {
+              "style": {
+                "bold": true,
+              },
+              "text": "bold",
+              "type": "text",
+            },
+            {
+              "style": undefined,
+              "text": ", ",
+              "type": "text",
+            },
+            {
+              "style": {
+                "italic": true,
+              },
+              "text": "italic",
+              "type": "text",
+            },
+            {
+              "style": undefined,
+              "text": ", ",
+              "type": "text",
+            },
+            {
+              "style": {
+                "strike": true,
+              },
+              "text": "strike",
+              "type": "text",
+            },
+            {
+              "style": undefined,
+              "text": ", ",
+              "type": "text",
+            },
+            {
+              "style": {
+                "code": true,
+              },
+              "text": "code",
+              "type": "text",
+            },
+            {
+              "style": undefined,
+              "text": ", ",
+              "type": "text",
+            },
+            {
+              "style": undefined,
+              "text": "link",
+              "type": "link",
+              "url": "https://example.com",
+            },
+            {
+              "style": undefined,
+              "text": ", and ",
+              "type": "text",
+            },
+            {
+              "name": "tada",
+              "type": "emoji",
+            },
+            {
+              "style": undefined,
+              "text": ".",
+              "type": "text",
+            },
+          ],
+          "type": "rich_text_section",
+        },
+      ],
+      "type": "rich_text",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Tasks",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "text": "- [ ] open
+- [x] closed",
+      "type": "markdown",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "List",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "elements": [
+        {
+          "elements": [
+            {
+              "elements": [
+                {
+                  "style": undefined,
+                  "text": "first",
+                  "type": "text",
+                },
+              ],
+              "type": "rich_text_section",
+            },
+            {
+              "elements": [
+                {
+                  "style": undefined,
+                  "text": "second",
+                  "type": "text",
+                },
+              ],
+              "type": "rich_text_section",
+            },
+          ],
+          "indent": 0,
+          "offset": undefined,
+          "style": "ordered",
+          "type": "rich_text_list",
+        },
+        {
+          "elements": [
+            {
+              "elements": [
+                {
+                  "style": undefined,
+                  "text": "nested",
+                  "type": "text",
+                },
+              ],
+              "type": "rich_text_section",
+            },
+          ],
+          "indent": 1,
+          "offset": undefined,
+          "style": "bullet",
+          "type": "rich_text_list",
+        },
+      ],
+      "type": "rich_text",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Quote",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "elements": [
+        {
+          "border": 0,
+          "elements": [
+            {
+              "style": {
+                "bold": true,
+              },
+              "text": "⚠️Warning
+",
+              "type": "text",
+            },
+            {
+              "text": "
+",
+              "type": "text",
+            },
+            {
+              "style": undefined,
+              "text": "Watch out",
+              "type": "text",
+            },
+          ],
+          "type": "rich_text_quote",
+        },
+      ],
+      "type": "rich_text",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Table",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "column_settings": [
+        {
+          "align": "left",
+          "is_wrapped": undefined,
+        },
+        {
+          "align": "right",
+          "is_wrapped": undefined,
+        },
+      ],
+      "rows": [
+        [
+          {
+            "text": "Name",
+            "type": "raw_text",
+          },
+          {
+            "text": "Score",
+            "type": "raw_text",
+          },
+        ],
+        [
+          {
+            "text": "Ada",
+            "type": "raw_text",
+          },
+          {
+            "text": "10",
+            "type": "raw_number",
+            "value": 10,
+          },
+        ],
+        [
+          {
+            "text": "Bob",
+            "type": "raw_text",
+          },
+          {
+            "elements": [
+              {
+                "elements": [
+                  {
+                    "style": {
+                      "bold": true,
+                    },
+                    "text": "9",
+                    "type": "text",
+                  },
+                ],
+                "type": "rich_text_section",
+              },
+            ],
+            "type": "rich_text",
+          },
+        ],
+      ],
+      "type": "table",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Code",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "elements": [
+        {
+          "border": 0,
+          "elements": [
+            {
+              "text": "print("hi")",
+              "type": "text",
+            },
+          ],
+          "language": "python",
+          "type": "rich_text_preformatted",
+        },
+      ],
+      "type": "rich_text",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Chart",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "chart": {
+        "segments": [
+          {
+            "label": "A",
+            "value": 60,
+          },
+          {
+            "label": "B",
+            "value": 40,
+          },
+        ],
+        "type": "pie",
+      },
+      "title": "Share",
+      "type": "data_visualization",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Diagram",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "elements": [
+        {
+          "border": 0,
+          "elements": [
+            {
+              "text": "flowchart LR
+  A-->B",
+              "type": "text",
+            },
+          ],
+          "language": "mermaid",
+          "type": "rich_text_preformatted",
+        },
+      ],
+      "type": "rich_text",
+    },
+    {
+      "level": 2,
+      "text": {
+        "text": "Image",
+        "type": "plain_text",
+      },
+      "type": "header",
+    },
+    {
+      "alt_text": "Cat",
+      "image_url": "https://example.com/cat.png",
+      "title": undefined,
+      "type": "image",
+    },
+    {
+      "type": "divider",
+    },
+    {
+      "elements": [
+        {
+          "elements": [
+            {
+              "style": undefined,
+              "text": "Footnote ref[1]",
+              "type": "text",
+            },
+          ],
+          "type": "rich_text_section",
+        },
+      ],
+      "type": "rich_text",
+    },
+    {
+      "type": "divider",
+    },
+    {
+      "elements": [
+        {
+          "text": "[1] Footnote body.",
+          "type": "mrkdwn",
+        },
+      ],
+      "type": "context",
+    },
+  ],
+  "degradations": [
+    {
+      "from": "frontmatter",
+      "nodeType": "yaml",
+      "path": "root[0]",
+      "reason": "Frontmatter skipped by default",
+      "to": "skip",
+    },
+    {
+      "from": "other",
+      "nodeType": "code.mermaid",
+      "path": "root[16]",
+      "reason": "No native chart / renderer image; emitting mermaid source",
+      "to": "rich_text_preformatted",
+    },
+  ],
+  "text": "Kitchen Sink
+Intro with bold, italic, strike, code, link, and :tada:.
+Tasks
+- [ ] open - [x] closed
+List
+• first
+• second
+• nested
+Quote
+⚠️Warning
+
+Watch out
+Table
+Name | Score
+Ada | 10
+Bob | 9
+Code
+print("hi")
+Chart
+Share
+Diagram
+flowchart LR
+  A-->B
+Image
+Cat
+---
+Footnote ref[1]
+---
+[1] Footnote body.",
+}
+`;
