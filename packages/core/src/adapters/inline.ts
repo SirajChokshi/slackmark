@@ -127,7 +127,7 @@ export function emitPhrasing(
 
     switch (node.type) {
       case "text": {
-        elements.push(...emitTextWithEmoji(node as Text, baseStyle));
+        elements.push(...emitTextWithMentionsAndEmoji(node as Text, baseStyle, ctx));
         break;
       }
       case "strong": {
@@ -359,8 +359,62 @@ export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefine
   return undefined;
 }
 
-function emitTextWithEmoji(node: Text, style: RichTextStyle): RichTextInline[] {
+const MENTION_RE = /@([a-zA-Z0-9._-]{1,64})|#([a-zA-Z0-9_-]{1,80})/g;
+
+function emitTextWithMentionsAndEmoji(
+  node: Text,
+  style: RichTextStyle,
+  ctx: ConversionContext,
+): RichTextInline[] {
+  const resolvers = ctx.config.mentionResolvers;
+  const canUser = resolvers?.resolveUser !== undefined;
+  const canChannel = resolvers?.resolveChannel !== undefined;
+  if (!canUser && !canChannel) {
+    return emitTextWithEmoji(node.value, style);
+  }
+
   const value = node.value;
+  const out: RichTextInline[] = [];
+  MENTION_RE.lastIndex = 0;
+  let last = 0;
+  let match: RegExpExecArray | null = MENTION_RE.exec(value);
+  while (match !== null) {
+    const start = match.index;
+    if (start > last) {
+      out.push(...emitTextWithEmoji(value.slice(last, start), style));
+    }
+    const userHandle = match[1];
+    const channelName = match[2];
+    if (userHandle !== undefined && canUser) {
+      const userId = resolvers.resolveUser?.(userHandle);
+      if (userId !== undefined && userId.length > 0) {
+        out.push({ type: "user", user_id: userId, style: styleOrUndefined(style) });
+      } else {
+        out.push(...emitTextWithEmoji(match[0], style));
+      }
+    } else if (channelName !== undefined && canChannel) {
+      const channelId = resolvers.resolveChannel?.(channelName);
+      if (channelId !== undefined && channelId.length > 0) {
+        out.push({ type: "channel", channel_id: channelId, style: styleOrUndefined(style) });
+      } else {
+        out.push(...emitTextWithEmoji(match[0], style));
+      }
+    } else {
+      out.push(...emitTextWithEmoji(match[0], style));
+    }
+    last = start + match[0].length;
+    match = MENTION_RE.exec(value);
+  }
+  if (last < value.length) {
+    out.push(...emitTextWithEmoji(value.slice(last), style));
+  }
+  if (out.length === 0) {
+    out.push(...emitTextWithEmoji(value, style));
+  }
+  return out;
+}
+
+function emitTextWithEmoji(value: string, style: RichTextStyle): RichTextInline[] {
   const out: RichTextInline[] = [];
   EMOJI_SHORTCODE_RE.lastIndex = 0;
   let last = 0;

@@ -157,10 +157,20 @@ function buildTableBlock(table: Table, ctx: ConversionContext): TableBlock {
 }
 
 function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
-  const caption =
+  const captionRaw =
     ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
-      ? ctx.precedingHeading.slice(0, 150)
+      ? ctx.precedingHeading
       : "Table";
+  const caption = captionRaw.slice(0, 150);
+  if (captionRaw.length > 150) {
+    ctx.degradations.add({
+      nodeType: "table",
+      from: "data_table.caption",
+      to: "truncated",
+      reason: "data_table caption truncated to 150 chars",
+      path: ctx.path,
+    });
+  }
   const rows = table.children.map((row, rowIndex) =>
     row.children.map((cell) => {
       if (rowIndex === 0) {

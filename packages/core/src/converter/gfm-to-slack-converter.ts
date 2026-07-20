@@ -8,11 +8,12 @@ import { RecordingDegradationCollector } from "../budget/recording-degradation-c
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
-import { MAX_BLOCKS_PER_MESSAGE } from "../constants.js";
+import { MAX_BLOCKS_PER_MESSAGE, MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../constants.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
   ConvertOptions,
+  DegradationCollector,
   MarkdownParser,
   PlainTextRenderer,
 } from "../types.js";
@@ -157,7 +158,7 @@ export class GfmToSlackConverter {
         reason: err instanceof Error ? err.message : "Unknown conversion error",
         path: "root",
       });
-      const text = this.plainText.render(markdown);
+      const text = safeNotificationText(this.plainText, markdown, degradations);
       return {
         messages: [
           {
@@ -204,7 +205,7 @@ export class GfmToSlackConverter {
         reason: "markdownBlock capability off; emitting section fallback",
         path: "root",
       });
-      const text = this.plainText.render(markdown);
+      const text = safeNotificationText(this.plainText, markdown, degradations);
       return {
         messages: [
           {
@@ -220,12 +221,31 @@ export class GfmToSlackConverter {
         degradations: degradations.all(),
       };
     }
-    const text = this.plainText.render(markdown);
+    const text = safeNotificationText(this.plainText, markdown, degradations);
     return {
       messages: [{ blocks, text }],
       degradations: degradations.all(),
     };
   }
+}
+
+function safeNotificationText(
+  plainText: PlainTextRenderer,
+  markdown: string,
+  degradations: DegradationCollector,
+): string {
+  const raw = plainText.render(markdown);
+  if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+    return raw;
+  }
+  degradations.add({
+    nodeType: "message",
+    from: `${String(raw.length)} text chars`,
+    to: `${String(MESSAGE_TEXT_SAFETY_MAX_CHARS)} text chars`,
+    reason: "Notification text truncated to 40k safety limit",
+    path: "root",
+  });
+  return raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS);
 }
 
 function collectRefs(tree: Root): {

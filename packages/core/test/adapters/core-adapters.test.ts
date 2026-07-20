@@ -126,6 +126,24 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.blocks.some((b) => b.type === "image")).toBe(true);
   });
 
+  it("applies mentionResolvers for @user and #channel", async () => {
+    const result = await convert("Hi @alice and #general", {
+      mentionResolvers: {
+        resolveUser: (handle) => (handle === "alice" ? "U123" : undefined),
+        resolveChannel: (name) => (name === "general" ? "C456" : undefined),
+      },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "user" && e.user_id === "U123")).toBe(true);
+    expect(section.elements.some((e) => e.type === "channel" && e.channel_id === "C456")).toBe(
+      true,
+    );
+  });
+
   it("uses anchor label text for inline HTML links", async () => {
     const result = await convert(`<a href="https://example.com">Click me</a>`);
     validateBlocks(result.blocks);
