@@ -1,0 +1,19 @@
+# https://docs.zizmor.sh/configuration/
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin
+  excessive-permissions:
+    config:
+      ignore:
+        # Scorecard template uses workflow-level read-all; jobs tighten further.
+        - scorecard.yml
+  use-trusted-publishing:
+    ignore:
+      # pkg.pr.new preview publishes — not npmjs.org trusted publishing.
+      - preview.yml
+  adhoc-packages:
+    ignore:
+      # Intentional: bump runner npm CLI to the trusted-publishing floor.
+      - release.yml
