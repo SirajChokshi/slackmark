@@ -2,7 +2,11 @@ import type { Html, RootContent } from "mdast";
 
 import type { Block, ContainerBlock, SectionBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { CONTAINER_CHILDREN_MAX, CONTAINER_TITLE_MAX_CHARS } from "../constants.js";
+import {
+  CONTAINER_CHILDREN_MAX,
+  CONTAINER_TITLE_MAX_CHARS,
+  SECTION_TEXT_MAX_CHARS,
+} from "../constants.js";
 
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
@@ -27,19 +31,19 @@ export class HtmlBlockAdapter implements NodeAdapter {
         {
           requires: ["containerBlock"],
           budget: { blocks: 1 },
-          emit: (_ctx: ConversionContext): ReadonlyArray<Block> => {
+          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
             const child: SectionBlock = {
               type: "section",
               text: {
                 type: "mrkdwn",
-                text: body.length > 0 ? body.slice(0, 3000) : " ",
+                text: clampSectionText(body.length > 0 ? body : " ", ctx, "html.details.body"),
               },
             };
             const block: ContainerBlock = {
               type: "container",
               title: {
                 type: "plain_text",
-                text: (title.length > 0 ? title : "Details").slice(0, CONTAINER_TITLE_MAX_CHARS),
+                text: clampContainerTitle(title.length > 0 ? title : "Details", ctx),
               },
               child_blocks: [child].slice(0, CONTAINER_CHILDREN_MAX),
               is_collapsible: true,
@@ -62,7 +66,7 @@ export class HtmlBlockAdapter implements NodeAdapter {
                 type: "section",
                 text: {
                   type: "mrkdwn",
-                  text: `*${title}*\n${body}`.slice(0, 3000),
+                  text: clampSectionText(`*${title}*\n${body}`, ctx, "html.details.section"),
                 },
               },
             ];
@@ -89,7 +93,7 @@ export class HtmlBlockAdapter implements NodeAdapter {
           return [
             {
               type: "section",
-              text: { type: "mrkdwn", text: text.slice(0, 3000) },
+              text: { type: "mrkdwn", text: clampSectionText(text, ctx, "html.section") },
             },
           ];
         },
@@ -100,4 +104,32 @@ export class HtmlBlockAdapter implements NodeAdapter {
 
 function stripTags(html: string): string {
   return html.replace(/<[^>]{0,200}>/g, "");
+}
+
+function clampSectionText(text: string, ctx: ConversionContext, nodeType: string): string {
+  if (text.length <= SECTION_TEXT_MAX_CHARS) {
+    return text;
+  }
+  ctx.degradations.add({
+    nodeType,
+    from: `${String(text.length)} chars`,
+    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
+    reason: "Section text truncated to 3000 chars",
+    path: ctx.path,
+  });
+  return text.slice(0, SECTION_TEXT_MAX_CHARS);
+}
+
+function clampContainerTitle(text: string, ctx: ConversionContext): string {
+  if (text.length <= CONTAINER_TITLE_MAX_CHARS) {
+    return text;
+  }
+  ctx.degradations.add({
+    nodeType: "html.details",
+    from: "container.title",
+    to: "truncated",
+    reason: `Container title truncated to ${String(CONTAINER_TITLE_MAX_CHARS)} chars`,
+    path: ctx.path,
+  });
+  return text.slice(0, CONTAINER_TITLE_MAX_CHARS);
 }

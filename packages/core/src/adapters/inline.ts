@@ -9,7 +9,7 @@ import type {
   RichTextText,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { ELLIPSIS, IMAGE_URL_MAX_CHARS } from "../constants.js";
+import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, IMAGE_URL_MAX_CHARS } from "../constants.js";
 
 const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
 
@@ -75,11 +75,59 @@ export function emitPhrasing(
 ): InlineEmitResult {
   const elements: RichTextInline[] = [];
   const hoistedImages: InlineEmitResult["hoistedImages"][number][] = [];
+  // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
+  let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+
+  const flushPendingAnchor = (): void => {
+    if (pendingAnchor === undefined) {
+      return;
+    }
+    const label = pendingAnchor.textParts.join("");
+    elements.push({
+      type: "link",
+      url: pendingAnchor.href,
+      text: label.length > 0 ? label : pendingAnchor.href,
+      style: styleOrUndefined(pendingAnchor.style),
+    });
+    pendingAnchor = undefined;
+  };
 
   for (const node of nodes) {
+    if (pendingAnchor !== undefined) {
+      if (node.type === "html" && /^<\/a\s*>$/i.test(node.value.trim())) {
+        flushPendingAnchor();
+        continue;
+      }
+      if (node.type === "text") {
+        pendingAnchor.textParts.push(node.value);
+        continue;
+      }
+      if (node.type === "break") {
+        pendingAnchor.textParts.push("\n");
+        continue;
+      }
+      pendingAnchor.textParts.push(toString(node));
+      continue;
+    }
+
+    if (node.type === "html") {
+      const trimmed = node.value.trim();
+      const openOnly = /^<a\b([^>]{0,500})>\s*$/i.exec(trimmed);
+      if (openOnly !== null) {
+        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
+        const href = hrefMatch?.[1];
+        if (href !== undefined && isValidLinkUrl(href)) {
+          pendingAnchor = { href, style: baseStyle, textParts: [] };
+          continue;
+        }
+      }
+      elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
+      continue;
+    }
+
     switch (node.type) {
       case "text": {
-        elements.push(...emitTextWithEmoji(node as Text, baseStyle));
+        elements.push(...emitTextWithMentionsAndEmoji(node as Text, baseStyle, ctx));
         break;
       }
       case "strong": {
@@ -191,10 +239,6 @@ export function emitPhrasing(
         });
         break;
       }
-      case "html": {
-        elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
-        break;
-      }
       case "inlineMath": {
         elements.push({
           type: "text",
@@ -220,6 +264,7 @@ export function emitPhrasing(
     }
   }
 
+  flushPendingAnchor();
   return { elements: coalesceText(elements), hoistedImages };
 }
 
@@ -247,11 +292,77 @@ export function isPublicImageUrl(url: string): boolean {
   return IMAGE_EXT_RE.test(url);
 }
 
+/**
+ * Count images that {@link emitPhrasing} would hoist into separate image blocks.
+ */
+export function countHoistableImages(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): number {
+  let count = 0;
+  for (const node of nodes) {
+    switch (node.type) {
+      case "image": {
+        if (isPublicImageUrl(node.url)) {
+          count += 1;
+        }
+        break;
+      }
+      case "imageReference": {
+        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        if (def !== undefined && isPublicImageUrl(def.url)) {
+          count += 1;
+        }
+        break;
+      }
+      case "strong":
+      case "emphasis":
+      case "delete": {
+        count += countHoistableImages(node.children, ctx);
+        break;
+      }
+      case "text":
+      case "inlineCode":
+      case "break":
+      case "link":
+      case "linkReference":
+      case "footnoteReference":
+      case "html":
+      case "inlineMath":
+        break;
+      default: {
+        // Other phrasing (e.g. extensions) cannot hoist images.
+        break;
+      }
+    }
+  }
+  return count;
+}
+
 export function truncateLabel(label: string, max: number): { text: string; truncated: boolean } {
   if (label.length <= max) {
     return { text: label, truncated: false };
   }
   return { text: `${label.slice(0, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
+}
+
+/** Clamp image alt/title to Slack limits and record a degradation when clipped. */
+export function clampImageText(
+  value: string,
+  ctx: ConversionContext,
+  field: "alt_text" | "title",
+): string {
+  if (value.length <= IMAGE_ALT_MAX_CHARS) {
+    return value;
+  }
+  ctx.degradations.add({
+    nodeType: "image",
+    from: field,
+    to: "truncated",
+    reason: `Image ${field} truncated to ${String(IMAGE_ALT_MAX_CHARS)} chars`,
+    path: ctx.path,
+  });
+  return value.slice(0, IMAGE_ALT_MAX_CHARS);
 }
 
 export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
@@ -267,8 +378,78 @@ export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefine
   return undefined;
 }
 
-function emitTextWithEmoji(node: Text, style: RichTextStyle): RichTextInline[] {
+// Require a non-identifier boundary so emails like user@example.com are not mentions.
+const MENTION_RE =
+  /(?<![A-Za-z0-9._-])@([a-zA-Z0-9._-]{1,64})|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
+
+/** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
+export function phrasingNeedsMentionResolution(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): boolean {
+  const resolvers = ctx.config.mentionResolvers;
+  if (resolvers?.resolveUser === undefined && resolvers?.resolveChannel === undefined) {
+    return false;
+  }
+  const plain = phrasingToPlain(nodes);
+  MENTION_RE.lastIndex = 0;
+  return MENTION_RE.test(plain);
+}
+
+function emitTextWithMentionsAndEmoji(
+  node: Text,
+  style: RichTextStyle,
+  ctx: ConversionContext,
+): RichTextInline[] {
+  const resolvers = ctx.config.mentionResolvers;
+  const canUser = resolvers?.resolveUser !== undefined;
+  const canChannel = resolvers?.resolveChannel !== undefined;
+  if (!canUser && !canChannel) {
+    return emitTextWithEmoji(node.value, style);
+  }
+
   const value = node.value;
+  const out: RichTextInline[] = [];
+  MENTION_RE.lastIndex = 0;
+  let last = 0;
+  let match: RegExpExecArray | null = MENTION_RE.exec(value);
+  while (match !== null) {
+    const start = match.index;
+    if (start > last) {
+      out.push(...emitTextWithEmoji(value.slice(last, start), style));
+    }
+    const userHandle = match[1];
+    const channelName = match[2];
+    if (userHandle !== undefined && canUser) {
+      const userId = resolvers.resolveUser?.(userHandle);
+      if (userId !== undefined && userId.length > 0) {
+        out.push({ type: "user", user_id: userId, style: styleOrUndefined(style) });
+      } else {
+        out.push(...emitTextWithEmoji(match[0], style));
+      }
+    } else if (channelName !== undefined && canChannel) {
+      const channelId = resolvers.resolveChannel?.(channelName);
+      if (channelId !== undefined && channelId.length > 0) {
+        out.push({ type: "channel", channel_id: channelId, style: styleOrUndefined(style) });
+      } else {
+        out.push(...emitTextWithEmoji(match[0], style));
+      }
+    } else {
+      out.push(...emitTextWithEmoji(match[0], style));
+    }
+    last = start + match[0].length;
+    match = MENTION_RE.exec(value);
+  }
+  if (last < value.length) {
+    out.push(...emitTextWithEmoji(value.slice(last), style));
+  }
+  if (out.length === 0) {
+    out.push(...emitTextWithEmoji(value, style));
+  }
+  return out;
+}
+
+function emitTextWithEmoji(value: string, style: RichTextStyle): RichTextInline[] {
   const out: RichTextInline[] = [];
   EMOJI_SHORTCODE_RE.lastIndex = 0;
   let last = 0;
@@ -364,6 +545,7 @@ function emitInlineHtml(
   const out: RichTextInline[] = [];
   const stack: Array<{ tag: string; style: RichTextStyle }> = [];
   let current = style;
+  let openAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
   INLINE_TAG_RE.lastIndex = 0;
   let m: RegExpExecArray | null = INLINE_TAG_RE.exec(html);
   let matched = false;
@@ -374,23 +556,31 @@ function emitInlineHtml(
       const tag = (m[1] ?? "").toLowerCase();
       const closing = token.startsWith("</");
       if (tag === "br") {
-        out.push({ type: "text", text: "\n", style: styleOrUndefined(current) });
+        if (openAnchor !== undefined) {
+          openAnchor.textParts.push("\n");
+        } else {
+          out.push({ type: "text", text: "\n", style: styleOrUndefined(current) });
+        }
       } else if (closing) {
+        if (tag === "a" && openAnchor !== undefined) {
+          const label = openAnchor.textParts.join("");
+          out.push({
+            type: "link",
+            url: openAnchor.href,
+            text: label.length > 0 ? label : openAnchor.href,
+            style: styleOrUndefined(openAnchor.style),
+          });
+          openAnchor = undefined;
+        }
         stack.pop();
         current = stack.length > 0 ? (stack[stack.length - 1]?.style ?? style) : style;
       } else if (tag === "a") {
         const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(token);
         const href = hrefMatch?.[1];
-        // Keep text until close via stack marker; simplified: treat as style only
         stack.push({ tag, style: current });
         if (href !== undefined && isValidLinkUrl(href)) {
-          // defer — collect following text as link in a second pass; keep simple
-          out.push({
-            type: "link",
-            url: href,
-            text: href,
-            style: styleOrUndefined(current),
-          });
+          // Collect label text until </a>; do not emit yet.
+          openAnchor = { href, style: current, textParts: [] };
         }
       } else {
         const next = { ...current };
@@ -402,9 +592,22 @@ function emitInlineHtml(
         current = next;
       }
     } else if (token.length > 0) {
-      out.push({ type: "text", text: token, style: styleOrUndefined(current) });
+      if (openAnchor !== undefined) {
+        openAnchor.textParts.push(token);
+      } else {
+        out.push({ type: "text", text: token, style: styleOrUndefined(current) });
+      }
     }
     m = INLINE_TAG_RE.exec(html);
+  }
+  if (openAnchor !== undefined) {
+    const label = openAnchor.textParts.join("");
+    out.push({
+      type: "link",
+      url: openAnchor.href,
+      text: label.length > 0 ? label : openAnchor.href,
+      style: styleOrUndefined(openAnchor.style),
+    });
   }
   if (!matched) {
     ctx.degradations.add({

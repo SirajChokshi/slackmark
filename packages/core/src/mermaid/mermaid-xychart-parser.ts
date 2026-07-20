@@ -1,3 +1,4 @@
+import { CHART_POINTS_MAX } from "../constants.js";
 import type { MermaidChartParser, MermaidParseResult, MermaidXyChartAst } from "../types.js";
 
 const COMMENT_RE = /%%[^\n]{0,500}/g;
@@ -66,6 +67,16 @@ export class MermaidXyChartParser implements MermaidChartParser {
           xLabel = rangeM[1];
           const min = Number(rangeM[2]);
           const max = Number(rangeM[3]);
+          if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
+            return { ok: false, reason: `Invalid x-axis range: ${line}` };
+          }
+          const span = max - min + 1;
+          if (span > CHART_POINTS_MAX) {
+            return {
+              ok: false,
+              reason: `x-axis range has ${String(span)} points (max ${String(CHART_POINTS_MAX)})`,
+            };
+          }
           categories = [];
           for (let i = min; i <= max; i += 1) {
             categories.push(String(i));

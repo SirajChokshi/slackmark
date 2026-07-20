@@ -39,6 +39,17 @@ bar [1, 2, 3]
     expect(result.value.categories).toEqual(["1", "2", "3"]);
   });
 
+  it("rejects hostile x-axis ranges above chart point cap", () => {
+    const src = `xychart-beta
+x-axis 1 --> 1000000
+bar [1]
+`;
+    const result = parser.parse(src);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toContain("points");
+  });
+
   it("allows negative bar values", () => {
     const src = `xychart-beta
 x-axis ["a", "b"]

@@ -41,4 +41,22 @@ describe("table fallbacks", () => {
     expect(result.blocks.some((b) => b.type === "table")).toBe(false);
     expect(result.degradations.length).toBeGreaterThan(0);
   });
+
+  it("keeps numeric-looking header cells as text", async () => {
+    const md = `| 2024 | Name |
+| --- | --- |
+| 100 | Alice |`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    expect(table?.type).toBe("table");
+    if (table?.type !== "table") return;
+    const header = table.rows[0]?.[0];
+    expect(header?.type).toBe("raw_text");
+    if (header?.type === "raw_text") {
+      expect(header.text).toContain("2024");
+    }
+    const value = table.rows[1]?.[0];
+    expect(value?.type).toBe("raw_number");
+  });
 });

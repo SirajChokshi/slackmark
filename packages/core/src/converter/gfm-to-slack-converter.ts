@@ -8,11 +8,16 @@ import { RecordingDegradationCollector } from "../budget/recording-degradation-c
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
-import { MAX_BLOCKS_PER_MESSAGE } from "../constants.js";
+import {
+  MAX_BLOCKS_PER_MESSAGE,
+  MESSAGE_TEXT_SAFETY_MAX_CHARS,
+  SECTION_TEXT_MAX_CHARS,
+} from "../constants.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
   ConvertOptions,
+  DegradationCollector,
   MarkdownParser,
   PlainTextRenderer,
 } from "../types.js";
@@ -49,17 +54,16 @@ export class GfmToSlackConverter {
   }
 
   /**
-   * Convert markdown to a single message (degrades on overflow unless options say otherwise).
+   * Convert markdown to a single message. Always uses overflow=degrade so content
+   * is truncated with degradations rather than silently dropping split messages.
+   * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
     const multi = await this.convertToMessages(markdown, {
       ...options,
-      overflow: options?.overflow ?? this.defaultOptions.overflow ?? "degrade",
+      overflow: OverflowMode.Degrade,
     });
     const first = multi.messages[0] ?? { blocks: [], text: " " };
-    if (multi.messages.length > 1) {
-      // convert() collapses to first message when not split — already degraded inside
-    }
     return {
       blocks: first.blocks,
       text: first.text,
@@ -79,10 +83,13 @@ export class GfmToSlackConverter {
       overrides: options,
     });
     const degradations = new RecordingDegradationCollector();
-    // When splitting across messages, do not hard-stop emission at 50 blocks;
-    // the assembler enforces the per-message cap at semantic boundaries.
+    // When splitting, lift the block + chart caps during emission; the assembler
+    // re-applies per-message budgets. Table/markdown/total char caps stay on so
+    // oversized single blocks cannot be emitted.
+    const splitting = config.overflow === OverflowMode.Split;
     const budget = new StandardBudgetLedger(
-      config.overflow === OverflowMode.Split ? Number.MAX_SAFE_INTEGER : MAX_BLOCKS_PER_MESSAGE,
+      splitting ? Number.MAX_SAFE_INTEGER : MAX_BLOCKS_PER_MESSAGE,
+      { enforceChartCap: !splitting },
     );
 
     try {
@@ -128,7 +135,7 @@ export class GfmToSlackConverter {
           text: def !== undefined ? toString(def).trim() : id,
         };
       });
-      const footnoteBlocks = buildFootnoteBlocks(footnoteEntries);
+      const footnoteBlocks = buildFootnoteBlocks(footnoteEntries, degradations);
 
       const assembleCtx = new ConversionContext({
         config,
@@ -155,14 +162,14 @@ export class GfmToSlackConverter {
         reason: err instanceof Error ? err.message : "Unknown conversion error",
         path: "root",
       });
-      const text = this.plainText.render(markdown);
+      const text = safeNotificationText(this.plainText, markdown, degradations);
       return {
         messages: [
           {
             blocks: [
               {
                 type: "section",
-                text: { type: "mrkdwn", text: text.slice(0, 3000) },
+                text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
               },
             ],
             text,
@@ -180,20 +187,7 @@ export class GfmToSlackConverter {
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
     const chunks = chunkMarkdown(markdown, 12_000);
-    const blocks: Block[] = [];
-    for (const chunk of chunks) {
-      if (!budget.tryReserveClaim({ blocks: 1, markdownChars: chunk.length })) {
-        degradations.add({
-          nodeType: "document",
-          from: "markdown-block",
-          to: "truncated",
-          reason: "markdown 12k cumulative budget exhausted",
-          path: "root",
-        });
-        break;
-      }
-      blocks.push({ type: "markdown", text: chunk });
-    }
+    let blocks: Block[] = [];
     if (!config.capabilities.markdownBlock) {
       degradations.add({
         nodeType: "document",
@@ -202,28 +196,79 @@ export class GfmToSlackConverter {
         reason: "markdownBlock capability off; emitting section fallback",
         path: "root",
       });
-      const text = this.plainText.render(markdown);
-      return {
-        messages: [
-          {
-            blocks: [
-              {
-                type: "section",
-                text: { type: "mrkdwn", text: text.slice(0, 3000) },
-              },
-            ],
-            text,
-          },
-        ],
-        degradations: degradations.all(),
-      };
+      const text = safeNotificationText(this.plainText, markdown, degradations);
+      blocks = [
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
+        },
+      ];
+    } else {
+      for (const chunk of chunks) {
+        if (!budget.tryReserveClaim({ blocks: 1, markdownChars: chunk.length })) {
+          degradations.add({
+            nodeType: "document",
+            from: "markdown-block",
+            to: "truncated",
+            reason: "markdown 12k cumulative budget exhausted",
+            path: "root",
+          });
+          break;
+        }
+        blocks.push({ type: "markdown", text: chunk });
+      }
     }
-    const text = this.plainText.render(markdown);
+
+    const assembleCtx = new ConversionContext({
+      config,
+      budget,
+      degradations,
+      definitions: new Map(),
+      footnotes: new Map(),
+      footnoteOrder: [],
+      precedingHeading: undefined,
+      path: "assemble",
+    });
+    // Markdown strategy has no GFM footnote pass; assembler still applies overflow split/degrade.
+    const messages = this.assembler.assemble(blocks, assembleCtx, []);
     return {
-      messages: [{ blocks, text }],
+      messages,
       degradations: degradations.all(),
     };
   }
+}
+
+function safeNotificationText(
+  plainText: PlainTextRenderer,
+  markdown: string,
+  degradations: DegradationCollector,
+): string {
+  const raw = plainText.render(markdown);
+  if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+    return raw;
+  }
+  degradations.add({
+    nodeType: "message",
+    from: `${String(raw.length)} text chars`,
+    to: `${String(MESSAGE_TEXT_SAFETY_MAX_CHARS)} text chars`,
+    reason: "Notification text truncated to 40k safety limit",
+    path: "root",
+  });
+  return raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS);
+}
+
+function clampSectionFallback(text: string, degradations: DegradationCollector): string {
+  if (text.length <= SECTION_TEXT_MAX_CHARS) {
+    return text;
+  }
+  degradations.add({
+    nodeType: "section",
+    from: `${String(text.length)} chars`,
+    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
+    reason: "Section text truncated to 3000 chars",
+    path: "root",
+  });
+  return text.slice(0, SECTION_TEXT_MAX_CHARS);
 }
 
 function collectRefs(tree: Root): {
@@ -233,17 +278,48 @@ function collectRefs(tree: Root): {
 } {
   const definitions = new Map<string, Definition>();
   const footnotes = new Map<string, FootnoteDefinition>();
-  const footnoteOrder: string[] = [];
   for (const node of tree.children) {
     if (node.type === "definition") {
       definitions.set(node.identifier.toLowerCase(), node);
     }
     if (node.type === "footnoteDefinition") {
       footnotes.set(node.identifier, node);
-      footnoteOrder.push(node.identifier);
     }
   }
+  // Number footnotes by first reference in document order (not definition order).
+  const footnoteOrder: string[] = [];
+  const seen = new Set<string>();
+  walkFootnoteReferences(tree, (id) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      footnoteOrder.push(id);
+    }
+  });
   return { definitions, footnotes, footnoteOrder };
+}
+
+function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {
+  if (node === null || typeof node !== "object") {
+    return;
+  }
+  const record = node as {
+    readonly type?: string;
+    readonly identifier?: string;
+    readonly children?: ReadonlyArray<unknown>;
+  };
+  // Definitions are not part of reading-order numbering.
+  if (record.type === "footnoteDefinition") {
+    return;
+  }
+  if (record.type === "footnoteReference" && typeof record.identifier === "string") {
+    onRef(record.identifier);
+    return;
+  }
+  if (record.children !== undefined) {
+    for (const child of record.children) {
+      walkFootnoteReferences(child, onRef);
+    }
+  }
 }
 
 function chunkMarkdown(text: string, max: number): string[] {

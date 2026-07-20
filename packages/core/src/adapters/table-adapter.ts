@@ -11,6 +11,7 @@ import type {
   TableColumnSetting,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import {
   DATA_TABLE_MAX_DATA_ROWS,
   TABLE_CELL_WRAP_THRESHOLD,
@@ -29,11 +30,12 @@ export class TableAdapter implements NodeAdapter {
     return node.type === "table";
   }
 
-  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+  plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const table = node as Table;
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
-    const cellChars = countCellChars(table);
+    // Match validateBlocks measurement (JSON size for rich_text cells).
+    const cellChars = countEmittedCellChars(table, ctx);
 
     if (colCount > TABLE_MAX_COLS) {
       return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
@@ -55,33 +57,35 @@ export class TableAdapter implements NodeAdapter {
     // >50 rows → data_table (≤200 data rows)
     const dataRows = Math.max(0, rowCount - 1);
     if (dataRows <= DATA_TABLE_MAX_DATA_ROWS) {
+      const preferredTable = truncateRows(table, TABLE_PREFERRED_MAX_ROWS);
+      const preferredChars = countEmittedCellChars(preferredTable, ctx);
       return [
         {
           requires: ["dataTable"],
           budget: { blocks: 1, dataTableChars: cellChars },
-          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-            ctx.degradations.add({
+          emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+            emitCtx.degradations.add({
               nodeType: "table",
               from: "table",
               to: "data_table",
               reason: `Table has ${String(rowCount)} rows (>${String(TABLE_PREFERRED_MAX_ROWS)}); using data_table`,
-              path: ctx.path,
+              path: emitCtx.path,
             });
-            return [buildDataTable(table, ctx)];
+            return [buildDataTable(table, emitCtx)];
           },
         },
         {
           requires: ["tableBlock"],
-          budget: { blocks: 1, tableChars: cellChars },
-          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-            ctx.degradations.add({
+          budget: { blocks: 1, tableChars: preferredChars },
+          emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+            emitCtx.degradations.add({
               nodeType: "table",
               from: "data_table",
               to: "table",
               reason: "dataTable unavailable; truncating to table block capacity",
-              path: ctx.path,
+              path: emitCtx.path,
             });
-            return [buildTableBlock(truncateRows(table, TABLE_PREFERRED_MAX_ROWS), ctx)];
+            return [buildTableBlock(preferredTable, emitCtx)];
           },
         },
         ...markdownThenAscii(table, cellChars, "native table unavailable"),
@@ -89,19 +93,21 @@ export class TableAdapter implements NodeAdapter {
     }
 
     // >200 data rows → split warning + first chunk as data_table / table
+    const dataChunk = truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1);
+    const dataChunkChars = countEmittedCellChars(dataChunk, ctx);
     return [
       {
         requires: ["dataTable"],
-        budget: { blocks: 1, dataTableChars: cellChars },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-          ctx.degradations.add({
+        budget: { blocks: 1, dataTableChars: dataChunkChars },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          emitCtx.degradations.add({
             nodeType: "table",
             from: "table",
             to: "data_table.split",
             reason: `Table has ${String(dataRows)} data rows; emitting first ${String(DATA_TABLE_MAX_DATA_ROWS)}`,
-            path: ctx.path,
+            path: emitCtx.path,
           });
-          return [buildDataTable(truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1), ctx)];
+          return [buildDataTable(dataChunk, emitCtx)];
         },
       },
       ...markdownThenAscii(table, cellChars, "oversized table"),
@@ -155,10 +161,20 @@ function buildTableBlock(table: Table, ctx: ConversionContext): TableBlock {
 }
 
 function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
-  const caption =
+  const captionRaw =
     ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
-      ? ctx.precedingHeading.slice(0, 150)
+      ? ctx.precedingHeading
       : "Table";
+  const caption = captionRaw.slice(0, 150);
+  if (captionRaw.length > 150) {
+    ctx.degradations.add({
+      nodeType: "table",
+      from: "data_table.caption",
+      to: "truncated",
+      reason: "data_table caption truncated to 150 chars",
+      path: ctx.path,
+    });
+  }
   const rows = table.children.map((row, rowIndex) =>
     row.children.map((cell) => {
       if (rowIndex === 0) {
@@ -176,7 +192,7 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
   };
 }
 
-function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, _header: boolean): TableCell {
+function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
   const plain = toString(cell);
   const styled = cell.children.some(
     (c) =>
@@ -187,7 +203,8 @@ function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, _header: bool
       c.type === "inlineCode",
   );
   if (!styled) {
-    if (/^-?\d+(\.\d+)?$/.test(plain.trim())) {
+    // Header row titles must stay text — numeric-looking labels like "2024" are not values.
+    if (!header && /^-?\d+(\.\d+)?$/.test(plain.trim())) {
       const value = Number(plain.trim());
       return { type: "raw_number", value, text: plain.trim() };
     }
@@ -229,14 +246,22 @@ function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> 
   return settings;
 }
 
-function countCellChars(table: Table): number {
+function countEmittedCellChars(table: Table, ctx: ConversionContext): number {
+  const probe = ctx.withDegradations(new RecordingDegradationCollector());
   let n = 0;
-  for (const row of table.children) {
+  for (const [rowIndex, row] of table.children.entries()) {
     for (const cell of row.children) {
-      n += toString(cell).length;
+      n += slackCellCharCount(cellToSlack(cell, probe, rowIndex === 0));
     }
   }
   return n;
+}
+
+function slackCellCharCount(cell: TableCell): number {
+  if (cell.type === "raw_text" || cell.type === "raw_number") {
+    return cell.text.length;
+  }
+  return JSON.stringify(cell).length;
 }
 
 function truncateRows(table: Table, maxRows: number): Table {

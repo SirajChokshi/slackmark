@@ -1,8 +1,15 @@
 import type { List, ListItem, RootContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
-import type { Block, MarkdownBlock, RichTextBlock, RichTextSection } from "../blocks/types.js";
+import type {
+  Block,
+  MarkdownBlock,
+  RichTextBlock,
+  RichTextList,
+  RichTextSection,
+} from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
 import { isTaskList } from "./list-adapter.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
@@ -37,7 +44,7 @@ export class TaskListAdapter implements NodeAdapter {
             reason: "markdownBlock unavailable or budget exhausted",
             path: ctx.path,
           });
-          return [unicodeTaskList(list)];
+          return [unicodeTaskList(list, ctx)];
         },
       },
     ];
@@ -73,27 +80,55 @@ function itemText(item: ListItem): string {
   return parts.join(" ").trim();
 }
 
-function unicodeTaskList(list: List): RichTextBlock {
+function unicodeTaskList(list: List, ctx: ConversionContext): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: emitUnicodeTaskTree(list, 0, ctx),
+  };
+}
+
+function emitUnicodeTaskTree(
+  list: List,
+  indent: number,
+  ctx: ConversionContext,
+): Array<RichTextList> {
+  let effectiveIndent = indent;
+  if (effectiveIndent > RICH_TEXT_LIST_INDENT_MAX) {
+    ctx.degradations.add({
+      nodeType: "list",
+      from: `indent:${String(effectiveIndent)}`,
+      to: `indent:${String(RICH_TEXT_LIST_INDENT_MAX)}`,
+      reason: "Task list indent clamped at 6",
+      path: ctx.path,
+    });
+    effectiveIndent = RICH_TEXT_LIST_INDENT_MAX;
+  }
+
   const sections: RichTextSection[] = [];
+  const nested: RichTextList[] = [];
+
   for (const item of list.children) {
-    const prefix = item.checked === true ? "☑ " : "☐ ";
+    const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
     sections.push({
       type: "rich_text_section",
       elements: [{ type: "text", text: `${prefix}${itemText(item)}` }],
     });
+    for (const child of item.children) {
+      if (child.type === "list") {
+        nested.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
+      }
+    }
   }
-  return {
-    type: "rich_text",
-    elements: [
-      {
-        type: "rich_text_list",
-        style: "bullet",
-        elements:
-          sections.length > 0
-            ? sections
-            : [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
-        indent: 0,
-      },
-    ],
+
+  const primary: RichTextList = {
+    type: "rich_text_list",
+    style: "bullet",
+    elements:
+      sections.length > 0
+        ? sections
+        : [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
+    indent: effectiveIndent,
   };
+
+  return [primary, ...nested];
 }

@@ -96,4 +96,201 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     validateBlocks(bad.blocks);
     expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
   });
+
+  it("numbers footnotes by first reference order", async () => {
+    const md = `See[^second] then[^first].
+
+[^first]: First definition
+[^second]: Second definition
+`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const text = JSON.stringify(result.blocks);
+    // First reference in body is [^second] → [1]; [^first] → [2]
+    expect(text).toContain("[1]");
+    expect(text).toContain("[2]");
+    expect(text.indexOf("[1]")).toBeLessThan(text.indexOf("[2]"));
+    const context = result.blocks.find((b) => b.type === "context");
+    expect(context?.type).toBe("context");
+    if (context?.type === "context") {
+      const notes = context.elements.map((e) => (e.type === "mrkdwn" ? e.text : "")).join("\n");
+      expect(notes).toMatch(/\[1\].*Second definition/);
+      expect(notes).toMatch(/\[2\].*First definition/);
+    }
+  });
+
+  it("hoists public images from list items", async () => {
+    const result = await convert(`- before ![dog](https://example.com/dog.png) after`);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "image")).toBe(true);
+  });
+
+  it("applies mentionResolvers for @user and #channel", async () => {
+    const result = await convert("Hi @alice and #general", {
+      mentionResolvers: {
+        resolveUser: (handle) => (handle === "alice" ? "U123" : undefined),
+        resolveChannel: (name) => (name === "general" ? "C456" : undefined),
+      },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "user" && e.user_id === "U123")).toBe(true);
+    expect(section.elements.some((e) => e.type === "channel" && e.channel_id === "C456")).toBe(
+      true,
+    );
+  });
+
+  it("resolves mentions in headings via rich_text (header is plain_text only)", async () => {
+    const result = await convert("# Hello @alice", {
+      mentionResolvers: {
+        resolveUser: (handle) => (handle === "alice" ? "U123" : undefined),
+      },
+    });
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "header")).toBe(false);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "user" && e.user_id === "U123")).toBe(true);
+    expect(result.degradations.some((d) => d.nodeType === "heading")).toBe(true);
+  });
+
+  it("does not treat email local-parts as @mentions", async () => {
+    const result = await convert("Email user@example.com please", {
+      mentionResolvers: {
+        resolveUser: () => "U999",
+      },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "user")).toBe(false);
+  });
+
+  it("records degradations when headerLevel / preformattedLanguage are off", async () => {
+    const result = await convert("# Title\n\n```js\nconst x = 1;\n```", {
+      capabilityOverrides: { headerLevel: false, preformattedLanguage: false },
+    });
+    validateBlocks(result.blocks);
+    expect(
+      result.degradations.some((d) => d.nodeType === "heading" && d.reason.includes("headerLevel")),
+    ).toBe(true);
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "code" && d.reason.includes("preformattedLanguage"),
+      ),
+    ).toBe(true);
+  });
+
+  it("clamps lone-image section fallback text to 3000 chars", async () => {
+    const url = `http://localhost/${"a".repeat(3200)}`;
+    const result = await convert(`![x](${url})`);
+    validateBlocks(result.blocks);
+    const section = result.blocks.find((b) => b.type === "section");
+    expect(section?.type).toBe("section");
+    if (section?.type !== "section" || section.text === undefined) return;
+    expect(section.text.text.length).toBeLessThanOrEqual(3000);
+    expect(result.degradations.some((d) => d.reason.includes("3000"))).toBe(true);
+  });
+
+  it("omits math preformatted language when capability is off", async () => {
+    const result = await convert("$$\nx^2\n$$", {
+      enableMath: true,
+      capabilityOverrides: { preformattedLanguage: false },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    expect(rich?.type).toBe("rich_text");
+    if (rich?.type !== "rich_text") return;
+    const pre = rich.elements[0];
+    expect(pre?.type).toBe("rich_text_preformatted");
+    if (pre?.type !== "rich_text_preformatted") return;
+    expect(pre.language).toBeUndefined();
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "math" && d.reason.includes("preformattedLanguage"),
+      ),
+    ).toBe(true);
+  });
+
+  it("uses anchor label text for inline HTML links", async () => {
+    const result = await convert(`<a href="https://example.com">Click me</a>`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    expect(rich?.type).toBe("rich_text");
+    if (rich?.type !== "rich_text") return;
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const link = section.elements.find((e) => e.type === "link");
+    expect(link?.type).toBe("link");
+    if (link?.type === "link") {
+      expect(link.url).toBe("https://example.com");
+      expect(link.text).toBe("Click me");
+    }
+  });
+
+  it("hoists public images from headings", async () => {
+    const result = await convert(`# Title ![cat](https://example.com/cat.png)`);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "image")).toBe(true);
+    expect(result.degradations.some((d) => d.nodeType === "heading")).toBe(true);
+  });
+
+  it("releases budget when html emit is empty so later content fits", async () => {
+    const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
+    const md = `${headers}\n\n<div></div>\n\nFinal para`;
+    const result = await convert(md, { overflow: "degrade" });
+    validateBlocks(result.blocks);
+    expect(result.text).toContain("Final");
+    expect(result.blocks.length).toBeLessThanOrEqual(50);
+  });
+
+  it("records degradation for heading levels above 4", async () => {
+    const result = await convert("##### Deep");
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(
+      result.degradations.some((d) => d.nodeType === "heading" && d.reason.includes("exceeds max")),
+    ).toBe(true);
+  });
+
+  it("keeps nested task list items in unicode fallback", async () => {
+    const result = await convert(
+      `- [ ] parent
+  - [x] child`,
+      { capabilities: "conservative" },
+    );
+    validateBlocks(result.blocks);
+    const text = JSON.stringify(result.blocks);
+    expect(text).toContain("parent");
+    expect(text).toContain("child");
+    expect(text).toContain("☑");
+  });
+
+  it("reserves budget for hoisted paragraph images", async () => {
+    // 49 headers (1 block each) + paragraph with text + hoisted image would be 51
+    // without image budgeting; with budgeting the image hoist falls back to text-only.
+    const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
+    const md = `${headers}\n\nHello ![cat](https://example.com/cat.png) world`;
+    const result = await convert(md, { overflow: "degrade" });
+    validateBlocks(result.blocks);
+    expect(result.blocks.length).toBeLessThanOrEqual(50);
+    expect(result.blocks.some((b) => b.type === "image")).toBe(false);
+    expect(
+      result.degradations.some(
+        (d) =>
+          d.reason.includes("hoisted paragraph images") ||
+          d.reason.includes("budget exhausted") ||
+          d.nodeType === "message",
+      ),
+    ).toBe(true);
+  });
 });

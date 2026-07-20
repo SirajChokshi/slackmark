@@ -8,11 +8,21 @@ import {
 } from "../constants.js";
 import type { BudgetClaim, BudgetLedger, BudgetSnapshot } from "../types.js";
 
+export interface StandardBudgetLedgerOptions {
+  /**
+   * When false, the per-message chart cap is not enforced (used while emitting
+   * a document that will be split; the assembler re-applies the cap per message).
+   * Table/markdown/total char caps stay enforced so oversized single blocks cannot slip through.
+   */
+  readonly enforceChartCap?: boolean;
+}
+
 /**
  * O(1) running-total budget tracker for a single Slack message.
  */
 export class StandardBudgetLedger implements BudgetLedger {
   readonly maxBlocks: number;
+  private readonly enforceChartCap: boolean;
   private blocks: number;
   private tableChars: number;
   private dataTableChars: number;
@@ -20,8 +30,9 @@ export class StandardBudgetLedger implements BudgetLedger {
   private charts: number;
   private totalChars: number;
 
-  constructor(maxBlocks: number = MAX_BLOCKS_PER_MESSAGE) {
+  constructor(maxBlocks: number = MAX_BLOCKS_PER_MESSAGE, options?: StandardBudgetLedgerOptions) {
     this.maxBlocks = maxBlocks;
+    this.enforceChartCap = options?.enforceChartCap ?? true;
     this.blocks = 0;
     this.tableChars = 0;
     this.dataTableChars = 0;
@@ -63,7 +74,7 @@ export class StandardBudgetLedger implements BudgetLedger {
   }
 
   tryReserveChart(): boolean {
-    if (this.charts + 1 > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
+    if (this.enforceChartCap && this.charts + 1 > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
       return false;
     }
     this.charts += 1;
@@ -93,7 +104,7 @@ export class StandardBudgetLedger implements BudgetLedger {
     if (nextTable > TABLE_CELL_CHARS_MAX) return false;
     if (nextData > DATA_TABLE_CELL_CHARS_MAX) return false;
     if (nextMd > MARKDOWN_CUMULATIVE_MAX_CHARS) return false;
-    if (nextCharts > DATA_VISUALIZATION_MAX_PER_MESSAGE) return false;
+    if (this.enforceChartCap && nextCharts > DATA_VISUALIZATION_MAX_PER_MESSAGE) return false;
     if (nextTotal > MESSAGE_TEXT_SAFETY_MAX_CHARS) return false;
 
     this.blocks = nextBlocks;
@@ -118,6 +129,15 @@ export class StandardBudgetLedger implements BudgetLedger {
       charts: this.charts,
       totalChars: this.totalChars,
     };
+  }
+
+  restore(snapshot: BudgetSnapshot): void {
+    this.blocks = snapshot.blocks;
+    this.tableChars = snapshot.tableChars;
+    this.dataTableChars = snapshot.dataTableChars;
+    this.markdownChars = snapshot.markdownChars;
+    this.charts = snapshot.charts;
+    this.totalChars = snapshot.totalChars;
   }
 
   resetForNewMessage(): void {

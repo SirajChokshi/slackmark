@@ -1,7 +1,27 @@
-import type { Block, ContextBlock, RichTextBlock, RichTextElement } from "../blocks/types.js";
+import { assertNever } from "../assert-never.js";
+import type {
+  Block,
+  DataTableBlock,
+  RichTextBlock,
+  RichTextElement,
+  TableBlock,
+  TableCell,
+} from "../blocks/types.js";
+import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { CONTEXT_ELEMENTS_MAX, MAX_BLOCKS_PER_MESSAGE } from "../constants.js";
-import type { ConversionMessage, OverflowMode, PlainTextRenderer } from "../types.js";
+import {
+  CONTEXT_ELEMENTS_MAX,
+  MAX_BLOCKS_PER_MESSAGE,
+  MESSAGE_TEXT_SAFETY_MAX_CHARS,
+  SECTION_TEXT_MAX_CHARS,
+} from "../constants.js";
+import type {
+  BudgetClaim,
+  ConversionMessage,
+  DegradationCollector,
+  OverflowMode,
+  PlainTextRenderer,
+} from "../types.js";
 import { OverflowMode as Overflow } from "../types.js";
 
 export interface MessageAssemblerDeps {
@@ -24,34 +44,43 @@ export class MessageAssembler {
     footnoteBlocks: ReadonlyArray<Block>,
   ): ReadonlyArray<ConversionMessage> {
     const coalesced = coalesceRichText(blocks);
-    const withNotes = [...coalesced, ...footnoteBlocks];
     const overflow: OverflowMode = ctx.config.overflow;
 
-    if (overflow === Overflow.Split || withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
-      return this.splitMessages(withNotes, ctx, overflow);
+    if (overflow === Overflow.Split) {
+      return this.splitMessages([...coalesced, ...footnoteBlocks], ctx, overflow);
     }
 
-    if (withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
-      // unreachable due to above, kept for clarity
-    }
-
-    const clipped = withNotes.slice(0, MAX_BLOCKS_PER_MESSAGE);
-    if (withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
+    // Degrade: reserve trailing slots for footnotes so they are not sliced off.
+    const noteCount = footnoteBlocks.length;
+    const bodyCap = Math.max(0, MAX_BLOCKS_PER_MESSAGE - noteCount);
+    const clippedBody = coalesced.slice(0, bodyCap);
+    if (coalesced.length > bodyCap) {
       ctx.degradations.add({
         nodeType: "message",
-        from: `${String(withNotes.length)} blocks`,
-        to: `${String(MAX_BLOCKS_PER_MESSAGE)} blocks`,
-        reason: "overflow=degrade truncated to 50 blocks",
+        from: `${String(coalesced.length)} body blocks`,
+        to: `${String(bodyCap)} body blocks`,
+        reason:
+          noteCount > 0
+            ? `overflow=degrade truncated body to reserve ${String(noteCount)} footnote blocks`
+            : "overflow=degrade truncated to 50 blocks",
         path: ctx.path,
       });
     }
 
-    return [
-      {
-        blocks: clipped,
-        text: this.plainText.renderFromBlocks(clipped),
-      },
-    ];
+    let notes = footnoteBlocks;
+    if (notes.length > MAX_BLOCKS_PER_MESSAGE) {
+      notes = footnoteBlocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
+      ctx.degradations.add({
+        nodeType: "footnote",
+        from: `${String(footnoteBlocks.length)} footnote blocks`,
+        to: `${String(MAX_BLOCKS_PER_MESSAGE)} footnote blocks`,
+        reason: "Footnote blocks alone exceed 50; truncated",
+        path: ctx.path,
+      });
+    }
+
+    const finalBlocks = [...clippedBody, ...notes];
+    return [this.toMessage(finalBlocks, ctx)];
   }
 
   private splitMessages(
@@ -68,26 +97,37 @@ export class MessageAssembler {
         path: ctx.path,
       });
       const clipped = blocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
-      return [{ blocks: clipped, text: this.plainText.renderFromBlocks(clipped) }];
+      return [this.toMessage(clipped, ctx)];
     }
 
     const messages: ConversionMessage[] = [];
     let current: Block[] = [];
+    let ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
 
     const flush = (): void => {
       if (current.length === 0) {
         return;
       }
-      messages.push({
-        blocks: current,
-        text: this.plainText.renderFromBlocks(current),
-      });
+      messages.push(this.toMessage(current, ctx));
       current = [];
+      ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
     };
 
     for (const block of blocks) {
-      if (current.length >= MAX_BLOCKS_PER_MESSAGE) {
+      const claim = claimForBlock(block);
+      if (!ledger.tryReserveClaim(claim)) {
         flush();
+        if (!ledger.tryReserveClaim(claim)) {
+          // Single block exceeds an empty message budget (e.g. oversized table) — omit.
+          ctx.degradations.add({
+            nodeType: "message",
+            from: block.type,
+            to: "omitted",
+            reason: "Block exceeds per-message budget; omitted",
+            path: ctx.path,
+          });
+          continue;
+        }
       }
       current.push(block);
     }
@@ -98,12 +138,27 @@ export class MessageAssembler {
         nodeType: "message",
         from: "single",
         to: `${String(messages.length)} messages`,
-        reason: "Split at semantic block boundaries (50-block cap)",
+        reason: "Split at semantic block boundaries (per-message budgets)",
         path: ctx.path,
       });
     }
 
     return messages.length > 0 ? messages : [{ blocks: [], text: " " }];
+  }
+
+  private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
+    const raw = this.plainText.renderFromBlocks(blocks);
+    if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+      return { blocks, text: raw };
+    }
+    ctx.degradations.add({
+      nodeType: "message",
+      from: `${String(raw.length)} text chars`,
+      to: `${String(MESSAGE_TEXT_SAFETY_MAX_CHARS)} text chars`,
+      reason: "Notification text truncated to 40k safety limit",
+      path: ctx.path,
+    });
+    return { blocks, text: raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS) };
   }
 }
 
@@ -112,23 +167,76 @@ export class MessageAssembler {
  */
 export function buildFootnoteBlocks(
   entries: ReadonlyArray<{ readonly n: number; readonly text: string }>,
+  degradations?: DegradationCollector,
 ): ReadonlyArray<Block> {
   if (entries.length === 0) {
     return [];
   }
   const blocks: Block[] = [{ type: "divider" }];
-  const elements: ContextBlock["elements"][number][] = [];
+  const elements: ContextBlockElements = [];
   for (const e of entries) {
-    elements.push({
-      type: "mrkdwn",
-      text: `[${String(e.n)}] ${e.text}`.slice(0, 3000),
-    });
+    const note = `[${String(e.n)}] ${e.text}`;
+    if (note.length > SECTION_TEXT_MAX_CHARS) {
+      degradations?.add({
+        nodeType: "footnote",
+        from: `${String(note.length)} chars`,
+        to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
+        reason: "Footnote context text truncated to 3000 chars",
+        path: "footnote",
+      });
+      elements.push({ type: "mrkdwn", text: note.slice(0, SECTION_TEXT_MAX_CHARS) });
+    } else {
+      elements.push({ type: "mrkdwn", text: note });
+    }
   }
   for (let i = 0; i < elements.length; i += CONTEXT_ELEMENTS_MAX) {
     const chunk = elements.slice(i, i + CONTEXT_ELEMENTS_MAX);
     blocks.push({ type: "context", elements: chunk });
   }
   return blocks;
+}
+
+type ContextBlockElements = Array<{ type: "mrkdwn"; text: string }>;
+
+function claimForBlock(block: Block): BudgetClaim {
+  switch (block.type) {
+    case "data_visualization":
+      return { blocks: 1, chart: true };
+    case "markdown":
+      return { blocks: 1, markdownChars: block.text.length };
+    case "table":
+      return { blocks: 1, tableChars: countEmittedTableChars(block) };
+    case "data_table":
+      return { blocks: 1, dataTableChars: countEmittedTableChars(block) };
+    case "rich_text":
+    case "header":
+    case "divider":
+    case "section":
+    case "image":
+    case "context":
+    case "container":
+      return { blocks: 1 };
+    default:
+      return assertNever(block);
+  }
+}
+
+function countEmittedTableChars(block: TableBlock | DataTableBlock): number {
+  let total = 0;
+  for (const row of block.rows) {
+    for (const cell of row) {
+      total += cellTextLength(cell);
+    }
+  }
+  return total;
+}
+
+function cellTextLength(cell: TableCell): number {
+  if (cell.type === "raw_text" || cell.type === "raw_number") {
+    return cell.text.length;
+  }
+  // rich_text cell — approximate via JSON length of text nodes
+  return JSON.stringify(cell).length;
 }
 
 function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {

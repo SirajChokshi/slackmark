@@ -157,6 +157,8 @@ export interface BudgetLedger {
   tryReserveClaim(claim: BudgetClaim | undefined): boolean;
   remainingBlocks(): number;
   snapshot(): BudgetSnapshot;
+  /** Restore counters to a prior {@link snapshot} (e.g. after an empty emit). */
+  restore(snapshot: BudgetSnapshot): void;
   resetForNewMessage(): void;
 }
 

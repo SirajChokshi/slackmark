@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["vitest/globals"],
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "isolatedDeclarations": false
+  },
+  "include": ["src", "test"]
+}
