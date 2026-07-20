@@ -169,13 +169,24 @@ export function ChoiceGroup({
             <input
               defaultChecked={isSelected(option, selected)}
               name={element.action_id}
-              onChange={() => {
+              onChange={(event) => {
                 if (element.action_id !== undefined) {
+                  const values =
+                    element.type === "checkboxes"
+                      ? Array.from(
+                          event.currentTarget
+                            .closest("fieldset")
+                            ?.querySelectorAll<HTMLInputElement>(
+                              'input[type="checkbox"]:checked',
+                            ) ?? [],
+                          (input) => input.value,
+                        )
+                      : undefined;
                   onAction?.({
                     actionId: element.action_id,
                     type: element.type,
-                    value,
                     ...(blockId === undefined ? {} : { blockId }),
+                    ...(values === undefined ? { value } : { values }),
                   });
                 }
               }}

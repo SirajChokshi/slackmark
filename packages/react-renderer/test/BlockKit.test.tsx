@@ -143,6 +143,53 @@ describe("<BlockKit />", () => {
     });
   });
 
+  it("emits the complete checked option set", () => {
+    const actions: BlockKitAction[] = [];
+    const data: BlockKitData = [
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "checkboxes",
+            action_id: "choices",
+            options: [
+              {
+                text: { type: "plain_text", text: "Alpha" },
+                value: "alpha",
+              },
+              {
+                text: { type: "plain_text", text: "Beta" },
+                value: "beta",
+              },
+            ],
+            initial_options: [
+              {
+                text: { type: "plain_text", text: "Beta" },
+                value: "beta",
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Alpha" }));
+
+    expect(actions.at(-1)).toEqual({
+      actionId: "choices",
+      type: "checkboxes",
+      values: ["alpha", "beta"],
+    });
+  });
+
   it("uses local datetime values and emits rich-text edits", () => {
     const actions: BlockKitAction[] = [];
     const timestamp = 1_720_000_000;
