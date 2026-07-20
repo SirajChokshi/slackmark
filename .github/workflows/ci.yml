@@ -31,6 +31,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Cross-package imports (react-renderer -> gfm-to-slack) resolve types
+      # from core's dist/, which only exists after a build.
+      - name: Build
+        run: pnpm -r run --if-present build
+
       - name: Typecheck
         run: pnpm run --if-present typecheck
 
