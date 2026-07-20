@@ -96,4 +96,50 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     validateBlocks(bad.blocks);
     expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
   });
+
+  it("numbers footnotes by first reference order", async () => {
+    const md = `See[^second] then[^first].
+
+[^first]: First definition
+[^second]: Second definition
+`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const text = JSON.stringify(result.blocks);
+    // First reference in body is [^second] → [1]; [^first] → [2]
+    expect(text).toContain("[1]");
+    expect(text).toContain("[2]");
+    expect(text.indexOf("[1]")).toBeLessThan(text.indexOf("[2]"));
+    const context = result.blocks.find((b) => b.type === "context");
+    expect(context?.type).toBe("context");
+    if (context?.type === "context") {
+      const notes = context.elements.map((e) => (e.type === "mrkdwn" ? e.text : "")).join("\n");
+      expect(notes).toMatch(/\[1\].*Second definition/);
+      expect(notes).toMatch(/\[2\].*First definition/);
+    }
+  });
+
+  it("hoists public images from list items", async () => {
+    const result = await convert(`- before ![dog](https://example.com/dog.png) after`);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "image")).toBe(true);
+  });
+
+  it("reserves budget for hoisted paragraph images", async () => {
+    // 49 headers (1 block each) + paragraph with text + hoisted image would be 51
+    // without image budgeting; with budgeting the paragraph/image must degrade.
+    const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
+    const md = `${headers}\n\nHello ![cat](https://example.com/cat.png) world`;
+    const result = await convert(md, { overflow: "degrade" });
+    validateBlocks(result.blocks);
+    expect(result.blocks.length).toBeLessThanOrEqual(50);
+    // Either omitted via budget or truncated at assemble — must not silently exceed.
+    expect(
+      result.blocks.length < 50 ||
+        result.degradations.some(
+          (d) => d.reason.includes("budget exhausted") || d.nodeType === "message",
+        ),
+    ).toBe(true);
+  });
 });

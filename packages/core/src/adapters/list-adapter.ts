@@ -3,9 +3,9 @@ import { toString } from "mdast-util-to-string";
 
 import type { Block, RichTextBlock, RichTextList, RichTextSection } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
+import { IMAGE_ALT_MAX_CHARS, RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
-import { emitPhrasing } from "./inline.js";
+import { countHoistableImages, emitPhrasing } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -19,15 +19,28 @@ export class ListAdapter implements NodeAdapter {
     return !isTaskList(node);
   }
 
-  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+  plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const list = node as List;
+    const hoistCount = countHoistableImagesInList(list, ctx);
     return [
       {
-        budget: { blocks: 1 },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-          const elements = emitListTree(list, 0, ctx);
+        budget: { blocks: 1 + hoistCount },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          const { elements, hoistedImages } = emitListTree(list, 0, emitCtx);
           const block: RichTextBlock = { type: "rich_text", elements };
-          return [block];
+          const blocks: Block[] = [block];
+          for (const h of hoistedImages) {
+            blocks.push({
+              type: "image",
+              image_url: h.url,
+              alt_text: (h.alt.length > 0 ? h.alt : "image").slice(0, IMAGE_ALT_MAX_CHARS),
+              title:
+                h.title !== undefined && h.title.length > 0
+                  ? { type: "plain_text", text: h.title.slice(0, IMAGE_ALT_MAX_CHARS) }
+                  : undefined,
+            });
+          }
+          return blocks;
         },
       },
     ];
@@ -38,7 +51,31 @@ export function isTaskList(list: List): boolean {
   return list.children.some((item) => item.checked === true || item.checked === false);
 }
 
-function emitListTree(list: List, indent: number, ctx: ConversionContext): Array<RichTextList> {
+type HoistedImage = {
+  readonly url: string;
+  readonly alt: string;
+  readonly title: string | undefined;
+};
+
+function countHoistableImagesInList(list: List, ctx: ConversionContext): number {
+  let count = 0;
+  for (const item of list.children) {
+    const phrasing = collectListItemPhrasing(item).phrasing;
+    count += countHoistableImages(phrasing, ctx);
+    for (const child of item.children) {
+      if (child.type === "list") {
+        count += countHoistableImagesInList(child, ctx);
+      }
+    }
+  }
+  return count;
+}
+
+function emitListTree(
+  list: List,
+  indent: number,
+  ctx: ConversionContext,
+): { elements: Array<RichTextList>; hoistedImages: HoistedImage[] } {
   let effectiveIndent = indent;
   if (effectiveIndent > RICH_TEXT_LIST_INDENT_MAX) {
     ctx.degradations.add({
@@ -53,12 +90,16 @@ function emitListTree(list: List, indent: number, ctx: ConversionContext): Array
 
   const sections: RichTextSection[] = [];
   const nested: RichTextList[] = [];
+  const hoistedImages: HoistedImage[] = [];
 
   for (const item of list.children) {
-    const { section, childLists } = emitListItem(item, ctx);
+    const { section, childLists, hoistedImages: itemImages } = emitListItem(item, ctx);
     sections.push(section);
+    hoistedImages.push(...itemImages);
     for (const child of childLists) {
-      nested.push(...emitListTree(child, effectiveIndent + 1, ctx));
+      const nestedResult = emitListTree(child, effectiveIndent + 1, ctx);
+      nested.push(...nestedResult.elements);
+      hoistedImages.push(...nestedResult.hoistedImages);
     }
   }
 
@@ -76,13 +117,37 @@ function emitListTree(list: List, indent: number, ctx: ConversionContext): Array
         : undefined,
   };
 
-  return [primary, ...nested];
+  return { elements: [primary, ...nested], hoistedImages };
+}
+
+function collectListItemPhrasing(item: ListItem): {
+  phrasing: PhrasingContent[];
+  childLists: List[];
+} {
+  const phrasing: PhrasingContent[] = [];
+  const childLists: List[] = [];
+  let sawBlock = false;
+
+  for (const child of item.children) {
+    if (child.type === "paragraph") {
+      if (sawBlock) {
+        phrasing.push({ type: "text", value: "\n" });
+      }
+      phrasing.push(...child.children);
+      sawBlock = true;
+    } else if (child.type === "list") {
+      childLists.push(child);
+    } else {
+      sawBlock = true;
+    }
+  }
+  return { phrasing, childLists };
 }
 
 function emitListItem(
   item: ListItem,
   ctx: ConversionContext,
-): { section: RichTextSection; childLists: List[] } {
+): { section: RichTextSection; childLists: List[]; hoistedImages: HoistedImage[] } {
   const phrasing: PhrasingContent[] = [];
   const childLists: List[] = [];
   let sawBlock = false;
@@ -119,5 +184,6 @@ function emitListItem(
       elements: inline.elements.length > 0 ? inline.elements : [{ type: "text", text: " " }],
     },
     childLists,
+    hoistedImages: [...inline.hoistedImages],
   };
 }

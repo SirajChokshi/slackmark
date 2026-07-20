@@ -247,6 +247,53 @@ export function isPublicImageUrl(url: string): boolean {
   return IMAGE_EXT_RE.test(url);
 }
 
+/**
+ * Count images that {@link emitPhrasing} would hoist into separate image blocks.
+ */
+export function countHoistableImages(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): number {
+  let count = 0;
+  for (const node of nodes) {
+    switch (node.type) {
+      case "image": {
+        if (isPublicImageUrl(node.url)) {
+          count += 1;
+        }
+        break;
+      }
+      case "imageReference": {
+        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        if (def !== undefined && isPublicImageUrl(def.url)) {
+          count += 1;
+        }
+        break;
+      }
+      case "strong":
+      case "emphasis":
+      case "delete": {
+        count += countHoistableImages(node.children, ctx);
+        break;
+      }
+      case "text":
+      case "inlineCode":
+      case "break":
+      case "link":
+      case "linkReference":
+      case "footnoteReference":
+      case "html":
+      case "inlineMath":
+        break;
+      default: {
+        // Other phrasing (e.g. extensions) cannot hoist images.
+        break;
+      }
+    }
+  }
+  return count;
+}
+
 export function truncateLabel(label: string, max: number): { text: string; truncated: boolean } {
   if (label.length <= max) {
     return { text: label, truncated: false };

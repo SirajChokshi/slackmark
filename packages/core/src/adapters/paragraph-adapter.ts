@@ -4,7 +4,7 @@ import type { Block, ImageBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { IMAGE_ALT_MAX_CHARS } from "../constants.js";
 
-import { emitPhrasing, isPublicImageUrl } from "./inline.js";
+import { countHoistableImages, emitPhrasing, isPublicImageUrl } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -15,15 +15,22 @@ export class ParagraphAdapter implements NodeAdapter {
     return node.type === "paragraph";
   }
 
-  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+  plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const paragraph = node as Paragraph;
+    const loneImage =
+      paragraph.children.length === 1 && paragraph.children[0]?.type === "image"
+        ? paragraph.children[0]
+        : undefined;
+    const hoistCount = loneImage !== undefined ? 0 : countHoistableImages(paragraph.children, ctx);
+    const blockCount = 1 + hoistCount;
+
     return [
       {
-        budget: { blocks: 1 },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+        budget: { blocks: blockCount },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
           // Lone image paragraph → image block
-          if (paragraph.children.length === 1 && paragraph.children[0]?.type === "image") {
-            const img = paragraph.children[0];
+          if (loneImage !== undefined) {
+            const img = loneImage;
             if (isPublicImageUrl(img.url)) {
               const alt = (img.alt ?? "image").slice(0, IMAGE_ALT_MAX_CHARS);
               const block: ImageBlock = {
@@ -37,12 +44,12 @@ export class ParagraphAdapter implements NodeAdapter {
               };
               return [block];
             }
-            ctx.degradations.add({
+            emitCtx.degradations.add({
               nodeType: "image",
               from: "image",
               to: "section.link",
               reason: "Non-public or invalid image URL",
-              path: ctx.path,
+              path: emitCtx.path,
             });
             return [
               {
@@ -55,7 +62,7 @@ export class ParagraphAdapter implements NodeAdapter {
             ];
           }
 
-          const inline = emitPhrasing(paragraph.children, ctx);
+          const inline = emitPhrasing(paragraph.children, emitCtx);
           const blocks: Block[] = [];
           const rich: RichTextBlock = {
             type: "rich_text",
