@@ -192,6 +192,18 @@ describe("Block Kit invariants", () => {
     }).toThrow(/requires text or fields/);
   });
 
+  it("reports real JSON paths for top-level block arrays", () => {
+    try {
+      assertBlockKitData([{ type: "section" }]);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(BlockKitInvariantError);
+      if (error instanceof BlockKitInvariantError) {
+        expect(error.path).toBe("data[0]");
+      }
+    }
+  });
+
   it("rejects ragged data tables and rich-text headers", () => {
     expect(() => {
       assertBlockKitData({
@@ -238,6 +250,24 @@ describe("Block Kit invariants", () => {
         ],
       });
     }).toThrow(/must match an axis category/);
+  });
+
+  it("requires exactly one chart point per axis category", () => {
+    expect(() => {
+      assertBlockKitData({
+        blocks: [
+          {
+            type: "data_visualization",
+            title: "Incomplete chart",
+            chart: {
+              type: "line",
+              axis_config: { categories: ["Jan", "Feb"] },
+              series: [{ name: "Revenue", data: [{ label: "Jan", value: 10 }] }],
+            },
+          },
+        ],
+      });
+    }).toThrow(/exactly one point per axis category/);
   });
 
   it("rejects cards with conflicting icon sources", () => {

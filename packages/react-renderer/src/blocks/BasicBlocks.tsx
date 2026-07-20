@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
 import { useBlockKitContext } from "../context.js";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
+import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { Markdown } from "../text/Markdown.js";
 import { RichText } from "../text/RichText.js";
@@ -245,27 +246,34 @@ export function VideoBlock({
   path = "block",
 }: BlockComponentProps<VideoBlockData>): ReactElement {
   useValidateBlock(block, "video", path);
+  const href = safeHref(block.title_url ?? block.video_url);
+  const content: ReactNode = (
+    <>
+      <img
+        {...stylex.props(styles.image, styles.cardHero)}
+        alt={block.alt_text}
+        src={block.thumbnail_url}
+      />
+      <div {...stylex.props(styles.cardContent)}>
+        <strong>{block.title.text}</strong>
+        {block.description === undefined ? null : block.description.text}
+        {block.provider_name === undefined ? null : (
+          <span {...stylex.props(styles.smallText)}>{block.provider_name}</span>
+        )}
+      </div>
+    </>
+  );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <a
-        {...stylex.props(styles.card)}
-        aria-label={block.alt_text}
-        href={block.title_url ?? block.video_url}
-        rel="noreferrer"
-      >
-        <img
-          {...stylex.props(styles.image, styles.cardHero)}
-          alt={block.alt_text}
-          src={block.thumbnail_url}
-        />
-        <div {...stylex.props(styles.cardContent)}>
-          <strong>{block.title.text}</strong>
-          {block.description === undefined ? null : block.description.text}
-          {block.provider_name === undefined ? null : (
-            <span {...stylex.props(styles.smallText)}>{block.provider_name}</span>
-          )}
+      {href === undefined ? (
+        <div {...stylex.props(styles.card)} aria-label={block.alt_text}>
+          {content}
         </div>
-      </a>
+      ) : (
+        <a {...stylex.props(styles.card)} aria-label={block.alt_text} href={href} rel="noreferrer">
+          {content}
+        </a>
+      )}
     </Frame>
   );
 }

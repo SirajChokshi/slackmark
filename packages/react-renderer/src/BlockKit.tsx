@@ -34,6 +34,7 @@ export function BlockKit({
 }: BlockKitProps): ReactElement {
   const parsed = useMemo(() => parseBlockKitData(data, surface), [data, surface]);
   const blocks = blocksOf(parsed);
+  const blockListPath = Array.isArray(parsed) ? "data" : "data.blocks";
   const sx = stylex.props(theme === "dark" ? darkTheme : lightTheme, styles.root);
 
   return (
@@ -51,7 +52,7 @@ export function BlockKit({
           <Block
             block={block}
             key={`${block.type}-${block.block_id ?? String(index)}`}
-            path={`data.blocks[${String(index)}]`}
+            path={`${blockListPath}[${String(index)}]`}
           />
         ))}
       </div>

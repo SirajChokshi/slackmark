@@ -169,6 +169,66 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("Standalone section")).toBeTruthy();
   });
 
+  it("does not expose unsafe video or task source URLs", () => {
+    const data: BlockKitData = [
+      {
+        type: "video",
+        alt_text: "Unsafe video",
+        thumbnail_url: "https://example.com/thumb.png",
+        title: { type: "plain_text", text: "Video" },
+        video_url: "javascript:alert(1)",
+      },
+      {
+        type: "task_card",
+        task_id: "research",
+        title: "Research",
+        status: "complete",
+        sources: [
+          {
+            type: "url",
+            text: "Unsafe source",
+            url: "javascript:alert(2)",
+          },
+        ],
+      },
+    ];
+
+    render(<BlockKit data={data} />);
+
+    expect(screen.queryByRole("link", { name: "Unsafe video" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Unsafe source" })).toBeNull();
+    expect(screen.getByText("Unsafe source")).toBeTruthy();
+  });
+
+  it("plots Cartesian chart points in axis category order", () => {
+    const data: BlockKitData = [
+      {
+        type: "data_visualization",
+        title: "Revenue",
+        chart: {
+          type: "bar",
+          axis_config: { categories: ["Jan", "Feb"] },
+          series: [
+            {
+              name: "Revenue",
+              data: [
+                { label: "Feb", value: 20 },
+                { label: "Jan", value: 10 },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    const { container } = render(<BlockKit data={data} />);
+    const january = container.querySelector('rect[data-category="Jan"]');
+    const february = container.querySelector('rect[data-category="Feb"]');
+
+    expect(january?.getAttribute("x")).toBe("10");
+    expect(february?.getAttribute("x")).toBe("250");
+  });
+
   it("throws an invariant error before rendering illegal JSON", () => {
     expect(() => {
       render(<BlockKit data='{"blocks":[{"type":"section"}]}' />);

@@ -1038,11 +1038,25 @@ function assertChartBlock(value: unknown, path: string): void {
   );
   assertRecord(value.chart.axis_config, `${path}.chart.axis_config`);
   assertArray(value.chart.axis_config.categories, `${path}.chart.axis_config.categories`);
+  invariant(
+    value.chart.axis_config.categories.length > 0 &&
+      value.chart.axis_config.categories.length <= CHART_POINTS_MAX,
+    "limit_exceeded",
+    `${path}.chart.axis_config.categories`,
+    `must contain 1–${String(CHART_POINTS_MAX)} categories`,
+  );
   const categories = new Set<string>();
   value.chart.axis_config.categories.forEach((category, index) => {
-    assertString(category, `${path}.chart.axis_config.categories[${String(index)}]`, {
+    const categoryPath = `${path}.chart.axis_config.categories[${String(index)}]`;
+    assertString(category, categoryPath, {
       max: CHART_LABEL_MAX_CHARS,
     });
+    invariant(
+      !categories.has(category),
+      "invalid_value",
+      categoryPath,
+      "axis categories must be unique",
+    );
     categories.add(category);
   });
   assertOptionalString(value.chart.axis_config.x_label, `${path}.chart.axis_config.x_label`, {
@@ -1070,6 +1084,13 @@ function assertChartBlock(value: unknown, path: string): void {
       `${seriesPath}.data`,
       `must contain 1–${String(CHART_POINTS_MAX)} points`,
     );
+    invariant(
+      series.data.length === categories.size,
+      "invalid_value",
+      `${seriesPath}.data`,
+      "must provide exactly one point per axis category",
+    );
+    const pointLabels = new Set<string>();
     series.data.forEach((point, pointIndex) => {
       const pointPath = `${seriesPath}.data[${String(pointIndex)}]`;
       assertRecord(point, pointPath);
@@ -1080,6 +1101,13 @@ function assertChartBlock(value: unknown, path: string): void {
         `${pointPath}.label`,
         "must match an axis category",
       );
+      invariant(
+        !pointLabels.has(point.label),
+        "invalid_value",
+        `${pointPath}.label`,
+        "point labels must be unique within a series",
+      );
+      pointLabels.add(point.label);
       assertNumber(point.value, `${pointPath}.value`);
     });
   });
@@ -1460,12 +1488,13 @@ export function assertBlockKitData(
   surface: BlockKitSurface = "message",
   path: string = "data",
 ): asserts value is BlockKitData {
+  const blockListPath = Array.isArray(value) ? path : `${path}.blocks`;
   const blocks = blocksFromData(value, path);
   const maxBlocks = surface === "message" ? MESSAGE_MAX_BLOCKS : VIEW_MAX_BLOCKS;
   invariant(
     blocks.length <= maxBlocks,
     "limit_exceeded",
-    `${path}.blocks`,
+    blockListPath,
     `${surface} surfaces accept at most ${String(maxBlocks)} blocks`,
   );
 
@@ -1475,7 +1504,7 @@ export function assertBlockKitData(
   const blockIds = new Set<string>();
 
   blocks.forEach((block, index) => {
-    const blockPath = `${path}.blocks[${String(index)}]`;
+    const blockPath = `${blockListPath}[${String(index)}]`;
     assertRenderableBlock(block, surface, blockPath);
     if (block.block_id !== undefined) {
       invariant(
@@ -1506,19 +1535,19 @@ export function assertBlockKitData(
   invariant(
     markdownCharacters <= MARKDOWN_CUMULATIVE_MAX_CHARS,
     "limit_exceeded",
-    `${path}.blocks`,
+    blockListPath,
     `markdown blocks exceed the cumulative ${String(MARKDOWN_CUMULATIVE_MAX_CHARS)} character limit`,
   );
   invariant(
     tableCharacters <= TABLE_MAX_CHARS,
     "limit_exceeded",
-    `${path}.blocks`,
+    blockListPath,
     `table cells exceed the cumulative ${String(TABLE_MAX_CHARS)} character limit`,
   );
   invariant(
     dataTableCharacters <= DATA_TABLE_MAX_CHARS,
     "limit_exceeded",
-    `${path}.blocks`,
+    blockListPath,
     `data_table cells exceed the cumulative ${String(DATA_TABLE_MAX_CHARS)} character limit`,
   );
 }

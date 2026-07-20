@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactElement, type ReactNode } from 
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
+import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
 import { Text } from "../text/Text.js";
@@ -276,6 +277,20 @@ function chartY(value: number, min: number, max: number): number {
   return 160 - ((value - min) / range) * 140;
 }
 
+type CartesianSeries = CartesianChartData["series"][number];
+type CartesianPoint = CartesianSeries["data"][number];
+
+function pointsInCategoryOrder(
+  series: CartesianSeries,
+  categories: readonly string[],
+): readonly CartesianPoint[] {
+  const pointsByLabel = new Map(series.data.map((point) => [point.label, point]));
+  return categories.flatMap((category) => {
+    const point = pointsByLabel.get(category);
+    return point === undefined ? [] : [point];
+  });
+}
+
 function CartesianChart({
   chart,
   title,
@@ -283,26 +298,31 @@ function CartesianChart({
   readonly chart: CartesianChartData;
   readonly title: string;
 }): ReactElement {
-  const values = chart.series.flatMap((series) => series.data.map((point) => point.value));
-  const { min, max } = valueExtent(values);
   const categories = chart.axis_config.categories;
+  const orderedSeries = chart.series.map((series) => ({
+    points: pointsInCategoryOrder(series, categories),
+    series,
+  }));
+  const values = orderedSeries.flatMap(({ points }) => points.map((point) => point.value));
+  const { min, max } = valueExtent(values);
   if (chart.type === "bar") {
     const groupWidth = 480 / Math.max(categories.length, 1);
     const barWidth = Math.max(2, (groupWidth - 8) / Math.max(chart.series.length, 1));
     return (
       <svg aria-label={title} role="img" viewBox="0 0 500 190">
         <line stroke="#b7b7b7" x1="10" x2="490" y1="160" y2="160" />
-        {chart.series.flatMap((series, seriesIndex) =>
-          series.data.map((point, pointIndex) => {
+        {orderedSeries.flatMap(({ points, series }, seriesIndex) =>
+          points.map((point, categoryIndex) => {
             const y = chartY(point.value, min, max);
             return (
               <rect
+                data-category={point.label}
                 fill={CHART_COLORS[seriesIndex % CHART_COLORS.length]}
                 height={160 - y}
                 key={`${series.name}-${point.label}`}
                 rx="2"
                 width={barWidth}
-                x={10 + pointIndex * groupWidth + seriesIndex * barWidth}
+                x={10 + categoryIndex * groupWidth + seriesIndex * barWidth}
                 y={y}
               />
             );
@@ -314,10 +334,10 @@ function CartesianChart({
   return (
     <svg aria-label={title} role="img" viewBox="0 0 500 190">
       <line stroke="#b7b7b7" x1="10" x2="490" y1="160" y2="160" />
-      {chart.series.map((series, seriesIndex) => {
-        const points = series.data
-          .map((point, pointIndex) => {
-            const x = 10 + (pointIndex * 480) / Math.max(series.data.length - 1, 1);
+      {orderedSeries.map(({ points: orderedPoints, series }, seriesIndex) => {
+        const points = orderedPoints
+          .map((point, categoryIndex) => {
+            const x = 10 + (categoryIndex * 480) / Math.max(categories.length - 1, 1);
             return `${String(x)},${String(chartY(point.value, min, max))}`;
           })
           .join(" ");
@@ -568,11 +588,16 @@ export function TaskCardBlock({
         )}
         {block.sources === undefined ? null : (
           <div {...stylex.props(styles.context)}>
-            {block.sources.map((source) => (
-              <a {...stylex.props(styles.link)} href={source.url} key={source.url} rel="noreferrer">
-                {source.text}
-              </a>
-            ))}
+            {block.sources.map((source) => {
+              const href = safeHref(source.url);
+              return href === undefined ? (
+                <span key={source.url}>{source.text}</span>
+              ) : (
+                <a {...stylex.props(styles.link)} href={href} key={source.url} rel="noreferrer">
+                  {source.text}
+                </a>
+              );
+            })}
           </div>
         )}
       </div>
