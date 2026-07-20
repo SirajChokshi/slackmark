@@ -105,12 +105,19 @@
     {
       "files": [
         "**/vitest.config.ts",
+        "**/vite.config.ts",
         "**/tsup.config.ts",
         "**/oxlint.config.*",
         "**/oxfmt.config.*"
       ],
       "rules": {
         "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": ["packages/react-renderer/src/index.ts"],
+      "rules": {
+        "import/no-unassigned-import": "off"
       }
     }
   ]

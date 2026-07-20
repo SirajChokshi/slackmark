@@ -1,0 +1,429 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { convert } from "gfm-to-slack";
+import { describe, expect, it } from "vitest";
+import {
+  BlockKit,
+  BlockKitProvider,
+  SectionBlock,
+  type BlockKitAction,
+  type BlockKitData,
+} from "../src/index.js";
+
+describe("<BlockKit />", () => {
+  it("renders the converter's deeply readonly output directly", async () => {
+    const result = await convert("# Release **ready**\n\n- Build\n- Ship");
+
+    render(<BlockKit data={result.blocks} />);
+
+    expect(screen.getByText("Release ready")).toBeTruthy();
+    expect(screen.getByText("Build")).toBeTruthy();
+    expect(screen.getByText("Ship")).toBeTruthy();
+  });
+
+  it("renders JSON strings with mrkdwn, links, and mentions", () => {
+    const data = JSON.stringify({
+      blocks: [
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "Hello *team* — <https://example.com|open> for <@U123>",
+          },
+        },
+      ],
+    });
+
+    render(<BlockKit data={data} resolvers={{ user: (id) => (id === "U123" ? "Ada" : id) }} />);
+
+    expect(screen.getByText("team").tagName).toBe("STRONG");
+    expect(screen.getByRole("link", { name: "open" }).getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(screen.getByText("@Ada")).toBeTruthy();
+  });
+
+  it("emits typed actions from interactive elements", () => {
+    const actions: BlockKitAction[] = [];
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "actions",
+          block_id: "approval",
+          elements: [
+            {
+              type: "button",
+              action_id: "approve",
+              value: "request-42",
+              text: { type: "plain_text", text: "Approve" },
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(actions).toEqual([
+      {
+        actionId: "approve",
+        blockId: "approval",
+        type: "button",
+        value: "request-42",
+      },
+    ]);
+  });
+
+  it("renders initial selections and emits every multi-select value", () => {
+    const actions: BlockKitAction[] = [];
+    const alpha = {
+      text: { type: "plain_text" as const, text: "Alpha" },
+      value: "alpha",
+    };
+    const beta = {
+      text: { type: "plain_text" as const, text: "Beta" },
+      value: "beta",
+    };
+    const data: BlockKitData = [
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "static_select",
+            action_id: "single",
+            placeholder: { type: "plain_text", text: "Pick one" },
+            initial_option: beta,
+            options: [alpha, beta],
+          },
+          {
+            type: "multi_static_select",
+            action_id: "multi",
+            placeholder: { type: "plain_text", text: "Pick many" },
+            initial_options: [beta],
+            options: [alpha, beta],
+          },
+        ],
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    const single = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Pick one",
+    });
+    const multi = screen.getByRole<HTMLSelectElement>("listbox", {
+      name: "Pick many",
+    });
+
+    expect(single.value).toBe("beta");
+    expect(Array.from(multi.selectedOptions, (option) => option.value)).toEqual(["beta"]);
+
+    for (const option of multi.options) {
+      option.selected = option.value === "alpha" || option.value === "beta";
+    }
+    fireEvent.change(multi);
+
+    expect(actions.at(-1)).toEqual({
+      actionId: "multi",
+      type: "multi_static_select",
+      values: ["alpha", "beta"],
+    });
+  });
+
+  it("emits the complete checked option set", () => {
+    const actions: BlockKitAction[] = [];
+    const data: BlockKitData = [
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "checkboxes",
+            action_id: "choices",
+            options: [
+              {
+                text: { type: "plain_text", text: "Alpha" },
+                value: "alpha",
+              },
+              {
+                text: { type: "plain_text", text: "Beta" },
+                value: "beta",
+              },
+            ],
+            initial_options: [
+              {
+                text: { type: "plain_text", text: "Beta" },
+                value: "beta",
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Alpha" }));
+
+    expect(actions.at(-1)).toEqual({
+      actionId: "choices",
+      type: "checkboxes",
+      values: ["alpha", "beta"],
+    });
+  });
+
+  it("uses local datetime values and emits rich-text edits", () => {
+    const actions: BlockKitAction[] = [];
+    const timestamp = 1_720_000_000;
+    const date = new Date(timestamp * 1000);
+    const pad = (value: number): string => String(value).padStart(2, "0");
+    const expectedDateTime = `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(
+      date.getDate(),
+    )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const data: BlockKitData = [
+      {
+        type: "input",
+        label: { type: "plain_text", text: "When" },
+        element: {
+          type: "datetimepicker",
+          action_id: "when",
+          initial_date_time: timestamp,
+        },
+      },
+      {
+        type: "input",
+        label: { type: "plain_text", text: "Notes" },
+        element: {
+          type: "rich_text_input",
+          action_id: "notes",
+          initial_value: {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: "Initial" }],
+              },
+            ],
+          },
+        },
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+
+    expect(screen.getByDisplayValue(expectedDateTime)).toBeTruthy();
+    const editor = screen.getByRole("textbox");
+    editor.textContent = "Edited";
+    fireEvent.input(editor);
+
+    expect(actions.at(-1)).toEqual({
+      actionId: "notes",
+      type: "rich_text_input",
+      value: "Edited",
+    });
+  });
+
+  it("renders rich text styles and resolved references", () => {
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "text", text: "Bold", style: { bold: true } },
+                { type: "text", text: " and " },
+                { type: "channel", channel_id: "C123" },
+              ],
+            },
+            {
+              type: "rich_text_list",
+              style: "ordered",
+              offset: 2,
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [{ type: "text", text: "Third" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <BlockKit data={data} resolvers={{ channel: (id) => (id === "C123" ? "general" : id) }} />,
+    );
+
+    expect(screen.getByText("Bold").tagName).toBe("SPAN");
+    expect(screen.getByText("#general")).toBeTruthy();
+    expect(screen.getByRole("list").getAttribute("start")).toBe("3");
+  });
+
+  it("renders and paginates data tables", () => {
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "data_table",
+          caption: "People",
+          page_size: 2,
+          rows: [
+            [{ type: "raw_text", text: "Name" }],
+            [{ type: "raw_text", text: "Ada" }],
+            [{ type: "raw_text", text: "Grace" }],
+            [{ type: "raw_text", text: "Linus" }],
+          ],
+        },
+      ],
+    };
+
+    render(<BlockKit data={data} />);
+    expect(screen.getByText("Ada")).toBeTruthy();
+    expect(screen.queryByText("Linus")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Linus")).toBeTruthy();
+    expect(screen.queryByText("Ada")).toBeNull();
+  });
+
+  it("renders data-table row headers with table semantics", () => {
+    const data: BlockKitData = [
+      {
+        type: "data_table",
+        caption: "People",
+        row_header_column_index: 0,
+        rows: [
+          [
+            { type: "raw_text", text: "Name" },
+            { type: "raw_text", text: "Score" },
+          ],
+          [
+            { type: "raw_text", text: "Ada" },
+            { type: "raw_number", value: 10, text: "10" },
+          ],
+        ],
+      },
+    ];
+
+    render(<BlockKit data={data} />);
+
+    expect(screen.getByRole("columnheader", { name: "Name" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Ada" })).toBeTruthy();
+  });
+
+  it("marks light and dark themes without global state", () => {
+    const { rerender } = render(<BlockKit data={[{ type: "divider" }]} theme="light" />);
+    expect(screen.getByRole("article").getAttribute("data-theme")).toBe("light");
+
+    rerender(<BlockKit data={[{ type: "divider" }]} theme="dark" />);
+    expect(screen.getByRole("article").getAttribute("data-theme")).toBe("dark");
+  });
+
+  it("keeps every block component independently composable", () => {
+    render(
+      <BlockKitProvider surface="message">
+        <SectionBlock
+          block={{
+            type: "section",
+            text: { type: "plain_text", text: "Standalone section" },
+          }}
+        />
+      </BlockKitProvider>,
+    );
+
+    expect(screen.getByText("Standalone section")).toBeTruthy();
+  });
+
+  it("does not expose unsafe video or task source URLs", () => {
+    const data: BlockKitData = [
+      {
+        type: "video",
+        alt_text: "Unsafe video",
+        thumbnail_url: "https://example.com/thumb.png",
+        title: { type: "plain_text", text: "Video" },
+        video_url: "javascript:alert(1)",
+      },
+      {
+        type: "task_card",
+        task_id: "research",
+        title: "Research",
+        status: "complete",
+        sources: [
+          {
+            type: "url",
+            text: "Unsafe source",
+            url: "javascript:alert(2)",
+          },
+        ],
+      },
+    ];
+
+    render(<BlockKit data={data} />);
+
+    expect(screen.queryByRole("link", { name: "Unsafe video" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Unsafe source" })).toBeNull();
+    expect(screen.getByText("Unsafe source")).toBeTruthy();
+  });
+
+  it("plots Cartesian chart points in axis category order", () => {
+    const data: BlockKitData = [
+      {
+        type: "data_visualization",
+        title: "Revenue",
+        chart: {
+          type: "bar",
+          axis_config: { categories: ["Jan", "Feb"] },
+          series: [
+            {
+              name: "Revenue",
+              data: [
+                { label: "Feb", value: 20 },
+                { label: "Jan", value: 10 },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    const { container } = render(<BlockKit data={data} />);
+    const january = container.querySelector('rect[data-category="Jan"]');
+    const february = container.querySelector('rect[data-category="Feb"]');
+
+    expect(january?.getAttribute("x")).toBe("10");
+    expect(february?.getAttribute("x")).toBe("250");
+  });
+
+  it("throws an invariant error before rendering illegal JSON", () => {
+    expect(() => {
+      render(<BlockKit data='{"blocks":[{"type":"section"}]}' />);
+    }).toThrow(/requires text or fields/);
+  });
+});

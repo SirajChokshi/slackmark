@@ -1,0 +1,190 @@
+# gfm-to-slack-react
+
+Composable React components for rendering Slack Block Kit JSON. The package uses
+Slack's official `@slack/types` definitions, adds typed definitions for newer
+blocks not yet covered there, validates every payload at runtime, and ships
+precompiled StyleX CSS.
+
+## Install
+
+```bash
+pnpm add gfm-to-slack-react react react-dom
+```
+
+Import the precompiled stylesheet once in your application:
+
+```tsx
+import "gfm-to-slack-react/styles.css";
+```
+
+Consumers do not need a StyleX plugin.
+
+## Render typed Block Kit
+
+```tsx
+import { BlockKit, type BlockKitData } from "gfm-to-slack-react";
+
+const data = {
+  blocks: [
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: "A message with *bold text* and <https://slack.com|a link>.",
+      },
+    },
+    {
+      type: "actions",
+      elements: [
+        {
+          type: "button",
+          action_id: "approve",
+          text: { type: "plain_text", text: "Approve" },
+          style: "primary",
+        },
+      ],
+    },
+  ],
+} satisfies BlockKitData;
+
+export function Preview() {
+  return (
+    <BlockKit
+      data={data}
+      onAction={(action) => {
+        // Route the action to your preview tooling or app.
+      }}
+    />
+  );
+}
+```
+
+`data` may also be a JSON string. It is parsed and validated before any block
+renders:
+
+```tsx
+<BlockKit data={jsonFromEditor} />
+```
+
+Invalid JSON or illegal Block Kit throws `BlockKitInvariantError` with a stable
+`code` and JSON `path`.
+
+## Compose individual blocks
+
+Every layout block and core element is exported independently:
+
+```tsx
+import {
+  BlockKitProvider,
+  ButtonElement,
+  SectionBlock,
+} from "gfm-to-slack-react";
+
+export function ComposedPreview() {
+  return (
+    <BlockKitProvider surface="message">
+      <SectionBlock
+        block={{
+          type: "section",
+          text: { type: "plain_text", text: "Composable block" },
+        }}
+      />
+      <ButtonElement
+        element={{
+          type: "button",
+          action_id: "continue",
+          text: { type: "plain_text", text: "Continue" },
+        }}
+      />
+    </BlockKitProvider>
+  );
+}
+```
+
+Standalone components run the same invariant guards as `<BlockKit />`.
+
+## Themes and surfaces
+
+```tsx
+<BlockKit data={data} theme="dark" surface="message" />
+```
+
+- `theme`: `light` or `dark`
+- `surface`: `message`, `modal`, or `home`
+
+Surface validation catches illegal combinations. For example, `alert` is
+modal-only, while `container`, `data_table`, and `data_visualization` are
+currently documented for messages.
+
+## Resolve workspace references
+
+Slack IDs can be mapped to human-readable labels without changing the payload:
+
+```tsx
+<BlockKit
+  data={data}
+  resolvers={{
+    user: (id) => users[id] ?? id,
+    channel: (id) => channels[id] ?? id,
+    emoji: (name) => emoji[name] ?? `:${name}:`,
+  }}
+/>
+```
+
+Resolvers may return any React node.
+
+## Runtime guarantees
+
+Validation includes:
+
+- message/view block limits and duplicate `block_id` detection
+- required fields, discriminators, lengths, and per-block element limits
+- legal accessory/input/action element placement
+- rich-text nesting and preformatted/list constraints
+- table shape, cell types, row/column limits, and aggregate text budgets
+- data-table header, row width, page size, and row-header invariants
+- chart category/series/point consistency
+- card, carousel, container, task-card, and plan constraints
+- surface compatibility
+
+Use the validation API without React:
+
+```ts
+import {
+  assertBlockKitData,
+  parseBlockKitData,
+} from "gfm-to-slack-react";
+
+assertBlockKitData(unknownPayload, "message");
+const typed = parseBlockKitData(json, "message");
+```
+
+## Type source
+
+Classic and current SDK-supported shapes come directly from `@slack/types`.
+The package locally augments:
+
+- `header.level`
+- `rich_text_list.offset` and `rich_text_preformatted.language`
+- `raw_number` table cells
+- `card.subtext` and `card.slack_icon`
+- `container`
+- `data_table`
+- `data_visualization`
+
+These local definitions should be removed in favor of upstream Slack types as
+the SDK catches up.
+
+## Development
+
+```bash
+pnpm --filter gfm-to-slack-react typecheck
+pnpm --filter gfm-to-slack-react test
+pnpm --filter gfm-to-slack-react build
+```
+
+The build emits ESM, CJS, declarations, source maps, and a single
+`dist/styles.css` containing the compiled StyleX atoms and theme variables.
+
+Measured Builder values and the remaining fidelity matrix are tracked in
+[`docs/slack-style-baseline.md`](./docs/slack-style-baseline.md).
