@@ -3,7 +3,7 @@ name: Scorecard
 on:
   branch_protection_rule:
   schedule:
-    - cron: '30 1 * * 3'
+    - cron: "30 1 * * 3"
   push:
     branches: [main]
 

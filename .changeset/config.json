@@ -1,9 +1,6 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
-  "changelog": [
-    "@changesets/changelog-github",
-    { "repo": "SirajChokshi/gfm-to-slack" }
-  ],
+  "changelog": ["@changesets/changelog-github", { "repo": "SirajChokshi/gfm-to-slack" }],
   "commit": false,
   "fixed": [],
   "linked": [],

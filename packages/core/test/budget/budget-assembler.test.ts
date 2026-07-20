@@ -93,6 +93,38 @@ pie title ${n}
     expect(result.messages[0]?.text.trim().length).toBeGreaterThan(0);
   });
 
+  it("resets markdown budgets before assembling split messages", async () => {
+    const task = (character: string): string => `- [ ] ${character.repeat(4_500)}`;
+    const md = [task("a"), "## Between", task("b"), "## After", task("c")].join("\n\n");
+    const result = await convertToMessages(md, { overflow: "split" });
+    const markdownBlocks = result.messages.flatMap((message) =>
+      message.blocks.filter((block) => block.type === "markdown"),
+    );
+
+    expect(markdownBlocks).toHaveLength(3);
+    expect(result.messages.length).toBeGreaterThan(1);
+    for (const message of result.messages) {
+      validateBlocks(message.blocks);
+    }
+  });
+
+  it("splits multiple full-size markdown chunks into separate messages", async () => {
+    const result = await convertToMessages("x".repeat(24_000), {
+      strategy: "markdown-block",
+      overflow: "split",
+    });
+
+    expect(result.messages).toHaveLength(2);
+    expect(
+      result.messages.flatMap((message) =>
+        message.blocks.filter((block) => block.type === "markdown"),
+      ),
+    ).toHaveLength(2);
+    for (const message of result.messages) {
+      validateBlocks(message.blocks);
+    }
+  });
+
   it("rich heading falls back to text-only when image budget is exhausted", async () => {
     const headers = Array.from({ length: 49 }, (_, i) => `## H${String(i)}`).join("\n\n");
     const md = `${headers}\n\n# Title ![cat](https://example.com/cat.png)`;

@@ -4,6 +4,11 @@
   "description": "Convert GitHub-Flavored Markdown to Slack Block Kit JSON",
   "license": "MIT",
   "author": "Siraj",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SirajChokshi/gfm-to-slack.git",
+    "directory": "packages/core"
+  },
   "files": [
     "dist",
     "LICENSE",
@@ -17,11 +22,6 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/SirajChokshi/gfm-to-slack.git",
-    "directory": "packages/core"
   },
   "publishConfig": {
     "access": "public"

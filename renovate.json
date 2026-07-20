@@ -1,9 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests"
-  ],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "labels": ["dependencies"],
   "schedule": ["before 6am on monday"],
   "timezone": "America/Los_Angeles",
@@ -21,12 +18,23 @@
     {
       "description": "Group pnpm / Node tooling",
       "matchManagers": ["npm", "pnpm"],
-      "matchPackageNames": ["pnpm", "typescript", "oxlint", "oxfmt", "oxlint-tsgolint", "@typescript/native-preview"],
+      "matchPackageNames": [
+        "pnpm",
+        "typescript",
+        "oxlint",
+        "oxfmt",
+        "oxlint-tsgolint",
+        "@typescript/native-preview"
+      ],
       "groupName": "toolchain"
     },
     {
       "description": "Group Changesets ecosystem",
-      "matchPackageNames": ["@changesets/cli", "@changesets/changelog-github", "@changesets/config"],
+      "matchPackageNames": [
+        "@changesets/cli",
+        "@changesets/changelog-github",
+        "@changesets/config"
+      ],
       "groupName": "changesets"
     },
     {

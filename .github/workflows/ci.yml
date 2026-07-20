@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20.19', '22', '24']
+        node: ["20.19", "22", "24"]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -96,8 +96,8 @@ jobs:
       - name: Detect conformance fixtures
         id: fixtures
         run: |
-          if compgen -G 'packages/core/test/conformance/**/*' > /dev/null 2>&1 \
-            || compgen -G 'packages/core/conformance/**/*' > /dev/null 2>&1; then
+          if [[ -d packages/core/test/conformance ]] \
+            && [[ -n "$(find packages/core/test/conformance -type f -print -quit)" ]]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
