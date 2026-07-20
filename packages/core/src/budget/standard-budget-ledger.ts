@@ -8,11 +8,20 @@ import {
 } from "../constants.js";
 import type { BudgetClaim, BudgetLedger, BudgetSnapshot } from "../types.js";
 
+export interface StandardBudgetLedgerOptions {
+  /**
+   * When false, chart/table/markdown/total caps are not enforced (used while
+   * emitting a document that will be split into per-message budgets later).
+   */
+  readonly enforceResourceCaps?: boolean;
+}
+
 /**
  * O(1) running-total budget tracker for a single Slack message.
  */
 export class StandardBudgetLedger implements BudgetLedger {
   readonly maxBlocks: number;
+  private readonly enforceResourceCaps: boolean;
   private blocks: number;
   private tableChars: number;
   private dataTableChars: number;
@@ -20,8 +29,9 @@ export class StandardBudgetLedger implements BudgetLedger {
   private charts: number;
   private totalChars: number;
 
-  constructor(maxBlocks: number = MAX_BLOCKS_PER_MESSAGE) {
+  constructor(maxBlocks: number = MAX_BLOCKS_PER_MESSAGE, options?: StandardBudgetLedgerOptions) {
     this.maxBlocks = maxBlocks;
+    this.enforceResourceCaps = options?.enforceResourceCaps ?? true;
     this.blocks = 0;
     this.tableChars = 0;
     this.dataTableChars = 0;
@@ -39,7 +49,7 @@ export class StandardBudgetLedger implements BudgetLedger {
   }
 
   tryReserveTableChars(chars: number): boolean {
-    if (this.tableChars + chars > TABLE_CELL_CHARS_MAX) {
+    if (this.enforceResourceCaps && this.tableChars + chars > TABLE_CELL_CHARS_MAX) {
       return false;
     }
     this.tableChars += chars;
@@ -47,7 +57,7 @@ export class StandardBudgetLedger implements BudgetLedger {
   }
 
   tryReserveDataTableChars(chars: number): boolean {
-    if (this.dataTableChars + chars > DATA_TABLE_CELL_CHARS_MAX) {
+    if (this.enforceResourceCaps && this.dataTableChars + chars > DATA_TABLE_CELL_CHARS_MAX) {
       return false;
     }
     this.dataTableChars += chars;
@@ -55,7 +65,7 @@ export class StandardBudgetLedger implements BudgetLedger {
   }
 
   tryReserveMarkdownChars(chars: number): boolean {
-    if (this.markdownChars + chars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
+    if (this.enforceResourceCaps && this.markdownChars + chars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
       return false;
     }
     this.markdownChars += chars;
@@ -63,7 +73,7 @@ export class StandardBudgetLedger implements BudgetLedger {
   }
 
   tryReserveChart(): boolean {
-    if (this.charts + 1 > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
+    if (this.enforceResourceCaps && this.charts + 1 > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
       return false;
     }
     this.charts += 1;
@@ -71,7 +81,7 @@ export class StandardBudgetLedger implements BudgetLedger {
   }
 
   tryReserveTotalChars(chars: number): boolean {
-    if (this.totalChars + chars > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+    if (this.enforceResourceCaps && this.totalChars + chars > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return false;
     }
     this.totalChars += chars;
@@ -90,11 +100,13 @@ export class StandardBudgetLedger implements BudgetLedger {
     const nextTotal = this.totalChars + (claim.totalChars ?? 0);
 
     if (nextBlocks > this.maxBlocks) return false;
-    if (nextTable > TABLE_CELL_CHARS_MAX) return false;
-    if (nextData > DATA_TABLE_CELL_CHARS_MAX) return false;
-    if (nextMd > MARKDOWN_CUMULATIVE_MAX_CHARS) return false;
-    if (nextCharts > DATA_VISUALIZATION_MAX_PER_MESSAGE) return false;
-    if (nextTotal > MESSAGE_TEXT_SAFETY_MAX_CHARS) return false;
+    if (this.enforceResourceCaps) {
+      if (nextTable > TABLE_CELL_CHARS_MAX) return false;
+      if (nextData > DATA_TABLE_CELL_CHARS_MAX) return false;
+      if (nextMd > MARKDOWN_CUMULATIVE_MAX_CHARS) return false;
+      if (nextCharts > DATA_VISUALIZATION_MAX_PER_MESSAGE) return false;
+      if (nextTotal > MESSAGE_TEXT_SAFETY_MAX_CHARS) return false;
+    }
 
     this.blocks = nextBlocks;
     this.tableChars = nextTable;

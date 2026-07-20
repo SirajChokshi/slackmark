@@ -1,7 +1,16 @@
-import type { Block, ContextBlock, RichTextBlock, RichTextElement } from "../blocks/types.js";
+import { assertNever } from "../assert-never.js";
+import type {
+  Block,
+  DataTableBlock,
+  RichTextBlock,
+  RichTextElement,
+  TableBlock,
+  TableCell,
+} from "../blocks/types.js";
+import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { CONTEXT_ELEMENTS_MAX, MAX_BLOCKS_PER_MESSAGE } from "../constants.js";
-import type { ConversionMessage, OverflowMode, PlainTextRenderer } from "../types.js";
+import type { BudgetClaim, ConversionMessage, OverflowMode, PlainTextRenderer } from "../types.js";
 import { OverflowMode as Overflow } from "../types.js";
 
 export interface MessageAssemblerDeps {
@@ -29,10 +38,6 @@ export class MessageAssembler {
 
     if (overflow === Overflow.Split || withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
       return this.splitMessages(withNotes, ctx, overflow);
-    }
-
-    if (withNotes.length > MAX_BLOCKS_PER_MESSAGE) {
-      // unreachable due to above, kept for clarity
     }
 
     const clipped = withNotes.slice(0, MAX_BLOCKS_PER_MESSAGE);
@@ -73,6 +78,7 @@ export class MessageAssembler {
 
     const messages: ConversionMessage[] = [];
     let current: Block[] = [];
+    let ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
 
     const flush = (): void => {
       if (current.length === 0) {
@@ -83,11 +89,29 @@ export class MessageAssembler {
         text: this.plainText.renderFromBlocks(current),
       });
       current = [];
+      ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
     };
 
     for (const block of blocks) {
-      if (current.length >= MAX_BLOCKS_PER_MESSAGE) {
+      const claim = claimForBlock(block);
+      if (!ledger.tryReserveClaim(claim)) {
         flush();
+        if (!ledger.tryReserveClaim(claim)) {
+          // Single block exceeds an empty message budget — emit alone and continue.
+          ctx.degradations.add({
+            nodeType: "message",
+            from: block.type,
+            to: "own-message",
+            reason: "Block exceeds per-message budget; placed in its own message",
+            path: ctx.path,
+          });
+          messages.push({
+            blocks: [block],
+            text: this.plainText.renderFromBlocks([block]),
+          });
+          ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
+          continue;
+        }
       }
       current.push(block);
     }
@@ -98,7 +122,7 @@ export class MessageAssembler {
         nodeType: "message",
         from: "single",
         to: `${String(messages.length)} messages`,
-        reason: "Split at semantic block boundaries (50-block cap)",
+        reason: "Split at semantic block boundaries (per-message budgets)",
         path: ctx.path,
       });
     }
@@ -117,7 +141,7 @@ export function buildFootnoteBlocks(
     return [];
   }
   const blocks: Block[] = [{ type: "divider" }];
-  const elements: ContextBlock["elements"][number][] = [];
+  const elements: ContextBlockElements = [];
   for (const e of entries) {
     elements.push({
       type: "mrkdwn",
@@ -129,6 +153,49 @@ export function buildFootnoteBlocks(
     blocks.push({ type: "context", elements: chunk });
   }
   return blocks;
+}
+
+type ContextBlockElements = Array<{ type: "mrkdwn"; text: string }>;
+
+function claimForBlock(block: Block): BudgetClaim {
+  switch (block.type) {
+    case "data_visualization":
+      return { blocks: 1, chart: true };
+    case "markdown":
+      return { blocks: 1, markdownChars: block.text.length };
+    case "table":
+      return { blocks: 1, tableChars: countEmittedTableChars(block) };
+    case "data_table":
+      return { blocks: 1, dataTableChars: countEmittedTableChars(block) };
+    case "rich_text":
+    case "header":
+    case "divider":
+    case "section":
+    case "image":
+    case "context":
+    case "container":
+      return { blocks: 1 };
+    default:
+      return assertNever(block);
+  }
+}
+
+function countEmittedTableChars(block: TableBlock | DataTableBlock): number {
+  let total = 0;
+  for (const row of block.rows) {
+    for (const cell of row) {
+      total += cellTextLength(cell);
+    }
+  }
+  return total;
+}
+
+function cellTextLength(cell: TableCell): number {
+  if (cell.type === "raw_text" || cell.type === "raw_number") {
+    return cell.text.length;
+  }
+  // rich_text cell — approximate via JSON length of text nodes
+  return JSON.stringify(cell).length;
 }
 
 function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {

@@ -49,17 +49,16 @@ export class GfmToSlackConverter {
   }
 
   /**
-   * Convert markdown to a single message (degrades on overflow unless options say otherwise).
+   * Convert markdown to a single message. Always uses overflow=degrade so content
+   * is truncated with degradations rather than silently dropping split messages.
+   * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
     const multi = await this.convertToMessages(markdown, {
       ...options,
-      overflow: options?.overflow ?? this.defaultOptions.overflow ?? "degrade",
+      overflow: OverflowMode.Degrade,
     });
     const first = multi.messages[0] ?? { blocks: [], text: " " };
-    if (multi.messages.length > 1) {
-      // convert() collapses to first message when not split — already degraded inside
-    }
     return {
       blocks: first.blocks,
       text: first.text,
@@ -79,10 +78,12 @@ export class GfmToSlackConverter {
       overrides: options,
     });
     const degradations = new RecordingDegradationCollector();
-    // When splitting across messages, do not hard-stop emission at 50 blocks;
-    // the assembler enforces the per-message cap at semantic boundaries.
+    // When splitting across messages, lift emission caps; the assembler enforces
+    // per-message block/chart/table/markdown budgets while packing messages.
+    const splitting = config.overflow === OverflowMode.Split;
     const budget = new StandardBudgetLedger(
-      config.overflow === OverflowMode.Split ? Number.MAX_SAFE_INTEGER : MAX_BLOCKS_PER_MESSAGE,
+      splitting ? Number.MAX_SAFE_INTEGER : MAX_BLOCKS_PER_MESSAGE,
+      { enforceResourceCaps: !splitting },
     );
 
     try {
@@ -233,17 +234,48 @@ function collectRefs(tree: Root): {
 } {
   const definitions = new Map<string, Definition>();
   const footnotes = new Map<string, FootnoteDefinition>();
-  const footnoteOrder: string[] = [];
   for (const node of tree.children) {
     if (node.type === "definition") {
       definitions.set(node.identifier.toLowerCase(), node);
     }
     if (node.type === "footnoteDefinition") {
       footnotes.set(node.identifier, node);
-      footnoteOrder.push(node.identifier);
     }
   }
+  // Number footnotes by first reference in document order (not definition order).
+  const footnoteOrder: string[] = [];
+  const seen = new Set<string>();
+  walkFootnoteReferences(tree, (id) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      footnoteOrder.push(id);
+    }
+  });
   return { definitions, footnotes, footnoteOrder };
+}
+
+function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {
+  if (node === null || typeof node !== "object") {
+    return;
+  }
+  const record = node as {
+    readonly type?: string;
+    readonly identifier?: string;
+    readonly children?: ReadonlyArray<unknown>;
+  };
+  // Definitions are not part of reading-order numbering.
+  if (record.type === "footnoteDefinition") {
+    return;
+  }
+  if (record.type === "footnoteReference" && typeof record.identifier === "string") {
+    onRef(record.identifier);
+    return;
+  }
+  if (record.children !== undefined) {
+    for (const child of record.children) {
+      walkFootnoteReferences(child, onRef);
+    }
+  }
 }
 
 function chunkMarkdown(text: string, max: number): string[] {
