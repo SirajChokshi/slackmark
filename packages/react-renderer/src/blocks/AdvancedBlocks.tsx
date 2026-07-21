@@ -1,9 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import { assertNever } from "../assert-never.js";
-import { BLOCK_TYPES, type BlockType } from "../constants.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
-import { discriminator, fallbackLabel } from "../runtime.js";
+import { fallbackLabel } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -14,7 +12,6 @@ import type {
   CardBlockData,
   CarouselBlockData,
   CartesianChartData,
-  ContainerBlockData,
   DataTableBlockData,
   DataVisualizationBlockData,
   PlanBlockData,
@@ -23,19 +20,7 @@ import type {
   TableCellData,
   TaskCardBlockData,
 } from "../types.js";
-import {
-  ContextBlock,
-  DividerBlock,
-  FileBlock,
-  Frame,
-  HeaderBlock,
-  ImageBlock,
-  MarkdownBlock,
-  RichTextBlock,
-  SectionBlock,
-  VideoBlock,
-} from "./BasicBlocks.js";
-import { ActionsBlock, ContextActionsBlock, InputBlock } from "./InteractiveBlocks.js";
+import { Frame } from "./BasicBlocks.js";
 
 const CHART_COLORS = [
   "#1d9bd1",
@@ -619,172 +604,6 @@ export function PlanBlock({
           />
         ))}
       </div>
-    </Frame>
-  );
-}
-
-function ContainerChild({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData["child_blocks"][number];
-  readonly path: string;
-}): ReactElement {
-  const runtimeType = discriminator(block as unknown);
-  if (runtimeType === undefined || !BLOCK_TYPES.includes(runtimeType as BlockType)) {
-    return (
-      <div
-        {...stylex.props(styles.unhandled)}
-        data-block-type={runtimeType ?? "unknown"}
-        data-unhandled-block
-      >
-        {fallbackLabel(block, "Slack block")}
-      </div>
-    );
-  }
-  switch (block.type) {
-    case "actions":
-      return <ActionsBlock block={block} path={path} />;
-    case "alert":
-      return <AlertBlock block={block} path={path} />;
-    case "card":
-      return <CardBlock block={block} path={path} />;
-    case "carousel":
-      return <CarouselBlock block={block} path={path} />;
-    case "container":
-      return <ContainerBlock block={block} path={path} />;
-    case "context":
-      return <ContextBlock block={block} path={path} />;
-    case "context_actions":
-      return <ContextActionsBlock block={block} path={path} />;
-    case "data_table":
-      return <DataTableBlock block={block} path={path} />;
-    case "data_visualization":
-      return <DataVisualizationBlock block={block} path={path} />;
-    case "divider":
-      return <DividerBlock block={block} path={path} />;
-    case "file":
-      return <FileBlock block={block} path={path} />;
-    case "header":
-      return <HeaderBlock block={block} path={path} />;
-    case "image":
-      return <ImageBlock block={block} path={path} />;
-    case "input":
-      return <InputBlock block={block} path={path} />;
-    case "markdown":
-      return <MarkdownBlock block={block} path={path} />;
-    case "plan":
-      return <PlanBlock block={block} path={path} />;
-    case "rich_text":
-      return <RichTextBlock block={block} path={path} />;
-    case "section":
-      return <SectionBlock block={block} path={path} />;
-    case "table":
-      return <TableBlock block={block} path={path} />;
-    case "task_card":
-      return <TaskCardBlock block={block} path={path} />;
-    case "video":
-      return <VideoBlock block={block} path={path} />;
-  }
-  return assertNever(block);
-}
-
-function ContainerHeaderContents({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData;
-  readonly path: string;
-}): ReactElement {
-  return (
-    <>
-      {block.icon === undefined ? null : (
-        <ImageElement
-          className={stylex.props(styles.cardIcon).className}
-          element={block.icon}
-          path={`${path}.icon`}
-        />
-      )}
-      <div>
-        {block.rich_text_title === undefined ? (
-          block.title === undefined ? null : (
-            <strong>{block.title.text}</strong>
-          )
-        ) : (
-          <RichText block={block.rich_text_title} path={`${path}.rich_text_title`} />
-        )}
-        {block.subtitle === undefined ? null : (
-          <div {...stylex.props(styles.smallText)}>{block.subtitle.text}</div>
-        )}
-      </div>
-    </>
-  );
-}
-
-function ContainerBody({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData;
-  readonly path: string;
-}): ReactElement {
-  return (
-    <div {...stylex.props(styles.containerBody)}>
-      {block.child_blocks.map((child, index) => (
-        <ContainerChild
-          block={child}
-          key={`${child.type}-${child.block_id ?? String(index)}`}
-          path={`${path}.child_blocks[${String(index)}]`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ContainerHeader({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData;
-  readonly path: string;
-}): ReactElement {
-  return (
-    <div
-      {...stylex.props(
-        styles.containerHeader,
-        block.has_header_divider === true && styles.containerHeaderDivider,
-      )}
-    >
-      <ContainerHeaderContents block={block} path={path} />
-    </div>
-  );
-}
-
-export function ContainerBlock({
-  block,
-  className,
-  path = "block",
-}: BlockComponentProps<ContainerBlockData>): ReactElement {
-  return (
-    <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      {block.is_collapsible === true ? (
-        <details {...stylex.props(styles.container)} open={block.default_collapsed !== true}>
-          <summary
-            {...stylex.props(
-              styles.containerHeader,
-              block.has_header_divider === true && styles.containerHeaderDivider,
-            )}
-          >
-            <ContainerHeaderContents block={block} path={path} />
-          </summary>
-          <ContainerBody block={block} path={path} />
-        </details>
-      ) : (
-        <div {...stylex.props(styles.container)}>
-          <ContainerHeader block={block} path={path} />
-          <ContainerBody block={block} path={path} />
-        </div>
-      )}
     </Frame>
   );
 }
