@@ -38,7 +38,7 @@
   src: url("https://a.slack-edge.com/bv1-13-br/RobotoMono-Regular-6ddf6fb.woff2") format("woff2");
 }
 
-@layer gfm-to-slack-react.base {
+@layer react-blockkit.base {
   [data-block-kit-root],
   [data-block-kit-root] *,
   [data-block-kit-root] *::before,

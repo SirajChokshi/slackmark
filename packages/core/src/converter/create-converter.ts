@@ -26,7 +26,7 @@ import type {
 } from "../types.js";
 import { OverflowMode } from "../types.js";
 
-import { GfmToSlackConverter } from "./gfm-to-slack-converter.js";
+import { SlackMarkConverter } from "./slackmark-converter.js";
 
 /**
  * Options for the composition root. Extends per-call {@link ConvertOptions}
@@ -41,7 +41,7 @@ export interface CreateConverterOptions extends ConvertOptions {
 /**
  * Single composition root — wires default implementations.
  */
-export function createConverter(options: CreateConverterOptions = {}): GfmToSlackConverter {
+export function createConverter(options: CreateConverterOptions = {}): SlackMarkConverter {
   const parser = options.parser ?? new RemarkMarkdownParser();
   const plainText = options.plainText ?? new DeterministicPlainTextRenderer();
   const pieParser = new MermaidPieParser();
@@ -77,7 +77,7 @@ export function createConverter(options: CreateConverterOptions = {}): GfmToSlac
     mentionResolvers: options.mentionResolvers,
   };
 
-  return new GfmToSlackConverter({
+  return new SlackMarkConverter({
     parser,
     registry,
     assembler,

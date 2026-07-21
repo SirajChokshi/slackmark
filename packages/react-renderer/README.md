@@ -1,20 +1,25 @@
-# gfm-to-slack-react
+# react-blockkit
 
-Composable React components for rendering Slack Block Kit JSON. The package uses
-Slack's official `@slack/types` definitions, adds typed definitions for newer
-blocks not yet covered there, offers explicit runtime validators, and ships
-precompiled StyleX CSS.
+React components that render Slack Block Kit JSON exactly as Slack does.
+
+`react-blockkit` accepts any Block Kit payload; it is not coupled to a Markdown
+source or compiler. The package uses Slack's official `@slack/types`
+definitions, adds typed definitions for newer blocks not yet covered there,
+offers explicit runtime validators, and ships precompiled StyleX CSS.
+
+Compiling Markdown first? `react-blockkit` pairs perfectly with
+[`slackmark`](https://github.com/SirajChokshi/slackmark/tree/main/packages/core).
 
 ## Install
 
 ```bash
-pnpm add gfm-to-slack-react react react-dom
+pnpm add react-blockkit react react-dom
 ```
 
 Import the precompiled stylesheet once in your application:
 
 ```tsx
-import "gfm-to-slack-react/styles.css";
+import "react-blockkit/styles.css";
 ```
 
 Consumers do not need a StyleX plugin.
@@ -22,7 +27,7 @@ Consumers do not need a StyleX plugin.
 ## Render typed Block Kit
 
 ```tsx
-import { BlockKit, type BlockKitData } from "gfm-to-slack-react";
+import { BlockKit, type BlockKitData } from "react-blockkit";
 
 const data = {
   blocks: [
@@ -78,7 +83,7 @@ import {
   BlockKitProvider,
   ButtonElement,
   SectionBlock,
-} from "gfm-to-slack-react";
+} from "react-blockkit";
 
 export function ComposedPreview() {
   return (
@@ -158,7 +163,7 @@ Use the validation API without React:
 import {
   assertBlockKitData,
   parseBlockKitData,
-} from "gfm-to-slack-react";
+} from "react-blockkit";
 
 assertBlockKitData(unknownPayload, "message");
 const typed = parseBlockKitData(json, "message");
@@ -186,9 +191,9 @@ the SDK catches up.
 ## Development
 
 ```bash
-pnpm --filter gfm-to-slack-react typecheck
-pnpm --filter gfm-to-slack-react test
-pnpm --filter gfm-to-slack-react build
+pnpm --filter react-blockkit typecheck
+pnpm --filter react-blockkit test
+pnpm --filter react-blockkit build
 ```
 
 The build emits ESM, CJS, declarations, source maps, and a single

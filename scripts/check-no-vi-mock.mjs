@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fails if test files use banned vitest module-mocking APIs.
+ * Fails if slackmark or react-blockkit tests use banned vitest module-mocking APIs.
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";

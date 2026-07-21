@@ -7,7 +7,7 @@ import {
   parseBlockKitData,
   type BlockKitAction,
   type BlockKitData,
-} from "gfm-to-slack-react";
+} from "react-blockkit";
 import {
   DEFAULT_TEMPLATE_ID,
   DEMO_TEMPLATES,

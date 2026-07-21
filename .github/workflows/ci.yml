@@ -31,7 +31,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Cross-package imports (react-renderer -> gfm-to-slack) resolve types
+      # Cross-package imports (react-blockkit -> slackmark) resolve types
       # from core's dist/, which only exists after a build.
       - name: Build
         run: pnpm -r run --if-present build
@@ -129,15 +129,15 @@ jobs:
 
       - name: Bun conformance
         if: steps.fixtures.outputs.present == 'true'
-        run: pnpm --filter gfm-to-slack exec bun test ./test/conformance
+        run: pnpm --filter slackmark exec bun test ./test/conformance
 
       - name: Deno conformance
         if: steps.fixtures.outputs.present == 'true'
-        run: pnpm --filter gfm-to-slack exec deno test --allow-read ./test/conformance
+        run: pnpm --filter slackmark exec deno test --allow-read ./test/conformance
 
       - name: Workers conformance
         if: steps.fixtures.outputs.present == 'true'
-        run: pnpm --filter gfm-to-slack run --if-present test:workers
+        run: pnpm --filter slackmark run --if-present test:workers
 
   package-gates:
     name: package-gates
@@ -172,14 +172,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - if: steps.pkg.outputs.present == 'true'
-        run: pnpm --filter gfm-to-slack run --if-present build
+        run: pnpm --filter slackmark run --if-present build
 
-      - name: Pack + publint --strict + attw esm-only
+      - name: Pack slackmark + publint --strict + attw esm-only
         if: steps.pkg.outputs.present == 'true'
         working-directory: packages/core
         run: |
           pnpm pack
-          TARBALL=$(find . -maxdepth 1 -type f -name 'gfm-to-slack-*.tgz' | head -1)
+          TARBALL=$(find . -maxdepth 1 -type f -name 'slackmark-*.tgz' | head -1)
           if [[ -z "$TARBALL" ]]; then
             echo "No packed tarball found" >&2
             exit 1

@@ -1,9 +1,25 @@
 {
-  "name": "gfm-to-slack-react",
+  "name": "react-blockkit",
   "version": "0.1.0",
-  "description": "Render Slack Block Kit JSON as composable React components",
+  "description": "React components that render Slack Block Kit JSON exactly as Slack does.",
+  "keywords": [
+    "block kit",
+    "blockkit",
+    "gfm",
+    "markdown",
+    "mrkdwn",
+    "react",
+    "renderer",
+    "slack",
+    "slack-blocks"
+  ],
   "license": "MIT",
   "author": "Siraj",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SirajChokshi/slackmark.git",
+    "directory": "packages/react-renderer"
+  },
   "style": "./dist/styles.css",
   "files": [
     "dist",
@@ -50,10 +66,10 @@
     "@types/react": "^19.2.10",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
-    "gfm-to-slack": "workspace:*",
     "jsdom": "^29.1.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "slackmark": "workspace:*",
     "vite": "^8.1.5",
     "vitest": "^4.1.7"
   },

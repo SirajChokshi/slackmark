@@ -1,5 +1,5 @@
 {
-  "name": "gfm-to-slack-monorepo",
+  "name": "slackmark-monorepo",
   "private": true,
   "type": "module",
   "scripts": {

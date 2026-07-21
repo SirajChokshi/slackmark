@@ -1,5 +1,5 @@
 /**
- * Slack Block Kit types used by gfm-to-slack, including 2025–2026 blocks
+ * Slack Block Kit types used by slackmark, including 2025–2026 blocks
  * that may lag behind `@slack/types`.
  */
 

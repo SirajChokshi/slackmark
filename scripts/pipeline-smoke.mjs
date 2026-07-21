@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Markdown → Slack Block Kit pipeline smoke test (offline validate + optional live post).
+ * SlackMark → Slack Block Kit pipeline smoke test (offline validate + optional live post).
  *
- * Requires a built core package first:
+ * Requires a built `slackmark` package first:
  *   pnpm -r build
  */
 import { access, readdir, readFile } from "node:fs/promises";
@@ -61,7 +61,7 @@ async function assertCoreBuilt() {
   try {
     await access(CORE_DIST);
   } catch {
-    console.error("packages/core/dist is missing.");
+    console.error("The slackmark build output at packages/core/dist is missing.");
     console.error("Build the workspace first:  pnpm -r build");
     process.exit(1);
   }

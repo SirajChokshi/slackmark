@@ -54,10 +54,10 @@ color: { default: tokens.link, ":hover": tokens.linkHover }
 Run, in order:
 
 ```bash
-pnpm --filter gfm-to-slack-react typecheck
+pnpm --filter react-blockkit typecheck
 pnpm exec oxlint --type-aware packages/react-renderer
-pnpm --filter gfm-to-slack-react test
-pnpm --filter gfm-to-slack-react build
+pnpm --filter react-blockkit test
+pnpm --filter react-blockkit build
 ```
 
 Inspect `dist/styles.css` after a build. It must contain StyleX atomic rules and

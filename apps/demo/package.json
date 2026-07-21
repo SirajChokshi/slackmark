@@ -1,5 +1,5 @@
 {
-  "name": "@gfm-to-slack/demo",
+  "name": "@slackmark/demo",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,17 +10,17 @@
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots",
     "typecheck": "pnpm run prepare:packages && tsc -p tsconfig.json --noEmit",
-    "prepare:packages": "pnpm --filter gfm-to-slack --filter gfm-to-slack-react build"
+    "prepare:packages": "pnpm --filter slackmark --filter react-blockkit build"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-markdown": "^6.5.1",
     "@uiw/react-codemirror": "^4.25.11",
-    "gfm-to-slack": "workspace:*",
-    "gfm-to-slack-react": "workspace:*",
     "react": "~19.2.7",
+    "react-blockkit": "workspace:*",
     "react-dom": "~19.2.7",
     "react-server-dom-webpack": "~19.2.7",
+    "slackmark": "workspace:*",
     "waku": "^1.0.0-beta.7"
   },
   "devDependencies": {

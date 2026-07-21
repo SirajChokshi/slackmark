@@ -6,12 +6,12 @@
  */
 export const SHOWCASE_MARKDOWN: string = `# Release notes — v2.4
 
-**gfm-to-slack** turns GitHub-Flavored Markdown into *native* Block Kit — no ~~screenshots~~, just \`blocks\`.
+**SlackMark** compiles GitHub-Flavored Markdown into *native* Block Kit — no ~~screenshots~~, just \`blocks\`.
 
 ## Highlights
 
 - Faster cold starts across every runtime
-- New [hosted renderer adapters](https://github.com/SirajChokshi/gfm-to-slack)
+- New [hosted renderer adapters](https://github.com/SirajChokshi/slackmark)
 
 1. Update the SDK
 2. Run the migration
@@ -31,7 +31,7 @@ export const SHOWCASE_MARKDOWN: string = `# Release notes — v2.4
 | eu-west-1 | 398 ms     | 176 ms    |
 
 \`\`\`ts
-import { convert } from "gfm-to-slack";
+import { convert } from "slackmark";
 
 const { blocks } = await convert(releaseNotes);
 await slack.chat.postMessage({ channel, blocks });

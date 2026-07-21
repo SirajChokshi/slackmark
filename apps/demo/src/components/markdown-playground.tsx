@@ -1,9 +1,9 @@
 "use client";
 
 import { markdown as markdownLanguage } from "@codemirror/lang-markdown";
-import { convert, type ConversionResult } from "gfm-to-slack";
-import { BlockKit } from "gfm-to-slack-react";
+import { BlockKit } from "react-blockkit";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from "react";
+import { convert, type ConversionResult } from "slackmark";
 import { SHOWCASE_MARKDOWN } from "../markdown-sample.js";
 import { PreviewFrame } from "./preview-frame.js";
 
@@ -102,7 +102,7 @@ export function MarkdownPlayground(): ReactElement {
             />
           </Suspense>
           <p className="editor-help">
-            Converted with gfm-to-slack convert(); fallbacks are listed under the preview.
+            Converted with slackmark convert(); fallbacks are listed under the preview.
           </p>
         </section>
 
@@ -114,7 +114,7 @@ export function MarkdownPlayground(): ReactElement {
               </span>
               <span className="panel-caption">
                 {view === "preview"
-                  ? "Rendered with gfm-to-slack-react"
+                  ? "Rendered with react-blockkit"
                   : "blocks returned by convert()"}
               </span>
             </div>

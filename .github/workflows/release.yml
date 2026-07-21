@@ -13,7 +13,7 @@ permissions: {}
 jobs:
   release:
     name: version-or-publish
-    if: github.repository == 'SirajChokshi/gfm-to-slack'
+    if: github.repository == 'SirajChokshi/slackmark'
     runs-on: ubuntu-latest
     # Bind npm Trusted Publisher to this environment name.
     # Leave reviewers OFF until version vs publish jobs are split

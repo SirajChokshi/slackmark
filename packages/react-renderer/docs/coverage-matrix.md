@@ -1,13 +1,13 @@
-# Renderer coverage matrix
+# react-blockkit coverage matrix
 
-Audited against `packages/core/src/blocks/types.ts`, `@slack/types` 3.0.0, and
-the renderer implementation on July 20, 2026. “Fallback” means the renderer
-keeps a visible DOM node and human-readable label; it never silently drops the
-value or stringifies an object.
+Audited against `slackmark`'s `packages/core/src/blocks/types.ts`,
+`@slack/types` 3.0.0, and the `react-blockkit` implementation on July 20, 2026.
+“Fallback” means the renderer keeps a visible DOM node and human-readable
+label; it never silently drops the value or stringifies an object.
 
 ## Blocks
 
-| Block | Core emits | Before | After |
+| Block | `slackmark` emits | Before | After |
 | --- | --- | --- | --- |
 | `rich_text` | Yes | Partial | Full containers and inline inventory; unknown descendants render a fallback |
 | `header` + `level` | Yes | Levels 1–4; other numbers threw | Semantic `h1`–`h4`; out-of-range levels clamp safely |

@@ -1,9 +1,9 @@
 ---
 name: code-standards
-description: Strict coding standards for the gfm-to-slack monorepo — OOP/DI architecture, config-driven behavior, degradation flagging, module boundaries, portability, and performance rules. Use whenever writing, reviewing, or refactoring TypeScript in this repository (packages/core or any sibling package), adding adapters or renderers, or changing configuration surfaces.
+description: Strict coding standards for the slackmark monorepo — OOP/DI architecture, config-driven behavior, degradation flagging, module boundaries, portability, and performance rules. Use whenever writing, reviewing, or refactoring TypeScript in this repository (packages/core or any sibling package), adding adapters or renderers, or changing configuration surfaces.
 ---
 
-# gfm-to-slack Code Standards
+# slackmark Code Standards
 
 Non-negotiable rules for all TypeScript in this monorepo. When a rule conflicts with expedience, the rule wins; if a rule must bend, say so explicitly in the PR description.
 
@@ -36,7 +36,7 @@ Non-negotiable rules for all TypeScript in this monorepo. When a rule conflicts 
   `blocks/types` → `capabilities` → `budget` → `adapters/*` → `registry` → `assemble` → `converter` → `index`.
   A lower layer never imports a higher one. No circular imports — enforced by tooling (oxlint import rules + the layer check named in `docs/linting.md`), not convention.
 - One adapter per file; file name matches the class (`table-adapter.ts` → `TableAdapter`).
-- The public API is exactly what `src/index.ts` exports. Deep imports (`gfm-to-slack/dist/...`) are unsupported; don't design for them.
+- The public API is exactly what `src/index.ts` exports. Deep imports (`slackmark/dist/...`) are unsupported; don't design for them.
 - Type-only modules must not import implementations. Use `import type` everywhere it applies (`verbatimModuleSyntax` enforces this).
 - `packages/core` stays universal; anything runtime-specific (puppeteer, fs, child_process) belongs in a sibling package.
 
