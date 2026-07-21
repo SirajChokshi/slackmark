@@ -1,7 +1,6 @@
 import type { Definition, FootnoteDefinition, Heading, Root, RootContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
-import type { NodeAdapter } from "../adapters/node-adapter.js";
 import type { Block } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
@@ -31,8 +30,6 @@ export interface GfmToSlackConverterDeps {
   readonly assembler: MessageAssembler;
   readonly plainText: PlainTextRenderer;
   readonly defaultOptions: ConvertOptions;
-  /** Extra adapters already folded into registry; kept for API clarity. */
-  readonly adapters: ReadonlyArray<NodeAdapter>;
 }
 
 /**

@@ -62,8 +62,7 @@ export function createConverter(options: CreateConverterOptions = {}): GfmToSlac
     new SkipAdapter(),
   ];
 
-  const adapters = [...(options.adapters ?? []), ...builtIns];
-  const registry = new AdapterRegistry(adapters);
+  const registry = new AdapterRegistry([...(options.adapters ?? []), ...builtIns]);
   const assembler = new MessageAssembler({ plainText });
 
   const defaultOptions: ConvertOptions = {
@@ -84,7 +83,6 @@ export function createConverter(options: CreateConverterOptions = {}): GfmToSlac
     assembler,
     plainText,
     defaultOptions,
-    adapters,
   });
 }
 
