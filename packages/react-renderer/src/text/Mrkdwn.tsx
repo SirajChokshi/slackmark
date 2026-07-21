@@ -28,6 +28,7 @@ export type MrkdwnToken =
 
 const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<", ":"]);
 const EMOJI_NAME_RE = /^[a-z0-9_+-]{1,64}$/;
+const WORD_CHAR_RE = /[A-Za-z0-9]/;
 
 function decodeSlackEntities(value: string): string {
   return value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
@@ -144,7 +145,13 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
     if (character === ":") {
       const end = text.indexOf(":", cursor + 1);
       const name = end < 0 ? "" : text.slice(cursor + 1, end);
-      if (end > cursor + 1 && EMOJI_NAME_RE.test(name)) {
+      // Slack shortcodes are delimited :name: tokens, not any colon-separated
+      // substring: require non-word boundaries so times/ratios like 12:30:45
+      // or 1:2:3 stay literal text.
+      const openBoundaryOk = cursor === 0 || !WORD_CHAR_RE.test(text[cursor - 1] ?? "");
+      const closeBoundaryOk =
+        end < 0 || end + 1 >= text.length || !WORD_CHAR_RE.test(text[end + 1] ?? "");
+      if (end > cursor + 1 && openBoundaryOk && closeBoundaryOk && EMOJI_NAME_RE.test(name)) {
         tokens.push({ kind: "emoji", name });
         cursor = end + 1;
         continue;

@@ -237,6 +237,28 @@ describe("renderer hardening", () => {
     expect(screen.getByRole("img", { name: ":wave:" }).textContent).toBe("👋");
   });
 
+  it("keeps colon-separated times and ratios literal while honoring delimited shortcodes", () => {
+    const data = {
+      blocks: [
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "meet at 12:30:45, odds 1:2:3, score a:b:c — ship it :100: :+1:",
+          },
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    expect(container.textContent).toContain("meet at 12:30:45, odds 1:2:3, score a:b:c");
+    const emojis = screen.getAllByRole("img");
+    expect(emojis).toHaveLength(2);
+    expect(screen.getByRole("img", { name: ":100:" }).textContent).toBe("💯");
+    expect(screen.getByRole("img", { name: ":+1:" }).textContent).toBe("👍");
+  });
+
   it("formats rich-text dates, emoji, borders, and list variants", () => {
     const timestamp = Date.UTC(2020, 0, 2, 3, 4, 5) / 1000;
     const data = {

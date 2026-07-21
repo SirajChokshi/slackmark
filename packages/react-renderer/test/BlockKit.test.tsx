@@ -195,9 +195,10 @@ describe("<BlockKit />", () => {
     const timestamp = 1_720_000_000;
     const date = new Date(timestamp * 1000);
     const pad = (value: number): string => String(value).padStart(2, "0");
-    const expectedDateTime = `${String(date.getUTCFullYear())}-${pad(
-      date.getUTCMonth() + 1,
-    )}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+    // datetime-local shows LOCAL wall time for the absolute instant.
+    const expectedDateTime = `${String(date.getFullYear())}-${pad(
+      date.getMonth() + 1,
+    )}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
     const data: BlockKitData = [
       {
         type: "input",

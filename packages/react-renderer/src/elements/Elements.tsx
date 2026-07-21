@@ -433,11 +433,14 @@ function localDateTimeValue(timestamp: number | undefined): string | undefined {
   if (Number.isNaN(date.getTime())) {
     return undefined;
   }
-  return `${String(date.getUTCFullYear())}-${padDateTimePart(
-    date.getUTCMonth() + 1,
-  )}-${padDateTimePart(date.getUTCDate())}T${padDateTimePart(
-    date.getUTCHours(),
-  )}:${padDateTimePart(date.getUTCMinutes())}`;
+  // datetime-local semantics are local wall time: Slack's initial_date_time is
+  // an absolute instant, so the control must show the viewer's local fields.
+  // (Rich-text date TEXT stays UTC for SSR determinism; this input must not.)
+  return `${String(date.getFullYear())}-${padDateTimePart(
+    date.getMonth() + 1,
+  )}-${padDateTimePart(date.getDate())}T${padDateTimePart(
+    date.getHours(),
+  )}:${padDateTimePart(date.getMinutes())}`;
 }
 
 export function InputElement({
