@@ -1,4 +1,4 @@
-import "gfm-to-slack-react/styles.css";
+import "react-blockkit/styles.css";
 import "../styles.css";
 
 import type { ReactElement, ReactNode } from "react";

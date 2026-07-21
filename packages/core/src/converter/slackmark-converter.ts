@@ -24,7 +24,7 @@ import { ConversionStrategy, OverflowMode } from "../types.js";
 
 import { resolveConfig } from "./resolve-config.js";
 
-export interface GfmToSlackConverterDeps {
+export interface SlackMarkConverterDeps {
   readonly parser: MarkdownParser;
   readonly registry: AdapterRegistry;
   readonly assembler: MessageAssembler;
@@ -35,14 +35,14 @@ export interface GfmToSlackConverterDeps {
 /**
  * Primary public API class — stateless across concurrent convert() calls.
  */
-export class GfmToSlackConverter {
+export class SlackMarkConverter {
   private readonly parser: MarkdownParser;
   private readonly registry: AdapterRegistry;
   private readonly assembler: MessageAssembler;
   private readonly plainText: PlainTextRenderer;
   private readonly defaultOptions: ConvertOptions;
 
-  constructor(deps: GfmToSlackConverterDeps) {
+  constructor(deps: SlackMarkConverterDeps) {
     this.parser = deps.parser;
     this.registry = deps.registry;
     this.assembler = deps.assembler;

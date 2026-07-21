@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { convert } from "gfm-to-slack";
+import { convert } from "slackmark";
 import { describe, expect, it } from "vitest";
 import {
   BlockKit,

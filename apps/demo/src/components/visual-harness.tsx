@@ -1,6 +1,6 @@
 "use client";
 
-import { BlockKit } from "gfm-to-slack-react";
+import { BlockKit } from "react-blockkit";
 import type { CSSProperties, ReactElement } from "react";
 import { VISUAL_FIXTURES } from "../visual-fixtures.js";
 

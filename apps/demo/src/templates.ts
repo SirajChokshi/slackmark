@@ -1,4 +1,4 @@
-import type { BlockKitData } from "gfm-to-slack-react";
+import type { BlockKitData } from "react-blockkit";
 
 export interface DemoTemplate {
   readonly data: BlockKitData;

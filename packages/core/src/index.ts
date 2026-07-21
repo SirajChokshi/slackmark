@@ -1,5 +1,5 @@
 /**
- * gfm-to-slack — GitHub-Flavored Markdown → Slack Block Kit.
+ * slackmark — SlackMark Markdown → Slack Block Kit.
  */
 
 export type { NodeAdapter, Candidate } from "./adapters/node-adapter.js";
@@ -44,7 +44,7 @@ export { RemarkMarkdownParser } from "./parsers/remark-markdown-parser.js";
 export { MermaidPieParser } from "./mermaid/mermaid-pie-parser.js";
 export { MermaidXyChartParser } from "./mermaid/mermaid-xychart-parser.js";
 
-export { GfmToSlackConverter } from "./converter/gfm-to-slack-converter.js";
+export { SlackMarkConverter } from "./converter/slackmark-converter.js";
 export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
 export type { CreateConverterOptions } from "./converter/create-converter.js";
 

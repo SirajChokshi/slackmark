@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { convert } from "gfm-to-slack";
+import { convert } from "slackmark";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BlockKit } from "../src/index.js";
@@ -31,7 +31,7 @@ describe("core to renderer integration", () => {
 
       expect(html.length).toBeGreaterThan(0);
       expect(html).not.toContain("[object Object]");
-      for (const type of new Set(result.blocks.map((block) => block.type))) {
+      for (const type of new Set<string>(result.blocks.map((block) => block.type))) {
         expect(html).toContain(`data-block-type="${type}"`);
       }
     }

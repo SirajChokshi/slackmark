@@ -1,4 +1,4 @@
-import type { BlockKitData, BlockKitSurface, BlockKitTheme } from "gfm-to-slack-react";
+import type { BlockKitData, BlockKitSurface, BlockKitTheme } from "react-blockkit";
 
 export interface VisualFixture {
   readonly data: BlockKitData;
