@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Deterministic import-layer check for packages/core/src.
+ * Deterministic import-layer check for the slackmark package in packages/core/src.
  * Order: foundation → blocks → capabilities → budget → adapters|mermaid|parsers
  * → registry → assemble|validate → converter → index
  */
