@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   CHART_CARD_MAX_WIDTH,
   CHART_CARD_MIN_WIDTH,
@@ -40,20 +40,30 @@ function useChartWidth(): {
 } {
   const [width, setWidth] = useState(DEFAULT_SVG_WIDTH + CHART_SVG_INSET);
   const observerRef = useRef<ResizeObserver | undefined>(undefined);
-  const ref = (node: HTMLDivElement | null): void => {
+  // Stable callback ref: an inline function would change identity every
+  // render, making React detach/reattach it and churn the ResizeObserver.
+  const ref = useCallback((node: HTMLDivElement | null): void => {
     observerRef.current?.disconnect();
-    if (node === null || typeof ResizeObserver === "undefined") {
+    observerRef.current = undefined;
+    if (node === null) {
       return;
     }
-    const observer = new ResizeObserver(() => {
+    const measure = (): void => {
       const next = node.getBoundingClientRect().width;
       if (next > 0) {
         setWidth(next);
       }
-    });
+    };
+    // Synchronous initial measurement — otherwise the chart renders at the
+    // 580px default until the observer's first async callback.
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     observerRef.current = observer;
-  };
+  }, []);
   useEffect(() => () => observerRef.current?.disconnect(), []);
   return { ref, width };
 }

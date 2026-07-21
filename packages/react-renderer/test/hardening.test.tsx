@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BlockKit, tokenizeMrkdwn } from "../src/index.js";
@@ -334,6 +334,31 @@ describe("renderer hardening", () => {
       "https://example.com?a=1&b=2",
     );
     expect(screen.getByRole("img", { name: ":wave:" }).textContent).toBe("👋");
+  });
+
+  it("filters data_table without throwing on malformed cells", () => {
+    const data = {
+      blocks: [
+        {
+          type: "data_table",
+          caption: "Mixed",
+          rows: [
+            [{ type: "raw_text", text: "Name" }],
+            [{ type: "raw_text", text: 42 }],
+            [{ type: "raw_number", value: null }],
+            [{ type: "rich_text" }],
+            [{ type: "raw_text", text: "Ada" }],
+          ],
+        },
+      ],
+    };
+
+    render(<BlockKit data={data} />);
+
+    const filter = screen.getByRole("textbox", { name: /filter/i });
+    fireEvent.change(filter, { target: { value: "ada" } });
+
+    expect(screen.getByText("Ada")).toBeTruthy();
   });
 
   it("degrades unknown context-action elements instead of assuming feedback shape", () => {

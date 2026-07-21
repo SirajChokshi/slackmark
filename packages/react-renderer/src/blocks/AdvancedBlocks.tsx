@@ -155,20 +155,32 @@ function DataTableCellContent({ cell, path }: DataTableCellContentProps): ReactN
   }
 }
 
-/** Plain-text projection of a cell for the client-side filter. */
+/**
+ * Plain-text projection of a cell for the client-side filter. Cells are
+ * untrusted runtime payloads: every branch must return a real string or
+ * the filter's `.toLowerCase()` throws on the first keystroke.
+ */
 function cellFilterText(cell: TableCellData): string {
   const runtimeCell: unknown = cell;
   if (!isRecord(runtimeCell)) {
     return "";
   }
   if (cell.type === "raw_text") {
-    return cell.text;
+    const text = runtimeCell["text"];
+    return typeof text === "string" ? text : "";
   }
   if (cell.type === "raw_number") {
-    return cell.text ?? String(cell.value);
+    const text = runtimeCell["text"];
+    if (typeof text === "string") {
+      return text;
+    }
+    const value = runtimeCell["value"];
+    return typeof value === "number" || typeof value === "string" ? String(value) : "";
   }
   if (cell.type === "rich_text") {
-    return JSON.stringify(cell.elements);
+    // JSON.stringify returns undefined for undefined input — guard it.
+    const serialized = JSON.stringify(runtimeCell["elements"]);
+    return typeof serialized === "string" ? serialized : "";
   }
   return "";
 }
