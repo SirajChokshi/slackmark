@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement } from "../elements/Elements.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   ActionsBlockData,
@@ -9,6 +10,25 @@ import type {
   ContextActionsBlockData,
   InputBlockData,
 } from "../types.js";
+
+type FeedbackButtonsData = Extract<
+  ContextActionsBlockData["elements"][number],
+  { readonly type: "feedback_buttons" }
+>;
+
+/**
+ * Runtime payloads may carry context-action shapes this renderer does not
+ * know; validation no longer runs before render, so gate on the full
+ * feedback shape instead of assuming every non-icon entry is feedback.
+ */
+function isFeedbackButtons(value: unknown): value is FeedbackButtonsData {
+  return (
+    isRecord(value) &&
+    value["type"] === "feedback_buttons" &&
+    isRecord(value["positive_button"]) &&
+    isRecord(value["negative_button"])
+  );
+}
 
 export function ActionsBlock({
   block,
@@ -120,6 +140,18 @@ export function ContextActionsBlock({
             >
               {element.icon === "trash" ? "⌫" : element.icon}
             </button>
+          );
+        }
+        if (!isFeedbackButtons(element)) {
+          const unhandledSx = stylex.props(styles.unhandled);
+          return (
+            <div
+              {...unhandledSx}
+              data-unhandled-element={discriminator(element) ?? "unknown"}
+              key={`unhandled-${String(index)}`}
+            >
+              {fallbackLabel(element, "context action")}
+            </div>
           );
         }
         return (

@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
-import { discriminator, fallbackLabel } from "../runtime.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -269,6 +269,34 @@ interface RichContainerProps {
   readonly path: string;
 }
 
+/**
+ * Preformatted children render as plain code text (no styling/links per
+ * Slack), but unknown runtime shapes must still surface the visible
+ * fallback instead of silently dropping content.
+ */
+function preformattedChild(inline: unknown, index: number): ReactNode {
+  const kind = discriminator(inline);
+  if ((kind === "text" || kind === "link") && isRecord(inline)) {
+    const text = inline["text"];
+    if (typeof text === "string") {
+      return text;
+    }
+    const url = inline["url"];
+    if (typeof url === "string") {
+      return url;
+    }
+  }
+  return (
+    <span
+      {...stylex.props(styles.reference)}
+      data-unhandled-rich-text-element={kind ?? "unknown"}
+      key={`${kind ?? "unknown"}-${String(index)}`}
+    >
+      {fallbackLabel(inline, "rich text element")}
+    </span>
+  );
+}
+
 function listMarkerStyle(listStyle: "bullet" | "ordered", indent: number): stylex.StyleXStyles {
   const variant = indent % 3;
   if (listStyle === "ordered") {
@@ -325,9 +353,7 @@ function KnownRichContainer({
           data-border={element.border ?? 0}
           data-language={element.language}
         >
-          {element.elements.map((inline) =>
-            inline.type === "text" ? inline.text : (inline.text ?? inline.url),
-          )}
+          {element.elements.map((inline, index) => preformattedChild(inline, index))}
         </pre>
       );
     case "rich_text_list": {

@@ -237,6 +237,59 @@ describe("renderer hardening", () => {
     expect(screen.getByRole("img", { name: ":wave:" }).textContent).toBe("👋");
   });
 
+  it("degrades unknown context-action elements instead of assuming feedback shape", () => {
+    const data = {
+      blocks: [
+        {
+          type: "context_actions",
+          elements: [
+            { type: "future_control", payload: { nested: true } },
+            {
+              type: "feedback_buttons",
+              action_id: "fb",
+              positive_button: { text: { type: "plain_text", text: "Good" }, value: "up" },
+              negative_button: { text: { type: "plain_text", text: "Bad" }, value: "down" },
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const unhandled = container.querySelector('[data-unhandled-element="future_control"]');
+    expect(unhandled).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Good" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bad" })).toBeTruthy();
+  });
+
+  it("shows the rich-text fallback for unknown preformatted children", () => {
+    const data = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_preformatted",
+              elements: [
+                { type: "text", text: "const x = 1;" },
+                { type: "future_inline", payload: { nested: true } },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const pre = container.querySelector("pre");
+    expect(pre?.textContent).toContain("const x = 1;");
+    const unhandled = pre?.querySelector('[data-unhandled-rich-text-element="future_inline"]');
+    expect(unhandled).toBeTruthy();
+    expect(unhandled?.textContent?.length ?? 0).toBeGreaterThan(0);
+  });
+
   it("keeps colon-separated times and ratios literal while honoring delimited shortcodes", () => {
     const data = {
       blocks: [
