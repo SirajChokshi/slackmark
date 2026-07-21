@@ -1,22 +1,19 @@
-# The SlackMark suite
+# Slackmark
 
-SlackMark is the Markdown dialect this suite understands: CommonMark → GFM →
-**SlackMark**. It adds Mermaid charts, math, admonitions, task lists, and
+Slackmark is the Markdown dialect this suite understands: CommonMark → GFM + extensions →
+**Slackmark**. It adds Mermaid charts, math, admonitions, task lists, and
 mentions to GFM. The `slackmark` compiler emits Slack Block Kit JSON.
 
-The suite also includes `react-blockkit`: React components that render Slack
-Block Kit JSON exactly as Slack does. It accepts any Block Kit payload and
-pairs perfectly with `slackmark` when a React preview is useful.
+This repo also includes `react-blockkit`: React components that render Slack
+Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs and writing tests around how different content fits.
 
 ## Packages
 
 | Package | Path | npm name | Purpose |
 | --- | --- | --- | --- |
-| SlackMark compiler | [`packages/core`](./packages/core) | `slackmark` | Compile SlackMark to Slack Block Kit |
+| SlackMark | [`packages/core`](./packages/core) | `slackmark` | Compile slackmark (e.g. LLM outputs) to Slack Block Kit |
 | React Block Kit renderer | [`packages/react-renderer`](./packages/react-renderer) | `react-blockkit` | Render any Block Kit JSON in React |
 | Static demo | [`apps/demo`](./apps/demo) | private | Exercise both packages independently and together |
-
-Future siblings (not yet): CLI.
 
 ## Scripts
 
@@ -68,4 +65,4 @@ preview rendering. The Waku demo is documented in
 
 ## License
 
-MIT © Siraj
+MIT © Siraj Chokshi
