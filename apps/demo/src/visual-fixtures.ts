@@ -40,6 +40,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "text-layout",
     title: "Text and layout",
     surface: "message",
+    // Headed-vs-new-headless Chrome rasterizes a handful of glyph edges
+    // differently; 0.005 matches the tightest tolerance used elsewhere.
+    maxDiffPixelRatio: 0.005,
     data: {
       blocks: [
         {
