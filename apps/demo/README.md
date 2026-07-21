@@ -11,6 +11,12 @@ The playground includes seven runtime-validated use-case templates: release
 updates, approvals, incident response, metrics, agent research, team surveys,
 and product catalogs.
 
+The `/markdown` route demonstrates the full pipeline: markdown typed on the
+left is converted client-side with `gfm-to-slack`'s `convert()` (debounced),
+and the resulting blocks render on the right — as the Block Kit preview by
+default, with a toggle to the pretty-printed JSON. Conversion fallbacks
+(degradations) are listed beneath the preview when present.
+
 ## Development
 
 ```bash
