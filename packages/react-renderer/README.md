@@ -2,7 +2,7 @@
 
 Composable React components for rendering Slack Block Kit JSON. The package uses
 Slack's official `@slack/types` definitions, adds typed definitions for newer
-blocks not yet covered there, validates every payload at runtime, and ships
+blocks not yet covered there, offers explicit runtime validators, and ships
 precompiled StyleX CSS.
 
 ## Install
@@ -113,9 +113,10 @@ Standalone components use the same tolerant rendering behavior as
 - `theme`: `light` or `dark`
 - `surface`: `message`, `modal`, or `home`
 
-Surface validation catches illegal combinations. For example, `alert` is
-modal-only, while `container`, `data_table`, and `data_visualization` are
-currently documented for messages.
+Rendering does not reject payloads based on the selected surface. Pass the same
+surface to `assertBlockKitData` or `parseBlockKitData` when strict compatibility
+checks are required. For example, `alert` is modal-only, while `container`,
+`data_table`, and `data_visualization` are currently documented for messages.
 
 ## Resolve workspace references
 

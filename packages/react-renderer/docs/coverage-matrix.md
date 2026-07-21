@@ -19,7 +19,7 @@ value or stringifies an object.
 | `table` (`raw_text`, `raw_number`, `rich_text`, alignment, wrapping) | Yes | Cells, alignment, and wrapping; first row used data cells | First row uses column-header semantics; unknown cells render a fallback |
 | `data_table` | Yes | Header/row semantics and paging; empty rows or zero page size threw | Safe empty state, real `caption`, bounded page size, header/row semantics |
 | `data_visualization` (`pie`, `bar`, `area`, `line`) | Yes | All chart types; an empty/zero-total pie failed | All chart types plus a labelled no-data fallback; unknown chart types render a fallback |
-| `container` + collapsible state | Yes | Legal Slack child subset only | Every renderer block can be a child; collapsible state and unknown-child fallback |
+| `container` + collapsible state | Yes | Legal Slack child subset only | Legal Slack child subset, collapsible state, and visible illegal/future-child fallback |
 | `actions` | No | Full for current element inventory | Same, plus unknown-element fallback |
 | `alert` | No | Full | Full |
 | `card` | No | Full | Full |

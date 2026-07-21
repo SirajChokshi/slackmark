@@ -41,12 +41,14 @@ const CORE_EMOJI: Readonly<Record<string, string>> = {
   zap: "⚡",
 };
 
+const UNICODE_SEQUENCE_RE = /^[0-9a-f]{1,6}(?:-[0-9a-f]{1,6})*$/i;
+
 export function coreEmojiGlyph(name: string): string | undefined {
   return CORE_EMOJI[name];
 }
 
 export function unicodeEmoji(unicode: string | undefined): string | undefined {
-  if (unicode === undefined) {
+  if (unicode === undefined || !UNICODE_SEQUENCE_RE.test(unicode)) {
     return undefined;
   }
   const codePoints = unicode.split("-").map((part) => Number.parseInt(part, 16));

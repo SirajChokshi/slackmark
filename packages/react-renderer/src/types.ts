@@ -40,7 +40,7 @@ export type BlockKitSurface = "message" | "modal" | "home";
 export type BlockKitTheme = "light" | "dark";
 
 export interface HeaderBlockData extends DeepReadonly<SlackHeaderBlock> {
-  readonly level?: number;
+  readonly level?: 1 | 2 | 3 | 4;
 }
 
 export interface RawNumberElement {
@@ -214,6 +214,32 @@ export interface PlanBlockData {
   readonly tasks?: readonly DeepReadonly<TaskCardBlock>[];
 }
 
+type OfficialContainerChild = DeepReadonly<
+  Extract<
+    KnownBlock,
+    {
+      readonly type:
+        | "actions"
+        | "context"
+        | "divider"
+        | "file"
+        | "header"
+        | "image"
+        | "input"
+        | "rich_text"
+        | "section"
+        | "table"
+        | "video";
+    }
+  >
+>;
+
+export type ContainerChildBlock =
+  | OfficialContainerChild
+  | HeaderBlockData
+  | RichTextBlockData
+  | TableBlockData;
+
 export interface ContainerBlockData {
   readonly type: "container";
   readonly block_id?: string;
@@ -248,8 +274,6 @@ export type RenderableBlock =
   | PlanBlockData
   | RichTextBlockData
   | TableBlockData;
-
-export type ContainerChildBlock = RenderableBlock;
 
 export interface BlockKitPayload {
   readonly blocks: readonly RenderableBlock[];

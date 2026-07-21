@@ -15,6 +15,14 @@ type FeedbackButtonsData = Extract<
   ContextActionsBlockData["elements"][number],
   { readonly type: "feedback_buttons" }
 >;
+type IconButtonData = Extract<
+  ContextActionsBlockData["elements"][number],
+  { readonly type: "icon_button" }
+>;
+
+function hasButtonText(value: unknown): boolean {
+  return isRecord(value) && isRecord(value["text"]) && typeof value["text"]["text"] === "string";
+}
 
 /**
  * Runtime payloads may carry context-action shapes this renderer does not
@@ -25,9 +33,13 @@ function isFeedbackButtons(value: unknown): value is FeedbackButtonsData {
   return (
     isRecord(value) &&
     value["type"] === "feedback_buttons" &&
-    isRecord(value["positive_button"]) &&
-    isRecord(value["negative_button"])
+    hasButtonText(value["positive_button"]) &&
+    hasButtonText(value["negative_button"])
   );
+}
+
+function isIconButton(value: unknown): value is IconButtonData {
+  return isRecord(value) && value["type"] === "icon_button" && hasButtonText(value);
 }
 
 export function ActionsBlock({
@@ -36,6 +48,7 @@ export function ActionsBlock({
   path = "block",
 }: BlockComponentProps<ActionsBlockData>): ReactElement {
   const sx = stylex.props(styles.block, styles.actions);
+  const elements = Array.isArray(block.elements) ? block.elements : [];
   return (
     <div
       {...sx}
@@ -43,13 +56,15 @@ export function ActionsBlock({
       data-block-id={block.block_id}
       data-block-type={block.type}
     >
-      {block.elements.map((element, index) => (
+      {elements.map((element, index) => (
         <InteractiveElement
           blockId={block.block_id}
           element={element}
-          key={`${element.type}-${
-            "action_id" in element ? (element.action_id ?? String(index)) : String(index)
-          }`}
+          key={`${discriminator(element) ?? "unknown"}-${
+            isRecord(element) && typeof element["action_id"] === "string"
+              ? element["action_id"]
+              : "action"
+          }-${String(index)}`}
           path={`${path}.elements[${String(index)}]`}
         />
       ))}
@@ -63,6 +78,7 @@ export function InputBlock({
   path = "block",
 }: BlockComponentProps<InputBlockData>): ReactElement {
   const sx = stylex.props(styles.block, styles.inputBlock);
+  const label: unknown = block.label;
   return (
     <div
       {...sx}
@@ -71,7 +87,9 @@ export function InputBlock({
       data-block-type={block.type}
     >
       <div {...stylex.props(styles.inputLabel)}>
-        {block.label.text}
+        {isRecord(label) && typeof label["text"] === "string"
+          ? label["text"]
+          : fallbackLabel(label, "input label")}
         {block.optional === true ? null : (
           <span {...stylex.props(styles.required)} aria-hidden="true">
             *
@@ -84,21 +102,20 @@ export function InputBlock({
         path={`${path}.element`}
       />
       {block.hint === undefined ? null : (
-        <div {...stylex.props(styles.smallText)}>{block.hint.text}</div>
+        <div {...stylex.props(styles.smallText)}>
+          {isRecord(block.hint) && typeof block.hint["text"] === "string"
+            ? block.hint["text"]
+            : fallbackLabel(block.hint, "input hint")}
+        </div>
       )}
     </div>
   );
 }
 
 function contextActionText(
-  block: ContextActionsBlockData,
-  index: number,
+  element: FeedbackButtonsData,
   polarity: "negative" | "positive",
 ): string {
-  const element = block.elements[index];
-  if (element?.type !== "feedback_buttons") {
-    return polarity;
-  }
   return polarity === "positive"
     ? element.positive_button.text.text
     : element.negative_button.text.text;
@@ -110,6 +127,7 @@ export function ContextActionsBlock({
 }: BlockComponentProps<ContextActionsBlockData>): ReactElement {
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.block, styles.actions);
+  const elements: unknown = block.elements;
   return (
     <div
       {...sx}
@@ -117,85 +135,91 @@ export function ContextActionsBlock({
       data-block-id={block.block_id}
       data-block-type={block.type}
     >
-      {block.elements.map((element, index) => {
-        if (element.type === "icon_button") {
-          const buttonSx = stylex.props(styles.button, styles.iconButton);
-          return (
-            <button
-              {...buttonSx}
-              aria-label={element.accessibility_label ?? element.text.text}
-              key={`${element.type}-${element.action_id ?? String(index)}`}
-              onClick={() => {
-                if (element.action_id !== undefined) {
-                  onAction?.({
-                    actionId: element.action_id,
-                    type: element.type,
-                    ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
-                    ...(element.value === undefined ? {} : { value: element.value }),
-                  });
-                }
-              }}
-              title={element.text.text}
-              type="button"
-            >
-              {element.icon === "trash" ? "⌫" : element.icon}
-            </button>
-          );
-        }
-        if (!isFeedbackButtons(element)) {
-          const unhandledSx = stylex.props(styles.unhandled);
+      {Array.isArray(elements) ? (
+        elements.map((element, index) => {
+          if (isIconButton(element)) {
+            const buttonSx = stylex.props(styles.button, styles.iconButton);
+            return (
+              <button
+                {...buttonSx}
+                aria-label={element.accessibility_label ?? element.text.text}
+                key={`${element.type}-${element.action_id ?? "button"}-${String(index)}`}
+                onClick={() => {
+                  if (element.action_id !== undefined) {
+                    onAction?.({
+                      actionId: element.action_id,
+                      type: element.type,
+                      ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
+                      ...(element.value === undefined ? {} : { value: element.value }),
+                    });
+                  }
+                }}
+                title={element.text.text}
+                type="button"
+              >
+                {element.icon === "trash" ? "⌫" : element.icon}
+              </button>
+            );
+          }
+          if (!isFeedbackButtons(element)) {
+            const unhandledSx = stylex.props(styles.unhandled);
+            return (
+              <div
+                {...unhandledSx}
+                data-unhandled-element={discriminator(element) ?? "unknown"}
+                key={`unhandled-${String(index)}`}
+              >
+                {fallbackLabel(element, "context action")}
+              </div>
+            );
+          }
           return (
             <div
-              {...unhandledSx}
-              data-unhandled-element={discriminator(element) ?? "unknown"}
-              key={`unhandled-${String(index)}`}
+              {...stylex.props(styles.actions)}
+              key={`${element.type}-${element.action_id ?? "feedback"}-${String(index)}`}
             >
-              {fallbackLabel(element, "context action")}
+              <button
+                {...stylex.props(styles.button, styles.iconButton)}
+                aria-label={contextActionText(element, "positive")}
+                onClick={() => {
+                  if (element.action_id !== undefined) {
+                    onAction?.({
+                      actionId: element.action_id,
+                      type: element.type,
+                      value: element.positive_button.value,
+                      ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
+                    });
+                  }
+                }}
+                type="button"
+              >
+                👍
+              </button>
+              <button
+                {...stylex.props(styles.button, styles.iconButton)}
+                aria-label={contextActionText(element, "negative")}
+                onClick={() => {
+                  if (element.action_id !== undefined) {
+                    onAction?.({
+                      actionId: element.action_id,
+                      type: element.type,
+                      value: element.negative_button.value,
+                      ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
+                    });
+                  }
+                }}
+                type="button"
+              >
+                👎
+              </button>
             </div>
           );
-        }
-        return (
-          <div
-            {...stylex.props(styles.actions)}
-            key={`${element.type}-${element.action_id ?? String(index)}`}
-          >
-            <button
-              {...stylex.props(styles.button, styles.iconButton)}
-              aria-label={contextActionText(block, index, "positive")}
-              onClick={() => {
-                if (element.action_id !== undefined) {
-                  onAction?.({
-                    actionId: element.action_id,
-                    type: element.type,
-                    value: element.positive_button.value,
-                    ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
-                  });
-                }
-              }}
-              type="button"
-            >
-              👍
-            </button>
-            <button
-              {...stylex.props(styles.button, styles.iconButton)}
-              aria-label={contextActionText(block, index, "negative")}
-              onClick={() => {
-                if (element.action_id !== undefined) {
-                  onAction?.({
-                    actionId: element.action_id,
-                    type: element.type,
-                    value: element.negative_button.value,
-                    ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
-                  });
-                }
-              }}
-              type="button"
-            >
-              👎
-            </button>
-          </div>
-        );
-      })}
+        })
+      ) : (
+        <div {...stylex.props(styles.unhandled)} data-unhandled-element="context_actions">
+          {fallbackLabel(block, "context actions block")}
+        </div>
+      )}
     </div>
   );
 }

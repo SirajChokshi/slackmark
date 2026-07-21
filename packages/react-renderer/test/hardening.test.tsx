@@ -4,6 +4,89 @@ import { describe, expect, it } from "vitest";
 import { BlockKit, tokenizeMrkdwn } from "../src/index.js";
 
 describe("renderer hardening", () => {
+  it("renders every incomplete known block shell without throwing", () => {
+    const blockTypes = [
+      "actions",
+      "alert",
+      "card",
+      "carousel",
+      "container",
+      "context",
+      "context_actions",
+      "data_table",
+      "data_visualization",
+      "divider",
+      "file",
+      "header",
+      "image",
+      "input",
+      "markdown",
+      "plan",
+      "rich_text",
+      "section",
+      "table",
+      "task_card",
+      "video",
+    ] as const;
+
+    for (const type of blockTypes) {
+      const html = renderToString(<BlockKit data={{ blocks: [{ type }] }} />);
+      expect(html).toContain(`data-block-type="${type}"`);
+    }
+  });
+
+  it("degrades malformed nested values without throwing", () => {
+    const data = {
+      blocks: [
+        { type: "actions", elements: [null] },
+        { type: "card", actions: [null] },
+        { type: "carousel", elements: [null] },
+        { type: "container", child_blocks: [null] },
+        { type: "context", elements: [null] },
+        {
+          type: "context_actions",
+          elements: [
+            null,
+            {
+              type: "feedback_buttons",
+              positive_button: {},
+              negative_button: {},
+            },
+          ],
+        },
+        { type: "input", element: null, label: null },
+        {
+          type: "plan",
+          tasks: [null],
+        },
+        {
+          type: "rich_text",
+          elements: [{ type: "rich_text_section" }],
+        },
+        {
+          type: "section",
+          accessory: null,
+          fields: [null],
+        },
+        {
+          type: "table",
+          rows: [[null]],
+        },
+        {
+          type: "task_card",
+          sources: [null],
+        },
+      ],
+    };
+
+    const html = renderToString(<BlockKit data={data} />);
+
+    expect(html).toContain("data-unhandled-element");
+    expect(html).toContain("data-unhandled-block");
+    expect(html).toContain("data-unhandled-rich-text-container");
+    expect(html).not.toContain("[object Object]");
+  });
+
   it("degrades unknown blocks and rich-text elements without throwing", () => {
     const data = {
       blocks: [
@@ -96,11 +179,9 @@ describe("renderer hardening", () => {
           type: "container",
           title: { type: "plain_text", text: "Container" },
           child_blocks: [
-            { type: "markdown", text: "Nested markdown" },
             {
-              type: "data_visualization",
-              title: "Nested chart",
-              chart: { type: "pie", segments: [{ label: "Done", value: 1 }] },
+              type: "section",
+              text: { type: "plain_text", text: "Nested section" },
             },
           ],
         },
@@ -117,6 +198,24 @@ describe("renderer hardening", () => {
     for (const type of coreTypes) {
       expect(renderedTypes.has(type)).toBe(true);
     }
+  });
+
+  it("shows a fallback for illegal container child blocks", () => {
+    const data = {
+      blocks: [
+        {
+          type: "container",
+          title: { type: "plain_text", text: "Container" },
+          child_blocks: [{ type: "markdown", text: "Illegal nested markdown" }],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const fallback = container.querySelector('[data-unhandled-block][data-block-type="markdown"]');
+    expect(fallback).toBeTruthy();
+    expect(fallback?.textContent).toBe("Illegal nested markdown");
   });
 
   it("bounds absurd values and renders empty collections safely", () => {
@@ -333,6 +432,52 @@ describe("renderer hardening", () => {
     expect(screen.getByText("Future chart")).toBeTruthy();
   });
 
+  it("shows a neutral fallback for malformed pie chart segments", () => {
+    const data = {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "Malformed pie",
+          chart: { type: "pie", segments: [null] },
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const unhandled = container.querySelector('[data-unhandled-chart-type="pie"]');
+    expect(unhandled).toBeTruthy();
+    expect(screen.getByText("Malformed pie")).toBeTruthy();
+  });
+
+  it("shows a neutral fallback for malformed Cartesian chart series", () => {
+    const data = {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "Malformed bars",
+          chart: {
+            type: "bar",
+            axis_config: { categories: ["January"] },
+            series: [{ name: "Revenue" }],
+          },
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const unhandled = container.querySelector('[data-unhandled-chart-type="bar"]');
+    expect(unhandled).toBeTruthy();
+    expect(screen.getByText("Malformed bars")).toBeTruthy();
+  });
+
+  it("renders a visible heading fallback when header text is missing", () => {
+    render(<BlockKit data={{ blocks: [{ type: "header" }] }} />);
+
+    expect(screen.getByRole("heading", { name: "Unsupported header: header" })).toBeTruthy();
+  });
+
   it("keeps colon-separated times and ratios literal while honoring delimited shortcodes", () => {
     const data = {
       blocks: [
@@ -373,6 +518,7 @@ describe("renderer hardening", () => {
                 { type: "text", text: "\nline two" },
                 { type: "emoji", name: "rocket" },
                 { type: "emoji", name: "workspace_custom" },
+                { type: "emoji", name: "workspace_invalid", unicode: "1f44dzz" },
                 {
                   type: "link",
                   url: "HTTPS://example.com",
@@ -428,11 +574,14 @@ describe("renderer hardening", () => {
 
     const { container } = render(<BlockKit data={data} />);
 
-    expect(screen.getByText(/Posted 2020-01-02 at 03:04:05 UTC/)).toBeTruthy();
+    expect(screen.getByText(/Posted 2020-01-02 at 03:04:05/)).toBeTruthy();
     expect(container.textContent).toContain("some time ago");
     expect(screen.getByRole("img", { name: ":rocket:" }).textContent).toBe("🚀");
     expect(screen.getByRole("img", { name: ":workspace_custom:" }).textContent).toBe(
       ":workspace_custom:",
+    );
+    expect(screen.getByRole("img", { name: ":workspace_invalid:" }).textContent).toBe(
+      ":workspace_invalid:",
     );
     const link = screen.getByRole("link", { name: "Styled link" });
     expect(link.querySelector("em strong")).toBeTruthy();

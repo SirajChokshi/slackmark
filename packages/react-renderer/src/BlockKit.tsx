@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, type ReactElement } from "react";
-import { Block } from "./Block.js";
+import { RuntimeBlock } from "./Block.js";
 import { BlockKitProvider } from "./context.js";
 import { BlockKitInvariantError } from "./errors.js";
 import { blockIdentifier, discriminator, isRecord } from "./runtime.js";
@@ -12,7 +12,6 @@ import type {
   BlockKitResolvers,
   BlockKitSurface,
   BlockKitTheme,
-  RenderableBlock,
 } from "./types.js";
 
 interface RenderInput {
@@ -75,9 +74,11 @@ export function BlockKit({
         role="article"
       >
         {parsed.blocks.map((block, index) => (
-          <Block
-            block={block as RenderableBlock}
-            key={`${discriminator(block) ?? "unknown"}-${blockIdentifier(block) ?? String(index)}`}
+          <RuntimeBlock
+            block={block}
+            key={`${discriminator(block) ?? "unknown"}-${
+              blockIdentifier(block) ?? "block"
+            }-${String(index)}`}
             path={`${parsed.blockListPath}[${String(index)}]`}
           />
         ))}

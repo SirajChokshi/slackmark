@@ -2,7 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 import type { ChangeEvent, ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
-import { discriminator, fallbackLabel } from "../runtime.js";
+import { BlockKitInvariantError } from "../errors.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -11,6 +12,7 @@ import type {
   InteractiveElementData,
   OptionData,
 } from "../types.js";
+import { assertInteractiveElementData } from "../validation.js";
 import { RichText } from "../text/RichText.js";
 
 const INTERACTIVE_ELEMENT_TYPES = {
@@ -41,14 +43,57 @@ const INTERACTIVE_ELEMENT_TYPES = {
   workflow_button: true,
 } as const satisfies Readonly<Record<InteractiveElementData["type"], true>>;
 
+function isKnownInteractiveElement(element: unknown): element is InteractiveElementData {
+  const type = discriminator(element);
+  return type !== undefined && type in INTERACTIVE_ELEMENT_TYPES;
+}
+
 function imageSource(element: ImageElementData): string | undefined {
-  if ("image_url" in element) {
-    return element.image_url;
+  if (!isRecord(element)) {
+    return undefined;
   }
-  if ("url" in element.slack_file) {
-    return element.slack_file.url;
+  if ("image_url" in element) {
+    return typeof element.image_url === "string" ? element.image_url : undefined;
+  }
+  const slackFile: unknown = element.slack_file;
+  if (isRecord(slackFile) && typeof slackFile["url"] === "string") {
+    return slackFile["url"];
   }
   return undefined;
+}
+
+function isValidInteractiveElement(
+  element: unknown,
+  path: string,
+): element is InteractiveElementData {
+  try {
+    assertInteractiveElementData(element, path);
+    return true;
+  } catch (error) {
+    if (error instanceof BlockKitInvariantError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+function UnhandledElement({
+  className,
+  element,
+}: {
+  readonly className?: string | undefined;
+  readonly element: unknown;
+}): ReactElement {
+  const sx = stylex.props(styles.unhandled);
+  return (
+    <span
+      {...sx}
+      className={joinClassNames(sx.className, className)}
+      data-unhandled-element={discriminator(element) ?? "unknown"}
+    >
+      {fallbackLabel(element, "Block Kit element")}
+    </span>
+  );
 }
 
 export interface ImageElementProps {
@@ -58,11 +103,7 @@ export interface ImageElementProps {
   readonly variant?: "accessory" | "cardHero" | "cardIcon" | "context" | undefined;
 }
 
-export function ImageElement({
-  className,
-  element,
-  variant,
-}: ImageElementProps): ReactElement {
+export function ImageElement({ className, element, variant }: ImageElementProps): ReactElement {
   const sx = stylex.props(
     styles.image,
     variant === "accessory" && styles.accessoryImage,
@@ -70,24 +111,24 @@ export function ImageElement({
     variant === "cardIcon" && styles.cardIcon,
     variant === "context" && styles.contextImage,
   );
+  const value: unknown = element;
+  const altText =
+    isRecord(value) && typeof value["alt_text"] === "string"
+      ? value["alt_text"]
+      : fallbackLabel(value, "image");
   const source = imageSource(element);
   if (source === undefined) {
     return (
       <div
         {...sx}
-        aria-label={element.alt_text}
+        aria-label={altText}
         className={joinClassNames(sx.className, className)}
         role="img"
       />
     );
   }
   return (
-    <img
-      {...sx}
-      alt={element.alt_text}
-      className={joinClassNames(sx.className, className)}
-      src={source}
-    />
+    <img {...sx} alt={altText} className={joinClassNames(sx.className, className)} src={source} />
   );
 }
 
@@ -101,8 +142,16 @@ export interface ButtonElementProps extends ActionElementProps {
   readonly element: ButtonElementData;
 }
 
-export function ButtonElement({ blockId, className, element }: ButtonElementProps): ReactElement {
+export function ButtonElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: ButtonElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(
     styles.button,
     element.style === "primary" && styles.buttonPrimary,
@@ -156,8 +205,12 @@ export function OverflowElement({
   blockId,
   className,
   element,
+  path = "element",
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.button, styles.overflowButton);
   return (
     <button
@@ -199,8 +252,16 @@ interface ChoiceGroupProps extends ActionElementProps {
   >;
 }
 
-export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): ReactElement {
+export function ChoiceGroup({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.choiceGroup);
   const selected =
     element.type === "checkboxes"
@@ -397,8 +458,16 @@ export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
 }
 
-export function SelectElement({ blockId, className, element }: SelectElementProps): ReactElement {
+export function SelectElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.select);
   const isMulti = element.type.startsWith("multi_");
   const choices = selectChoices(element);
@@ -506,6 +575,9 @@ export function InputElement({
   path = "element",
 }: InputElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.input);
   const emit = (value: string): void => {
     if (element.action_id !== undefined) {
@@ -659,7 +731,7 @@ export function InputElement({
 }
 
 export interface InteractiveElementProps extends ActionElementProps {
-  readonly element: InteractiveElementData;
+  readonly element: unknown;
 }
 
 export function InteractiveElement({
@@ -668,21 +740,11 @@ export function InteractiveElement({
   element,
   path = "element",
 }: InteractiveElementProps): ReactElement {
-  const runtimeType = discriminator(element as unknown);
+  if (!isKnownInteractiveElement(element)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   if (element.type === "image") {
     return <ImageElement className={className} element={element} path={path} />;
-  }
-  if (runtimeType === undefined || !(runtimeType in INTERACTIVE_ELEMENT_TYPES)) {
-    const sx = stylex.props(styles.unhandled);
-    return (
-      <span
-        {...sx}
-        className={joinClassNames(sx.className, className)}
-        data-unhandled-element={runtimeType ?? "unknown"}
-      >
-        {fallbackLabel(element, "Block Kit element")}
-      </span>
-    );
   }
   switch (element.type) {
     case "button":
@@ -720,6 +782,9 @@ export function InteractiveElement({
     case "url_text_input":
       return <InputElement blockId={blockId} className={className} element={element} path={path} />;
     case "workflow_button": {
+      if (!isValidInteractiveElement(element, path)) {
+        return <UnhandledElement className={className} element={element} />;
+      }
       const sx = stylex.props(styles.button);
       return (
         <button {...sx} className={joinClassNames(sx.className, className)} type="button">

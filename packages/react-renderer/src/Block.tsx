@@ -24,20 +24,33 @@ import {
   VideoBlock,
 } from "./blocks/BasicBlocks.js";
 import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
-import { BLOCK_TYPES, type BlockType } from "./constants.js";
+import { BLOCK_TYPES } from "./constants.js";
 import { discriminator, fallbackLabel } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import type { BlockComponentProps, RenderableBlock } from "./types.js";
 
 export type BlockProps = BlockComponentProps<RenderableBlock>;
 
-function isKnownBlockType(value: string | undefined): value is BlockType {
-  return value !== undefined && BLOCK_TYPES.includes(value as BlockType);
+interface RuntimeBlockProps {
+  readonly block: unknown;
+  readonly className?: string | undefined;
+  readonly path?: string | undefined;
 }
 
-export function Block({ block, className, path = "block" }: BlockProps): ReactElement {
-  const runtimeType = discriminator(block as unknown);
-  if (!isKnownBlockType(runtimeType)) {
+const BLOCK_TYPE_SET: ReadonlySet<string> = new Set(BLOCK_TYPES);
+
+function isKnownBlock(value: unknown): value is RenderableBlock {
+  const type = discriminator(value);
+  return type !== undefined && BLOCK_TYPE_SET.has(type);
+}
+
+export function RuntimeBlock({
+  block,
+  className,
+  path = "block",
+}: RuntimeBlockProps): ReactElement {
+  const runtimeType = discriminator(block);
+  if (!isKnownBlock(block)) {
     const sx = stylex.props(styles.block, styles.unhandled);
     return (
       <div
@@ -98,4 +111,8 @@ export function Block({ block, className, path = "block" }: BlockProps): ReactEl
     default:
       return assertNever(block);
   }
+}
+
+export function Block(props: BlockProps): ReactElement {
+  return <RuntimeBlock {...props} />;
 }

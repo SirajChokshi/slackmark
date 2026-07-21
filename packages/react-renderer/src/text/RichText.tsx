@@ -86,12 +86,54 @@ function inlineStyle(element: RichTextInlineElementData): InlineStyle | undefine
 
 function isKnownInlineElement(value: unknown): value is RichTextInlineElementData {
   const type = discriminator(value);
-  return type !== undefined && type in INLINE_ELEMENT_TYPES;
+  if (type === undefined || !(type in INLINE_ELEMENT_TYPES) || !isRecord(value)) {
+    return false;
+  }
+  switch (type) {
+    case "text":
+      return typeof value["text"] === "string";
+    case "link":
+      return typeof value["url"] === "string";
+    case "emoji":
+      return typeof value["name"] === "string";
+    case "user":
+      return typeof value["user_id"] === "string";
+    case "usergroup":
+      return typeof value["usergroup_id"] === "string";
+    case "channel":
+      return typeof value["channel_id"] === "string";
+    case "team":
+      return typeof value["team_id"] === "string";
+    case "broadcast":
+      return typeof value["range"] === "string";
+    case "date":
+      return typeof value["timestamp"] === "number" && typeof value["format"] === "string";
+    case "color":
+      return typeof value["value"] === "string";
+    default:
+      return true;
+  }
 }
 
 function isKnownContainerElement(value: unknown): value is RichTextBlockElementData {
   const type = discriminator(value);
-  return type !== undefined && type in CONTAINER_ELEMENT_TYPES;
+  if (
+    type === undefined ||
+    !(type in CONTAINER_ELEMENT_TYPES) ||
+    !isRecord(value) ||
+    !Array.isArray(value["elements"])
+  ) {
+    return false;
+  }
+  if (type !== "rich_text_list") {
+    return true;
+  }
+  return value["elements"].every(
+    (section) =>
+      isRecord(section) &&
+      section["type"] === "rich_text_section" &&
+      Array.isArray(section["elements"]),
+  );
 }
 
 function styledInline(content: ReactNode, richStyle: InlineStyle | undefined): ReactNode {
@@ -429,15 +471,23 @@ export interface RichTextProps {
 
 export function RichText({ block, className, path = "block" }: RichTextProps): ReactElement {
   const sx = stylex.props(styles.richText);
+  const value: unknown = block;
+  const elements: unknown = isRecord(value) ? value["elements"] : undefined;
   return (
     <div {...sx} className={joinClassNames(sx.className, className)}>
-      {block.elements.map((element, index) => (
-        <RichContainer
-          key={`${discriminator(element) ?? "unknown"}-${String(index)}`}
-          element={element}
-          path={`${path}.elements[${String(index)}]`}
-        />
-      ))}
+      {Array.isArray(elements) ? (
+        elements.map((element, index) => (
+          <RichContainer
+            key={`${discriminator(element) ?? "unknown"}-${String(index)}`}
+            element={element}
+            path={`${path}.elements[${String(index)}]`}
+          />
+        ))
+      ) : (
+        <div {...stylex.props(styles.unhandled)} data-unhandled-rich-text-block>
+          {fallbackLabel(value, "rich text block")}
+        </div>
+      )}
     </div>
   );
 }
