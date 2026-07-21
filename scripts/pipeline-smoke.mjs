@@ -27,6 +27,11 @@ Environment (--post only, unless --dry-run):
   SLACK_BOT_TOKEN   Bot token with chat:write scope
   SLACK_CHANNEL_ID  Channel ID to post into
 
+Exit status:
+  Non-zero when offline validation fails OR (with --post) when any live
+  fixture post fails. The chart-cap probe is exploratory and never affects
+  the exit status.
+
 Build first:
   pnpm -r build
 `;
@@ -293,7 +298,12 @@ function printFixtureReport(report) {
   console.log("");
 }
 
+/**
+ * Posts every message of a fixture report. Returns the number of FAILED
+ * posts so live mode can gate the process exit status on them.
+ */
 async function postFixtureMessages(creds, report, dryRun) {
+  let failures = 0;
   for (let i = 0; i < report.messages.length; i++) {
     const msg = report.messages[i];
     if (!msg) continue;
@@ -309,6 +319,7 @@ async function postFixtureMessages(creds, report, dryRun) {
       const ok = body.ok === true;
       console.log(`  post ${label}: ok=${String(ok)} ts=${String(body.ts ?? "—")}`);
       if (!ok) {
+        failures += 1;
         console.log("  Slack error payload:");
         console.log(JSON.stringify(body, null, 2));
         console.log(`  block types: ${blockTypesFromBlocks(msg.blocks).join(", ")}`);
@@ -316,6 +327,7 @@ async function postFixtureMessages(creds, report, dryRun) {
       await sleep(1000);
     }
   }
+  return failures;
 }
 
 async function runChartCapProbe(creds, dryRun) {
@@ -369,6 +381,7 @@ async function main() {
   /** @type {Awaited<ReturnType<typeof runFixtureOffline>>[]} */
   const reports = [];
   let anyFailed = false;
+  let livePostFailures = 0;
 
   for (const fixture of fixtures) {
     const report = await runFixtureOffline(fixture, core);
@@ -396,15 +409,22 @@ async function main() {
         continue;
       }
       console.log(`Posting ${report.name} (${String(report.messageCount)} message(s))…`);
-      await postFixtureMessages(creds, report, dryRun);
+      livePostFailures += await postFixtureMessages(creds, report, dryRun);
       if (!dryRun) await sleep(1000);
     }
 
+    // Exploratory by design: the probe's outcome (accept vs reject) is the
+    // data point, so it never gates the exit status.
     await runChartCapProbe(creds, dryRun);
   }
 
   if (anyFailed) {
     console.error("pipeline-smoke: FAILED (validation issues and/or convert rejected)");
+  }
+  if (livePostFailures > 0) {
+    console.error(`pipeline-smoke: FAILED (${String(livePostFailures)} live Slack post(s) failed)`);
+  }
+  if (anyFailed || livePostFailures > 0) {
     process.exit(1);
   }
 

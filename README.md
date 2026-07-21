@@ -42,14 +42,17 @@ export SLACK_CHANNEL_ID='C…'
 pnpm smoke --post
 ```
 
-Posts are paced at about one message per second. Use `pnpm smoke --post --dry-run` to
-exercise the post code path without calling `chat.postMessage` (no token
-required).
+Posts are paced at about one message per second. Any failed fixture post
+(`not_authed`, `channel_not_found`, `invalid_blocks`, …) fails the run with a
+non-zero exit, so CI and scripts can trust the process status. Use
+`pnpm smoke --post --dry-run` to exercise the post code path without calling
+`chat.postMessage` (no token required).
 
 The live run also sends a **chart-cap probe**: one message containing three
 small `data_visualization` pie blocks. The library enforces a two-chart budget
 per message; this probe checks whether Slack’s API accepts or rejects a third
-chart in a single `chat.postMessage` payload.
+chart in a single `chat.postMessage` payload. The probe is exploratory — its
+outcome is reported but never affects the exit status.
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion and
 [`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for
