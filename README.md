@@ -18,7 +18,38 @@ Future siblings (not yet): CLI.
 pnpm install
 pnpm verify   # typecheck + oxlint + oxfmt --check + layer/vi-mock checks + test
 pnpm build
+pnpm smoke    # offline pipeline smoke (requires build first)
 ```
+
+## Smoke testing
+
+After `pnpm -r build`, run the markdown → Block Kit pipeline against fixture
+documents (kitchen sink, multi-message split, hostile input):
+
+```bash
+pnpm smoke
+```
+
+This mode calls `convert()`, `convertToMessages()` (with `overflow: "split"`),
+and `validateBlocks()` on every message. It exits non-zero if conversion throws
+or validation fails. No network access.
+
+Live Slack smoke (posts fixtures to a workspace):
+
+```bash
+export SLACK_BOT_TOKEN='xoxb-…'   # needs chat:write
+export SLACK_CHANNEL_ID='C…'
+pnpm smoke --post
+```
+
+Posts are paced at about one message per second. Use `pnpm smoke --post --dry-run` to
+exercise the post code path without calling `chat.postMessage` (no token
+required).
+
+The live run also sends a **chart-cap probe**: one message containing three
+small `data_visualization` pie blocks. The library enforces a two-chart budget
+per message; this probe checks whether Slack’s API accepts or rejects a third
+chart in a single `chat.postMessage` payload.
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion and
 [`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for
