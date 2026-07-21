@@ -25,6 +25,10 @@
       "types": "./dist/renderers.d.ts",
       "default": "./dist/renderers.js"
     },
+    "./slack": {
+      "types": "./dist/slack.d.ts",
+      "default": "./dist/slack.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

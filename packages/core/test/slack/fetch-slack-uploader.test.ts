@@ -1,0 +1,338 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  FetchSlackUploader,
+  SlackUploadError,
+  SlackUploadStage,
+  type SlackFetchRequestInit,
+  type SlackFetchResponse,
+} from "../../src/slack.js";
+import type { BytesImage } from "../../src/types.js";
+
+const GET_UPLOAD_URL = "https://slack.com/api/files.getUploadURLExternal";
+const UPLOAD_URL = "https://uploads.slack.test/T123";
+const COMPLETE_UPLOAD_URL = "https://slack.com/api/files.completeUploadExternal";
+const FILE_INFO_URL = "https://slack.com/api/files.info";
+
+describe("FetchSlackUploader", () => {
+  it("uploads, completes, and polls until Slack processes the image", async () => {
+    const fake = new FakeSlackFetch([
+      slackResponse({
+        ok: true,
+        upload_url: UPLOAD_URL,
+        file_id: "F123",
+      }),
+      rawResponse(200),
+      slackResponse({ ok: true, files: [{ id: "F123" }] }),
+      slackResponse({ ok: true, file: { id: "F123" } }),
+      processedFileResponse("F123"),
+    ]);
+    const time = new FakeTime();
+    const image = bytesImage();
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test-token",
+      fetch: (input, init) => fake.request(input, init),
+      channelId: "C123",
+      poll: {
+        intervalMs: 25,
+        maxAttempts: 3,
+        timeoutMs: 1_000,
+        sleep: (milliseconds) => time.sleep(milliseconds),
+        clock: () => time.now(),
+      },
+    });
+
+    await expect(uploader.upload(image)).resolves.toEqual({ fileId: "F123" });
+    expect(fake.calls.map((call) => call.input)).toEqual([
+      GET_UPLOAD_URL,
+      UPLOAD_URL,
+      COMPLETE_UPLOAD_URL,
+      FILE_INFO_URL,
+      FILE_INFO_URL,
+    ]);
+
+    const getUpload = fake.calls[0];
+    expect(getUpload?.init.headers["authorization"]).toBe("Bearer xoxb-test-token");
+    expect(parseForm(getUpload?.init.body)).toEqual({
+      filename: "diagram.png",
+      length: "4",
+    });
+
+    const upload = fake.calls[1];
+    expect(upload?.init.body).toBe(image.data);
+    expect(upload?.init.headers).toEqual({ "content-type": "image/png" });
+
+    const complete = parseForm(fake.calls[2]?.init.body);
+    expect(JSON.parse(complete["files"] ?? "")).toEqual([{ id: "F123", title: "diagram.png" }]);
+    expect(complete["channel_id"]).toBe("C123");
+    expect(parseForm(fake.calls[3]?.init.body)).toEqual({ file: "F123" });
+    expect(time.sleeps).toEqual([25]);
+  });
+
+  it("throws a typed get-upload-url error when Slack rejects allocation", async () => {
+    const fake = new FakeSlackFetch([slackResponse({ ok: false, error: "invalid_auth" })]);
+    const uploader = uploaderWith(fake);
+
+    await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+      name: "SlackUploadError",
+      stage: SlackUploadStage.GetUploadUrl,
+      status: 200,
+      code: "invalid_auth",
+    });
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("throws a typed upload-bytes error on a non-successful POST", async () => {
+    const fake = new FakeSlackFetch([uploadTargetResponse(), rawResponse(503)]);
+    const uploader = uploaderWith(fake);
+
+    await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+      stage: SlackUploadStage.UploadBytes,
+      status: 503,
+      code: "http_503",
+    });
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  it("throws a typed complete-upload error", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: false, error: "channel_not_found" }),
+    ]);
+    const uploader = uploaderWith(fake);
+
+    await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+      stage: SlackUploadStage.CompleteUpload,
+      code: "channel_not_found",
+    });
+    expect(fake.calls).toHaveLength(3);
+  });
+
+  it("throws a typed file-info error while polling", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      slackResponse({ ok: false, error: "missing_scope" }),
+    ]);
+    const uploader = uploaderWith(fake);
+
+    await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+      stage: SlackUploadStage.FileInfo,
+      code: "missing_scope",
+    });
+    expect(fake.calls).toHaveLength(4);
+  });
+
+  it("bounds processing polls by maxAttempts", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      unprocessedFileResponse(),
+      unprocessedFileResponse(),
+    ]);
+    const time = new FakeTime();
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      fetch: (input, init) => fake.request(input, init),
+      poll: {
+        intervalMs: 10,
+        maxAttempts: 2,
+        timeoutMs: 1_000,
+        sleep: (milliseconds) => time.sleep(milliseconds),
+        clock: () => time.now(),
+      },
+    });
+
+    const error = await captureUploadError(uploader.upload(bytesImage()));
+    expect(error.stage).toBe(SlackUploadStage.ProcessingTimeout);
+    expect(error.code).toBe("processing_timeout");
+    expect(fake.calls.filter((call) => call.input === FILE_INFO_URL)).toHaveLength(2);
+    expect(time.sleeps).toEqual([10]);
+  });
+
+  it("uses the injected clock to enforce the processing timeout", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      unprocessedFileResponse(),
+      unprocessedFileResponse(),
+    ]);
+    const time = new FakeTime();
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      fetch: (input, init) => fake.request(input, init),
+      poll: {
+        intervalMs: 10,
+        maxAttempts: 10,
+        timeoutMs: 15,
+        sleep: (milliseconds) => time.sleep(milliseconds),
+        clock: () => time.now(),
+      },
+    });
+
+    await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+      stage: SlackUploadStage.ProcessingTimeout,
+      code: "processing_timeout",
+    });
+    expect(fake.calls.filter((call) => call.input === FILE_INFO_URL)).toHaveLength(2);
+    expect(time.sleeps).toEqual([10, 10]);
+  });
+});
+
+interface FetchCall {
+  readonly input: string;
+  readonly init: SlackFetchRequestInit;
+}
+
+class FakeSlackFetch {
+  readonly calls: FetchCall[];
+  private readonly responses: ReadonlyArray<SlackFetchResponse>;
+  private responseIndex: number;
+
+  constructor(responses: ReadonlyArray<SlackFetchResponse>) {
+    this.calls = [];
+    this.responses = responses;
+    this.responseIndex = 0;
+  }
+
+  async request(input: string, init: SlackFetchRequestInit): Promise<SlackFetchResponse> {
+    this.calls.push({ input, init });
+    const response = this.responses[this.responseIndex];
+    this.responseIndex += 1;
+    if (response === undefined) {
+      throw new Error(`Unexpected fetch call: ${input}`);
+    }
+    return response;
+  }
+}
+
+class FakeResponse implements SlackFetchResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  private readonly payload: unknown;
+
+  constructor(status: number, payload: unknown) {
+    this.ok = status >= 200 && status < 300;
+    this.status = status;
+    this.payload = payload;
+  }
+
+  async json(): Promise<unknown> {
+    return this.payload;
+  }
+}
+
+class FakeTime {
+  readonly sleeps: number[];
+  private currentTime: number;
+
+  constructor() {
+    this.sleeps = [];
+    this.currentTime = 0;
+  }
+
+  now(): number {
+    return this.currentTime;
+  }
+
+  async sleep(milliseconds: number): Promise<void> {
+    this.sleeps.push(milliseconds);
+    this.currentTime += milliseconds;
+  }
+}
+
+function uploaderWith(fake: FakeSlackFetch): FetchSlackUploader {
+  return new FetchSlackUploader({
+    token: "xoxb-test",
+    fetch: (input, init) => fake.request(input, init),
+    poll: {
+      intervalMs: 0,
+      maxAttempts: 2,
+      timeoutMs: 1_000,
+      sleep: async () => {},
+      clock: () => 0,
+    },
+  });
+}
+
+function bytesImage(): BytesImage {
+  return {
+    kind: "bytes",
+    data: new Uint8Array([1, 2, 3, 4]),
+    mimeType: "image/png",
+    filename: "diagram.png",
+  };
+}
+
+function uploadTargetResponse(): SlackFetchResponse {
+  return slackResponse({
+    ok: true,
+    upload_url: UPLOAD_URL,
+    file_id: "F123",
+  });
+}
+
+function unprocessedFileResponse(): SlackFetchResponse {
+  return slackResponse({
+    ok: true,
+    file: {
+      id: "F123",
+      mimetype: "image/png",
+      filetype: "png",
+    },
+  });
+}
+
+function processedFileResponse(fileId: string): SlackFetchResponse {
+  return slackResponse({
+    ok: true,
+    file: {
+      id: fileId,
+      mimetype: "image/png",
+      filetype: "png",
+      original_w: 640,
+      original_h: 360,
+    },
+  });
+}
+
+function slackResponse(payload: unknown): SlackFetchResponse {
+  return new FakeResponse(200, payload);
+}
+
+function rawResponse(status: number): SlackFetchResponse {
+  return new FakeResponse(status, undefined);
+}
+
+function parseForm(body: string | Uint8Array | undefined): Readonly<Record<string, string>> {
+  if (typeof body !== "string") {
+    throw new Error("Expected form body");
+  }
+  const output: Record<string, string> = {};
+  for (const field of body.split("&")) {
+    const [encodedName, encodedValue] = field.split("=");
+    if (encodedName !== undefined && encodedValue !== undefined) {
+      output[decodeURIComponent(encodedName)] = decodeURIComponent(encodedValue);
+    }
+  }
+  return output;
+}
+
+async function captureUploadError(
+  promise: Promise<{ readonly fileId: string }>,
+): Promise<SlackUploadError> {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(SlackUploadError);
+    if (error instanceof SlackUploadError) {
+      return error;
+    }
+    throw error;
+  }
+  throw new Error("Expected upload failure");
+}

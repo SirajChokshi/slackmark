@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     renderers: "src/renderers.ts",
+    slack: "src/slack.ts",
   },
   format: ["esm"],
   dts: false,

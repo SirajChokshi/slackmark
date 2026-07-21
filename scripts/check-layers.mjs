@@ -20,6 +20,7 @@ const LAYER = {
   mermaid: 4,
   parsers: 4,
   renderers: 4,
+  slack: 4,
   registry: 5,
   assemble: 6,
   validate: 6,
@@ -31,7 +32,7 @@ const IMPORT_RE = /(?:import|export)\s+(?:type\s+)?(?:[^'";]+?\s+from\s+)?["'](\
 
 function layerOf(file) {
   const rel = path.relative(SRC, file).replaceAll("\\", "/");
-  if (rel === "index.ts" || rel === "renderers.ts") {
+  if (rel === "index.ts" || rel === "renderers.ts" || rel === "slack.ts") {
     return LAYER.index;
   }
   const top = rel.split("/")[0];
