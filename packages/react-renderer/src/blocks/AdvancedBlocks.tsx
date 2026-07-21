@@ -1,8 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
-import { useBlockKitContext } from "../context.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
+import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -22,7 +22,6 @@ import type {
   TableCellData,
   TaskCardBlockData,
 } from "../types.js";
-import { assertBlockType } from "../validation.js";
 import {
   ContextBlock,
   DividerBlock,
@@ -49,24 +48,6 @@ const CHART_COLORS = [
   "#a3023f",
   "#7c3085",
 ] as const;
-
-function useValidateBlock(
-  block: unknown,
-  type:
-    | "alert"
-    | "card"
-    | "carousel"
-    | "container"
-    | "data_table"
-    | "data_visualization"
-    | "plan"
-    | "table"
-    | "task_card",
-  path: string,
-): void {
-  const { surface } = useBlockKitContext();
-  assertBlockType(block, type, surface, path);
-}
 
 interface AdvancedFrameProps {
   readonly blockId?: string | undefined;
@@ -118,14 +99,25 @@ export function TableCell({
     header && styles.tableHeader,
     wrapped && styles.tableCellWrapped,
   );
-  const content =
-    cell.type === "rich_text" ? (
-      <RichText block={cell} path={path} />
-    ) : cell.type === "raw_number" ? (
-      (cell.text ?? String(cell.value))
-    ) : (
-      cell.text
-    );
+  let content: ReactNode;
+  const runtimeCell: unknown = cell;
+  if (!isRecord(runtimeCell)) {
+    content = fallbackLabel(cell, "table cell");
+  } else {
+    switch (cell.type) {
+      case "rich_text":
+        content = <RichText block={cell} path={path} />;
+        break;
+      case "raw_number":
+        content = cell.text ?? String(cell.value);
+        break;
+      case "raw_text":
+        content = cell.text;
+        break;
+      default:
+        content = fallbackLabel(cell, "table cell");
+    }
+  }
   return header ? (
     <th
       {...sx}
@@ -142,7 +134,12 @@ export function TableCell({
   );
 }
 
+function isTableRow(value: unknown): value is readonly TableCellData[] {
+  return Array.isArray(value);
+}
+
 interface TableViewProps {
+  readonly caption?: string | undefined;
   readonly columnSettings?: TableBlockData["column_settings"];
   readonly header: boolean;
   readonly path: string;
@@ -151,6 +148,7 @@ interface TableViewProps {
 }
 
 function TableView({
+  caption,
   columnSettings,
   header,
   path,
@@ -160,6 +158,9 @@ function TableView({
   return (
     <div {...stylex.props(styles.tableScroller)}>
       <table {...stylex.props(styles.table)}>
+        {caption === undefined ? null : (
+          <caption {...stylex.props(styles.visuallyHidden)}>{caption}</caption>
+        )}
         {header ? (
           <thead>
             <tr>
@@ -206,15 +207,10 @@ export function TableBlock({
   className,
   path = "block",
 }: BlockComponentProps<TableBlockData>): ReactElement {
-  useValidateBlock(block, "table", path);
+  const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
-      <TableView
-        columnSettings={block.column_settings}
-        header={false}
-        path={`${path}.rows`}
-        rows={block.rows}
-      />
+      <TableView columnSettings={block.column_settings} header path={`${path}.rows`} rows={rows} />
     </AdvancedFrame>
   );
 }
@@ -224,20 +220,25 @@ export function DataTableBlock({
   className,
   path = "block",
 }: BlockComponentProps<DataTableBlockData>): ReactElement {
-  useValidateBlock(block, "data_table", path);
-  const pageSize = block.page_size ?? 5;
-  const dataRows = block.rows.slice(1);
+  const requestedPageSize = block.page_size ?? 5;
+  const pageSize =
+    Number.isFinite(requestedPageSize) && requestedPageSize > 0
+      ? Math.max(1, Math.trunc(requestedPageSize))
+      : 5;
+  const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
+  const dataRows = rows.slice(1);
   const pageCount = Math.max(1, Math.ceil(dataRows.length / pageSize));
   const [page, setPage] = useState(0);
   const safePage = Math.min(page, pageCount - 1);
   const visibleRows = [
-    block.rows[0] ?? [],
+    rows[0] ?? [],
     ...dataRows.slice(safePage * pageSize, (safePage + 1) * pageSize),
   ];
 
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView
+        caption={typeof block.caption === "string" ? block.caption : undefined}
         header
         path={`${path}.rows`}
         rowHeaderColumnIndex={block.row_header_column_index ?? 0}
@@ -270,7 +271,6 @@ export function DataTableBlock({
           </button>
         </div>
       )}
-      <span {...stylex.props(styles.visuallyHidden)}>{block.caption}</span>
     </AdvancedFrame>
   );
 }
@@ -335,7 +335,9 @@ function CartesianChart({
                 data-category={point.label}
                 fill={CHART_COLORS[seriesIndex % CHART_COLORS.length]}
                 height={160 - y}
-                key={`${series.name}-${point.label}`}
+                key={`${series.name}-${String(seriesIndex)}-${point.label}-${String(
+                  categoryIndex,
+                )}`}
                 rx="2"
                 width={barWidth}
                 x={10 + categoryIndex * groupWidth + seriesIndex * barWidth}
@@ -362,7 +364,7 @@ function CartesianChart({
           <polygon
             fill={color}
             fillOpacity="0.18"
-            key={series.name}
+            key={`${series.name}-${String(seriesIndex)}`}
             points={`10,160 ${points} 490,160`}
             stroke={color}
             strokeWidth="2"
@@ -370,7 +372,7 @@ function CartesianChart({
         ) : (
           <polyline
             fill="none"
-            key={series.name}
+            key={`${series.name}-${String(seriesIndex)}`}
             points={points}
             stroke={color}
             strokeLinecap="round"
@@ -390,11 +392,26 @@ function PieChart({
   readonly chart: PieChartData;
   readonly title: string;
 }): ReactElement {
-  const total = chart.segments.reduce((sum, segment) => sum + segment.value, 0);
+  const values = chart.segments.map((segment) =>
+    Number.isFinite(segment.value) ? Math.max(0, segment.value) : 0,
+  );
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (total <= 0) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        aria-label={`${title}: no chart data`}
+        data-empty-chart
+        role="img"
+      >
+        No chart data
+      </div>
+    );
+  }
   let cursor = 0;
-  const stops = chart.segments.map((segment, index) => {
+  const stops = chart.segments.map((_, index) => {
     const start = cursor;
-    cursor += (segment.value / total) * 100;
+    cursor += ((values[index] ?? 0) / total) * 100;
     const color = CHART_COLORS[index % CHART_COLORS.length] ?? "#1d9bd1";
     return `${color} ${String(start)}% ${String(cursor)}%`;
   });
@@ -411,27 +428,107 @@ function PieChart({
   );
 }
 
+const CARTESIAN_CHART_TYPES = {
+  area: true,
+  bar: true,
+  line: true,
+} as const satisfies Readonly<Record<CartesianChartData["type"], true>>;
+
+type PieSegment = PieChartData["segments"][number];
+
+function isPieSegment(value: unknown): value is PieSegment {
+  return (
+    isRecord(value) &&
+    typeof value["label"] === "string" &&
+    typeof value["value"] === "number" &&
+    Number.isFinite(value["value"])
+  );
+}
+
+function isCartesianPoint(value: unknown): value is CartesianPoint {
+  return (
+    isRecord(value) &&
+    typeof value["label"] === "string" &&
+    typeof value["value"] === "number" &&
+    Number.isFinite(value["value"])
+  );
+}
+
+function isCartesianSeries(value: unknown): value is CartesianSeries {
+  return (
+    isRecord(value) &&
+    typeof value["name"] === "string" &&
+    Array.isArray(value["data"]) &&
+    value["data"].every(isCartesianPoint)
+  );
+}
+
+/**
+ * Runtime payloads may carry chart shapes this renderer does not know;
+ * validation no longer runs before render, so gate on the fields each chart
+ * component dereferences instead of assuming every non-pie chart is
+ * Cartesian.
+ */
+function isPieChart(value: unknown): value is PieChartData {
+  return (
+    isRecord(value) &&
+    value["type"] === "pie" &&
+    Array.isArray(value["segments"]) &&
+    value["segments"].every(isPieSegment)
+  );
+}
+
+function isCartesianChart(value: unknown): value is CartesianChartData {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const type = value["type"];
+  if (typeof type !== "string" || !(type in CARTESIAN_CHART_TYPES)) {
+    return false;
+  }
+  const axisConfig = value["axis_config"];
+  return (
+    Array.isArray(value["series"]) &&
+    value["series"].every(isCartesianSeries) &&
+    isRecord(axisConfig) &&
+    Array.isArray(axisConfig["categories"]) &&
+    axisConfig["categories"].every((category) => typeof category === "string")
+  );
+}
+
 export function DataVisualizationBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<DataVisualizationBlockData>): ReactElement {
-  useValidateBlock(block, "data_visualization", path);
+  const chart: unknown = block.chart;
+  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "chart");
+  let content: ReactNode;
+  let legendLabels: readonly string[];
+  if (isPieChart(chart)) {
+    content = <PieChart chart={chart} title={title} />;
+    legendLabels = chart.segments.map((segment) => segment.label);
+  } else if (isCartesianChart(chart)) {
+    content = <CartesianChart chart={chart} title={title} />;
+    legendLabels = chart.series.map((series) => series.name);
+  } else {
+    content = (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-unhandled-chart-type={discriminator(chart) ?? "unknown"}
+      >
+        {fallbackLabel(chart, "chart")}
+      </div>
+    );
+    legendLabels = [];
+  }
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.chart)}>
-        <strong>{block.title}</strong>
-        {block.chart.type === "pie" ? (
-          <PieChart chart={block.chart} title={block.title} />
-        ) : (
-          <CartesianChart chart={block.chart} title={block.title} />
-        )}
+        <strong>{title}</strong>
+        {content}
         <div {...stylex.props(styles.chartLegend)}>
-          {(block.chart.type === "pie"
-            ? block.chart.segments.map((segment) => segment.label)
-            : block.chart.series.map((series) => series.name)
-          ).map((label, index) => (
-            <span {...stylex.props(styles.chartLegendItem)} key={label}>
+          {legendLabels.map((label, index) => (
+            <span {...stylex.props(styles.chartLegendItem)} key={`${label}-${String(index)}`}>
               <span
                 {...stylex.props(styles.colorSwatch)}
                 aria-hidden="true"
@@ -453,7 +550,7 @@ export function CardBlock({
   className,
   path = "block",
 }: BlockComponentProps<CardBlockData>): ReactElement {
-  useValidateBlock(block, "card", path);
+  const actions = Array.isArray(block.actions) ? block.actions : undefined;
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.card)}>
@@ -500,13 +597,17 @@ export function CardBlock({
             />
           )}
         </div>
-        {block.actions === undefined ? null : (
+        {actions === undefined ? null : (
           <div {...stylex.props(styles.cardActions)}>
-            {block.actions.map((action, index) => (
+            {actions.map((action, index) => (
               <ButtonElement
                 blockId={block.block_id}
                 element={action}
-                key={`${action.action_id ?? "button"}-${String(index)}`}
+                key={`${
+                  isRecord(action) && typeof action["action_id"] === "string"
+                    ? action["action_id"]
+                    : "button"
+                }-${String(index)}`}
                 path={`${path}.actions[${String(index)}]`}
               />
             ))}
@@ -517,23 +618,39 @@ export function CardBlock({
   );
 }
 
+function isCardBlockData(value: unknown): value is CardBlockData {
+  return isRecord(value) && value["type"] === "card";
+}
+
 export function CarouselBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<CarouselBlockData>): ReactElement {
-  useValidateBlock(block, "carousel", path);
+  const elements: unknown = block.elements;
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.carousel)}>
-        {block.elements.map((card, index) => (
-          <CardBlock
-            block={card}
-            className={stylex.props(styles.carouselCard).className}
-            key={`${card.block_id ?? "card"}-${String(index)}`}
-            path={`${path}.elements[${String(index)}]`}
-          />
-        ))}
+        {Array.isArray(elements)
+          ? elements.map((card, index) =>
+              isCardBlockData(card) ? (
+                <CardBlock
+                  block={card}
+                  className={stylex.props(styles.carouselCard).className}
+                  key={`${blockIdentifier(card) ?? "card"}-${String(index)}`}
+                  path={`${path}.elements[${String(index)}]`}
+                />
+              ) : (
+                <div
+                  {...stylex.props(styles.unhandled)}
+                  data-unhandled-block
+                  key={`unknown-${String(index)}`}
+                >
+                  {fallbackLabel(card, "carousel card")}
+                </div>
+              ),
+            )
+          : null}
       </div>
     </AdvancedFrame>
   );
@@ -544,7 +661,6 @@ export function AlertBlock({
   className,
   path = "block",
 }: BlockComponentProps<AlertBlockData>): ReactElement {
-  useValidateBlock(block, "alert", path);
   const level = block.level ?? "default";
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
@@ -571,22 +687,24 @@ export function TaskCardBlock({
   className,
   path = "block",
 }: BlockComponentProps<TaskCardBlockData>): ReactElement {
-  useValidateBlock(block, "task_card", path);
+  const sources: unknown = block.sources;
+  const status = typeof block.status === "string" ? block.status : "unknown";
+  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "task");
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.task)}>
         <div {...stylex.props(styles.taskHeading)}>
           <span aria-hidden="true">
-            {block.status === "complete"
+            {status === "complete"
               ? "✓"
-              : block.status === "error"
+              : status === "error"
                 ? "!"
-                : block.status === "in_progress"
+                : status === "in_progress"
                   ? "◌"
                   : "○"}
           </span>
-          <span>{block.title}</span>
-          <span {...stylex.props(styles.taskStatus)}>{block.status}</span>
+          <span>{title}</span>
+          <span {...stylex.props(styles.taskStatus)}>{status}</span>
         </div>
         {block.details === undefined ? null : (
           <RichText block={block.details} path={`${path}.details`} />
@@ -594,23 +712,41 @@ export function TaskCardBlock({
         {block.output === undefined ? null : (
           <RichText block={block.output} path={`${path}.output`} />
         )}
-        {block.sources === undefined ? null : (
+        {Array.isArray(sources) ? (
           <div {...stylex.props(styles.context)}>
-            {block.sources.map((source) => {
-              const href = safeHref(source.url);
+            {sources.map((source, index) => {
+              if (!isRecord(source)) {
+                return (
+                  <span {...stylex.props(styles.unhandled)} key={`unknown-${String(index)}`}>
+                    {fallbackLabel(source, "task source")}
+                  </span>
+                );
+              }
+              const href = safeHref(typeof source["url"] === "string" ? source["url"] : undefined);
+              const text =
+                typeof source["text"] === "string"
+                  ? source["text"]
+                  : fallbackLabel(source, "task source");
+              const key =
+                typeof source["url"] === "string" ? source["url"] : `source-${String(index)}`;
+              const reactKey = `${key}-${String(index)}`;
               return href === undefined ? (
-                <span key={source.url}>{source.text}</span>
+                <span key={reactKey}>{text}</span>
               ) : (
-                <a {...stylex.props(styles.link)} href={href} key={source.url} rel="noreferrer">
-                  {source.text}
+                <a {...stylex.props(styles.link)} href={href} key={reactKey} rel="noreferrer">
+                  {text}
                 </a>
               );
             })}
           </div>
-        )}
+        ) : null}
       </div>
     </AdvancedFrame>
   );
+}
+
+function isTaskCardBlockData(value: unknown): value is TaskCardBlockData {
+  return isRecord(value) && value["type"] === "task_card";
 }
 
 export function PlanBlock({
@@ -618,22 +754,57 @@ export function PlanBlock({
   className,
   path = "block",
 }: BlockComponentProps<PlanBlockData>): ReactElement {
-  useValidateBlock(block, "plan", path);
-  const tasks = block.tasks ?? [];
+  const tasks: unknown = block.tasks;
+  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "plan");
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.plan)}>
-        <strong>{block.title}</strong>
-        {tasks.map((task, index) => (
-          <TaskCardBlock
-            block={task}
-            key={`${task.task_id}-${String(index)}`}
-            path={`${path}.tasks[${String(index)}]`}
-          />
-        ))}
+        <strong>{title}</strong>
+        {Array.isArray(tasks)
+          ? tasks.map((task, index) =>
+              isTaskCardBlockData(task) ? (
+                <TaskCardBlock
+                  block={task}
+                  key={`${
+                    typeof task["task_id"] === "string" ? task["task_id"] : "task"
+                  }-${String(index)}`}
+                  path={`${path}.tasks[${String(index)}]`}
+                />
+              ) : (
+                <div
+                  {...stylex.props(styles.unhandled)}
+                  data-unhandled-block
+                  key={`unknown-${String(index)}`}
+                >
+                  {fallbackLabel(task, "plan task")}
+                </div>
+              ),
+            )
+          : null}
       </div>
     </AdvancedFrame>
   );
+}
+
+const CONTAINER_CHILD_TYPES = {
+  actions: true,
+  context: true,
+  divider: true,
+  file: true,
+  header: true,
+  image: true,
+  input: true,
+  rich_text: true,
+  section: true,
+  table: true,
+  video: true,
+} as const satisfies Readonly<Record<ContainerBlockData["child_blocks"][number]["type"], true>>;
+
+function isContainerChildBlock(
+  value: unknown,
+): value is ContainerBlockData["child_blocks"][number] {
+  const type = discriminator(value);
+  return type !== undefined && type in CONTAINER_CHILD_TYPES;
 }
 
 function ContainerChild({
@@ -643,6 +814,18 @@ function ContainerChild({
   readonly block: ContainerBlockData["child_blocks"][number];
   readonly path: string;
 }): ReactElement {
+  const runtimeType = discriminator(block);
+  if (runtimeType === undefined || !(runtimeType in CONTAINER_CHILD_TYPES)) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-block-type={runtimeType ?? "unknown"}
+        data-unhandled-block
+      >
+        {fallbackLabel(block, "Slack block")}
+      </div>
+    );
+  }
   switch (block.type) {
     case "actions":
       return <ActionsBlock block={block} path={path} />;
@@ -677,6 +860,8 @@ function ContainerHeaderContents({
   readonly block: ContainerBlockData;
   readonly path: string;
 }): ReactElement {
+  const title: unknown = block.title;
+  const subtitle: unknown = block.subtitle;
   return (
     <>
       {block.icon === undefined ? null : (
@@ -685,13 +870,21 @@ function ContainerHeaderContents({
       <div>
         {block.rich_text_title === undefined ? (
           block.title === undefined ? null : (
-            <strong>{block.title.text}</strong>
+            <strong>
+              {isRecord(title) && typeof title["text"] === "string"
+                ? title["text"]
+                : fallbackLabel(title, "container title")}
+            </strong>
           )
         ) : (
           <RichText block={block.rich_text_title} path={`${path}.rich_text_title`} />
         )}
         {block.subtitle === undefined ? null : (
-          <div {...stylex.props(styles.smallText)}>{block.subtitle.text}</div>
+          <div {...stylex.props(styles.smallText)}>
+            {isRecord(subtitle) && typeof subtitle["text"] === "string"
+              ? subtitle["text"]
+              : fallbackLabel(subtitle, "container subtitle")}
+          </div>
         )}
       </div>
     </>
@@ -705,15 +898,31 @@ function ContainerBody({
   readonly block: ContainerBlockData;
   readonly path: string;
 }): ReactElement {
+  const children: unknown = block.child_blocks;
   return (
     <div {...stylex.props(styles.containerBody)}>
-      {block.child_blocks.map((child, index) => (
-        <ContainerChild
-          block={child}
-          key={`${child.type}-${child.block_id ?? String(index)}`}
-          path={`${path}.child_blocks[${String(index)}]`}
-        />
-      ))}
+      {Array.isArray(children)
+        ? children.map((child, index) =>
+            isContainerChildBlock(child) ? (
+              <ContainerChild
+                block={child}
+                key={`${discriminator(child) ?? "unknown"}-${
+                  blockIdentifier(child) ?? "block"
+                }-${String(index)}`}
+                path={`${path}.child_blocks[${String(index)}]`}
+              />
+            ) : (
+              <div
+                {...stylex.props(styles.unhandled)}
+                data-block-type={discriminator(child) ?? "unknown"}
+                data-unhandled-block
+                key={`unknown-${String(index)}`}
+              >
+                {fallbackLabel(child, "Slack block")}
+              </div>
+            ),
+          )
+        : null}
     </div>
   );
 }
@@ -742,7 +951,6 @@ export function ContainerBlock({
   className,
   path = "block",
 }: BlockComponentProps<ContainerBlockData>): ReactElement {
-  useValidateBlock(block, "container", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       {block.is_collapsible === true ? (

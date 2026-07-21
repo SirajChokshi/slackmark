@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { assertNever } from "./assert-never.js";
 import {
@@ -23,15 +24,46 @@ import {
   VideoBlock,
 } from "./blocks/BasicBlocks.js";
 import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
-import { useBlockKitContext } from "./context.js";
+import { BLOCK_TYPES } from "./constants.js";
+import { discriminator, fallbackLabel } from "./runtime.js";
+import { joinClassNames, styles } from "./styles.js";
 import type { BlockComponentProps, RenderableBlock } from "./types.js";
-import { assertRenderableBlock } from "./validation.js";
 
 export type BlockProps = BlockComponentProps<RenderableBlock>;
 
-export function Block({ block, className, path = "block" }: BlockProps): ReactElement {
-  const { surface } = useBlockKitContext();
-  assertRenderableBlock(block, surface, path);
+interface RuntimeBlockProps {
+  readonly block: unknown;
+  readonly className?: string | undefined;
+  readonly path?: string | undefined;
+}
+
+const BLOCK_TYPE_SET: ReadonlySet<string> = new Set(BLOCK_TYPES);
+
+function isKnownBlock(value: unknown): value is RenderableBlock {
+  const type = discriminator(value);
+  return type !== undefined && BLOCK_TYPE_SET.has(type);
+}
+
+export function RuntimeBlock({
+  block,
+  className,
+  path = "block",
+}: RuntimeBlockProps): ReactElement {
+  const runtimeType = discriminator(block);
+  if (!isKnownBlock(block)) {
+    const sx = stylex.props(styles.block, styles.unhandled);
+    return (
+      <div
+        {...sx}
+        className={joinClassNames(sx.className, className)}
+        data-block-type={runtimeType ?? "unknown"}
+        data-unhandled-block
+        role="note"
+      >
+        {fallbackLabel(block, "Slack block")}
+      </div>
+    );
+  }
 
   switch (block.type) {
     case "actions":
@@ -79,4 +111,8 @@ export function Block({ block, className, path = "block" }: BlockProps): ReactEl
     default:
       return assertNever(block);
   }
+}
+
+export function Block(props: BlockProps): ReactElement {
+  return <RuntimeBlock {...props} />;
 }

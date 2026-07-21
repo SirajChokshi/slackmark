@@ -195,9 +195,10 @@ describe("<BlockKit />", () => {
     const timestamp = 1_720_000_000;
     const date = new Date(timestamp * 1000);
     const pad = (value: number): string => String(value).padStart(2, "0");
-    const expectedDateTime = `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(
-      date.getDate(),
-    )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    // datetime-local shows LOCAL wall time for the absolute instant.
+    const expectedDateTime = `${String(date.getFullYear())}-${pad(
+      date.getMonth() + 1,
+    )}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
     const data: BlockKitData = [
       {
         type: "input",
@@ -282,7 +283,7 @@ describe("<BlockKit />", () => {
       <BlockKit data={data} resolvers={{ channel: (id) => (id === "C123" ? "general" : id) }} />,
     );
 
-    expect(screen.getByText("Bold").tagName).toBe("SPAN");
+    expect(screen.getByText("Bold").tagName).toBe("STRONG");
     expect(screen.getByText("#general")).toBeTruthy();
     expect(screen.getByRole("list").getAttribute("start")).toBe("3");
   });
@@ -421,9 +422,9 @@ describe("<BlockKit />", () => {
     expect(february?.getAttribute("x")).toBe("250");
   });
 
-  it("throws an invariant error before rendering illegal JSON", () => {
+  it("throws a stable error for malformed JSON", () => {
     expect(() => {
-      render(<BlockKit data='{"blocks":[{"type":"section"}]}' />);
-    }).toThrow(/requires text or fields/);
+      render(<BlockKit data="{" />);
+    }).toThrow(/expected valid JSON/);
   });
 });

@@ -2,6 +2,9 @@ import * as stylex from "@stylexjs/stylex";
 import type { ChangeEvent, ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
+import { BlockKitInvariantError } from "../errors.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   ButtonElementData,
@@ -9,21 +12,88 @@ import type {
   InteractiveElementData,
   OptionData,
 } from "../types.js";
-import { assertImageElementData, assertInteractiveElementData } from "../validation.js";
+import { assertInteractiveElementData } from "../validation.js";
 import { RichText } from "../text/RichText.js";
 
-function safeHref(href: string | undefined): string | undefined {
-  return href !== undefined && /^(?:https?:|mailto:)/.test(href) ? href : undefined;
+const INTERACTIVE_ELEMENT_TYPES = {
+  button: true,
+  channels_select: true,
+  checkboxes: true,
+  conversations_select: true,
+  datepicker: true,
+  datetimepicker: true,
+  email_text_input: true,
+  external_select: true,
+  file_input: true,
+  image: true,
+  multi_channels_select: true,
+  multi_conversations_select: true,
+  multi_external_select: true,
+  multi_static_select: true,
+  multi_users_select: true,
+  number_input: true,
+  overflow: true,
+  plain_text_input: true,
+  radio_buttons: true,
+  rich_text_input: true,
+  static_select: true,
+  timepicker: true,
+  url_text_input: true,
+  users_select: true,
+  workflow_button: true,
+} as const satisfies Readonly<Record<InteractiveElementData["type"], true>>;
+
+function isKnownInteractiveElement(element: unknown): element is InteractiveElementData {
+  const type = discriminator(element);
+  return type !== undefined && type in INTERACTIVE_ELEMENT_TYPES;
 }
 
 function imageSource(element: ImageElementData): string | undefined {
-  if ("image_url" in element) {
-    return element.image_url;
+  if (!isRecord(element)) {
+    return undefined;
   }
-  if ("url" in element.slack_file) {
-    return element.slack_file.url;
+  if ("image_url" in element) {
+    return typeof element.image_url === "string" ? element.image_url : undefined;
+  }
+  const slackFile: unknown = element.slack_file;
+  if (isRecord(slackFile) && typeof slackFile["url"] === "string") {
+    return slackFile["url"];
   }
   return undefined;
+}
+
+function isValidInteractiveElement(
+  element: unknown,
+  path: string,
+): element is InteractiveElementData {
+  try {
+    assertInteractiveElementData(element, path);
+    return true;
+  } catch (error) {
+    if (error instanceof BlockKitInvariantError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+function UnhandledElement({
+  className,
+  element,
+}: {
+  readonly className?: string | undefined;
+  readonly element: unknown;
+}): ReactElement {
+  const sx = stylex.props(styles.unhandled);
+  return (
+    <span
+      {...sx}
+      className={joinClassNames(sx.className, className)}
+      data-unhandled-element={discriminator(element) ?? "unknown"}
+    >
+      {fallbackLabel(element, "Block Kit element")}
+    </span>
+  );
 }
 
 export interface ImageElementProps {
@@ -33,13 +103,7 @@ export interface ImageElementProps {
   readonly variant?: "accessory" | "cardHero" | "cardIcon" | "context" | undefined;
 }
 
-export function ImageElement({
-  className,
-  element,
-  path = "element",
-  variant,
-}: ImageElementProps): ReactElement {
-  assertImageElementData(element, path);
+export function ImageElement({ className, element, variant }: ImageElementProps): ReactElement {
   const sx = stylex.props(
     styles.image,
     variant === "accessory" && styles.accessoryImage,
@@ -47,24 +111,24 @@ export function ImageElement({
     variant === "cardIcon" && styles.cardIcon,
     variant === "context" && styles.contextImage,
   );
+  const value: unknown = element;
+  const altText =
+    isRecord(value) && typeof value["alt_text"] === "string"
+      ? value["alt_text"]
+      : fallbackLabel(value, "image");
   const source = imageSource(element);
   if (source === undefined) {
     return (
       <div
         {...sx}
-        aria-label={element.alt_text}
+        aria-label={altText}
         className={joinClassNames(sx.className, className)}
         role="img"
       />
     );
   }
   return (
-    <img
-      {...sx}
-      alt={element.alt_text}
-      className={joinClassNames(sx.className, className)}
-      src={source}
-    />
+    <img {...sx} alt={altText} className={joinClassNames(sx.className, className)} src={source} />
   );
 }
 
@@ -84,8 +148,10 @@ export function ButtonElement({
   element,
   path = "element",
 }: ButtonElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(
     styles.button,
     element.style === "primary" && styles.buttonPrimary,
@@ -141,8 +207,10 @@ export function OverflowElement({
   element,
   path = "element",
 }: OverflowElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.button, styles.overflowButton);
   return (
     <button
@@ -190,8 +258,10 @@ export function ChoiceGroup({
   element,
   path = "element",
 }: ChoiceGroupProps): ReactElement {
-  assertInteractiveElementData(element, path);
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.choiceGroup);
   const selected =
     element.type === "checkboxes"
@@ -394,8 +464,10 @@ export function SelectElement({
   element,
   path = "element",
 }: SelectElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.select);
   const isMulti = element.type.startsWith("multi_");
   const choices = selectChoices(element);
@@ -486,6 +558,9 @@ function localDateTimeValue(timestamp: number | undefined): string | undefined {
   if (Number.isNaN(date.getTime())) {
     return undefined;
   }
+  // datetime-local semantics are local wall time: Slack's initial_date_time is
+  // an absolute instant, so the control must show the viewer's local fields.
+  // (Rich-text date TEXT stays UTC for SSR determinism; this input must not.)
   return `${String(date.getFullYear())}-${padDateTimePart(
     date.getMonth() + 1,
   )}-${padDateTimePart(date.getDate())}T${padDateTimePart(
@@ -499,8 +574,10 @@ export function InputElement({
   element,
   path = "element",
 }: InputElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
   const { onAction } = useBlockKitContext();
+  if (!isValidInteractiveElement(element, path)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   const sx = stylex.props(styles.input);
   const emit = (value: string): void => {
     if (element.action_id !== undefined) {
@@ -654,7 +731,7 @@ export function InputElement({
 }
 
 export interface InteractiveElementProps extends ActionElementProps {
-  readonly element: InteractiveElementData;
+  readonly element: unknown;
 }
 
 export function InteractiveElement({
@@ -663,10 +740,12 @@ export function InteractiveElement({
   element,
   path = "element",
 }: InteractiveElementProps): ReactElement {
+  if (!isKnownInteractiveElement(element)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
   if (element.type === "image") {
     return <ImageElement className={className} element={element} path={path} />;
   }
-  assertInteractiveElementData(element, path);
   switch (element.type) {
     case "button":
       return (
@@ -703,6 +782,9 @@ export function InteractiveElement({
     case "url_text_input":
       return <InputElement blockId={blockId} className={className} element={element} path={path} />;
     case "workflow_button": {
+      if (!isValidInteractiveElement(element, path)) {
+        return <UnhandledElement className={className} element={element} />;
+      }
       const sx = stylex.props(styles.button);
       return (
         <button {...sx} className={joinClassNames(sx.className, className)} type="button">

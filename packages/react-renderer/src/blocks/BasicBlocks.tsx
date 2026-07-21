@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
-import { useBlockKitContext } from "../context.js";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { Markdown } from "../text/Markdown.js";
@@ -13,13 +13,17 @@ import type {
   DividerBlockData,
   FileBlockData,
   HeaderBlockData,
+  ImageElementData,
   ImageBlockData,
   MarkdownBlockData,
   RichTextBlockData,
   SectionBlockData,
   VideoBlockData,
 } from "../types.js";
-import { assertBlockType } from "../validation.js";
+
+function isImageElementData(value: unknown): value is ImageElementData {
+  return isRecord(value) && value["type"] === "image";
+}
 
 interface FrameProps {
   readonly blockId?: string | undefined;
@@ -42,40 +46,23 @@ function Frame({ blockId, blockType, children, className }: FrameProps): ReactEl
   );
 }
 
-function useValidateBlock(
-  block: unknown,
-  type:
-    | "context"
-    | "divider"
-    | "file"
-    | "header"
-    | "image"
-    | "markdown"
-    | "rich_text"
-    | "section"
-    | "video",
-  path: string,
-): void {
-  const { surface } = useBlockKitContext();
-  assertBlockType(block, type, surface, path);
-}
-
 export function SectionBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<SectionBlockData>): ReactElement {
-  useValidateBlock(block, "section", path);
+  const accessory: unknown = block.accessory;
+  const fields = Array.isArray(block.fields) ? block.fields : undefined;
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.section)}>
         <div {...stylex.props(styles.sectionContent)}>
           {block.text === undefined ? null : <Text path={`${path}.text`} text={block.text} />}
-          {block.fields === undefined ? null : (
+          {fields === undefined ? null : (
             <div {...stylex.props(styles.fields)}>
-              {block.fields.map((field, index) => (
+              {fields.map((field, index) => (
                 <Text
-                  key={`${field.type}-${String(index)}`}
+                  key={`${discriminator(field) ?? "unknown"}-${String(index)}`}
                   path={`${path}.fields[${String(index)}]`}
                   text={field}
                 />
@@ -83,13 +70,9 @@ export function SectionBlock({
             </div>
           )}
         </div>
-        {block.accessory === undefined ? null : block.accessory.type === "image" ? (
+        {accessory === undefined ? null : isImageElementData(accessory) ? (
           <div {...stylex.props(styles.accessory)}>
-            <ImageElement
-              element={block.accessory}
-              path={`${path}.accessory`}
-              variant="accessory"
-            />
+            <ImageElement element={accessory} path={`${path}.accessory`} variant="accessory" />
           </div>
         ) : (
           <InteractiveElement
@@ -107,11 +90,13 @@ export function SectionBlock({
 export function HeaderBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<HeaderBlockData>): ReactElement {
-  useValidateBlock(block, "header", path);
-  const level = block.level ?? 1;
-  const content = block.text.text;
+  const level = Math.min(4, Math.max(1, Math.trunc(block.level ?? 1)));
+  const text: unknown = block.text;
+  const content =
+    isRecord(text) && typeof text["text"] === "string"
+      ? text["text"]
+      : fallbackLabel(block, "header");
   const headingStyles = stylex.props(
     styles.heading,
     level === 1 && styles.heading1,
@@ -139,9 +124,7 @@ export function HeaderBlock({
 export function DividerBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<DividerBlockData>): ReactElement {
-  useValidateBlock(block, "divider", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <hr {...stylex.props(styles.divider)} />
@@ -154,7 +137,6 @@ export function ImageBlock({
   className,
   path = "block",
 }: BlockComponentProps<ImageBlockData>): ReactElement {
-  useValidateBlock(block, "image", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <ImageElement element={block} path={path} />
@@ -169,31 +151,68 @@ export function ImageBlock({
   );
 }
 
+type ContextTextElementData = Extract<
+  ContextBlockData["elements"][number],
+  { readonly type: "mrkdwn" | "plain_text" }
+>;
+/**
+ * Runtime payloads may carry context-element shapes this renderer does not
+ * know; validation no longer runs before render, so gate on the full text
+ * shape instead of assuming every non-image entry is a text object.
+ */
+function isContextTextElement(value: unknown): value is ContextTextElementData {
+  return (
+    isRecord(value) &&
+    (value["type"] === "mrkdwn" || value["type"] === "plain_text") &&
+    typeof value["text"] === "string"
+  );
+}
+
 export function ContextBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<ContextBlockData>): ReactElement {
-  useValidateBlock(block, "context", path);
+  const elements: unknown = block.elements;
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.context)}>
-        {block.elements.map((element, index) =>
-          element.type === "image" ? (
-            <ImageElement
-              element={element}
-              key={`${element.type}-${String(index)}`}
-              path={`${path}.elements[${String(index)}]`}
-              variant="context"
-            />
-          ) : (
-            <Text
-              className={stylex.props(styles.contextText).className}
-              key={`${element.type}-${String(index)}`}
-              path={`${path}.elements[${String(index)}]`}
-              text={element}
-            />
-          ),
+        {Array.isArray(elements) ? (
+          elements.map((element, index) => {
+            if (isImageElementData(element)) {
+              return (
+                <ImageElement
+                  element={element}
+                  key={`${element.type}-${String(index)}`}
+                  path={`${path}.elements[${String(index)}]`}
+                  variant="context"
+                />
+              );
+            }
+            if (!isContextTextElement(element)) {
+              return (
+                <span
+                  {...stylex.props(styles.unhandled)}
+                  data-unhandled-element={discriminator(element) ?? "unknown"}
+                  key={`unhandled-${String(index)}`}
+                >
+                  {fallbackLabel(element, "context element")}
+                </span>
+              );
+            }
+            return (
+              <Text
+                className={stylex.props(styles.contextText).className}
+                key={`${element.type}-${String(index)}`}
+                path={`${path}.elements[${String(index)}]`}
+                text={element}
+              />
+            );
+          })
+        ) : (
+          <span {...stylex.props(styles.unhandled)} data-unhandled-element="context">
+            {fallbackLabel(block, "context block")}
+          </span>
         )}
       </div>
     </Frame>
@@ -205,7 +224,6 @@ export function RichTextBlock({
   className,
   path = "block",
 }: BlockComponentProps<RichTextBlockData>): ReactElement {
-  useValidateBlock(block, "rich_text", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <RichText block={block} path={path} />
@@ -216,22 +234,17 @@ export function RichTextBlock({
 export function MarkdownBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<MarkdownBlockData>): ReactElement {
-  useValidateBlock(block, "markdown", path);
+  const markdown =
+    typeof block.text === "string" ? block.text : fallbackLabel(block, "markdown block");
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <Markdown markdown={block.text} />
+      <Markdown markdown={markdown} />
     </Frame>
   );
 }
 
-export function FileBlock({
-  block,
-  className,
-  path = "block",
-}: BlockComponentProps<FileBlockData>): ReactElement {
-  useValidateBlock(block, "file", path);
+export function FileBlock({ block, className }: BlockComponentProps<FileBlockData>): ReactElement {
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.file)}>
@@ -248,21 +261,36 @@ export function FileBlock({
 export function VideoBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<VideoBlockData>): ReactElement {
-  useValidateBlock(block, "video", path);
-  const href = safeHref(block.title_url ?? block.video_url);
+  const href = safeHref(
+    typeof block.title_url === "string"
+      ? block.title_url
+      : typeof block.video_url === "string"
+        ? block.video_url
+        : undefined,
+  );
+  const title: unknown = block.title;
+  const titleText =
+    isRecord(title) && typeof title["text"] === "string"
+      ? title["text"]
+      : fallbackLabel(block, "video");
+  const description: unknown = block.description;
+  const descriptionText =
+    isRecord(description) && typeof description["text"] === "string"
+      ? description["text"]
+      : undefined;
+  const altText =
+    typeof block.alt_text === "string" ? block.alt_text : fallbackLabel(block, "video");
+  const thumbnailUrl = typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined;
   const content: ReactNode = (
     <>
-      <img
-        {...stylex.props(styles.image, styles.cardHero)}
-        alt={block.alt_text}
-        src={block.thumbnail_url}
-      />
+      {thumbnailUrl === undefined ? null : (
+        <img {...stylex.props(styles.image, styles.cardHero)} alt={altText} src={thumbnailUrl} />
+      )}
       <div {...stylex.props(styles.cardContent)}>
-        <strong>{block.title.text}</strong>
-        {block.description === undefined ? null : block.description.text}
-        {block.provider_name === undefined ? null : (
+        <strong>{titleText}</strong>
+        {descriptionText}
+        {typeof block.provider_name !== "string" ? null : (
           <span {...stylex.props(styles.smallText)}>{block.provider_name}</span>
         )}
       </div>
@@ -271,11 +299,11 @@ export function VideoBlock({
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       {href === undefined ? (
-        <div {...stylex.props(styles.card)} aria-label={block.alt_text}>
+        <div {...stylex.props(styles.card)} aria-label={altText}>
           {content}
         </div>
       ) : (
-        <a {...stylex.props(styles.card)} aria-label={block.alt_text} href={href} rel="noreferrer">
+        <a {...stylex.props(styles.card)} aria-label={altText} href={href} rel="noreferrer">
           {content}
         </a>
       )}
