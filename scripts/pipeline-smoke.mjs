@@ -230,12 +230,12 @@ async function runFixtureOffline(fixture, core) {
 
   /** @type {{ path: string, message: string }[]} */
   const allIssues = [];
+  /** @type {Record<string, number>} */
   let hist = {};
 
   if (single && !convertError) {
     const v = validateBlocksSafe(single.blocks, validateBlocks);
     if (!v.ok) allIssues.push(...v.issues.map((i) => ({ ...i, path: `convert:${i.path}` })));
-    hist = mergeHistograms(hist, blockTypeHistogram(single.blocks));
   }
 
   for (let i = 0; i < messages.length; i++) {
