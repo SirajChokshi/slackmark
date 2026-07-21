@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { Markdown } from "../text/Markdown.js";
@@ -139,6 +140,24 @@ export function ImageBlock({
   );
 }
 
+type ContextTextElementData = Extract<
+  ContextBlockData["elements"][number],
+  { readonly type: "mrkdwn" | "plain_text" }
+>;
+
+/**
+ * Runtime payloads may carry context-element shapes this renderer does not
+ * know; validation no longer runs before render, so gate on the full text
+ * shape instead of assuming every non-image entry is a text object.
+ */
+function isContextTextElement(value: unknown): value is ContextTextElementData {
+  return (
+    isRecord(value) &&
+    (value["type"] === "mrkdwn" || value["type"] === "plain_text") &&
+    typeof value["text"] === "string"
+  );
+}
+
 export function ContextBlock({
   block,
   className,
@@ -147,22 +166,36 @@ export function ContextBlock({
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.context)}>
-        {block.elements.map((element, index) =>
-          element.type === "image" ? (
-            <ImageElement
-              className={stylex.props(styles.contextImage).className}
-              element={element}
-              key={`${element.type}-${String(index)}`}
-              path={`${path}.elements[${String(index)}]`}
-            />
-          ) : (
+        {block.elements.map((element, index) => {
+          if (element.type === "image") {
+            return (
+              <ImageElement
+                className={stylex.props(styles.contextImage).className}
+                element={element}
+                key={`${element.type}-${String(index)}`}
+                path={`${path}.elements[${String(index)}]`}
+              />
+            );
+          }
+          if (!isContextTextElement(element)) {
+            return (
+              <span
+                {...stylex.props(styles.unhandled)}
+                data-unhandled-element={discriminator(element) ?? "unknown"}
+                key={`unhandled-${String(index)}`}
+              >
+                {fallbackLabel(element, "context element")}
+              </span>
+            );
+          }
+          return (
             <Text
               key={`${element.type}-${String(index)}`}
               path={`${path}.elements[${String(index)}]`}
               text={element}
             />
-          ),
-        )}
+          );
+        })}
       </div>
     </Frame>
   );

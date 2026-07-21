@@ -3,7 +3,7 @@ import { useState, type CSSProperties, type ReactElement, type ReactNode } from 
 import { assertNever } from "../assert-never.js";
 import { BLOCK_TYPES, type BlockType } from "../constants.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
-import { discriminator, fallbackLabel } from "../runtime.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -422,24 +422,69 @@ function PieChart({
   );
 }
 
+const CARTESIAN_CHART_TYPES = {
+  area: true,
+  bar: true,
+  line: true,
+} as const satisfies Readonly<Record<CartesianChartData["type"], true>>;
+
+/**
+ * Runtime payloads may carry chart shapes this renderer does not know;
+ * validation no longer runs before render, so gate on the fields each chart
+ * component dereferences instead of assuming every non-pie chart is
+ * Cartesian.
+ */
+function isPieChart(value: unknown): value is PieChartData {
+  return isRecord(value) && value["type"] === "pie" && Array.isArray(value["segments"]);
+}
+
+function isCartesianChart(value: unknown): value is CartesianChartData {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const type = value["type"];
+  if (typeof type !== "string" || !(type in CARTESIAN_CHART_TYPES)) {
+    return false;
+  }
+  const axisConfig = value["axis_config"];
+  return (
+    Array.isArray(value["series"]) &&
+    isRecord(axisConfig) &&
+    Array.isArray(axisConfig["categories"])
+  );
+}
+
 export function DataVisualizationBlock({
   block,
   className,
 }: BlockComponentProps<DataVisualizationBlockData>): ReactElement {
+  const chart: unknown = block.chart;
+  let content: ReactNode;
+  let legendLabels: readonly string[];
+  if (isPieChart(chart)) {
+    content = <PieChart chart={chart} title={block.title} />;
+    legendLabels = chart.segments.map((segment) => segment.label);
+  } else if (isCartesianChart(chart)) {
+    content = <CartesianChart chart={chart} title={block.title} />;
+    legendLabels = chart.series.map((series) => series.name);
+  } else {
+    content = (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-unhandled-chart-type={discriminator(chart) ?? "unknown"}
+      >
+        {fallbackLabel(chart, "chart")}
+      </div>
+    );
+    legendLabels = [];
+  }
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.chart)}>
         <strong>{block.title}</strong>
-        {block.chart.type === "pie" ? (
-          <PieChart chart={block.chart} title={block.title} />
-        ) : (
-          <CartesianChart chart={block.chart} title={block.title} />
-        )}
+        {content}
         <div {...stylex.props(styles.chartLegend)}>
-          {(block.chart.type === "pie"
-            ? block.chart.segments.map((segment) => segment.label)
-            : block.chart.series.map((series) => series.name)
-          ).map((label, index) => (
+          {legendLabels.map((label, index) => (
             <span {...stylex.props(styles.chartLegendItem)} key={label}>
               <span
                 {...stylex.props(styles.colorSwatch)}

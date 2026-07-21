@@ -290,6 +290,49 @@ describe("renderer hardening", () => {
     expect(unhandled?.textContent?.length ?? 0).toBeGreaterThan(0);
   });
 
+  it("degrades unknown context elements instead of rendering empty output", () => {
+    const data = {
+      blocks: [
+        {
+          type: "context",
+          elements: [
+            { type: "future_meta", payload: { nested: true } },
+            { type: "plain_text" },
+            { type: "plain_text", text: "Known context" },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const unknownType = container.querySelector('[data-unhandled-element="future_meta"]');
+    expect(unknownType).toBeTruthy();
+    expect(unknownType?.textContent?.length ?? 0).toBeGreaterThan(0);
+    const missingText = container.querySelector('[data-unhandled-element="plain_text"]');
+    expect(missingText).toBeTruthy();
+    expect(screen.getByText("Known context")).toBeTruthy();
+  });
+
+  it("shows a neutral fallback for unknown chart types instead of throwing", () => {
+    const data = {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "Future chart",
+          chart: { type: "scatter", points: [{ x: 1, y: 2 }] },
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    const unhandled = container.querySelector('[data-unhandled-chart-type="scatter"]');
+    expect(unhandled).toBeTruthy();
+    expect(unhandled?.textContent?.length ?? 0).toBeGreaterThan(0);
+    expect(screen.getByText("Future chart")).toBeTruthy();
+  });
+
   it("keeps colon-separated times and ratios literal while honoring delimited shortcodes", () => {
     const data = {
       blocks: [
