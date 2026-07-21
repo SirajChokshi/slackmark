@@ -19,6 +19,18 @@
     "text-layout-light.png": {
       "fixture": "text-layout-light",
       "sha256": "49d44185e5f436bef69ea43873ea8f851fc63400e7f57be0adb4470a24d750d3"
+    },
+    "text-layout-dark.png": {
+      "fixture": "text-layout-dark",
+      "sha256": "ec8c8ff9379c65e7053b8b9d8c3cfa43141908ed57d3d2d58ec7af53e5789b85"
+    },
+    "section-accessories-light.png": {
+      "fixture": "section-accessories-light",
+      "sha256": "c49f52004e39137ec4ffb3a4ad543512572f512260776b800092ac6b454787df"
+    },
+    "section-accessories-dark.png": {
+      "fixture": "section-accessories-dark",
+      "sha256": "07b91a5f9e65f8fd543cb05fb5c4ca2fd674fad561216b6d11132f2f17f2c13b"
     }
   }
 }

@@ -58,6 +58,10 @@ type StyleKey =
   | "list"
   | "markdown"
   | "mention"
+  | "overflowButton"
+  | "picker"
+  | "pickerChevron"
+  | "pickerIcon"
   | "plan"
   | "pre"
   | "quote"
@@ -269,6 +273,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   accessoryImage: {
     borderRadius: tokens.radiusMedium,
     height: "88px",
+    marginInlineStart: tokens.space1,
     objectFit: "cover",
     width: "88px",
   },
@@ -343,6 +348,41 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     },
     borderColor: tokens.danger,
     color: "#ffffff",
+  },
+  overflowButton: {
+    minWidth: "30px",
+    paddingInline: "7px",
+    width: "30px",
+  },
+  picker: {
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.text,
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 400,
+    height: "28px",
+    justifyContent: "flex-start",
+    lineHeight: tokens.smallLineHeight,
+    marginBlockEnd: tokens.space1,
+    paddingInline: "28px",
+    position: "relative",
+    width: "195px",
+  },
+  pickerIcon: {
+    color: tokens.contextText,
+    fontSize: "12px",
+    insetInlineStart: tokens.space2,
+    position: "absolute",
+  },
+  pickerChevron: {
+    color: tokens.contextText,
+    insetInlineEnd: tokens.space2,
+    position: "absolute",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,

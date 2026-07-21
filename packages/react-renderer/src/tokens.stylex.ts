@@ -137,8 +137,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
 });
 
 export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens, {
-  surface: "#1a1d21",
-  surfaceRaised: "#1a1d21",
+  surface: "#1b1d21",
+  surfaceRaised: "#1b1d21",
   surfaceSunken: "#212428",
   text: "#d1d2d3",
   textSecondary: "#b9babd",
@@ -157,9 +157,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   info: "#36c5f0",
   success: "#2eb67d",
   codeSurface: "#232529",
-  codeText: "#ffa3c2",
-  codeBorder: "rgba(248, 248, 248, 0.13)",
-  inlineCodeSurface: "rgba(248, 248, 248, 0.08)",
+  codeText: "#e8912d",
+  codeBorder: "rgba(232, 232, 232, 0.13)",
+  inlineCodeSurface: "rgba(232, 232, 232, 0.04)",
   controlBorder: "rgba(121, 124, 129, 0.5)",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",

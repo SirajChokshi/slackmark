@@ -37,6 +37,7 @@ export {
   ImageElement,
   InputElement,
   InteractiveElement,
+  OverflowElement,
   SelectElement,
 } from "./elements/Elements.js";
 export type {
@@ -44,6 +45,7 @@ export type {
   ImageElementProps,
   InputElementProps,
   InteractiveElementProps,
+  OverflowElementProps,
   SelectElementProps,
 } from "./elements/Elements.js";
 export { BlockKitInvariantError } from "./errors.js";

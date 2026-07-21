@@ -30,15 +30,23 @@ export interface ImageElementProps {
   readonly className?: string | undefined;
   readonly element: ImageElementData;
   readonly path?: string | undefined;
+  readonly variant?: "accessory" | "cardHero" | "cardIcon" | "context" | undefined;
 }
 
 export function ImageElement({
   className,
   element,
   path = "element",
+  variant,
 }: ImageElementProps): ReactElement {
   assertImageElementData(element, path);
-  const sx = stylex.props(styles.image);
+  const sx = stylex.props(
+    styles.image,
+    variant === "accessory" && styles.accessoryImage,
+    variant === "cardHero" && styles.cardHero,
+    variant === "cardIcon" && styles.cardIcon,
+    variant === "context" && styles.contextImage,
+  );
   const source = imageSource(element);
   if (source === undefined) {
     return (
@@ -117,6 +125,42 @@ export function ButtonElement({
       type="button"
     >
       {element.text.text}
+    </button>
+  );
+}
+
+type OverflowElementData = Extract<InteractiveElementData, { readonly type: "overflow" }>;
+
+export interface OverflowElementProps extends ActionElementProps {
+  readonly element: OverflowElementData;
+}
+
+export function OverflowElement({
+  blockId,
+  className,
+  element,
+  path = "element",
+}: OverflowElementProps): ReactElement {
+  assertInteractiveElementData(element, path);
+  const { onAction } = useBlockKitContext();
+  const sx = stylex.props(styles.button, styles.overflowButton);
+  return (
+    <button
+      {...sx}
+      aria-label="More options"
+      className={joinClassNames(sx.className, className)}
+      onClick={() => {
+        if (element.action_id !== undefined) {
+          onAction?.({
+            actionId: element.action_id,
+            type: element.type,
+            ...(blockId === undefined ? {} : { blockId }),
+          });
+        }
+      }}
+      type="button"
+    >
+      ⋯
     </button>
   );
 }
@@ -235,7 +279,6 @@ type SelectElementData = Extract<
       | "multi_external_select"
       | "multi_static_select"
       | "multi_users_select"
-      | "overflow"
       | "static_select"
       | "users_select";
   }
@@ -260,8 +303,6 @@ function selectChoices(element: SelectElementData): readonly SelectChoice[] {
     case "static_select":
     case "multi_static_select":
       return optionChoices(selectionOptions(element));
-    case "overflow":
-      return optionChoices(element.options);
     case "external_select":
       return element.initial_option === undefined ? [] : optionChoices([element.initial_option]);
     case "multi_external_select":
@@ -316,8 +357,6 @@ function initialSelectValues(
     case "conversations_select":
     case "multi_conversations_select":
       return choices.map((choice) => choice.value);
-    case "overflow":
-      return [];
   }
   return assertNever(element);
 }
@@ -339,7 +378,6 @@ function selectLabel(element: SelectElementData): string {
     case "external_select":
     case "multi_external_select":
     case "multi_static_select":
-    case "overflow":
     case "static_select":
       return "Select an option";
   }
@@ -421,6 +459,23 @@ export interface InputElementProps extends ActionElementProps {
 
 function padDateTimePart(value: number): string {
   return String(value).padStart(2, "0");
+}
+
+function localDateValue(date: Date): string {
+  return `${String(date.getFullYear())}-${padDateTimePart(
+    date.getMonth() + 1,
+  )}-${padDateTimePart(date.getDate())}`;
+}
+
+function datePickerLabel(value: string | undefined): string {
+  if (value === undefined) {
+    return "Select a date";
+  }
+  if (value === localDateValue(new Date())) {
+    return "Today";
+  }
+  const [year = "", month = "", day = ""] = value.split("-");
+  return `${month}/${day}/${year}`;
 }
 
 function localDateTimeValue(timestamp: number | undefined): string | undefined {
@@ -522,16 +577,28 @@ export function InputElement({
           type="number"
         />
       );
-    case "datepicker":
+    case "datepicker": {
+      const pickerSx = stylex.props(styles.button, styles.picker);
       return (
-        <input
-          {...sx}
-          className={joinClassNames(sx.className, className)}
-          defaultValue={element.initial_date}
-          onChange={onChange}
-          type="date"
-        />
+        <button
+          {...pickerSx}
+          aria-label="Date"
+          className={joinClassNames(pickerSx.className, className)}
+          onClick={() => {
+            emit(element.initial_date ?? "");
+          }}
+          type="button"
+        >
+          <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
+            ▦
+          </span>
+          {datePickerLabel(element.initial_date)}
+          <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
+            ⌄
+          </span>
+        </button>
       );
+    }
     case "datetimepicker":
       return (
         <input
@@ -608,6 +675,10 @@ export function InteractiveElement({
     case "checkboxes":
     case "radio_buttons":
       return <ChoiceGroup blockId={blockId} className={className} element={element} path={path} />;
+    case "overflow":
+      return (
+        <OverflowElement blockId={blockId} className={className} element={element} path={path} />
+      );
     case "channels_select":
     case "conversations_select":
     case "external_select":
@@ -616,7 +687,6 @@ export function InteractiveElement({
     case "multi_external_select":
     case "multi_static_select":
     case "multi_users_select":
-    case "overflow":
     case "static_select":
     case "users_select":
       return (
