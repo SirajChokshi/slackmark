@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
+import { discriminator, fallbackLabel } from "../runtime.js";
+import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   RichTextBlockData,
@@ -9,7 +11,40 @@ import type {
   RichTextInlineElementData,
   RichTextReferenceElementData,
 } from "../types.js";
-import { assertRichTextBlockData } from "../validation.js";
+import { formatSlackDate } from "./date.js";
+import { coreEmojiGlyph, unicodeEmoji } from "./emoji.js";
+
+const INLINE_ELEMENT_TYPES = {
+  attachment_mention: true,
+  broadcast: true,
+  canvas: true,
+  canvas_message_unfurl: true,
+  canvas_user_mention: true,
+  channel: true,
+  citation: true,
+  color: true,
+  date: true,
+  emoji: true,
+  file: true,
+  link: true,
+  list_record: true,
+  message_mention: true,
+  salesforce_data_field: true,
+  tag: true,
+  team: true,
+  text: true,
+  user: true,
+  usergroup: true,
+  work_object_mention: true,
+  workflow_mention: true,
+} as const satisfies Readonly<Record<RichTextInlineElementData["type"], true>>;
+
+const CONTAINER_ELEMENT_TYPES = {
+  rich_text_list: true,
+  rich_text_preformatted: true,
+  rich_text_quote: true,
+  rich_text_section: true,
+} as const satisfies Readonly<Record<RichTextBlockElementData["type"], true>>;
 
 interface InlineStyle {
   readonly bold?: boolean | undefined;
@@ -49,31 +84,34 @@ function inlineStyle(element: RichTextInlineElementData): InlineStyle | undefine
   return assertNever(element);
 }
 
-function safeHref(href: string): string | undefined {
-  return /^(?:https?:|mailto:)/.test(href) ? href : undefined;
+function isKnownInlineElement(value: unknown): value is RichTextInlineElementData {
+  const type = discriminator(value);
+  return type !== undefined && type in INLINE_ELEMENT_TYPES;
 }
 
-function fallbackDate(timestamp: number, fallback: string | undefined): string {
-  if (fallback !== undefined) {
-    return fallback;
-  }
-  const date = new Date(timestamp * 1000);
-  return Number.isNaN(date.getTime()) ? String(timestamp) : date.toISOString().slice(0, 10);
+function isKnownContainerElement(value: unknown): value is RichTextBlockElementData {
+  const type = discriminator(value);
+  return type !== undefined && type in CONTAINER_ELEMENT_TYPES;
 }
 
-function unicodeEmoji(unicode: string | undefined): string | undefined {
-  if (unicode === undefined) {
-    return undefined;
+function styledInline(content: ReactNode, richStyle: InlineStyle | undefined): ReactNode {
+  let styled = content;
+  if (richStyle?.bold === true) {
+    styled = <strong {...stylex.props(styles.bold)}>{styled}</strong>;
   }
-  const codePoints = unicode.split("-").map((part) => Number.parseInt(part, 16));
-  if (codePoints.some((point) => !Number.isFinite(point))) {
-    return undefined;
+  if (richStyle?.italic === true) {
+    styled = <em {...stylex.props(styles.italic)}>{styled}</em>;
   }
-  try {
-    return String.fromCodePoint(...codePoints);
-  } catch {
-    return undefined;
+  if (richStyle?.strike === true) {
+    styled = <s {...stylex.props(styles.strike)}>{styled}</s>;
   }
+  if (richStyle?.underline === true) {
+    styled = <span {...stylex.props(styles.underline)}>{styled}</span>;
+  }
+  if (richStyle?.code === true) {
+    styled = <code {...stylex.props(styles.inlineCode)}>{styled}</code>;
+  }
+  return styled;
 }
 
 function referenceLabel(element: RichTextReferenceElementData): string {
@@ -92,96 +130,98 @@ function referenceLabel(element: RichTextReferenceElementData): string {
   );
 }
 
-interface InlineElementProps {
+interface KnownInlineElementProps {
   readonly element: RichTextInlineElementData;
 }
 
-function InlineElement({ element }: InlineElementProps): ReactNode {
+function KnownInlineElement({ element }: KnownInlineElementProps): ReactNode {
   const { resolvers } = useBlockKitContext();
   const richStyle = inlineStyle(element);
-  const sx = stylex.props(
-    richStyle?.bold === true && styles.bold,
-    richStyle?.italic === true && styles.italic,
-    richStyle?.strike === true && styles.strike,
-    richStyle?.underline === true && styles.underline,
-    richStyle?.code === true && styles.inlineCode,
-  );
 
   switch (element.type) {
     case "text":
-      return <span {...sx}>{element.text}</span>;
+      return styledInline(element.text, richStyle);
     case "link": {
       const href = safeHref(element.url);
       const label = element.text ?? element.url;
       return href === undefined ? (
-        <span {...sx}>{label}</span>
+        styledInline(label, richStyle)
       ) : (
-        <a
-          {...stylex.props(
-            styles.link,
-            richStyle?.bold === true && styles.bold,
-            richStyle?.italic === true && styles.italic,
-            richStyle?.strike === true && styles.strike,
-            richStyle?.underline === true && styles.underline,
-            richStyle?.code === true && styles.inlineCode,
-          )}
-          href={href}
-          rel="noreferrer"
-        >
-          {label}
+        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
+          {styledInline(label, richStyle)}
         </a>
       );
     }
     case "emoji":
       return (
-        <span {...sx} aria-label={`:${element.name}:`} role="img">
-          {resolvers.emoji?.(element.name, element.unicode) ??
-            unicodeEmoji(element.unicode) ??
-            `:${element.name}:`}
+        <span aria-label={`:${element.name}:`} role="img">
+          {styledInline(
+            resolvers.emoji?.(element.name, element.unicode) ??
+              unicodeEmoji(element.unicode) ??
+              coreEmojiGlyph(element.name) ??
+              `:${element.name}:`,
+            richStyle,
+          )}
         </span>
       );
     case "user":
       return (
         <span {...stylex.props(styles.mention)}>
-          @{resolvers.user?.(element.user_id) ?? element.user_id}
+          {styledInline(<>@{resolvers.user?.(element.user_id) ?? element.user_id}</>, richStyle)}
         </span>
       );
     case "usergroup":
       return (
         <span {...stylex.props(styles.mention)}>
-          @{resolvers.usergroup?.(element.usergroup_id) ?? element.usergroup_id}
+          {styledInline(
+            <>@{resolvers.usergroup?.(element.usergroup_id) ?? element.usergroup_id}</>,
+            richStyle,
+          )}
         </span>
       );
     case "channel":
       return (
         <span {...stylex.props(styles.mention)}>
-          #{resolvers.channel?.(element.channel_id) ?? element.channel_id}
+          {styledInline(
+            <>#{resolvers.channel?.(element.channel_id) ?? element.channel_id}</>,
+            richStyle,
+          )}
         </span>
       );
     case "team":
       return (
         <span {...stylex.props(styles.mention)}>
-          @{resolvers.team?.(element.team_id) ?? element.team_id}
+          {styledInline(<>@{resolvers.team?.(element.team_id) ?? element.team_id}</>, richStyle)}
         </span>
       );
     case "broadcast":
-      return <span {...stylex.props(styles.mention)}>@{element.range}</span>;
-    case "date":
       return (
-        <>
-          {resolvers.date?.(element.timestamp, element.format) ??
-            fallbackDate(element.timestamp, element.fallback)}
-        </>
+        <span {...stylex.props(styles.mention)}>
+          {styledInline(`@${element.range}`, richStyle)}
+        </span>
       );
+    case "date": {
+      const content =
+        resolvers.date?.(element.timestamp, element.format) ??
+        formatSlackDate(element.timestamp, element.format, element.fallback);
+      const href = safeHref(element.url);
+      return href === undefined ? (
+        styledInline(content, richStyle)
+      ) : (
+        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
+          {styledInline(content, richStyle)}
+        </a>
+      );
+    }
     case "color":
       return (
-        <span {...sx}>
+        <span>
           <span
             {...stylex.props(styles.colorSwatch)}
             aria-hidden="true"
             style={{ backgroundColor: element.value }}
           />
-          {element.value}
+          {styledInline(element.value, richStyle)}
         </span>
       );
     case "citation":
@@ -206,60 +246,153 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
   return assertNever(element);
 }
 
+interface InlineElementProps {
+  readonly element: unknown;
+}
+
+function InlineElement({ element }: InlineElementProps): ReactNode {
+  if (!isKnownInlineElement(element)) {
+    return (
+      <span
+        {...stylex.props(styles.reference)}
+        data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
+      >
+        {fallbackLabel(element, "rich text element")}
+      </span>
+    );
+  }
+  return <KnownInlineElement element={element} />;
+}
+
 interface RichContainerProps {
-  readonly element: RichTextBlockElementData;
+  readonly element: unknown;
   readonly path: string;
 }
 
-function RichContainer({ element, path }: RichContainerProps): ReactElement {
+function listMarkerStyle(listStyle: "bullet" | "ordered", indent: number): stylex.StyleXStyles {
+  const variant = indent % 3;
+  if (listStyle === "ordered") {
+    return variant === 1
+      ? styles.listOrderedAlpha
+      : variant === 2
+        ? styles.listOrderedRoman
+        : styles.listOrdered;
+  }
+  return variant === 1
+    ? styles.listBulletAlternate
+    : variant === 2
+      ? styles.listBulletSquare
+      : styles.listBullet;
+}
+
+function KnownRichContainer({
+  element,
+  path,
+}: {
+  readonly element: RichTextBlockElementData;
+  readonly path: string;
+}): ReactElement {
   switch (element.type) {
     case "rich_text_section":
       return (
         <div {...stylex.props(styles.richSection)} data-rich-text-section>
           {element.elements.map((inline, index) => (
-            <InlineElement key={`${inline.type}-${String(index)}`} element={inline} />
+            <InlineElement
+              key={`${discriminator(inline) ?? "unknown"}-${String(index)}`}
+              element={inline}
+            />
           ))}
         </div>
       );
     case "rich_text_quote":
       return (
-        <blockquote {...stylex.props(styles.quote)}>
+        <blockquote
+          {...stylex.props(styles.quote, element.border === 1 && styles.richBorder)}
+          data-border={element.border ?? 0}
+        >
           {element.elements.map((inline, index) => (
-            <InlineElement key={`${inline.type}-${String(index)}`} element={inline} />
+            <InlineElement
+              key={`${discriminator(inline) ?? "unknown"}-${String(index)}`}
+              element={inline}
+            />
           ))}
         </blockquote>
       );
     case "rich_text_preformatted":
       return (
-        <pre {...stylex.props(styles.pre)} data-language={element.language}>
+        <pre
+          {...stylex.props(styles.pre, element.border === 1 && styles.richBorder)}
+          data-border={element.border ?? 0}
+          data-language={element.language}
+        >
           {element.elements.map((inline) =>
             inline.type === "text" ? inline.text : (inline.text ?? inline.url),
           )}
         </pre>
       );
     case "rich_text_list": {
+      const rawIndent = Number.isFinite(element.indent) ? Math.trunc(element.indent ?? 0) : 0;
+      const indent = Math.min(8, Math.max(0, rawIndent));
+      const rawOffset = Number.isFinite(element.offset) ? Math.trunc(element.offset ?? 0) : 0;
+      const start = Math.max(1, rawOffset + 1);
       const listStyle: CSSProperties = {
-        marginInlineStart: (element.indent ?? 0) * 20,
+        marginInlineStart: indent * 20,
       };
       const items = element.elements.map((section, index) => (
         <li key={`${path}.elements[${String(index)}]`}>
           {section.elements.map((inline, inlineIndex) => (
-            <InlineElement key={`${inline.type}-${String(inlineIndex)}`} element={inline} />
+            <InlineElement
+              key={`${discriminator(inline) ?? "unknown"}-${String(inlineIndex)}`}
+              element={inline}
+            />
           ))}
         </li>
       ));
       return element.style === "ordered" ? (
-        <ol {...stylex.props(styles.list)} start={(element.offset ?? 0) + 1} style={listStyle}>
+        <ol
+          {...stylex.props(
+            styles.list,
+            listMarkerStyle(element.style, indent),
+            element.border === 1 && styles.richBorder,
+          )}
+          data-border={element.border ?? 0}
+          data-indent={indent}
+          start={start}
+          style={listStyle}
+        >
           {items}
         </ol>
       ) : (
-        <ul {...stylex.props(styles.list)} style={listStyle}>
+        <ul
+          {...stylex.props(
+            styles.list,
+            listMarkerStyle(element.style, indent),
+            element.border === 1 && styles.richBorder,
+          )}
+          data-border={element.border ?? 0}
+          data-indent={indent}
+          style={listStyle}
+        >
           {items}
         </ul>
       );
     }
   }
   return assertNever(element);
+}
+
+function RichContainer({ element, path }: RichContainerProps): ReactElement {
+  if (!isKnownContainerElement(element)) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-unhandled-rich-text-container={discriminator(element) ?? "unknown"}
+      >
+        {fallbackLabel(element, "rich text container")}
+      </div>
+    );
+  }
+  return <KnownRichContainer element={element} path={path} />;
 }
 
 export interface RichTextProps {
@@ -269,13 +402,12 @@ export interface RichTextProps {
 }
 
 export function RichText({ block, className, path = "block" }: RichTextProps): ReactElement {
-  assertRichTextBlockData(block, path);
   const sx = stylex.props(styles.richText);
   return (
     <div {...sx} className={joinClassNames(sx.className, className)}>
       {block.elements.map((element, index) => (
         <RichContainer
-          key={`${element.type}-${String(index)}`}
+          key={`${discriminator(element) ?? "unknown"}-${String(index)}`}
           element={element}
           path={`${path}.elements[${String(index)}]`}
         />

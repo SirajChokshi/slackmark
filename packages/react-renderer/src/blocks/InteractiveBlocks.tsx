@@ -9,23 +9,12 @@ import type {
   ContextActionsBlockData,
   InputBlockData,
 } from "../types.js";
-import { assertBlockType } from "../validation.js";
-
-function useValidateBlock(
-  block: unknown,
-  type: "actions" | "context_actions" | "input",
-  path: string,
-): void {
-  const { surface } = useBlockKitContext();
-  assertBlockType(block, type, surface, path);
-}
 
 export function ActionsBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<ActionsBlockData>): ReactElement {
-  useValidateBlock(block, "actions", path);
   const sx = stylex.props(styles.block, styles.actions);
   return (
     <div
@@ -53,7 +42,6 @@ export function InputBlock({
   className,
   path = "block",
 }: BlockComponentProps<InputBlockData>): ReactElement {
-  useValidateBlock(block, "input", path);
   const sx = stylex.props(styles.block, styles.inputBlock);
   return (
     <div
@@ -99,9 +87,7 @@ function contextActionText(
 export function ContextActionsBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<ContextActionsBlockData>): ReactElement {
-  useValidateBlock(block, "context_actions", path);
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.block, styles.actions);
   return (

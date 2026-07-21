@@ -3,6 +3,9 @@ import type { ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { joinClassNames, styles } from "../styles.js";
+import { safeHref } from "../safe-url.js";
+import { formatSlackDate } from "./date.js";
+import { coreEmojiGlyph } from "./emoji.js";
 
 export type MrkdwnToken =
   | { readonly kind: "text"; readonly value: string }
@@ -12,56 +15,61 @@ export type MrkdwnToken =
     }
   | { readonly kind: "code"; readonly value: string }
   | { readonly kind: "code_block"; readonly value: string }
+  | { readonly kind: "emoji"; readonly name: string }
   | { readonly href: string; readonly kind: "link"; readonly label: string }
   | {
       readonly fallback?: string;
       readonly format?: string;
+      readonly href?: string;
       readonly id: string;
       readonly kind: "channel" | "date" | "team" | "user" | "usergroup";
     }
   | { readonly kind: "broadcast"; readonly range: string };
 
-const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<"]);
+const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<", ":"]);
+const EMOJI_NAME_RE = /^[a-z0-9_+-]{1,64}$/;
 
 function decodeSlackEntities(value: string): string {
   return value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 }
 
 function specialToken(contents: string): MrkdwnToken | undefined {
-  if (contents.startsWith("@")) {
-    return { id: contents.slice(1), kind: "user" };
+  const decoded = decodeSlackEntities(contents);
+  if (decoded.startsWith("@")) {
+    return { id: decoded.slice(1), kind: "user" };
   }
-  if (contents.startsWith("#")) {
-    const [id = "", fallback] = contents.slice(1).split("|", 2);
+  if (decoded.startsWith("#")) {
+    const [id = "", fallback] = decoded.slice(1).split("|", 2);
     return { id, kind: "channel", ...(fallback === undefined ? {} : { fallback }) };
   }
-  if (contents.startsWith("!subteam^")) {
-    const [id = "", fallback] = contents.slice(9).split("|", 2);
+  if (decoded.startsWith("!subteam^")) {
+    const [id = "", fallback] = decoded.slice(9).split("|", 2);
     return { id, kind: "usergroup", ...(fallback === undefined ? {} : { fallback }) };
   }
-  if (contents.startsWith("!date^")) {
-    const [descriptor = "", fallback] = contents.slice(6).split("|", 2);
-    const [timestamp = "", format = ""] = descriptor.split("^", 3);
+  if (decoded.startsWith("!date^")) {
+    const [descriptor = "", fallback] = decoded.slice(6).split("|", 2);
+    const [timestamp = "", format = "", href] = descriptor.split("^", 3);
     return {
       id: timestamp,
       kind: "date",
       format,
       ...(fallback === undefined ? {} : { fallback }),
+      ...(href === undefined ? {} : { href }),
     };
   }
-  if (contents === "!here" || contents === "!channel" || contents === "!everyone") {
-    return { kind: "broadcast", range: contents.slice(1) };
+  if (decoded === "!here" || decoded === "!channel" || decoded === "!everyone") {
+    return { kind: "broadcast", range: decoded.slice(1) };
   }
-  const separator = contents.indexOf("|");
+  const separator = decoded.indexOf("|");
   if (separator >= 0) {
     return {
-      href: contents.slice(0, separator),
+      href: decoded.slice(0, separator),
       kind: "link",
-      label: contents.slice(separator + 1),
+      label: decoded.slice(separator + 1),
     };
   }
-  if (/^(?:https?:|mailto:)/.test(contents)) {
-    return { href: contents, kind: "link", label: contents };
+  if (/^(?:https?:|mailto:)/i.test(decoded)) {
+    return { href: decoded, kind: "link", label: decoded };
   }
   return undefined;
 }
@@ -86,7 +94,10 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
     if (text.startsWith("```", cursor)) {
       const end = text.indexOf("```", cursor + 3);
       if (end >= 0) {
-        tokens.push({ kind: "code_block", value: text.slice(cursor + 3, end) });
+        tokens.push({
+          kind: "code_block",
+          value: decodeSlackEntities(text.slice(cursor + 3, end)),
+        });
         cursor = end + 3;
         continue;
       }
@@ -96,7 +107,10 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
     if (character === "`") {
       const end = text.indexOf("`", cursor + 1);
       if (end > cursor + 1) {
-        tokens.push({ kind: "code", value: text.slice(cursor + 1, end) });
+        tokens.push({
+          kind: "code",
+          value: decodeSlackEntities(text.slice(cursor + 1, end)),
+        });
         cursor = end + 1;
         continue;
       }
@@ -127,6 +141,16 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
       }
     }
 
+    if (character === ":") {
+      const end = text.indexOf(":", cursor + 1);
+      const name = end < 0 ? "" : text.slice(cursor + 1, end);
+      if (end > cursor + 1 && EMOJI_NAME_RE.test(name)) {
+        tokens.push({ kind: "emoji", name });
+        cursor = end + 1;
+        continue;
+      }
+    }
+
     const end = nextControl(text, cursor + 1);
     tokens.push({
       kind: "text",
@@ -139,22 +163,6 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
 
 export function tokenizeMrkdwn(text: string): readonly MrkdwnToken[] {
   return tokenizeInline(text, 0);
-}
-
-function safeHref(href: string): string | undefined {
-  return /^(?:https?:|mailto:)/.test(href) ? href : undefined;
-}
-
-function fallbackDate(timestamp: string, fallback: string | undefined): ReactNode {
-  if (fallback !== undefined) {
-    return fallback;
-  }
-  const seconds = Number(timestamp);
-  if (!Number.isFinite(seconds)) {
-    return timestamp;
-  }
-  const date = new Date(seconds * 1000);
-  return Number.isNaN(date.getTime()) ? timestamp : date.toISOString().slice(0, 10);
 }
 
 interface TokenViewProps {
@@ -194,6 +202,12 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return <code {...stylex.props(styles.inlineCode)}>{token.value}</code>;
     case "code_block":
       return <pre {...stylex.props(styles.pre)}>{token.value}</pre>;
+    case "emoji":
+      return (
+        <span aria-label={`:${token.name}:`} role="img">
+          {resolvers.emoji?.(token.name) ?? coreEmojiGlyph(token.name) ?? `:${token.name}:`}
+        </span>
+      );
     case "link": {
       const href = safeHref(token.href);
       return href === undefined ? (
@@ -228,13 +242,17 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return <span {...stylex.props(styles.mention)}>@{token.range}</span>;
     case "date": {
       const seconds = Number(token.id);
-      return (
-        <>
-          {Number.isFinite(seconds)
-            ? (resolvers.date?.(seconds, token.format ?? "") ??
-              fallbackDate(token.id, token.fallback))
-            : fallbackDate(token.id, token.fallback)}
-        </>
+      const content = Number.isFinite(seconds)
+        ? (resolvers.date?.(seconds, token.format ?? "") ??
+          formatSlackDate(seconds, token.format ?? "", token.fallback))
+        : (token.fallback ?? token.id);
+      const href = safeHref(token.href);
+      return href === undefined ? (
+        content
+      ) : (
+        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
+          {content}
+        </a>
       );
     }
   }

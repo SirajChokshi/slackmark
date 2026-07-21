@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 import type { ChangeEvent, ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
+import { discriminator, fallbackLabel } from "../runtime.js";
+import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   ButtonElementData,
@@ -9,12 +11,35 @@ import type {
   InteractiveElementData,
   OptionData,
 } from "../types.js";
-import { assertImageElementData, assertInteractiveElementData } from "../validation.js";
 import { RichText } from "../text/RichText.js";
 
-function safeHref(href: string | undefined): string | undefined {
-  return href !== undefined && /^(?:https?:|mailto:)/.test(href) ? href : undefined;
-}
+const INTERACTIVE_ELEMENT_TYPES = {
+  button: true,
+  channels_select: true,
+  checkboxes: true,
+  conversations_select: true,
+  datepicker: true,
+  datetimepicker: true,
+  email_text_input: true,
+  external_select: true,
+  file_input: true,
+  image: true,
+  multi_channels_select: true,
+  multi_conversations_select: true,
+  multi_external_select: true,
+  multi_static_select: true,
+  multi_users_select: true,
+  number_input: true,
+  overflow: true,
+  plain_text_input: true,
+  radio_buttons: true,
+  rich_text_input: true,
+  static_select: true,
+  timepicker: true,
+  url_text_input: true,
+  users_select: true,
+  workflow_button: true,
+} as const satisfies Readonly<Record<InteractiveElementData["type"], true>>;
 
 function imageSource(element: ImageElementData): string | undefined {
   if ("image_url" in element) {
@@ -32,12 +57,7 @@ export interface ImageElementProps {
   readonly path?: string | undefined;
 }
 
-export function ImageElement({
-  className,
-  element,
-  path = "element",
-}: ImageElementProps): ReactElement {
-  assertImageElementData(element, path);
+export function ImageElement({ className, element }: ImageElementProps): ReactElement {
   const sx = stylex.props(styles.image);
   const source = imageSource(element);
   if (source === undefined) {
@@ -70,13 +90,7 @@ export interface ButtonElementProps extends ActionElementProps {
   readonly element: ButtonElementData;
 }
 
-export function ButtonElement({
-  blockId,
-  className,
-  element,
-  path = "element",
-}: ButtonElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
+export function ButtonElement({ blockId, className, element }: ButtonElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(
     styles.button,
@@ -140,13 +154,7 @@ interface ChoiceGroupProps extends ActionElementProps {
   >;
 }
 
-export function ChoiceGroup({
-  blockId,
-  className,
-  element,
-  path = "element",
-}: ChoiceGroupProps): ReactElement {
-  assertInteractiveElementData(element, path);
+export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.choiceGroup);
   const selected =
@@ -350,13 +358,7 @@ export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
 }
 
-export function SelectElement({
-  blockId,
-  className,
-  element,
-  path = "element",
-}: SelectElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
+export function SelectElement({ blockId, className, element }: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.select);
   const isMulti = element.type.startsWith("multi_");
@@ -431,11 +433,11 @@ function localDateTimeValue(timestamp: number | undefined): string | undefined {
   if (Number.isNaN(date.getTime())) {
     return undefined;
   }
-  return `${String(date.getFullYear())}-${padDateTimePart(
-    date.getMonth() + 1,
-  )}-${padDateTimePart(date.getDate())}T${padDateTimePart(
-    date.getHours(),
-  )}:${padDateTimePart(date.getMinutes())}`;
+  return `${String(date.getUTCFullYear())}-${padDateTimePart(
+    date.getUTCMonth() + 1,
+  )}-${padDateTimePart(date.getUTCDate())}T${padDateTimePart(
+    date.getUTCHours(),
+  )}:${padDateTimePart(date.getUTCMinutes())}`;
 }
 
 export function InputElement({
@@ -444,7 +446,6 @@ export function InputElement({
   element,
   path = "element",
 }: InputElementProps): ReactElement {
-  assertInteractiveElementData(element, path);
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.input);
   const emit = (value: string): void => {
@@ -596,10 +597,22 @@ export function InteractiveElement({
   element,
   path = "element",
 }: InteractiveElementProps): ReactElement {
+  const runtimeType = discriminator(element as unknown);
   if (element.type === "image") {
     return <ImageElement className={className} element={element} path={path} />;
   }
-  assertInteractiveElementData(element, path);
+  if (runtimeType === undefined || !(runtimeType in INTERACTIVE_ELEMENT_TYPES)) {
+    const sx = stylex.props(styles.unhandled);
+    return (
+      <span
+        {...sx}
+        className={joinClassNames(sx.className, className)}
+        data-unhandled-element={runtimeType ?? "unknown"}
+      >
+        {fallbackLabel(element, "Block Kit element")}
+      </span>
+    );
+  }
   switch (element.type) {
     case "button":
       return (

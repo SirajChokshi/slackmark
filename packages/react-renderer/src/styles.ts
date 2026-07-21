@@ -55,6 +55,12 @@ type StyleKey =
   | "italic"
   | "link"
   | "list"
+  | "listBullet"
+  | "listBulletAlternate"
+  | "listBulletSquare"
+  | "listOrdered"
+  | "listOrderedAlpha"
+  | "listOrderedRoman"
   | "markdown"
   | "mention"
   | "plan"
@@ -62,6 +68,7 @@ type StyleKey =
   | "quote"
   | "reference"
   | "required"
+  | "richBorder"
   | "richSection"
   | "richText"
   | "root"
@@ -79,6 +86,7 @@ type StyleKey =
   | "taskHeading"
   | "taskStatus"
   | "text"
+  | "unhandled"
   | "underline"
   | "visuallyHidden";
 
@@ -193,15 +201,35 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlock: 0,
     paddingInlineStart: tokens.space6,
   },
+  listBullet: {
+    listStyleType: "disc",
+  },
+  listBulletAlternate: {
+    listStyleType: "circle",
+  },
+  listBulletSquare: {
+    listStyleType: "square",
+  },
+  listOrdered: {
+    listStyleType: "decimal",
+  },
+  listOrderedAlpha: {
+    listStyleType: "lower-alpha",
+  },
+  listOrderedRoman: {
+    listStyleType: "lower-roman",
+  },
   quote: {
-    borderColor: tokens.borderStrong,
-    borderInlineStartStyle: "solid",
-    borderInlineStartWidth: "4px",
     color: tokens.text,
     marginBlock: 0,
     marginInline: 0,
     paddingInlineStart: tokens.space3,
     whiteSpace: "pre-wrap",
+  },
+  richBorder: {
+    borderInlineStartColor: tokens.borderStrong,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "4px",
   },
   pre: {
     backgroundColor: tokens.codeSurface,
@@ -620,6 +648,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.textSecondary,
     fontSize: tokens.smallFontSize,
     paddingInline: tokens.space1,
+  },
+  unhandled: {
+    backgroundColor: tokens.surfaceSunken,
+    borderColor: tokens.border,
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space3,
   },
   visuallyHidden: {
     clip: "rect(0 0 0 0)",
