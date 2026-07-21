@@ -1,36 +1,304 @@
 {
   "source": "https://app.slack.com/block-kit-builder/",
-  "capturedAt": "2026-07-20T17:16:27-07:00",
+  "capturedAt": "2026-07-21",
   "environment": {
-    "browser": "Google Chrome 150",
+    "browser": "Google Chrome 150 (Playwright, deviceScaleFactor 1)",
     "deviceScaleFactor": 1,
-    "rendererWidth": 580,
-    "viewport": {
-      "width": 2074,
-      "height": 1167
-    }
+    "theme": "toggled via [data-qa='bkb-theme-toggle']",
+    "fonts": "Slack CDN Lato/Roboto Mono woff2 (same files the renderer's base.css loads)",
+    "viewportByRendererWidth": {
+      "380": "1336x1400",
+      "400": "1376x1400",
+      "580": "1800x1400",
+      "900": "1800x1400 plus a forced 900px renderer CSS override"
+    },
+    "captureCss": "preview app label hidden; .p-block_kit_renderer scrollbars hidden (see baseline doc)"
   },
   "capture": {
-    "method": "Chrome DevTools Protocol Page.captureScreenshot",
+    "method": "Playwright element screenshot (CDP Page.captureScreenshot)",
     "selector": ".p-block_kit_renderer",
     "scale": 1
   },
   "goldens": {
-    "text-layout-light.png": {
-      "fixture": "text-layout-light",
-      "sha256": "49d44185e5f436bef69ea43873ea8f851fc63400e7f57be0adb4470a24d750d3"
+    "alert-dark.png": {
+      "fixture": "alert-dark",
+      "rendererWidth": 580,
+      "sha256": "f40ed4cd4819c0742e3dddbbf10153e4a7ae4dc50abcbc8ca9b56f73da5fd498"
     },
-    "text-layout-dark.png": {
-      "fixture": "text-layout-dark",
-      "sha256": "ec8c8ff9379c65e7053b8b9d8c3cfa43141908ed57d3d2d58ec7af53e5789b85"
+    "alert-light.png": {
+      "fixture": "alert-light",
+      "rendererWidth": 580,
+      "sha256": "c8fd26df092f2c79b3e88304e0484fc8dac41ffad768dbfb0d2de749f1a4e15c"
     },
-    "section-accessories-light.png": {
-      "fixture": "section-accessories-light",
-      "sha256": "c49f52004e39137ec4ffb3a4ad543512572f512260776b800092ac6b454787df"
+    "buttons-dark.png": {
+      "fixture": "buttons-dark",
+      "rendererWidth": 580,
+      "sha256": "de98e347fef319d4ae7251b8a02dea0094998bdd49aad46a604f66f11e7cbf2a"
+    },
+    "buttons-light.png": {
+      "fixture": "buttons-light",
+      "rendererWidth": 580,
+      "sha256": "11e82e3d37b9b15edc3701c9a4329f18be847302903d9bf358abff4afb42253f"
+    },
+    "cards-dark.png": {
+      "fixture": "cards-dark",
+      "rendererWidth": 580,
+      "sha256": "fb788e6ce6e9d089bf97bd18f584f91505165d7c96df5733446dd378ea0d8d8b"
+    },
+    "cards-light.png": {
+      "fixture": "cards-light",
+      "rendererWidth": 580,
+      "sha256": "1ec4616c9cb5a9641a2289648639f81f147119ed5009dcc95952a8c8d5bd9d22"
+    },
+    "chart-area-3-w580-dark.png": {
+      "fixture": "chart-area-3-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "44871d8c4815d40ceb38410fee3e2e199153aab12844a9cbda085ab770e586bb"
+    },
+    "chart-area-3-w580-light.png": {
+      "fixture": "chart-area-3-w580-light",
+      "rendererWidth": 580,
+      "sha256": "75e2782cca64a05bf80605ef1c3e583e4f0e66d05bc0e53fc0a52e0f8bf0fe8d"
+    },
+    "chart-bar-3-w580-dark.png": {
+      "fixture": "chart-bar-3-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "00e87feb22fd663d923e447cbe18c41ca2d32c8ab9c479a878d91661a939ace4"
+    },
+    "chart-bar-3-w580-light.png": {
+      "fixture": "chart-bar-3-w580-light",
+      "rendererWidth": 580,
+      "sha256": "16a2b0cf579e16a82a1b872acb4788b43fa4678f42274630619fd0d72734eefd"
+    },
+    "chart-bar-6-w400-dark.png": {
+      "fixture": "chart-bar-6-w400-dark",
+      "rendererWidth": 400,
+      "sha256": "9080aaa0d4a49032e39ddcedc42d26841d255f9f0ba419f43c2b15b5f5b5f961"
+    },
+    "chart-bar-6-w400-light.png": {
+      "fixture": "chart-bar-6-w400-light",
+      "rendererWidth": 400,
+      "sha256": "101d90b056db799534d884f5fde3cfd23c4010e5abbc85ef26889b8530783445"
+    },
+    "chart-line-3-w580-dark.png": {
+      "fixture": "chart-line-3-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "71c58b74b1cacd2901776d7c72ef958a6ce21406cba9265356712a1decb186ee"
+    },
+    "chart-line-3-w580-light.png": {
+      "fixture": "chart-line-3-w580-light",
+      "rendererWidth": 580,
+      "sha256": "695289266b947bc70712182f464fa59dbc1f81e652f7f1bb3f1e598f3bf8c476"
+    },
+    "chart-line-6-w900-dark.png": {
+      "fixture": "chart-line-6-w900-dark",
+      "rendererWidth": 900,
+      "sha256": "c102b324c4d658076e3258c1feb57de238aa8ab2138212610c1fb63934ea8ce9"
+    },
+    "chart-line-6-w900-light.png": {
+      "fixture": "chart-line-6-w900-light",
+      "rendererWidth": 900,
+      "sha256": "d66650e17d95a1f172813241171690091330625dd56354e84e63fa6fc9ce9a2f"
+    },
+    "chart-pie-12-w400-dark.png": {
+      "fixture": "chart-pie-12-w400-dark",
+      "rendererWidth": 400,
+      "sha256": "de51aa8aa51201a6cb1d24e2a9e5a7ed5b7fb9cc804ad1ebe41ede8c0fa39145"
+    },
+    "chart-pie-12-w400-light.png": {
+      "fixture": "chart-pie-12-w400-light",
+      "rendererWidth": 400,
+      "sha256": "0ca26479af5d8710a87c39a8ab02f1756fed5466dcc05e473123c7bc08d3e807"
+    },
+    "chart-pie-5-w580-dark.png": {
+      "fixture": "chart-pie-5-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "104101af9aa299969dbcb87a2da88393f924ffad22a9a9bd095ea128834447d0"
+    },
+    "chart-pie-5-w580-light.png": {
+      "fixture": "chart-pie-5-w580-light",
+      "rendererWidth": 580,
+      "sha256": "9de6e44b1a9d2e572b6108f0488ce05a3a80ad7335c3c3d238c165de099771c9"
+    },
+    "charts-line-area-dark.png": {
+      "fixture": "charts-line-area-dark",
+      "rendererWidth": 580,
+      "sha256": "c635b9b842a0306b4dc3de4d5aef688186ceae25877ca0cb9e87068d0f866c96"
+    },
+    "charts-line-area-light.png": {
+      "fixture": "charts-line-area-light",
+      "rendererWidth": 580,
+      "sha256": "c1423d0853aa4f106001e1ed7c843b7a5f3e958d97e7d1ec6fee6fa6bf03a870"
+    },
+    "charts-pie-bar-dark.png": {
+      "fixture": "charts-pie-bar-dark",
+      "rendererWidth": 580,
+      "sha256": "1c3875e1387e3078cd46079468d2276add522e7e46a0a55245f6ff247dbb693c"
+    },
+    "charts-pie-bar-light.png": {
+      "fixture": "charts-pie-bar-light",
+      "rendererWidth": 580,
+      "sha256": "519398e6507694683d4ded5ee01de0b7b1584099ab65b7491e2ea338c5be2463"
+    },
+    "choices-pickers-dark.png": {
+      "fixture": "choices-pickers-dark",
+      "rendererWidth": 580,
+      "sha256": "e03261520ea1d47d0c6be343101bff5e960cfc47b1b27c3ce88d36d152f9831e"
+    },
+    "choices-pickers-light.png": {
+      "fixture": "choices-pickers-light",
+      "rendererWidth": 580,
+      "sha256": "27d3d937f7d1f8b824400ead6fe3ca744d35654c6c4c5f72cfedfdd5e7ab077d"
+    },
+    "data-table-dark.png": {
+      "fixture": "data-table-dark",
+      "rendererWidth": 580,
+      "sha256": "689d0e827eb18169fd2a2491bfdd04820f9e95486959ab0fcc680a406f8c3677"
+    },
+    "data-table-light.png": {
+      "fixture": "data-table-light",
+      "rendererWidth": 580,
+      "sha256": "402fa2552e70a9c2b07135637b07c420af32eecf427b4d7cdf4b45afbf0d1056"
+    },
+    "data-table-w580-dark.png": {
+      "fixture": "data-table-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "62e841f2d3d916352a12164dac16817fd8cb9317c47661e281865fcb275352a6"
+    },
+    "data-table-w580-light.png": {
+      "fixture": "data-table-w580-light",
+      "rendererWidth": 580,
+      "sha256": "828288ea92af3fda88b53d6b97b3b6448145db7c93a8cde37e2cf65d4ed62785"
+    },
+    "headers-levels-w580-dark.png": {
+      "fixture": "headers-levels-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "d8db6b97e516d7667e5891eb7b09712db591b26846a6f77cfb3f2440ca70fd17"
+    },
+    "headers-levels-w580-light.png": {
+      "fixture": "headers-levels-w580-light",
+      "rendererWidth": 580,
+      "sha256": "f2e790a31309fe39e79348a75f871dce5f2ef7fc1ea97f20e31a8a9e25b49921"
+    },
+    "markdown-dark.png": {
+      "fixture": "markdown-dark",
+      "rendererWidth": 580,
+      "sha256": "9b1bd33cad918cd40a57131902a9e385dcb263a9b0a65204abdeef6e17f44a78"
+    },
+    "markdown-light.png": {
+      "fixture": "markdown-light",
+      "rendererWidth": 580,
+      "sha256": "9e8996f819cc8f3babed4b7d6583aca26441feb5b5c10e061e5b8edb2e6e5d63"
+    },
+    "rich-containers-dark.png": {
+      "fixture": "rich-containers-dark",
+      "rendererWidth": 580,
+      "sha256": "33cfeffbac4df9a98ab5fbe03510ce1e355df2f77a8a532d28426674b32e47eb"
+    },
+    "rich-containers-light.png": {
+      "fixture": "rich-containers-light",
+      "rendererWidth": 580,
+      "sha256": "ad187af4b72a5a1d49453bd6110b5f82af097ec97b9d10baccb1ac6cca20d919"
+    },
+    "rich-inline-dark.png": {
+      "fixture": "rich-inline-dark",
+      "rendererWidth": 580,
+      "sha256": "2b635e875c28fa14b2f8fe2ca8929cce86a30d4c348b3f457b7a48592b4d9203"
+    },
+    "rich-inline-light.png": {
+      "fixture": "rich-inline-light",
+      "rendererWidth": 580,
+      "sha256": "9acd03184cf9c2241e4db087358a7b2a7b00b71bdb7f988b3ed40361312283a1"
+    },
+    "rich-text-full-w580-dark.png": {
+      "fixture": "rich-text-full-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "8ca20ee298713f6c39c931d7012402b7f9b761f9e7a1439a0f56f07a142868f9"
+    },
+    "rich-text-full-w580-light.png": {
+      "fixture": "rich-text-full-w580-light",
+      "rendererWidth": 580,
+      "sha256": "ae5b88ff819767efaddc04024bfa3a871c280cd3a17dcc261340fadeef729b06"
     },
     "section-accessories-dark.png": {
       "fixture": "section-accessories-dark",
-      "sha256": "07b91a5f9e65f8fd543cb05fb5c4ca2fd674fad561216b6d11132f2f17f2c13b"
+      "rendererWidth": 580,
+      "sha256": "c0c1b7191b1d47b2bb1d9b28c2d51c97272242dff8d238c0765ee073e0c5cc47"
+    },
+    "section-accessories-light.png": {
+      "fixture": "section-accessories-light",
+      "rendererWidth": 580,
+      "sha256": "487bf3e9bd3f569b3359ae2816f451aa127f07ddec7149d1c2df7f69cca318d6"
+    },
+    "single-selects-dark.png": {
+      "fixture": "single-selects-dark",
+      "rendererWidth": 580,
+      "sha256": "b3bf7e7d608ab7532b28a7db477a1a32c64431029122346d891a5028c29d3c87"
+    },
+    "single-selects-light.png": {
+      "fixture": "single-selects-light",
+      "rendererWidth": 580,
+      "sha256": "1aca98803b9b1d88535315b36620505a6125a36a4f8868d9e133fdb6aba93a9d"
+    },
+    "spacing-rhythm-w580-dark.png": {
+      "fixture": "spacing-rhythm-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "c4bf7b58207e18d77f32f61f042903a32b884cbe5b836c565939222ea2bddfda"
+    },
+    "spacing-rhythm-w580-light.png": {
+      "fixture": "spacing-rhythm-w580-light",
+      "rendererWidth": 580,
+      "sha256": "de7b700308a7faeb84546e4e17f1d332073cb40364aaf23384018428a2238f4a"
+    },
+    "table-align-wrap-w580-dark.png": {
+      "fixture": "table-align-wrap-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "7be90dcd306302c84ac9d4fee35e1ff577ddeef1c925a0db88b5a36f8a8fa57e"
+    },
+    "table-align-wrap-w580-light.png": {
+      "fixture": "table-align-wrap-w580-light",
+      "rendererWidth": 580,
+      "sha256": "2c17a3ebaa01885247dfac3c47ee5854491c3a0a96e4454e60b3516f00160cb0"
+    },
+    "table-basic-w580-dark.png": {
+      "fixture": "table-basic-w580-dark",
+      "rendererWidth": 580,
+      "sha256": "e9fe0ebdf714a754678a75a9b436c58ff1157c761b54b4278882cdc1b51cfc66"
+    },
+    "table-basic-w580-light.png": {
+      "fixture": "table-basic-w580-light",
+      "rendererWidth": 580,
+      "sha256": "5ca714b6d4a0734d5121e8f27a09e6026dccb5a8f3b54b79dca2c8acbb946f44"
+    },
+    "table-dark.png": {
+      "fixture": "table-dark",
+      "rendererWidth": 580,
+      "sha256": "ab6a6b5bd67d6c0c5ba56a1ced8044fd564de821841967a3ce511bccef0c9174"
+    },
+    "table-light.png": {
+      "fixture": "table-light",
+      "rendererWidth": 580,
+      "sha256": "375c1b68b32fb3ccb581c32fed5060a93e0ca64dc0141071d23cbab4cc01baee"
+    },
+    "text-inputs-dark.png": {
+      "fixture": "text-inputs-dark",
+      "rendererWidth": 580,
+      "sha256": "f14407630e7a3c909767b18efcee77cbc7c0ae112fff496d5f56a96cdc0198aa"
+    },
+    "text-inputs-light.png": {
+      "fixture": "text-inputs-light",
+      "rendererWidth": 580,
+      "sha256": "b2e0c9feb5704145356359538521c302ee7ab6353455284cebbec11a1536c9a3"
+    },
+    "text-layout-dark.png": {
+      "fixture": "text-layout-dark",
+      "rendererWidth": 580,
+      "sha256": "6be959c1a05f2c4758ffc46252e18c1cb42bd65165c4f6e4e700a0496e33e267"
+    },
+    "text-layout-light.png": {
+      "fixture": "text-layout-light",
+      "rendererWidth": 580,
+      "sha256": "f356eaf809f6e49d6af6cffe8f151ee2174e2dbbf75f679d2aff4ea99baaed01"
     }
   }
 }

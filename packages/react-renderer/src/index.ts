@@ -9,13 +9,13 @@ export {
   CardBlock,
   CarouselBlock,
   DataTableBlock,
-  DataVisualizationBlock,
   PlanBlock,
   TableBlock,
   TableCell,
   TaskCardBlock,
 } from "./blocks/AdvancedBlocks.js";
 export type { TableCellProps } from "./blocks/AdvancedBlocks.js";
+export { DataVisualizationBlock } from "./blocks/Charts.js";
 export {
   ContextBlock,
   DividerBlock,

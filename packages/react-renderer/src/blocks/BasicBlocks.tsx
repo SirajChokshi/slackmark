@@ -92,7 +92,14 @@ export function HeaderBlock({
   block,
   className,
 }: BlockComponentProps<HeaderBlockData>): ReactElement {
-  const level = Math.min(4, Math.max(1, Math.trunc(block.level ?? 1)));
+  // Slack's Builder renders a header without a level as an h2 on the "flat"
+  // scale (15px/900); explicit levels use the measured per-level scale
+  // (docs/slack-style-baseline.md, "header block levels").
+  const rawLevel = block.level === undefined ? undefined : Math.trunc(block.level);
+  const level =
+    rawLevel === undefined || Number.isNaN(rawLevel)
+      ? undefined
+      : Math.min(4, Math.max(1, rawLevel));
   const text: unknown = block.text;
   const content =
     isRecord(text) && typeof text["text"] === "string"
@@ -101,19 +108,19 @@ export function HeaderBlock({
   const headingStyles = stylex.props(
     styles.heading,
     level === 1 && styles.heading1,
-    level === 2 && styles.heading2,
+    (level === undefined || level === 2) && styles.heading2,
     level === 3 && styles.heading3,
     level === 4 && styles.heading4,
   );
   const heading =
     level === 1 ? (
       <h1 {...headingStyles}>{content}</h1>
-    ) : level === 2 ? (
-      <h2 {...headingStyles}>{content}</h2>
     ) : level === 3 ? (
       <h3 {...headingStyles}>{content}</h3>
-    ) : (
+    ) : level === 4 ? (
       <h4 {...headingStyles}>{content}</h4>
+    ) : (
+      <h2 {...headingStyles}>{content}</h2>
     );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
@@ -202,12 +209,16 @@ export function ContextBlock({
               );
             }
             return (
-              <Text
-                className={stylex.props(styles.contextText).className}
+              <div
+                {...stylex.props(styles.contextElement)}
                 key={`${element.type}-${String(index)}`}
-                path={`${path}.elements[${String(index)}]`}
-                text={element}
-              />
+              >
+                <Text
+                  className={stylex.props(styles.contextText).className}
+                  path={`${path}.elements[${String(index)}]`}
+                  text={element}
+                />
+              </div>
             );
           })
         ) : (

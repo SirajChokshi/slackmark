@@ -415,11 +415,19 @@ describe("<BlockKit />", () => {
     ];
 
     const { container } = render(<BlockKit data={data} />);
-    const january = container.querySelector('rect[data-category="Jan"]');
-    const february = container.querySelector('rect[data-category="Feb"]');
+    const january = container.querySelector('path[data-category="Jan"]');
+    const february = container.querySelector('path[data-category="Feb"]');
 
-    expect(january?.getAttribute("x")).toBe("10");
-    expect(february?.getAttribute("x")).toBe("250");
+    const pathStartX = (element: Element | null): number => {
+      const match = /^M([\d.]+)/.exec(element?.getAttribute("d") ?? "");
+      return match?.[1] === undefined ? Number.NaN : Number(match[1]);
+    };
+    const januaryX = pathStartX(january);
+    const februaryX = pathStartX(february);
+    expect(Number.isFinite(januaryX)).toBe(true);
+    expect(Number.isFinite(februaryX)).toBe(true);
+    // Feb was listed before Jan in the series; axis category order must win.
+    expect(januaryX).toBeLessThan(februaryX);
   });
 
   it("throws a stable error for malformed JSON", () => {

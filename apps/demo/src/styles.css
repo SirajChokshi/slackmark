@@ -430,13 +430,13 @@ a.quiet-button {
 }
 
 .visual-fixture {
-  width: 580px;
+  width: var(--fixture-width, 580px);
   min-height: 1px;
   overflow: hidden;
 }
 
 .visual-fixture > [data-block-kit-root] {
-  width: 580px;
+  width: var(--fixture-width, 580px);
 }
 
 @media (max-width: 900px) {

@@ -218,8 +218,11 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
         </pre>
       );
     case "list": {
+      const itemStyle = token.ordered
+        ? styles.listItemOrdered
+        : [styles.listItemBullet, styles.listBullet];
       const children: ReactNode = token.items.map((item, index) => (
-        <li key={`${item.text}-${String(index)}`}>
+        <li {...stylex.props(itemStyle)} key={`${item.text}-${String(index)}`}>
           {item.task ? (
             <>
               <input checked={item.checked} disabled readOnly type="checkbox" />{" "}
@@ -229,7 +232,7 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
         </li>
       ));
       return token.ordered ? (
-        <ol {...stylex.props(styles.list)}>{children}</ol>
+        <ol {...stylex.props(styles.list, styles.listOrdered)}>{children}</ol>
       ) : (
         <ul {...stylex.props(styles.list)}>{children}</ul>
       );
@@ -242,7 +245,11 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
               <tr>
                 {token.headers.map((header, index) => (
                   <th
-                    {...stylex.props(styles.tableCell, styles.tableHeader)}
+                    {...stylex.props(
+                      styles.tableCell,
+                      styles.tableHeader,
+                      index === 0 && styles.tableCellFirstColumn,
+                    )}
                     key={`${header}-${String(index)}`}
                     scope="col"
                   >
@@ -255,7 +262,13 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
               {token.rows.map((row, rowIndex) => (
                 <tr key={`row-${String(rowIndex)}`}>
                   {row.map((cell, cellIndex) => (
-                    <td {...stylex.props(styles.tableCell)} key={`${cell}-${String(cellIndex)}`}>
+                    <td
+                      {...stylex.props(
+                        styles.tableCell,
+                        cellIndex === 0 && styles.tableCellFirstColumn,
+                      )}
+                      key={`${cell}-${String(cellIndex)}`}
+                    >
                       <Mrkdwn text={gfmInlineToMrkdwn(cell)} />
                     </td>
                   ))}

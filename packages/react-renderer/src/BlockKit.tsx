@@ -60,7 +60,11 @@ export function BlockKit({
   theme = "light",
 }: BlockKitProps): ReactElement {
   const parsed = useMemo(() => parseRenderInput(data), [data]);
-  const sx = stylex.props(theme === "dark" ? darkTheme : lightTheme, styles.root);
+  const sx = stylex.props(
+    theme === "dark" ? darkTheme : lightTheme,
+    styles.root,
+    theme === "dark" ? styles.rootDark : styles.rootLight,
+  );
 
   return (
     <BlockKitProvider onAction={onAction} resolvers={resolvers} surface={surface}>

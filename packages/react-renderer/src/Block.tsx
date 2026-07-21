@@ -6,11 +6,11 @@ import {
   CardBlock,
   CarouselBlock,
   DataTableBlock,
-  DataVisualizationBlock,
   PlanBlock,
   TableBlock,
   TaskCardBlock,
 } from "./blocks/AdvancedBlocks.js";
+import { DataVisualizationBlock } from "./blocks/Charts.js";
 import {
   ContextBlock,
   DividerBlock,
