@@ -1,0 +1,67 @@
+/**
+ * Core intentionally compiles with `lib: ["es2023"]` so accidental DOM dependencies fail.
+ * These declarations expose only the universal Web APIs used by the hosted renderers and
+ * Slack uploader; Node, Bun, Deno, Workers, and browsers provide them at runtime.
+ */
+
+interface GfmReadableStreamReadResult<T> {
+  readonly done: boolean;
+  readonly value: T | undefined;
+}
+
+interface GfmReadableStreamDefaultReader<T> {
+  read(): Promise<GfmReadableStreamReadResult<T>>;
+  releaseLock(): void;
+}
+
+interface GfmReadableStream<T> {
+  getReader(): GfmReadableStreamDefaultReader<T>;
+}
+
+interface GfmWritableStreamDefaultWriter<T> {
+  write(chunk: T): Promise<void>;
+  close(): Promise<void>;
+  releaseLock(): void;
+}
+
+interface GfmWritableStream<T> {
+  getWriter(): GfmWritableStreamDefaultWriter<T>;
+}
+
+interface GfmCompressionStream {
+  readonly readable: GfmReadableStream<Uint8Array>;
+  readonly writable: GfmWritableStream<Uint8Array>;
+}
+
+declare const CompressionStream: {
+  new (format: "deflate"): GfmCompressionStream;
+};
+
+declare const DecompressionStream: {
+  new (format: "deflate"): GfmCompressionStream;
+};
+
+declare class TextEncoder {
+  encode(input?: string): Uint8Array;
+}
+
+declare class TextDecoder {
+  decode(input?: Uint8Array): string;
+}
+
+interface Response {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+}
+
+declare function fetch(
+  input: string,
+  init: {
+    readonly method: string;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly body: string | Uint8Array;
+  },
+): Promise<Response>;
+
+declare function setTimeout(handler: () => void, timeout: number): unknown;

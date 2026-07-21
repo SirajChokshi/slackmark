@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { convert, createConverter } from "../../src/index.js";
+import { KrokiRenderer } from "../../src/renderers.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
 import { FakeUploader } from "../fakes/fake-uploader.js";
+import { inflateBase64Url, noisySource } from "../helpers/web-encoding.js";
 
 describe("mermaid fallbacks", () => {
   it("emits pie data_visualization", async () => {
@@ -52,6 +54,39 @@ flowchart TD
     validateBlocks(result.blocks);
     expect(renderer.calls.length).toBe(1);
     expect(result.blocks.some((b) => b.type === "image")).toBe(true);
+  });
+
+  it("wires a concrete Kroki renderer through convert", async () => {
+    const source = "flowchart TD\n  A-->B";
+    const result = await convert(`\`\`\`mermaid\n${source}\n\`\`\``, {
+      capabilities: "conservative",
+      renderers: [new KrokiRenderer()],
+    });
+
+    validateBlocks(result.blocks);
+    const image = result.blocks.find((block) => block.type === "image");
+    expect(image?.type).toBe("image");
+    if (image?.type !== "image" || image.image_url === undefined) {
+      throw new Error("Expected Kroki image_url block");
+    }
+    const encoded = image.image_url.split("/").at(-1) ?? "";
+    expect(await inflateBase64Url(encoded)).toBe(source);
+  });
+
+  it("falls back with a degradation when a concrete renderer declines", async () => {
+    const result = await convert(`\`\`\`mermaid\n${noisySource()}\n\`\`\``, {
+      capabilities: "conservative",
+      renderers: [new KrokiRenderer()],
+    });
+
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((block) => block.type === "image")).toBe(false);
+    expect(
+      result.degradations.some(
+        (degradation) =>
+          degradation.nodeType === "code.mermaid" && degradation.to === "rich_text_preformatted",
+      ),
+    ).toBe(true);
   });
 
   it("requires uploader for bytes renderer", async () => {

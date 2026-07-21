@@ -1,0 +1,34 @@
+export const SlackUploadStage = {
+  GetUploadUrl: "get-upload-url",
+  UploadBytes: "upload-bytes",
+  CompleteUpload: "complete-upload",
+  FileInfo: "file-info",
+  ProcessingTimeout: "processing-timeout",
+} as const;
+
+export type SlackUploadStage = (typeof SlackUploadStage)[keyof typeof SlackUploadStage];
+
+export interface SlackUploadErrorDetails {
+  readonly stage: SlackUploadStage;
+  readonly status?: number;
+  readonly code?: string;
+  readonly cause?: unknown;
+}
+
+/**
+ * Integration error from one explicit stage of Slack's external-upload flow.
+ */
+export class SlackUploadError extends Error {
+  override readonly name: string;
+  readonly stage: SlackUploadStage;
+  readonly status: number | undefined;
+  readonly code: string | undefined;
+
+  constructor(message: string, details: SlackUploadErrorDetails) {
+    super(message, details.cause !== undefined ? { cause: details.cause } : undefined);
+    this.name = "SlackUploadError";
+    this.stage = details.stage;
+    this.status = details.status;
+    this.code = details.code;
+  }
+}
