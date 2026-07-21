@@ -40,7 +40,7 @@ const result = await converter.convert(markdown);
 | `createConverter` | Composition root |
 | `GfmToSlackConverter` | Stateless converter class |
 | `NodeAdapter` / `Candidate` | Extension seams |
-| `ImageRenderer` / `SlackUploader` | Phase-2 renderer seams |
+| `ImageRenderer` / `SlackUploader` | Renderer and upload seams |
 | `validateBlocks` | Limit validator |
 
 Result shape: `{ blocks, text, degradations }` — total on user markdown (never throws).
@@ -59,11 +59,61 @@ Result shape: `{ blocks, text, degradations }` — total on user markdown (never
 
 Pass a preset name, a flags object, and/or `capabilityOverrides`.
 
-## Adapters / renderers
+## Renderers & uploads
 
 Built-in adapters cover the mapping matrix. Prepend custom `NodeAdapter`s via `createConverter({ adapters })`.
 
-Image renderers (kroki, mermaid.ink, …) are **not** bundled — implement `ImageRenderer` and optionally `SlackUploader` for bytes. Absent renderer ⇒ preformatted mermaid/source fallback.
+No renderer or uploader is enabled by default, so default conversion performs no network I/O. Hosted renderers only compose durable public PNG URLs; they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. An absent or declining renderer falls back to preformatted source and records a degradation.
+
+Import first-party URL adapters from the dedicated subpath:
+
+```ts
+import { createConverter } from "gfm-to-slack";
+import {
+  CodeCogsRenderer,
+  KrokiRenderer,
+  MermaidInkRenderer,
+  QuickChartRenderer,
+} from "gfm-to-slack/renderers";
+
+const converter = createConverter({
+  renderers: [new KrokiRenderer()],
+});
+```
+
+- `KrokiRenderer` covers Mermaid, PlantUML, GraphViz/Dot, D2, Vega-Lite, and other Kroki diagram types.
+- `MermaidInkRenderer` emits pako-state PNG URLs with a non-transparent background by default.
+- `CodeCogsRenderer` emits `png.image` URLs for math/LaTeX requests.
+- `QuickChartRenderer` emits full Chart.js GET URLs and never uses expiring `/chart/create` short URLs.
+
+Hosted services receive the diagram, formula, or chart configuration encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
+
+```ts
+const privateRenderers = [
+  new KrokiRenderer({ baseUrl: "https://kroki.internal.example" }),
+  new MermaidInkRenderer({ baseUrl: "https://mermaid.internal.example" }),
+  new QuickChartRenderer({ baseUrl: "https://charts.internal.example" }),
+];
+```
+
+Bytes-producing renderers need a `SlackUploader`. The fetch implementation uses Slack's external upload flow and waits for `files.info` to report processed image metadata before returning:
+
+```ts
+import { createConverter } from "gfm-to-slack";
+import { FetchSlackUploader } from "gfm-to-slack/slack";
+
+const uploader = new FetchSlackUploader({
+  token: slackBotToken,
+  channelId: targetChannelId,
+});
+
+const converter = createConverter({
+  renderers: [localBytesRenderer],
+  uploader,
+});
+```
+
+Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write` and `files:read`; supplying `channelId` shares the upload to the target channel for reliable `slack_file` rendering.
 
 ## Optional remark plugins
 
