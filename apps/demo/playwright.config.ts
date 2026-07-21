@@ -18,7 +18,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "pnpm run prepare:renderer && pnpm exec waku dev --host 127.0.0.1 --port 3010",
+    command: "pnpm run prepare:packages && pnpm exec waku dev --host 127.0.0.1 --port 3010",
     reuseExistingServer: true,
     timeout: 120_000,
     url: "http://127.0.0.1:3010/visual",

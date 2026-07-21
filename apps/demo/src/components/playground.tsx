@@ -99,6 +99,9 @@ export function Playground(): ReactElement {
               >
                 {isUpdating ? "Updating" : parseResult.ok ? "Valid" : "Invalid"}
               </span>
+              <a className="quiet-button" href="/markdown">
+                Markdown playground
+              </a>
               <button
                 className="quiet-button"
                 onClick={() => {
