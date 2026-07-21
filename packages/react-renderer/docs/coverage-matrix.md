@@ -14,12 +14,12 @@ value or stringifies an object.
 | `divider` | Yes | Full | Full |
 | `section` + `fields` + `accessory` | Yes (`accessory` is accepted from Slack payloads) | Full for known elements | Full; unknown accessories render a fallback |
 | `image` + `slack_file` | Yes | URL images and an alt-labelled placeholder for file IDs | Same deliberate placeholder; never drops `alt_text` |
-| `context` | Yes | Full | Full |
+| `context` | Yes | Full | Full; unknown or text-less elements render a fallback |
 | `markdown` | Yes | Full for the existing minimal Markdown subset | Same feature scope, hardened rendering |
 | `table` (`raw_text`, `raw_number`, `rich_text`, alignment, wrapping) | Yes | Cells, alignment, and wrapping; first row used data cells | First row uses column-header semantics; unknown cells render a fallback |
 | `data_table` | Yes | Header/row semantics and paging; empty rows or zero page size threw | Safe empty state, real `caption`, bounded page size, header/row semantics |
-| `data_visualization` (`pie`, `bar`, `area`, `line`) | Yes | All chart types; an empty/zero-total pie failed | All chart types plus a labelled no-data fallback |
-| `container` + collapsible state | Yes | Legal Slack child subset only | Every renderer block can be a child; collapsible state and unknown-child fallback |
+| `data_visualization` (`pie`, `bar`, `area`, `line`) | Yes | All chart types; an empty/zero-total pie failed | All chart types plus a labelled no-data fallback; unknown chart types render a fallback |
+| `container` + collapsible state | Yes | Legal Slack child subset only | Legal Slack child subset, collapsible state, and visible illegal/future-child fallback |
 | `actions` | No | Full for current element inventory | Same, plus unknown-element fallback |
 | `alert` | No | Full | Full |
 | `card` | No | Full | Full |

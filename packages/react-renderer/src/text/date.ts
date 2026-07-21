@@ -86,11 +86,9 @@ function dateToken(token: string, date: Date): string | undefined {
     case "date_short_pretty":
       return `${shortMonth} ${String(day)}, ${String(year)}`;
     case "time":
-      return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+      return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
     case "time_secs":
-      return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(
-        date.getUTCSeconds(),
-      )} UTC`;
+      return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
     default:
       return undefined;
   }

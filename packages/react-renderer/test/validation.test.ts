@@ -171,6 +171,7 @@ describe("Block Kit invariants", () => {
       if (error instanceof BlockKitInvariantError) {
         expect(error.code).toBe("invalid_json");
         expect(error.path).toBe("data");
+        expect(error.message).toBe("data: expected valid JSON");
       }
     }
   });

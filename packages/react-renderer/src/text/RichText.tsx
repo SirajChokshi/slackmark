@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
-import { discriminator, fallbackLabel } from "../runtime.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -86,12 +86,54 @@ function inlineStyle(element: RichTextInlineElementData): InlineStyle | undefine
 
 function isKnownInlineElement(value: unknown): value is RichTextInlineElementData {
   const type = discriminator(value);
-  return type !== undefined && type in INLINE_ELEMENT_TYPES;
+  if (type === undefined || !(type in INLINE_ELEMENT_TYPES) || !isRecord(value)) {
+    return false;
+  }
+  switch (type) {
+    case "text":
+      return typeof value["text"] === "string";
+    case "link":
+      return typeof value["url"] === "string";
+    case "emoji":
+      return typeof value["name"] === "string";
+    case "user":
+      return typeof value["user_id"] === "string";
+    case "usergroup":
+      return typeof value["usergroup_id"] === "string";
+    case "channel":
+      return typeof value["channel_id"] === "string";
+    case "team":
+      return typeof value["team_id"] === "string";
+    case "broadcast":
+      return typeof value["range"] === "string";
+    case "date":
+      return typeof value["timestamp"] === "number" && typeof value["format"] === "string";
+    case "color":
+      return typeof value["value"] === "string";
+    default:
+      return true;
+  }
 }
 
 function isKnownContainerElement(value: unknown): value is RichTextBlockElementData {
   const type = discriminator(value);
-  return type !== undefined && type in CONTAINER_ELEMENT_TYPES;
+  if (
+    type === undefined ||
+    !(type in CONTAINER_ELEMENT_TYPES) ||
+    !isRecord(value) ||
+    !Array.isArray(value["elements"])
+  ) {
+    return false;
+  }
+  if (type !== "rich_text_list") {
+    return true;
+  }
+  return value["elements"].every(
+    (section) =>
+      isRecord(section) &&
+      section["type"] === "rich_text_section" &&
+      Array.isArray(section["elements"]),
+  );
 }
 
 function styledInline(content: ReactNode, richStyle: InlineStyle | undefined): ReactNode {
@@ -130,22 +172,12 @@ function referenceLabel(element: RichTextReferenceElementData): string {
   );
 }
 
-interface InlineElementProps {
-  readonly element: unknown;
+interface KnownInlineElementProps {
+  readonly element: RichTextInlineElementData;
 }
 
-function InlineElement({ element }: InlineElementProps): ReactNode {
+function KnownInlineElement({ element }: KnownInlineElementProps): ReactNode {
   const { resolvers } = useBlockKitContext();
-  if (!isKnownInlineElement(element)) {
-    return (
-      <span
-        {...stylex.props(styles.reference)}
-        data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
-      >
-        {fallbackLabel(element, "rich text element")}
-      </span>
-    );
-  }
   const richStyle = inlineStyle(element);
 
   switch (element.type) {
@@ -256,9 +288,55 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
   return assertNever(element);
 }
 
+interface InlineElementProps {
+  readonly element: unknown;
+}
+
+function InlineElement({ element }: InlineElementProps): ReactNode {
+  if (!isKnownInlineElement(element)) {
+    return (
+      <span
+        {...stylex.props(styles.reference)}
+        data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
+      >
+        {fallbackLabel(element, "rich text element")}
+      </span>
+    );
+  }
+  return <KnownInlineElement element={element} />;
+}
+
 interface RichContainerProps {
   readonly element: unknown;
   readonly path: string;
+}
+
+/**
+ * Preformatted children render as plain code text (no styling/links per
+ * Slack), but unknown runtime shapes must still surface the visible
+ * fallback instead of silently dropping content.
+ */
+function preformattedChild(inline: unknown, index: number): ReactNode {
+  const kind = discriminator(inline);
+  if ((kind === "text" || kind === "link") && isRecord(inline)) {
+    const text = inline["text"];
+    if (typeof text === "string") {
+      return text;
+    }
+    const url = inline["url"];
+    if (typeof url === "string") {
+      return url;
+    }
+  }
+  return (
+    <span
+      {...stylex.props(styles.reference)}
+      data-unhandled-rich-text-element={kind ?? "unknown"}
+      key={`${kind ?? "unknown"}-${String(index)}`}
+    >
+      {fallbackLabel(inline, "rich text element")}
+    </span>
+  );
 }
 
 function listMarkerStyle(listStyle: "bullet" | "ordered", indent: number): stylex.StyleXStyles {
@@ -277,17 +355,13 @@ function listMarkerStyle(listStyle: "bullet" | "ordered", indent: number): style
       : styles.listBullet;
 }
 
-function RichContainer({ element, path }: RichContainerProps): ReactElement {
-  if (!isKnownContainerElement(element)) {
-    return (
-      <div
-        {...stylex.props(styles.unhandled)}
-        data-unhandled-rich-text-container={discriminator(element) ?? "unknown"}
-      >
-        {fallbackLabel(element, "rich text container")}
-      </div>
-    );
-  }
+function KnownRichContainer({
+  element,
+  path,
+}: {
+  readonly element: RichTextBlockElementData;
+  readonly path: string;
+}): ReactElement {
   switch (element.type) {
     case "rich_text_section":
       return (
@@ -321,9 +395,7 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
           data-border={element.border ?? 0}
           data-language={element.language}
         >
-          {element.elements.map((inline) =>
-            inline.type === "text" ? inline.text : (inline.text ?? inline.url),
-          )}
+          {element.elements.map((inline, index) => preformattedChild(inline, index))}
         </pre>
       );
     case "rich_text_list": {
@@ -377,6 +449,20 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
   return assertNever(element);
 }
 
+function RichContainer({ element, path }: RichContainerProps): ReactElement {
+  if (!isKnownContainerElement(element)) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-unhandled-rich-text-container={discriminator(element) ?? "unknown"}
+      >
+        {fallbackLabel(element, "rich text container")}
+      </div>
+    );
+  }
+  return <KnownRichContainer element={element} path={path} />;
+}
+
 export interface RichTextProps {
   readonly block: RichTextBlockData;
   readonly className?: string | undefined;
@@ -385,15 +471,23 @@ export interface RichTextProps {
 
 export function RichText({ block, className, path = "block" }: RichTextProps): ReactElement {
   const sx = stylex.props(styles.richText);
+  const value: unknown = block;
+  const elements: unknown = isRecord(value) ? value["elements"] : undefined;
   return (
     <div {...sx} className={joinClassNames(sx.className, className)}>
-      {block.elements.map((element, index) => (
-        <RichContainer
-          key={`${discriminator(element) ?? "unknown"}-${String(index)}`}
-          element={element}
-          path={`${path}.elements[${String(index)}]`}
-        />
-      ))}
+      {Array.isArray(elements) ? (
+        elements.map((element, index) => (
+          <RichContainer
+            key={`${discriminator(element) ?? "unknown"}-${String(index)}`}
+            element={element}
+            path={`${path}.elements[${String(index)}]`}
+          />
+        ))
+      ) : (
+        <div {...stylex.props(styles.unhandled)} data-unhandled-rich-text-block>
+          {fallbackLabel(value, "rich text block")}
+        </div>
+      )}
     </div>
   );
 }
