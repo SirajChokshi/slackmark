@@ -1,12 +1,21 @@
 {
-  "name": "gfm-to-slack",
+  "name": "slackmark",
   "version": "0.1.0",
-  "description": "Convert GitHub-Flavored Markdown to Slack Block Kit JSON",
+  "description": "Compile SlackMark (CommonMark and GFM plus Slack extensions) to Slack Block Kit JSON",
+  "keywords": [
+    "block kit",
+    "blockkit",
+    "gfm",
+    "gfm-to-slack",
+    "markdown",
+    "mrkdwn",
+    "slack"
+  ],
   "license": "MIT",
   "author": "Siraj",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SirajChokshi/gfm-to-slack.git",
+    "url": "git+https://github.com/SirajChokshi/slackmark.git",
     "directory": "packages/core"
   },
   "files": [
