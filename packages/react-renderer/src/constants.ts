@@ -35,6 +35,22 @@ export const CHART_POINTS_MAX = 20;
 export const CHART_LABEL_MAX_CHARS = 20;
 export const CHART_AXIS_LABEL_MAX_CHARS = 50;
 
+// Chart geometry measured in the Block Kit Builder on 2026-07-21; see
+// packages/react-renderer/docs/slack-style-baseline.md ("Chart plot
+// geometry"). Slack draws charts at absolute pixel coordinates and reflows
+// per container width instead of scaling a viewBox.
+export const CHART_CARD_MIN_WIDTH = 400;
+export const CHART_CARD_MAX_WIDTH = 624;
+/** Card horizontal padding (12px × 2) plus borders (1px × 2). */
+export const CHART_SVG_INSET = 26;
+export const CHART_SVG_HEIGHT = 360;
+/** Left gutter reserved for y ticks and the rotated y-axis label. */
+export const CHART_PLOT_GUTTER = 74;
+export const CHART_PLOT_TOP = 9;
+export const CHART_PLOT_BOTTOM = 334;
+export const PIE_CENTER_Y = 180;
+export const PIE_RADIUS = 144;
+
 export const CARD_TITLE_MAX_CHARS = 150;
 export const CARD_BODY_MAX_CHARS = 200;
 export const CARD_ACTIONS_MAX = 3;

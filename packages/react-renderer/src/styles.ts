@@ -24,9 +24,25 @@ type StyleKey =
   | "cardTitle"
   | "carousel"
   | "carouselCard"
-  | "chart"
+  | "chartAreaFallbackFill"
+  | "chartAreaFill"
+  | "chartCanvas"
+  | "chartCard"
+  | "chartContent"
+  | "chartGridline"
   | "chartLegend"
+  | "chartLegendCartesian"
   | "chartLegendItem"
+  | "chartLegendSwatch"
+  | "chartLinePath"
+  | "chartPlotArea"
+  | "chartScroller"
+  | "chartSvg"
+  | "chartTickText"
+  | "chartTitle"
+  | "chartXAxisLabel"
+  | "chartYAxisLabel"
+  | "chartYAxisLabelText"
   | "choice"
   | "choiceGroup"
   | "colorSwatch"
@@ -35,8 +51,28 @@ type StyleKey =
   | "containerHeader"
   | "containerHeaderDivider"
   | "context"
+  | "contextElement"
   | "contextImage"
   | "contextText"
+  | "dataTable"
+  | "dataTableBand"
+  | "dataTableBandUnpaginated"
+  | "dataTableFilter"
+  | "dataTableFilterInput"
+  | "dataTableHeaderBar"
+  | "dataTableIconButton"
+  | "dataTablePageButton"
+  | "dataTablePageButtonActive"
+  | "dataTablePageChevron"
+  | "dataTablePagination"
+  | "dataTableRadiusBottomEnd"
+  | "dataTableRadiusBottomStart"
+  | "dataTableRadiusTopEnd"
+  | "dataTableRadiusTopStart"
+  | "dataTableTable"
+  | "dataTableTd"
+  | "dataTableTh"
+  | "dataTableTitle"
   | "divider"
   | "fields"
   | "file"
@@ -57,6 +93,8 @@ type StyleKey =
   | "listBullet"
   | "listBulletAlternate"
   | "listBulletSquare"
+  | "listItemBullet"
+  | "listItemOrdered"
   | "listOrdered"
   | "listOrderedAlpha"
   | "listOrderedRoman"
@@ -66,6 +104,7 @@ type StyleKey =
   | "picker"
   | "pickerChevron"
   | "pickerIcon"
+  | "pieSlice"
   | "plan"
   | "pre"
   | "quote"
@@ -75,6 +114,8 @@ type StyleKey =
   | "richSection"
   | "richText"
   | "root"
+  | "rootDark"
+  | "rootLight"
   | "section"
   | "sectionContent"
   | "select"
@@ -82,6 +123,7 @@ type StyleKey =
   | "strike"
   | "table"
   | "tableCell"
+  | "tableCellFirstColumn"
   | "tableCellWrapped"
   | "tableHeader"
   | "tableScroller"
@@ -110,6 +152,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     textRendering: "optimizeLegibility",
     WebkitFontSmoothing: "antialiased",
   },
+  // Native widgets (scrollbars, form controls) must follow the active theme.
+  rootLight: {
+    colorScheme: "light",
+  },
+  rootDark: {
+    colorScheme: "dark",
+  },
   block: {
     marginBlockEnd: "-4px",
     minWidth: 0,
@@ -134,8 +183,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gridTemplateColumns: "repeat(2, minmax(0, calc(50% - 16px)))",
     rowGap: 0,
   },
+  // Section accessory wrapper measured at margin 0 0 4px 8px (the 8px inline
+  // gap comes from the section's flex gap).
   accessory: {
     flexShrink: 0,
+    marginBlockEnd: tokens.space1,
     maxWidth: "40%",
   },
   text: {
@@ -201,26 +253,61 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "12px",
   },
   richText: {
-    display: "flex",
-    flexDirection: "column",
-    gap: tokens.space1,
+    display: "block",
   },
   richSection: {
     minHeight: tokens.lineHeight,
     whiteSpace: "pre-wrap",
   },
+  // Slack list geometry (measured): lists carry no padding; each bullet item
+  // indents 28px, each ordered item 20px margin + 8px padding. Slack draws
+  // bullet glyphs with a private icon font inside an inline-block ::before
+  // (22px × 15px, margin 0 6px 0 -28px); the gradients below reproduce the
+  // measured disc/ring/square geometry without shipping that font.
   list: {
     marginBlock: 0,
-    paddingInlineStart: tokens.space6,
+    paddingInlineStart: 0,
+  },
+  listItemBullet: {
+    "::before": {
+      backgroundRepeat: "no-repeat",
+      content: '""',
+      display: "inline-block",
+      height: "15px",
+      marginBottom: 0,
+      marginLeft: "-28px",
+      marginRight: "6px",
+      marginTop: 0,
+      width: "22px",
+    },
+    listStyleType: "none",
+    marginInlineStart: "28px",
+  },
+  listItemOrdered: {
+    marginInlineStart: tokens.space5,
+    paddingInlineStart: tokens.space2,
   },
   listBullet: {
-    listStyleType: "disc",
+    "::before": {
+      backgroundImage: "radial-gradient(circle closest-side, currentColor 96%, transparent)",
+      backgroundPosition: "50% 79%",
+      backgroundSize: "6.5px 6.5px",
+    },
   },
   listBulletAlternate: {
-    listStyleType: "circle",
+    "::before": {
+      backgroundImage:
+        "radial-gradient(circle closest-side, transparent 56%, currentColor 64%, currentColor 94%, transparent)",
+      backgroundPosition: "50% 83%",
+      backgroundSize: "7.5px 7.5px",
+    },
   },
   listBulletSquare: {
-    listStyleType: "square",
+    "::before": {
+      backgroundImage: "linear-gradient(currentColor, currentColor)",
+      backgroundPosition: "50% 81%",
+      backgroundSize: "7px 7px",
+    },
   },
   listOrdered: {
     listStyleType: "decimal",
@@ -231,11 +318,23 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   listOrderedRoman: {
     listStyleType: "lower-roman",
   },
+  // Slack quotes draw a rounded 4px bar as a ::before overlay, not a border.
   quote: {
+    "::before": {
+      backgroundColor: tokens.quoteBar,
+      borderRadius: tokens.radiusMedium,
+      content: '""',
+      insetBlockEnd: 0,
+      insetBlockStart: 0,
+      insetInlineStart: 0,
+      position: "absolute",
+      width: "4px",
+    },
     color: tokens.text,
-    marginBlock: 0,
+    marginBlock: tokens.space1,
     marginInline: 0,
-    paddingInlineStart: tokens.space3,
+    paddingInlineStart: tokens.space4,
+    position: "relative",
     whiteSpace: "pre-wrap",
   },
   richBorder: {
@@ -244,27 +343,32 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderInlineStartWidth: "4px",
   },
   pre: {
-    backgroundColor: tokens.codeSurface,
-    borderColor: tokens.border,
+    backgroundColor: tokens.inlineCodeSurface,
+    borderColor: tokens.codeBorder,
     borderRadius: tokens.radiusSmall,
     borderStyle: "solid",
     borderWidth: "1px",
     fontFamily: tokens.monoFamily,
     fontSize: "12px",
     lineHeight: "18px",
-    marginBlock: 0,
+    marginBlock: tokens.space1,
     overflowX: "auto",
     paddingBlock: tokens.space2,
-    paddingInline: tokens.space3,
+    paddingInline: tokens.space2,
+    tabSize: "4",
     whiteSpace: "pre",
   },
+  // Header block scale (measured): default and level 2 are 15px/900, level 1
+  // is 18px/900, levels 3-4 are 15px/700. Non-first headers gain a 15px top
+  // margin (base.css zeroes it back to 4px for the first block).
   heading: {
     fontWeight: 900,
-    marginBlock: tokens.space1,
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: "15px",
   },
   heading1: {
-    fontSize: tokens.fontSize,
-    lineHeight: tokens.lineHeight,
+    fontSize: tokens.largeFontSize,
+    lineHeight: tokens.largeLineHeight,
   },
   heading2: {
     fontSize: tokens.fontSize,
@@ -272,10 +376,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   heading3: {
     fontSize: tokens.fontSize,
+    fontWeight: 700,
     lineHeight: tokens.lineHeight,
   },
   heading4: {
     fontSize: tokens.fontSize,
+    fontWeight: 700,
     lineHeight: tokens.lineHeight,
   },
   divider: {
@@ -314,11 +420,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlock: tokens.space1,
     minHeight: tokens.lineHeight,
   },
+  // Slack context text is a 13px/18px inline box sitting on the baseline of
+  // a 15px/22px element line box (measured), followed by a 16px spacer.
+  contextElement: {
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minWidth: 0,
+    paddingInlineEnd: tokens.space4,
+  },
   contextText: {
     color: tokens.contextText,
+    display: "inline",
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
-    paddingInlineEnd: tokens.space4,
   },
   contextImage: {
     borderRadius: "2px",
@@ -471,33 +585,52 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     resize: "vertical",
     width: "100%",
   },
+  // Scrollbars are hidden for deterministic rendering across platforms
+  // (macOS overlay scrollbars appear nondeterministically in captures).
   tableScroller: {
     maxWidth: "100%",
     overflowX: "auto",
+    scrollbarWidth: "none",
   },
+  // Slack tables (measured): content-sized auto layout, 15px/22px text, a
+  // full hairline grid built from per-cell right/bottom borders, no header
+  // fill, and no striping.
   table: {
     borderCollapse: "separate",
     borderSpacing: 0,
-    fontSize: "14px",
-    lineHeight: "20px",
-    minWidth: "100%",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    paddingBlock: tokens.space1,
   },
   tableCell: {
-    borderBlockEndColor: tokens.border,
+    borderInlineEndColor: tokens.outlineFaint,
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: "1px",
+    borderBlockEndColor: tokens.outlineFaint,
     borderBlockEndStyle: "solid",
     borderBlockEndWidth: "1px",
-    paddingBlock: tokens.space2,
+    fontWeight: 400,
+    // Acts as min-height on table cells; single-line cells render 28px tall.
+    height: "28px",
+    paddingBlockEnd: 0,
+    paddingBlockStart: "2px",
     paddingInline: tokens.space3,
     textAlign: "start",
     verticalAlign: "top",
     whiteSpace: "nowrap",
   },
   tableHeader: {
-    backgroundColor: tokens.surfaceSunken,
+    borderBlockStartColor: tokens.outlineFaint,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
     fontWeight: 700,
   },
+  tableCellFirstColumn: {
+    borderInlineStartColor: tokens.outlineFaint,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "1px",
+  },
   tableCellWrapped: {
-    minWidth: "160px",
     whiteSpace: "normal",
   },
   card: {
@@ -663,27 +796,296 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexDirection: "column",
     gap: tokens.space2,
   },
-  chart: {
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusMedium,
+  // data_visualization card + plot chrome; every value measured in the
+  // Builder (docs/slack-style-baseline.md, "data_visualization card").
+  chartScroller: {
+    marginBlock: tokens.space2,
+    maxWidth: "100%",
+    overflowX: "auto",
+    scrollbarWidth: "none",
+  },
+  chartCard: {
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.outlineFaint,
+    borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
+    maxWidth: "624px",
+    minWidth: "400px",
+    width: "100%",
+  },
+  chartContent: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space3,
-    paddingBlock: tokens.space4,
-    paddingInline: tokens.space4,
+    gap: tokens.space2,
+    paddingBlock: tokens.space3,
+    paddingInline: tokens.space3,
+  },
+  chartTitle: {
+    color: tokens.text,
+    fontSize: tokens.largeFontSize,
+    fontWeight: 900,
+    lineHeight: tokens.largeLineHeight,
+    marginBlock: 0,
+  },
+  chartPlotArea: {
+    display: "flex",
+    flexDirection: "column",
+  },
+  chartCanvas: {
+    position: "relative",
+  },
+  chartSvg: {
+    display: "block",
+    userSelect: "none",
+  },
+  chartGridline: {
+    stroke: tokens.outlineFaint,
+  },
+  chartTickText: {
+    fill: tokens.chartTickText,
+    fontFamily: tokens.chartTickFontFamily,
+    fontSize: tokens.smallFontSize,
+  },
+  chartLinePath: {
+    strokeLinejoin: "bevel",
+    strokeWidth: "2px",
+  },
+  chartAreaFill: {
+    fillOpacity: 0.7,
+  },
+  // Series 7-12 have no measured pastel tint; fall back to the stroke color
+  // at low opacity (inferred).
+  chartAreaFallbackFill: {
+    fillOpacity: tokens.chartAreaFallbackOpacity,
+  },
+  pieSlice: {
+    stroke: tokens.surfaceRaised,
+    strokeLinejoin: "round",
+    strokeWidth: "2px",
+  },
+  chartXAxisLabel: {
+    color: tokens.text,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    lineHeight: tokens.smallLineHeight,
+    paddingBlockStart: tokens.space2,
+    paddingInlineStart: "74px",
+    textAlign: "center",
+  },
+  chartYAxisLabel: {
+    alignItems: "center",
+    display: "flex",
+    height: "326px",
+    insetBlockStart: "8px",
+    insetInlineStart: 0,
+    justifyContent: "center",
+    position: "absolute",
+    width: "18px",
+  },
+  chartYAxisLabelText: {
+    color: tokens.text,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    lineHeight: tokens.smallLineHeight,
+    whiteSpace: "nowrap",
+    writingMode: "sideways-lr",
   },
   chartLegend: {
+    alignItems: "center",
     display: "flex",
     flexWrap: "wrap",
     fontSize: tokens.smallFontSize,
-    gap: tokens.space3,
+    gap: tokens.space2,
+    justifyContent: "center",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlockStart: tokens.space2,
+  },
+  chartLegendCartesian: {
+    paddingInlineStart: "74px",
   },
   chartLegendItem: {
     alignItems: "center",
     display: "flex",
-    gap: tokens.space1,
+    gap: tokens.space2,
+    whiteSpace: "nowrap",
+  },
+  chartLegendSwatch: {
+    borderRadius: "9999px",
+    display: "block",
+    height: "10px",
+    width: "10px",
+  },
+  // data_table chrome; every value measured in the Builder
+  // (docs/slack-style-baseline.md, "data_table block").
+  dataTable: {
+    display: "flex",
+    flexDirection: "column",
+    marginBlock: tokens.space1,
+  },
+  dataTableHeaderBar: {
+    alignItems: "center",
+    display: "flex",
+    gap: tokens.space2,
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space1,
+  },
+  dataTableTitle: {
+    flexGrow: 1,
+    fontWeight: 900,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  dataTableFilter: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.text,
+    display: "flex",
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    height: "28px",
+    paddingInline: tokens.space1,
+    width: "188px",
+  },
+  dataTableFilterInput: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    minWidth: 0,
+    outline: "none",
+    paddingBlock: 0,
+    paddingInline: tokens.space1,
+    width: "100%",
+  },
+  dataTableIconButton: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.surfaceSunken,
+    },
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "inline-flex",
+    flexShrink: 0,
+    height: "28px",
+    justifyContent: "center",
+    paddingBlock: 0,
+    paddingInline: 0,
+    width: "28px",
+  },
+  dataTableBand: {
+    backgroundColor: tokens.sunkenBand,
+    borderRadius: tokens.radiusLarge,
+    paddingInline: tokens.space1,
+  },
+  // Without a pagination row the Builder keeps a 4px strip under the last
+  // row (measured 136px container for header + two 48px rows).
+  dataTableBandUnpaginated: {
+    paddingBlockEnd: tokens.space1,
+  },
+  dataTableTable: {
+    borderCollapse: "separate",
+    borderSpacing: 0,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    width: "100%",
+  },
+  dataTableTh: {
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    height: "36px",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: 0,
+    paddingInline: tokens.space3,
+    textAlign: "start",
+    verticalAlign: "middle",
+  },
+  dataTableTd: {
+    backgroundColor: tokens.surfaceRaised,
+    borderBlockStartColor: tokens.controlBorder,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    color: tokens.text,
+    height: "48px",
+    paddingBlock: 0,
+    paddingInline: tokens.space3,
+    textAlign: "start",
+    verticalAlign: "middle",
+  },
+  dataTableRadiusTopStart: {
+    borderStartStartRadius: tokens.radiusMedium,
+  },
+  dataTableRadiusTopEnd: {
+    borderStartEndRadius: tokens.radiusMedium,
+  },
+  dataTableRadiusBottomStart: {
+    borderEndStartRadius: tokens.radiusMedium,
+  },
+  dataTableRadiusBottomEnd: {
+    borderEndEndRadius: tokens.radiusMedium,
+  },
+  dataTablePagination: {
+    alignItems: "center",
+    color: tokens.textSecondary,
+    display: "flex",
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space2,
+    justifyContent: "center",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: "6px",
+  },
+  dataTablePageChevron: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "inline-flex",
+    fontSize: tokens.fontSize,
+    height: "20px",
+    justifyContent: "center",
+    opacity: {
+      default: 1,
+      ":disabled": 0.4,
+    },
+    paddingBlock: 0,
+    paddingInline: 0,
+    width: "20px",
+  },
+  dataTablePageButton: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.fadedText,
+    cursor: "pointer",
+    display: "inline-flex",
+    fontSize: tokens.smallFontSize,
+    height: "20px",
+    justifyContent: "center",
+    lineHeight: tokens.smallLineHeight,
+    marginInlineStart: tokens.space1,
+    minWidth: "20px",
+    paddingBlock: 0,
+    paddingInline: "6px",
+  },
+  dataTablePageButtonActive: {
+    backgroundColor: tokens.primary,
+    color: "#ffffff",
   },
   reference: {
     backgroundColor: tokens.selectionSurface,
@@ -713,6 +1115,142 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "1px",
   },
 });
+
+export interface ChartSeriesStyle {
+  /** SVG fill in the series color (bars, pie slices). */
+  readonly fill: stylex.StyleXStyles;
+  /** SVG stroke in the series color (lines, area outlines). */
+  readonly stroke: stylex.StyleXStyles;
+  /** Legend swatch background in the series color. */
+  readonly swatch: stylex.StyleXStyles;
+  /**
+   * Area fill. Indices 1-6 use the measured pastel tints; 7-12 fall back to
+   * the series color (rendered at reduced opacity by the area style).
+   */
+  readonly tint: stylex.StyleXStyles;
+}
+
+const seriesStyles = stylex.create({
+  fill1: { fill: tokens.chartSeries1 },
+  fill2: { fill: tokens.chartSeries2 },
+  fill3: { fill: tokens.chartSeries3 },
+  fill4: { fill: tokens.chartSeries4 },
+  fill5: { fill: tokens.chartSeries5 },
+  fill6: { fill: tokens.chartSeries6 },
+  fill7: { fill: tokens.chartSeries7 },
+  fill8: { fill: tokens.chartSeries8 },
+  fill9: { fill: tokens.chartSeries9 },
+  fill10: { fill: tokens.chartSeries10 },
+  fill11: { fill: tokens.chartSeries11 },
+  fill12: { fill: tokens.chartSeries12 },
+  stroke1: { stroke: tokens.chartSeries1 },
+  stroke2: { stroke: tokens.chartSeries2 },
+  stroke3: { stroke: tokens.chartSeries3 },
+  stroke4: { stroke: tokens.chartSeries4 },
+  stroke5: { stroke: tokens.chartSeries5 },
+  stroke6: { stroke: tokens.chartSeries6 },
+  stroke7: { stroke: tokens.chartSeries7 },
+  stroke8: { stroke: tokens.chartSeries8 },
+  stroke9: { stroke: tokens.chartSeries9 },
+  stroke10: { stroke: tokens.chartSeries10 },
+  stroke11: { stroke: tokens.chartSeries11 },
+  stroke12: { stroke: tokens.chartSeries12 },
+  swatch1: { backgroundColor: tokens.chartSeries1 },
+  swatch2: { backgroundColor: tokens.chartSeries2 },
+  swatch3: { backgroundColor: tokens.chartSeries3 },
+  swatch4: { backgroundColor: tokens.chartSeries4 },
+  swatch5: { backgroundColor: tokens.chartSeries5 },
+  swatch6: { backgroundColor: tokens.chartSeries6 },
+  swatch7: { backgroundColor: tokens.chartSeries7 },
+  swatch8: { backgroundColor: tokens.chartSeries8 },
+  swatch9: { backgroundColor: tokens.chartSeries9 },
+  swatch10: { backgroundColor: tokens.chartSeries10 },
+  swatch11: { backgroundColor: tokens.chartSeries11 },
+  swatch12: { backgroundColor: tokens.chartSeries12 },
+  tint1: { fill: tokens.chartSeriesTint1 },
+  tint2: { fill: tokens.chartSeriesTint2 },
+  tint3: { fill: tokens.chartSeriesTint3 },
+  tint4: { fill: tokens.chartSeriesTint4 },
+  tint5: { fill: tokens.chartSeriesTint5 },
+  tint6: { fill: tokens.chartSeriesTint6 },
+});
+
+export const defaultChartSeriesStyle: ChartSeriesStyle = {
+  fill: seriesStyles.fill1,
+  stroke: seriesStyles.stroke1,
+  swatch: seriesStyles.swatch1,
+  tint: seriesStyles.tint1,
+};
+
+export const chartSeriesStyles: readonly ChartSeriesStyle[] = [
+  defaultChartSeriesStyle,
+  {
+    fill: seriesStyles.fill2,
+    stroke: seriesStyles.stroke2,
+    swatch: seriesStyles.swatch2,
+    tint: seriesStyles.tint2,
+  },
+  {
+    fill: seriesStyles.fill3,
+    stroke: seriesStyles.stroke3,
+    swatch: seriesStyles.swatch3,
+    tint: seriesStyles.tint3,
+  },
+  {
+    fill: seriesStyles.fill4,
+    stroke: seriesStyles.stroke4,
+    swatch: seriesStyles.swatch4,
+    tint: seriesStyles.tint4,
+  },
+  {
+    fill: seriesStyles.fill5,
+    stroke: seriesStyles.stroke5,
+    swatch: seriesStyles.swatch5,
+    tint: seriesStyles.tint5,
+  },
+  {
+    fill: seriesStyles.fill6,
+    stroke: seriesStyles.stroke6,
+    swatch: seriesStyles.swatch6,
+    tint: seriesStyles.tint6,
+  },
+  {
+    fill: seriesStyles.fill7,
+    stroke: seriesStyles.stroke7,
+    swatch: seriesStyles.swatch7,
+    tint: seriesStyles.fill7,
+  },
+  {
+    fill: seriesStyles.fill8,
+    stroke: seriesStyles.stroke8,
+    swatch: seriesStyles.swatch8,
+    tint: seriesStyles.fill8,
+  },
+  {
+    fill: seriesStyles.fill9,
+    stroke: seriesStyles.stroke9,
+    swatch: seriesStyles.swatch9,
+    tint: seriesStyles.fill9,
+  },
+  {
+    fill: seriesStyles.fill10,
+    stroke: seriesStyles.stroke10,
+    swatch: seriesStyles.swatch10,
+    tint: seriesStyles.fill10,
+  },
+  {
+    fill: seriesStyles.fill11,
+    stroke: seriesStyles.stroke11,
+    swatch: seriesStyles.swatch11,
+    tint: seriesStyles.fill11,
+  },
+  {
+    fill: seriesStyles.fill12,
+    stroke: seriesStyles.stroke12,
+    swatch: seriesStyles.swatch12,
+    tint: seriesStyles.fill12,
+  },
+];
 
 export function joinClassNames(
   generated: string | undefined,

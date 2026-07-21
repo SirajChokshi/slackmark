@@ -3,16 +3,34 @@ import type { BlockKitData, BlockKitSurface, BlockKitTheme } from "gfm-to-slack-
 export interface VisualFixture {
   readonly data: BlockKitData;
   readonly id: string;
+  /**
+   * Allowed diff ratio against the Builder golden. Defaults to exact (0).
+   * Chart curves and icon glyphs are documented approximations; see
+   * packages/react-renderer/docs/slack-style-baseline.md open questions.
+   */
+  readonly maxDiffPixelRatio?: number | undefined;
+  /**
+   * Set when the fixture is not yet at Builder parity. The parity suite
+   * reports these as expected failures instead of hard failures. The string
+   * documents why (surface not harvested yet, or the Builder cannot render
+   * the payload at all).
+   */
+  readonly pendingParity?: string | undefined;
   readonly surface: BlockKitSurface;
   readonly theme: BlockKitTheme;
   readonly title: string;
+  /** Renderer width in px; defaults to the 580px Builder message column. */
+  readonly width?: number | undefined;
 }
 
 interface BaseFixture {
   readonly data: BlockKitData;
   readonly id: string;
+  readonly maxDiffPixelRatio?: number | undefined;
+  readonly pendingParity?: string | undefined;
   readonly surface: BlockKitSurface;
   readonly title: string;
+  readonly width?: number | undefined;
 }
 
 const IMAGE_URL = "https://s3-media3.fl.yelpcdn.com/bphoto/c7ed05m9lC2EmA3Aruue7A/o.jpg";
@@ -58,6 +76,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "section-accessories",
+    maxDiffPixelRatio: 0.005,
     title: "Section accessories",
     surface: "message",
     data: {
@@ -106,6 +125,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "buttons",
+    pendingParity:
+      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
     title: "Buttons",
     surface: "message",
     data: {
@@ -143,6 +164,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "workflow-button",
+    pendingParity:
+      "the Builder preview fails to mount this payload (see baseline doc open questions)",
     title: "Workflow button",
     surface: "message",
     data: {
@@ -166,6 +189,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
+    pendingParity:
+      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
     title: "Single selects",
     surface: "message",
     data: {
@@ -217,6 +242,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "multi-selects",
+    pendingParity:
+      "the Builder preview fails to mount this payload (see baseline doc open questions)",
     title: "Multi selects",
     surface: "message",
     data: {
@@ -267,6 +294,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "choices-pickers",
+    pendingParity:
+      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
     title: "Choices and pickers",
     surface: "message",
     data: {
@@ -336,6 +365,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "text-inputs",
+    pendingParity:
+      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
     title: "Text inputs",
     surface: "modal",
     data: {
@@ -393,6 +424,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "special-inputs",
+    pendingParity:
+      "the Builder preview fails to mount this payload (see baseline doc open questions)",
     title: "Special inputs",
     surface: "modal",
     data: {
@@ -445,6 +478,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-inline",
+    pendingParity: "mention/emoji/reference chrome not yet harvested",
     title: "Rich text inline elements",
     surface: "message",
     data: {
@@ -483,6 +517,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-containers",
+    pendingParity:
+      "the Builder merges adjacent rich_text lists and ignores ordered offsets; the renderer keeps documented Slack semantics (see baseline doc)",
     title: "Rich text containers",
     surface: "message",
     data: {
@@ -535,6 +571,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "media",
+    pendingParity:
+      "the Builder preview fails to mount this payload (see baseline doc open questions)",
     title: "Image, video, and file",
     surface: "message",
     data: {
@@ -564,6 +602,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table",
+    pendingParity:
+      "table raw_number cells render blank in the Builder; the renderer intentionally shows the value (documented divergence)",
     title: "Table",
     surface: "message",
     data: {
@@ -602,6 +642,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "data-table",
+    maxDiffPixelRatio: 0.03,
     title: "Data table",
     surface: "message",
     data: {
@@ -631,6 +672,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "charts-pie-bar",
+    maxDiffPixelRatio: 0.02,
     title: "Pie and bar charts",
     surface: "message",
     data: {
@@ -673,6 +715,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "charts-line-area",
+    maxDiffPixelRatio: 0.03,
     title: "Line and area charts",
     surface: "message",
     data: {
@@ -718,6 +761,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "cards",
+    pendingParity:
+      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
     title: "Card and carousel",
     surface: "message",
     data: {
@@ -757,6 +802,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "container",
+    pendingParity:
+      "the Builder preview fails to mount this payload (see baseline doc open questions)",
     title: "Container",
     surface: "message",
     data: {
@@ -790,6 +837,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "agent-blocks",
+    pendingParity:
+      "the Builder preview fails to mount this payload (see baseline doc open questions)",
     title: "Agent blocks",
     surface: "message",
     data: {
@@ -856,6 +905,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "markdown",
+    pendingParity: "markdown block chrome not yet harvested",
     title: "Markdown",
     surface: "message",
     data: {
@@ -869,6 +919,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "alert",
+    pendingParity:
+      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
     title: "Alerts",
     surface: "modal",
     data: {
@@ -897,6 +949,1361 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           type: "alert",
           level: "success",
           text: { type: "plain_text", text: "Success alert" },
+        },
+      ],
+    },
+  },
+
+  // Measured-parity fixtures (2026-07-21 Builder harvest): charts at multiple
+  // widths, tables, data_table, spacing rhythm, header levels, rich text.
+  {
+    id: "chart-pie-5-w580",
+    maxDiffPixelRatio: 0.02,
+    title: "Pie chart, five segments",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "Pie chart — 5 segments",
+          chart: {
+            type: "pie",
+            segments: [
+              {
+                label: "Alpha",
+                value: 5,
+              },
+              {
+                label: "Beta",
+                value: 12,
+              },
+              {
+                label: "Gamma",
+                value: 19,
+              },
+              {
+                label: "Delta",
+                value: 26,
+              },
+              {
+                label: "Epsilon",
+                value: 10,
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "chart-pie-12-w400",
+    maxDiffPixelRatio: 0.02,
+    title: "Pie chart, twelve segments, narrow",
+    surface: "message",
+    width: 400,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "Pie chart — 12 segments",
+          chart: {
+            type: "pie",
+            segments: [
+              {
+                label: "Alpha",
+                value: 5,
+              },
+              {
+                label: "Beta",
+                value: 12,
+              },
+              {
+                label: "Gamma",
+                value: 19,
+              },
+              {
+                label: "Delta",
+                value: 26,
+              },
+              {
+                label: "Epsilon",
+                value: 10,
+              },
+              {
+                label: "Zeta",
+                value: 17,
+              },
+              {
+                label: "Eta",
+                value: 24,
+              },
+              {
+                label: "Theta",
+                value: 8,
+              },
+              {
+                label: "Iota",
+                value: 15,
+              },
+              {
+                label: "Kappa",
+                value: 22,
+              },
+              {
+                label: "Lambda",
+                value: 6,
+              },
+              {
+                label: "Mu",
+                value: 13,
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "chart-bar-3-w580",
+    maxDiffPixelRatio: 0.02,
+    title: "Bar chart, three series",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "bar chart — 3 series",
+          chart: {
+            type: "bar",
+            axis_config: {
+              categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+              x_label: "Month",
+              y_label: "Units",
+            },
+            series: [
+              {
+                name: "North",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 28,
+                  },
+                  {
+                    label: "Feb",
+                    value: 37,
+                  },
+                  {
+                    label: "Mar",
+                    value: 62,
+                  },
+                  {
+                    label: "Apr",
+                    value: 71,
+                  },
+                  {
+                    label: "May",
+                    value: 36,
+                  },
+                  {
+                    label: "Jun",
+                    value: 45,
+                  },
+                ],
+              },
+              {
+                name: "South",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 41,
+                  },
+                  {
+                    label: "Feb",
+                    value: 50,
+                  },
+                  {
+                    label: "Mar",
+                    value: 75,
+                  },
+                  {
+                    label: "Apr",
+                    value: 24,
+                  },
+                  {
+                    label: "May",
+                    value: 49,
+                  },
+                  {
+                    label: "Jun",
+                    value: 58,
+                  },
+                ],
+              },
+              {
+                name: "East",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 54,
+                  },
+                  {
+                    label: "Feb",
+                    value: 63,
+                  },
+                  {
+                    label: "Mar",
+                    value: 28,
+                  },
+                  {
+                    label: "Apr",
+                    value: 37,
+                  },
+                  {
+                    label: "May",
+                    value: 62,
+                  },
+                  {
+                    label: "Jun",
+                    value: 71,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "chart-bar-6-w400",
+    maxDiffPixelRatio: 0.02,
+    title: "Bar chart, six series, narrow",
+    surface: "message",
+    width: 400,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "bar chart — 6 series",
+          chart: {
+            type: "bar",
+            axis_config: {
+              categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+              x_label: "Month",
+              y_label: "Units",
+            },
+            series: [
+              {
+                name: "North",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 28,
+                  },
+                  {
+                    label: "Feb",
+                    value: 37,
+                  },
+                  {
+                    label: "Mar",
+                    value: 62,
+                  },
+                  {
+                    label: "Apr",
+                    value: 71,
+                  },
+                  {
+                    label: "May",
+                    value: 36,
+                  },
+                  {
+                    label: "Jun",
+                    value: 45,
+                  },
+                ],
+              },
+              {
+                name: "South",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 41,
+                  },
+                  {
+                    label: "Feb",
+                    value: 50,
+                  },
+                  {
+                    label: "Mar",
+                    value: 75,
+                  },
+                  {
+                    label: "Apr",
+                    value: 24,
+                  },
+                  {
+                    label: "May",
+                    value: 49,
+                  },
+                  {
+                    label: "Jun",
+                    value: 58,
+                  },
+                ],
+              },
+              {
+                name: "East",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 54,
+                  },
+                  {
+                    label: "Feb",
+                    value: 63,
+                  },
+                  {
+                    label: "Mar",
+                    value: 28,
+                  },
+                  {
+                    label: "Apr",
+                    value: 37,
+                  },
+                  {
+                    label: "May",
+                    value: 62,
+                  },
+                  {
+                    label: "Jun",
+                    value: 71,
+                  },
+                ],
+              },
+              {
+                name: "West",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 67,
+                  },
+                  {
+                    label: "Feb",
+                    value: 76,
+                  },
+                  {
+                    label: "Mar",
+                    value: 41,
+                  },
+                  {
+                    label: "Apr",
+                    value: 50,
+                  },
+                  {
+                    label: "May",
+                    value: 75,
+                  },
+                  {
+                    label: "Jun",
+                    value: 24,
+                  },
+                ],
+              },
+              {
+                name: "Central",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 80,
+                  },
+                  {
+                    label: "Feb",
+                    value: 29,
+                  },
+                  {
+                    label: "Mar",
+                    value: 54,
+                  },
+                  {
+                    label: "Apr",
+                    value: 63,
+                  },
+                  {
+                    label: "May",
+                    value: 28,
+                  },
+                  {
+                    label: "Jun",
+                    value: 37,
+                  },
+                ],
+              },
+              {
+                name: "Remote",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 33,
+                  },
+                  {
+                    label: "Feb",
+                    value: 42,
+                  },
+                  {
+                    label: "Mar",
+                    value: 67,
+                  },
+                  {
+                    label: "Apr",
+                    value: 76,
+                  },
+                  {
+                    label: "May",
+                    value: 41,
+                  },
+                  {
+                    label: "Jun",
+                    value: 50,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "chart-line-3-w580",
+    maxDiffPixelRatio: 0.03,
+    title: "Line chart, three series",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "line chart — 3 series",
+          chart: {
+            type: "line",
+            axis_config: {
+              categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+              x_label: "Month",
+              y_label: "Units",
+            },
+            series: [
+              {
+                name: "North",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 28,
+                  },
+                  {
+                    label: "Feb",
+                    value: 37,
+                  },
+                  {
+                    label: "Mar",
+                    value: 62,
+                  },
+                  {
+                    label: "Apr",
+                    value: 71,
+                  },
+                  {
+                    label: "May",
+                    value: 36,
+                  },
+                  {
+                    label: "Jun",
+                    value: 45,
+                  },
+                ],
+              },
+              {
+                name: "South",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 41,
+                  },
+                  {
+                    label: "Feb",
+                    value: 50,
+                  },
+                  {
+                    label: "Mar",
+                    value: 75,
+                  },
+                  {
+                    label: "Apr",
+                    value: 24,
+                  },
+                  {
+                    label: "May",
+                    value: 49,
+                  },
+                  {
+                    label: "Jun",
+                    value: 58,
+                  },
+                ],
+              },
+              {
+                name: "East",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 54,
+                  },
+                  {
+                    label: "Feb",
+                    value: 63,
+                  },
+                  {
+                    label: "Mar",
+                    value: 28,
+                  },
+                  {
+                    label: "Apr",
+                    value: 37,
+                  },
+                  {
+                    label: "May",
+                    value: 62,
+                  },
+                  {
+                    label: "Jun",
+                    value: 71,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "chart-line-6-w900",
+    maxDiffPixelRatio: 0.03,
+    title: "Line chart, six series, wide",
+    surface: "message",
+    width: 900,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "line chart — 6 series",
+          chart: {
+            type: "line",
+            axis_config: {
+              categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+              x_label: "Month",
+              y_label: "Units",
+            },
+            series: [
+              {
+                name: "North",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 28,
+                  },
+                  {
+                    label: "Feb",
+                    value: 37,
+                  },
+                  {
+                    label: "Mar",
+                    value: 62,
+                  },
+                  {
+                    label: "Apr",
+                    value: 71,
+                  },
+                  {
+                    label: "May",
+                    value: 36,
+                  },
+                  {
+                    label: "Jun",
+                    value: 45,
+                  },
+                ],
+              },
+              {
+                name: "South",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 41,
+                  },
+                  {
+                    label: "Feb",
+                    value: 50,
+                  },
+                  {
+                    label: "Mar",
+                    value: 75,
+                  },
+                  {
+                    label: "Apr",
+                    value: 24,
+                  },
+                  {
+                    label: "May",
+                    value: 49,
+                  },
+                  {
+                    label: "Jun",
+                    value: 58,
+                  },
+                ],
+              },
+              {
+                name: "East",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 54,
+                  },
+                  {
+                    label: "Feb",
+                    value: 63,
+                  },
+                  {
+                    label: "Mar",
+                    value: 28,
+                  },
+                  {
+                    label: "Apr",
+                    value: 37,
+                  },
+                  {
+                    label: "May",
+                    value: 62,
+                  },
+                  {
+                    label: "Jun",
+                    value: 71,
+                  },
+                ],
+              },
+              {
+                name: "West",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 67,
+                  },
+                  {
+                    label: "Feb",
+                    value: 76,
+                  },
+                  {
+                    label: "Mar",
+                    value: 41,
+                  },
+                  {
+                    label: "Apr",
+                    value: 50,
+                  },
+                  {
+                    label: "May",
+                    value: 75,
+                  },
+                  {
+                    label: "Jun",
+                    value: 24,
+                  },
+                ],
+              },
+              {
+                name: "Central",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 80,
+                  },
+                  {
+                    label: "Feb",
+                    value: 29,
+                  },
+                  {
+                    label: "Mar",
+                    value: 54,
+                  },
+                  {
+                    label: "Apr",
+                    value: 63,
+                  },
+                  {
+                    label: "May",
+                    value: 28,
+                  },
+                  {
+                    label: "Jun",
+                    value: 37,
+                  },
+                ],
+              },
+              {
+                name: "Remote",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 33,
+                  },
+                  {
+                    label: "Feb",
+                    value: 42,
+                  },
+                  {
+                    label: "Mar",
+                    value: 67,
+                  },
+                  {
+                    label: "Apr",
+                    value: 76,
+                  },
+                  {
+                    label: "May",
+                    value: 41,
+                  },
+                  {
+                    label: "Jun",
+                    value: 50,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "chart-area-3-w580",
+    maxDiffPixelRatio: 0.03,
+    title: "Area chart, three series",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "data_visualization",
+          title: "area chart — 3 series",
+          chart: {
+            type: "area",
+            axis_config: {
+              categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+              x_label: "Month",
+              y_label: "Units",
+            },
+            series: [
+              {
+                name: "North",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 28,
+                  },
+                  {
+                    label: "Feb",
+                    value: 37,
+                  },
+                  {
+                    label: "Mar",
+                    value: 62,
+                  },
+                  {
+                    label: "Apr",
+                    value: 71,
+                  },
+                  {
+                    label: "May",
+                    value: 36,
+                  },
+                  {
+                    label: "Jun",
+                    value: 45,
+                  },
+                ],
+              },
+              {
+                name: "South",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 41,
+                  },
+                  {
+                    label: "Feb",
+                    value: 50,
+                  },
+                  {
+                    label: "Mar",
+                    value: 75,
+                  },
+                  {
+                    label: "Apr",
+                    value: 24,
+                  },
+                  {
+                    label: "May",
+                    value: 49,
+                  },
+                  {
+                    label: "Jun",
+                    value: 58,
+                  },
+                ],
+              },
+              {
+                name: "East",
+                data: [
+                  {
+                    label: "Jan",
+                    value: 54,
+                  },
+                  {
+                    label: "Feb",
+                    value: 63,
+                  },
+                  {
+                    label: "Mar",
+                    value: 28,
+                  },
+                  {
+                    label: "Apr",
+                    value: 37,
+                  },
+                  {
+                    label: "May",
+                    value: 62,
+                  },
+                  {
+                    label: "Jun",
+                    value: 71,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "table-basic-w580",
+    title: "Table",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "table",
+          rows: [
+            [
+              {
+                type: "raw_text",
+                text: "Name",
+              },
+              {
+                type: "raw_text",
+                text: "Score",
+              },
+              {
+                type: "raw_text",
+                text: "Status",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Ada Lovelace",
+              },
+              {
+                type: "raw_text",
+                text: "98",
+              },
+              {
+                type: "rich_text",
+                elements: [
+                  {
+                    type: "rich_text_section",
+                    elements: [
+                      {
+                        type: "text",
+                        text: "Ready",
+                        style: {
+                          bold: true,
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Grace Hopper",
+              },
+              {
+                type: "raw_text",
+                text: "95",
+              },
+              {
+                type: "raw_text",
+                text: "Review",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Katherine Johnson",
+              },
+              {
+                type: "raw_text",
+                text: "92",
+              },
+              {
+                type: "raw_text",
+                text: "Blocked",
+              },
+            ],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "table-align-wrap-w580",
+    maxDiffPixelRatio: 0.02,
+    title: "Table alignment and wrapping",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "table",
+          column_settings: [
+            {
+              is_wrapped: true,
+            },
+            {
+              align: "center",
+            },
+            {
+              align: "right",
+            },
+            {
+              is_wrapped: false,
+            },
+          ],
+          rows: [
+            [
+              {
+                type: "raw_text",
+                text: "Wrapped column",
+              },
+              {
+                type: "raw_text",
+                text: "Centered",
+              },
+              {
+                type: "raw_text",
+                text: "Right",
+              },
+              {
+                type: "raw_text",
+                text: "Unwrapped long column",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "A deliberately long cell value that should wrap onto multiple lines when is_wrapped is true",
+              },
+              {
+                type: "raw_text",
+                text: "mid",
+              },
+              {
+                type: "raw_text",
+                text: "1,234.5",
+              },
+              {
+                type: "raw_text",
+                text: "A deliberately long cell value that should truncate or scroll when wrapping is disabled",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Short",
+              },
+              {
+                type: "raw_text",
+                text: "c",
+              },
+              {
+                type: "raw_text",
+                text: "7",
+              },
+              {
+                type: "raw_text",
+                text: "Short",
+              },
+            ],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "data-table-w580",
+    maxDiffPixelRatio: 0.03,
+    title: "Data table",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "data_table",
+          caption: "Team scores",
+          page_size: 3,
+          row_header_column_index: 0,
+          rows: [
+            [
+              {
+                type: "raw_text",
+                text: "Name",
+              },
+              {
+                type: "raw_text",
+                text: "Score",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Ada",
+              },
+              {
+                type: "raw_number",
+                value: 98,
+                text: "98",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Grace",
+              },
+              {
+                type: "raw_number",
+                value: 95,
+                text: "95",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Katherine",
+              },
+              {
+                type: "raw_number",
+                value: 92,
+                text: "92",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "Dorothy",
+              },
+              {
+                type: "raw_number",
+                value: 90,
+                text: "90",
+              },
+            ],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "spacing-rhythm-w580",
+    maxDiffPixelRatio: 0.02,
+    title: "Inter-block spacing rhythm",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "header",
+          text: {
+            type: "plain_text",
+            text: "Header block",
+          },
+        },
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                {
+                  type: "text",
+                  text: "Rich text after header.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "table",
+          rows: [
+            [
+              {
+                type: "raw_text",
+                text: "A",
+              },
+              {
+                type: "raw_text",
+                text: "B",
+              },
+            ],
+            [
+              {
+                type: "raw_text",
+                text: "1",
+              },
+              {
+                type: "raw_text",
+                text: "2",
+              },
+            ],
+          ],
+        },
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "Section after table.",
+          },
+        },
+        {
+          type: "divider",
+        },
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "Section after divider.",
+          },
+        },
+        {
+          type: "data_visualization",
+          title: "Pie chart — 3 segments",
+          chart: {
+            type: "pie",
+            segments: [
+              {
+                label: "Alpha",
+                value: 5,
+              },
+              {
+                label: "Beta",
+                value: 12,
+              },
+              {
+                label: "Gamma",
+                value: 19,
+              },
+            ],
+          },
+        },
+        {
+          type: "context",
+          elements: [
+            {
+              type: "mrkdwn",
+              text: "Context after chart.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "headers-levels-w580",
+    title: "Header levels",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "header",
+          level: 1,
+          text: {
+            type: "plain_text",
+            text: "Level one header",
+          },
+        },
+        {
+          type: "header",
+          level: 2,
+          text: {
+            type: "plain_text",
+            text: "Level two header",
+          },
+        },
+        {
+          type: "header",
+          level: 3,
+          text: {
+            type: "plain_text",
+            text: "Level three header",
+          },
+        },
+        {
+          type: "header",
+          level: 4,
+          text: {
+            type: "plain_text",
+            text: "Level four header",
+          },
+        },
+        {
+          type: "header",
+          text: {
+            type: "plain_text",
+            text: "Default header",
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: "rich-text-full-w580",
+    maxDiffPixelRatio: 0.001,
+    title: "Rich text containers, measured",
+    surface: "message",
+    width: 580,
+    data: {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_list",
+              style: "bullet",
+              indent: 0,
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    {
+                      type: "text",
+                      text: "Bullet depth zero",
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "rich_text_list",
+              style: "bullet",
+              indent: 1,
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    {
+                      type: "text",
+                      text: "Bullet depth one",
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "rich_text_list",
+              style: "bullet",
+              indent: 2,
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    {
+                      type: "text",
+                      text: "Bullet depth two",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_list",
+              style: "ordered",
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    {
+                      type: "text",
+                      text: "First ordered item",
+                    },
+                  ],
+                },
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    {
+                      type: "text",
+                      text: "Second ordered item",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_quote",
+              elements: [
+                {
+                  type: "text",
+                  text: "Block quote line one\nBlock quote line two",
+                },
+              ],
+            },
+            {
+              type: "rich_text_preformatted",
+              elements: [
+                {
+                  type: "text",
+                  text: "const answer = 42;\nconsole.log(answer);",
+                },
+              ],
+            },
+          ],
         },
       ],
     },

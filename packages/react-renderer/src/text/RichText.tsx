@@ -331,15 +331,19 @@ function preformattedChild(inline: unknown, index: number): ReactNode {
   );
 }
 
-function listMarkerStyle(listStyle: "bullet" | "ordered", indent: number): stylex.StyleXStyles {
+/** Ordered markers cycle decimal → alpha → roman by depth (applied to the list). */
+function orderedMarkerStyle(indent: number): stylex.StyleXStyles {
   const variant = indent % 3;
-  if (listStyle === "ordered") {
-    return variant === 1
-      ? styles.listOrderedAlpha
-      : variant === 2
-        ? styles.listOrderedRoman
-        : styles.listOrdered;
-  }
+  return variant === 1
+    ? styles.listOrderedAlpha
+    : variant === 2
+      ? styles.listOrderedRoman
+      : styles.listOrdered;
+}
+
+/** Bullet glyphs cycle disc → circle → square by depth (applied to each item). */
+function bulletGlyphStyle(indent: number): stylex.StyleXStyles {
+  const variant = indent % 3;
   return variant === 1
     ? styles.listBulletAlternate
     : variant === 2
@@ -399,11 +403,16 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
       const indent = Math.min(8, Math.max(0, rawIndent));
       const rawOffset = Number.isFinite(element.offset) ? Math.trunc(element.offset ?? 0) : 0;
       const start = Math.max(1, rawOffset + 1);
+      // Slack nests one 28px step per indent level (measured).
       const listStyle: CSSProperties = {
-        marginInlineStart: indent * 20,
+        marginInlineStart: indent * 28,
       };
+      const itemStyle =
+        element.style === "ordered"
+          ? styles.listItemOrdered
+          : [styles.listItemBullet, bulletGlyphStyle(indent)];
       const items = element.elements.map((section, index) => (
-        <li key={`${path}.elements[${String(index)}]`}>
+        <li {...stylex.props(itemStyle)} key={`${path}.elements[${String(index)}]`}>
           {section.elements.map((inline, inlineIndex) => (
             <InlineElement
               key={`${discriminator(inline) ?? "unknown"}-${String(inlineIndex)}`}
@@ -416,7 +425,7 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
         <ol
           {...stylex.props(
             styles.list,
-            listMarkerStyle(element.style, indent),
+            orderedMarkerStyle(indent),
             element.border === 1 && styles.richBorder,
           )}
           data-border={element.border ?? 0}
@@ -428,11 +437,7 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
         </ol>
       ) : (
         <ul
-          {...stylex.props(
-            styles.list,
-            listMarkerStyle(element.style, indent),
-            element.border === 1 && styles.richBorder,
-          )}
+          {...stylex.props(styles.list, element.border === 1 && styles.richBorder)}
           data-border={element.border ?? 0}
           data-indent={indent}
           style={listStyle}

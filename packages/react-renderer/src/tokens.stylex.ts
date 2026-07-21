@@ -3,6 +3,27 @@ import * as stylex from "@stylexjs/stylex";
 type TokenName =
   | "border"
   | "borderStrong"
+  | "chartAreaFallbackOpacity"
+  | "chartSeries1"
+  | "chartSeries2"
+  | "chartSeries3"
+  | "chartSeries4"
+  | "chartSeries5"
+  | "chartSeries6"
+  | "chartSeries7"
+  | "chartSeries8"
+  | "chartSeries9"
+  | "chartSeries10"
+  | "chartSeries11"
+  | "chartSeries12"
+  | "chartSeriesTint1"
+  | "chartSeriesTint2"
+  | "chartSeriesTint3"
+  | "chartSeriesTint4"
+  | "chartSeriesTint5"
+  | "chartSeriesTint6"
+  | "chartTickFontFamily"
+  | "chartTickText"
   | "codeSurface"
   | "codeText"
   | "codeBorder"
@@ -10,18 +31,23 @@ type TokenName =
   | "contextText"
   | "danger"
   | "dangerHover"
+  | "fadedText"
   | "focus"
   | "fontFamily"
   | "fontSize"
   | "info"
   | "inlineCodeSurface"
+  | "largeFontSize"
+  | "largeLineHeight"
   | "lineHeight"
   | "link"
   | "linkHover"
   | "mentionSurface"
   | "monoFamily"
+  | "outlineFaint"
   | "primary"
   | "primaryHover"
+  | "quoteBar"
   | "radiusLarge"
   | "radiusMedium"
   | "radiusSmall"
@@ -36,6 +62,7 @@ type TokenName =
   | "space5"
   | "space6"
   | "success"
+  | "sunkenBand"
   | "surface"
   | "surfaceRaised"
   | "surfaceSunken"
@@ -53,11 +80,15 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   text: "#1d1c1d",
   textSecondary: "#616061",
   textFaint: "#868686",
+  fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
+  outlineFaint: "rgba(94, 93, 96, 0.13)",
+  quoteBar: "#dddddd",
+  sunkenBand: "rgba(29, 28, 29, 0.06)",
   focus: "#1d9bd1",
   primary: "#007a5a",
   primaryHover: "#148567",
@@ -80,6 +111,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   lineHeight: "22px",
   smallFontSize: "13px",
   smallLineHeight: "18px",
+  largeFontSize: "18px",
+  largeLineHeight: "24px",
   radiusSmall: "4px",
   radiusMedium: "8px",
   radiusLarge: "12px",
@@ -89,6 +122,27 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   space4: "16px",
   space5: "20px",
   space6: "24px",
+  chartTickText: "#5e5d60",
+  chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
+  chartAreaFallbackOpacity: "0.12",
+  chartSeries1: "#e96825",
+  chartSeries2: "#20a271",
+  chartSeries3: "#c474d3",
+  chartSeries4: "#0e9dd3",
+  chartSeries5: "#ef3e75",
+  chartSeries6: "#4864d2",
+  chartSeries7: "#c84600",
+  chartSeries8: "#0e674d",
+  chartSeries9: "#611f69",
+  chartSeries10: "#0071a4",
+  chartSeries11: "#9e0b2e",
+  chartSeries12: "#2840a9",
+  chartSeriesTint1: "#ffede5",
+  chartSeriesTint2: "#e3fff3",
+  chartSeriesTint3: "#f9edff",
+  chartSeriesTint4: "#e3f8ff",
+  chartSeriesTint5: "#ffe8ef",
+  chartSeriesTint6: "#f0f3fc",
 });
 
 export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens, {
@@ -98,11 +152,15 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   text: "#1d1c1d",
   textSecondary: "#454447",
   textFaint: "#5e5d60",
+  fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
+  outlineFaint: "rgba(94, 93, 96, 0.13)",
+  quoteBar: "#dddddd",
+  sunkenBand: "rgba(29, 28, 29, 0.06)",
   focus: "#1d9bd1",
   primary: "#007a5a",
   primaryHover: "#148567",
@@ -125,6 +183,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   lineHeight: "22px",
   smallFontSize: "13px",
   smallLineHeight: "18px",
+  largeFontSize: "18px",
+  largeLineHeight: "24px",
   radiusSmall: "4px",
   radiusMedium: "8px",
   radiusLarge: "12px",
@@ -134,23 +194,48 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   space4: "16px",
   space5: "20px",
   space6: "24px",
+  chartTickText: "#5e5d60",
+  chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
+  chartAreaFallbackOpacity: "0.12",
+  chartSeries1: "#e96825",
+  chartSeries2: "#20a271",
+  chartSeries3: "#c474d3",
+  chartSeries4: "#0e9dd3",
+  chartSeries5: "#ef3e75",
+  chartSeries6: "#4864d2",
+  chartSeries7: "#c84600",
+  chartSeries8: "#0e674d",
+  chartSeries9: "#611f69",
+  chartSeries10: "#0071a4",
+  chartSeries11: "#9e0b2e",
+  chartSeries12: "#2840a9",
+  chartSeriesTint1: "#ffede5",
+  chartSeriesTint2: "#e3fff3",
+  chartSeriesTint3: "#f9edff",
+  chartSeriesTint4: "#e3f8ff",
+  chartSeriesTint5: "#ffe8ef",
+  chartSeriesTint6: "#f0f3fc",
 });
 
 export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens, {
-  surface: "#1b1d21",
-  surfaceRaised: "#1b1d21",
+  surface: "#1a1d21",
+  surfaceRaised: "#1a1d21",
   surfaceSunken: "#212428",
   text: "#d1d2d3",
   textSecondary: "#b9babd",
   textFaint: "#8d8e90",
+  fadedText: "rgba(232, 232, 232, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",
+  outlineFaint: "rgba(121, 124, 129, 0.3)",
+  quoteBar: "#b9babd",
+  sunkenBand: "rgba(248, 248, 248, 0.06)",
   focus: "#1d9bd1",
-  primary: "#2eb67d",
-  primaryHover: "#3ecb8d",
+  primary: "#007a5a",
+  primaryHover: "#148567",
   danger: "#e01e5a",
   dangerHover: "#f0436d",
   warning: "#ecb22e",
@@ -170,6 +255,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   lineHeight: "22px",
   smallFontSize: "13px",
   smallLineHeight: "18px",
+  largeFontSize: "18px",
+  largeLineHeight: "24px",
   radiusSmall: "4px",
   radiusMedium: "8px",
   radiusLarge: "12px",
@@ -179,4 +266,25 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   space4: "16px",
   space5: "20px",
   space6: "24px",
+  chartTickText: "#9a9b9e",
+  chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
+  chartAreaFallbackOpacity: "0.24",
+  chartSeries1: "#d56a37",
+  chartSeries2: "#259b69",
+  chartSeries3: "#b26ec3",
+  chartSeries4: "#1699ca",
+  chartSeries5: "#d94c75",
+  chartSeries6: "#4d65c5",
+  chartSeries7: "#e4a07f",
+  chartSeries8: "#8dd2b5",
+  chartSeries9: "#d8bae1",
+  chartSeries10: "#58bdde",
+  chartSeries11: "#e6a7ba",
+  chartSeries12: "#899bdc",
+  chartSeriesTint1: "#381000",
+  chartSeriesTint2: "#05241b",
+  chartSeriesTint3: "#200221",
+  chartSeriesTint4: "#001a2d",
+  chartSeriesTint5: "#300005",
+  chartSeriesTint6: "#040b3d",
 });

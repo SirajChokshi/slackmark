@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
-import { useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
-import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { blockIdentifier, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -11,36 +11,19 @@ import type {
   BlockComponentProps,
   CardBlockData,
   CarouselBlockData,
-  CartesianChartData,
   DataTableBlockData,
-  DataVisualizationBlockData,
   PlanBlockData,
-  PieChartData,
   TableBlockData,
   TableCellData,
   TaskCardBlockData,
 } from "../types.js";
 import { Frame } from "./BasicBlocks.js";
 
-const CHART_COLORS = [
-  "#1d9bd1",
-  "#2eb67d",
-  "#ecb22e",
-  "#e01e5a",
-  "#611f69",
-  "#4a154b",
-  "#36c5f0",
-  "#f26130",
-  "#0b4c8c",
-  "#148567",
-  "#a3023f",
-  "#7c3085",
-] as const;
-
 export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
   readonly cell: TableCellData;
   readonly className?: string | undefined;
+  readonly firstColumn?: boolean | undefined;
   readonly header?: boolean | undefined;
   readonly path?: string | undefined;
   readonly scope?: "col" | "row" | undefined;
@@ -51,6 +34,7 @@ export function TableCell({
   align = "left",
   cell,
   className,
+  firstColumn = false,
   header = false,
   path = "cell",
   scope = "col",
@@ -59,6 +43,7 @@ export function TableCell({
   const sx = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
+    firstColumn && styles.tableCellFirstColumn,
     wrapped && styles.tableCellWrapped,
   );
   let content: ReactNode;
@@ -100,81 +85,92 @@ function isTableRow(value: unknown): value is readonly TableCellData[] {
   return Array.isArray(value);
 }
 
-interface TableViewProps {
-  readonly caption?: string | undefined;
-  readonly columnSettings?: TableBlockData["column_settings"];
-  readonly header: boolean;
-  readonly path: string;
-  readonly rowHeaderColumnIndex?: number | undefined;
-  readonly rows: readonly (readonly TableCellData[])[];
-}
-
-function TableView({
-  caption,
-  columnSettings,
-  header,
-  path,
-  rowHeaderColumnIndex,
-  rows,
-}: TableViewProps): ReactElement {
-  return (
-    <div {...stylex.props(styles.tableScroller)}>
-      <table {...stylex.props(styles.table)}>
-        {caption === undefined ? null : (
-          <caption {...stylex.props(styles.visuallyHidden)}>{caption}</caption>
-        )}
-        {header ? (
-          <thead>
-            <tr>
-              {(rows[0] ?? []).map((cell, index) => (
-                <TableCell
-                  align={columnSettings?.[index]?.align}
-                  cell={cell}
-                  header
-                  key={`header-${String(index)}`}
-                  path={`${path}[0][${String(index)}]`}
-                  wrapped={columnSettings?.[index]?.is_wrapped}
-                />
-              ))}
-            </tr>
-          </thead>
-        ) : null}
-        <tbody>
-          {rows.slice(header ? 1 : 0).map((row, rowIndex) => {
-            const sourceIndex = rowIndex + (header ? 1 : 0);
-            return (
-              <tr key={`row-${String(sourceIndex)}`}>
-                {row.map((cell, cellIndex) => (
-                  <TableCell
-                    align={columnSettings?.[cellIndex]?.align}
-                    cell={cell}
-                    header={cellIndex === rowHeaderColumnIndex}
-                    key={`cell-${String(cellIndex)}`}
-                    path={`${path}[${String(sourceIndex)}][${String(cellIndex)}]`}
-                    scope="row"
-                    wrapped={columnSettings?.[cellIndex]?.is_wrapped}
-                  />
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export function TableBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<TableBlockData>): ReactElement {
   const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
+  const columnSettings = block.column_settings;
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <TableView columnSettings={block.column_settings} header path={`${path}.rows`} rows={rows} />
+      <div {...stylex.props(styles.tableScroller)}>
+        <table {...stylex.props(styles.table)}>
+          <thead>
+            <tr>
+              {(rows[0] ?? []).map((cell, index) => (
+                <TableCell
+                  align={columnSettings?.[index]?.align}
+                  cell={cell}
+                  firstColumn={index === 0}
+                  header
+                  key={`header-${String(index)}`}
+                  path={`${path}.rows[0][${String(index)}]`}
+                  wrapped={columnSettings?.[index]?.is_wrapped}
+                />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(1).map((row, rowIndex) => (
+              <tr key={`row-${String(rowIndex + 1)}`}>
+                {row.map((cell, cellIndex) => (
+                  <TableCell
+                    align={columnSettings?.[cellIndex]?.align}
+                    cell={cell}
+                    firstColumn={cellIndex === 0}
+                    key={`cell-${String(cellIndex)}`}
+                    path={`${path}.rows[${String(rowIndex + 1)}][${String(cellIndex)}]`}
+                    wrapped={columnSettings?.[cellIndex]?.is_wrapped}
+                  />
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Frame>
   );
+}
+
+interface DataTableCellContentProps {
+  readonly cell: TableCellData;
+  readonly path: string;
+}
+
+function DataTableCellContent({ cell, path }: DataTableCellContentProps): ReactNode {
+  const runtimeCell: unknown = cell;
+  if (!isRecord(runtimeCell)) {
+    return fallbackLabel(cell, "table cell");
+  }
+  switch (cell.type) {
+    case "rich_text":
+      return <RichText block={cell} path={path} />;
+    case "raw_number":
+      return cell.text ?? String(cell.value);
+    case "raw_text":
+      return cell.text;
+    default:
+      return fallbackLabel(cell, "table cell");
+  }
+}
+
+/** Plain-text projection of a cell for the client-side filter. */
+function cellFilterText(cell: TableCellData): string {
+  const runtimeCell: unknown = cell;
+  if (!isRecord(runtimeCell)) {
+    return "";
+  }
+  if (cell.type === "raw_text") {
+    return cell.text;
+  }
+  if (cell.type === "raw_number") {
+    return cell.text ?? String(cell.value);
+  }
+  if (cell.type === "rich_text") {
+    return JSON.stringify(cell.elements);
+  }
+  return "";
 }
 
 export function DataTableBlock({
@@ -188,319 +184,163 @@ export function DataTableBlock({
       ? Math.max(1, Math.trunc(requestedPageSize))
       : 5;
   const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
-  const dataRows = rows.slice(1);
-  const pageCount = Math.max(1, Math.ceil(dataRows.length / pageSize));
+  const rowHeaderColumnIndex = block.row_header_column_index ?? 0;
+  const caption = typeof block.caption === "string" ? block.caption : undefined;
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState("");
+
+  const headerRow = rows[0] ?? [];
+  const trimmedFilter = filter.trim().toLowerCase();
+  const dataRows =
+    trimmedFilter === ""
+      ? rows.slice(1)
+      : rows
+          .slice(1)
+          .filter((row) =>
+            row.some((cell) => cellFilterText(cell).toLowerCase().includes(trimmedFilter)),
+          );
+  const pageCount = Math.max(1, Math.ceil(dataRows.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const visibleRows = [
-    rows[0] ?? [],
-    ...dataRows.slice(safePage * pageSize, (safePage + 1) * pageSize),
-  ];
+  const visibleRows = dataRows.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const lastVisibleIndex = visibleRows.length - 1;
 
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <TableView
-        caption={typeof block.caption === "string" ? block.caption : undefined}
-        header
-        path={`${path}.rows`}
-        rowHeaderColumnIndex={block.row_header_column_index ?? 0}
-        rows={visibleRows}
-      />
-      {pageCount <= 1 ? null : (
-        <div {...stylex.props(styles.actions, styles.smallText)}>
-          <button
-            {...stylex.props(styles.button, styles.iconButton)}
-            disabled={safePage === 0}
-            onClick={() => {
-              setPage((current) => Math.max(0, current - 1));
-            }}
-            type="button"
-          >
-            Previous
-          </button>
-          <span>
-            Page {safePage + 1} of {pageCount}
+      <div {...stylex.props(styles.dataTable)}>
+        <div {...stylex.props(styles.dataTableHeaderBar)}>
+          <span {...stylex.props(styles.dataTableTitle)}>{caption}</span>
+          <span {...stylex.props(styles.dataTableFilter)}>
+            <span aria-hidden="true">⌕</span>
+            <input
+              {...stylex.props(styles.dataTableFilterInput)}
+              aria-label={caption === undefined ? "Filter table" : `Filter ${caption}`}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setPage(0);
+              }}
+              placeholder="Filter table..."
+              type="text"
+              value={filter}
+            />
           </span>
           <button
-            {...stylex.props(styles.button, styles.iconButton)}
-            disabled={safePage === pageCount - 1}
-            onClick={() => {
-              setPage((current) => Math.min(pageCount - 1, current + 1));
-            }}
+            {...stylex.props(styles.dataTableIconButton)}
+            aria-label={caption === undefined ? "Expand table" : `View ${caption}`}
             type="button"
           >
-            Next
+            <span aria-hidden="true">⤢</span>
+          </button>
+          <button
+            {...stylex.props(styles.dataTableIconButton)}
+            aria-label="More actions"
+            type="button"
+          >
+            <span aria-hidden="true">⋮</span>
           </button>
         </div>
-      )}
-    </Frame>
-  );
-}
-
-function valueExtent(values: readonly number[]): {
-  readonly max: number;
-  readonly min: number;
-} {
-  let min = 0;
-  let max = 0;
-  for (const value of values) {
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-  }
-  return { max, min };
-}
-
-function chartY(value: number, min: number, max: number): number {
-  const range = max - min || 1;
-  return 160 - ((value - min) / range) * 140;
-}
-
-type CartesianSeries = CartesianChartData["series"][number];
-type CartesianPoint = CartesianSeries["data"][number];
-
-function pointsInCategoryOrder(
-  series: CartesianSeries,
-  categories: readonly string[],
-): readonly CartesianPoint[] {
-  const pointsByLabel = new Map(series.data.map((point) => [point.label, point]));
-  return categories.flatMap((category) => {
-    const point = pointsByLabel.get(category);
-    return point === undefined ? [] : [point];
-  });
-}
-
-function CartesianChart({
-  chart,
-  title,
-}: {
-  readonly chart: CartesianChartData;
-  readonly title: string;
-}): ReactElement {
-  const categories = chart.axis_config.categories;
-  const orderedSeries = chart.series.map((series) => ({
-    points: pointsInCategoryOrder(series, categories),
-    series,
-  }));
-  const values = orderedSeries.flatMap(({ points }) => points.map((point) => point.value));
-  const { min, max } = valueExtent(values);
-  if (chart.type === "bar") {
-    const groupWidth = 480 / Math.max(categories.length, 1);
-    const barWidth = Math.max(2, (groupWidth - 8) / Math.max(chart.series.length, 1));
-    return (
-      <svg aria-label={title} role="img" viewBox="0 0 500 190">
-        <line stroke="#b7b7b7" x1="10" x2="490" y1="160" y2="160" />
-        {orderedSeries.flatMap(({ points, series }, seriesIndex) =>
-          points.map((point, categoryIndex) => {
-            const y = chartY(point.value, min, max);
-            return (
-              <rect
-                data-category={point.label}
-                fill={CHART_COLORS[seriesIndex % CHART_COLORS.length]}
-                height={160 - y}
-                key={`${series.name}-${String(seriesIndex)}-${point.label}-${String(
-                  categoryIndex,
-                )}`}
-                rx="2"
-                width={barWidth}
-                x={10 + categoryIndex * groupWidth + seriesIndex * barWidth}
-                y={y}
-              />
-            );
-          }),
-        )}
-      </svg>
-    );
-  }
-  return (
-    <svg aria-label={title} role="img" viewBox="0 0 500 190">
-      <line stroke="#b7b7b7" x1="10" x2="490" y1="160" y2="160" />
-      {orderedSeries.map(({ points: orderedPoints, series }, seriesIndex) => {
-        const points = orderedPoints
-          .map((point, categoryIndex) => {
-            const x = 10 + (categoryIndex * 480) / Math.max(categories.length - 1, 1);
-            return `${String(x)},${String(chartY(point.value, min, max))}`;
-          })
-          .join(" ");
-        const color = CHART_COLORS[seriesIndex % CHART_COLORS.length] ?? "#1d9bd1";
-        return chart.type === "area" ? (
-          <polygon
-            fill={color}
-            fillOpacity="0.18"
-            key={`${series.name}-${String(seriesIndex)}`}
-            points={`10,160 ${points} 490,160`}
-            stroke={color}
-            strokeWidth="2"
-          />
-        ) : (
-          <polyline
-            fill="none"
-            key={`${series.name}-${String(seriesIndex)}`}
-            points={points}
-            stroke={color}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="3"
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-function PieChart({
-  chart,
-  title,
-}: {
-  readonly chart: PieChartData;
-  readonly title: string;
-}): ReactElement {
-  const values = chart.segments.map((segment) =>
-    Number.isFinite(segment.value) ? Math.max(0, segment.value) : 0,
-  );
-  const total = values.reduce((sum, value) => sum + value, 0);
-  if (total <= 0) {
-    return (
-      <div
-        {...stylex.props(styles.unhandled)}
-        aria-label={`${title}: no chart data`}
-        data-empty-chart
-        role="img"
-      >
-        No chart data
-      </div>
-    );
-  }
-  let cursor = 0;
-  const stops = chart.segments.map((_, index) => {
-    const start = cursor;
-    cursor += ((values[index] ?? 0) / total) * 100;
-    const color = CHART_COLORS[index % CHART_COLORS.length] ?? "#1d9bd1";
-    return `${color} ${String(start)}% ${String(cursor)}%`;
-  });
-  const pieStyle: CSSProperties = {
-    background: `conic-gradient(${stops.join(", ")})`,
-    borderRadius: "50%",
-    height: 180,
-    width: 180,
-  };
-  return (
-    <div aria-label={title} role="img" style={pieStyle}>
-      <span {...stylex.props(styles.visuallyHidden)}>{title}</span>
-    </div>
-  );
-}
-
-const CARTESIAN_CHART_TYPES = {
-  area: true,
-  bar: true,
-  line: true,
-} as const satisfies Readonly<Record<CartesianChartData["type"], true>>;
-
-type PieSegment = PieChartData["segments"][number];
-
-function isPieSegment(value: unknown): value is PieSegment {
-  return (
-    isRecord(value) &&
-    typeof value["label"] === "string" &&
-    typeof value["value"] === "number" &&
-    Number.isFinite(value["value"])
-  );
-}
-
-function isCartesianPoint(value: unknown): value is CartesianPoint {
-  return (
-    isRecord(value) &&
-    typeof value["label"] === "string" &&
-    typeof value["value"] === "number" &&
-    Number.isFinite(value["value"])
-  );
-}
-
-function isCartesianSeries(value: unknown): value is CartesianSeries {
-  return (
-    isRecord(value) &&
-    typeof value["name"] === "string" &&
-    Array.isArray(value["data"]) &&
-    value["data"].every(isCartesianPoint)
-  );
-}
-
-/**
- * Runtime payloads may carry chart shapes this renderer does not know;
- * validation no longer runs before render, so gate on the fields each chart
- * component dereferences instead of assuming every non-pie chart is
- * Cartesian.
- */
-function isPieChart(value: unknown): value is PieChartData {
-  return (
-    isRecord(value) &&
-    value["type"] === "pie" &&
-    Array.isArray(value["segments"]) &&
-    value["segments"].every(isPieSegment)
-  );
-}
-
-function isCartesianChart(value: unknown): value is CartesianChartData {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const type = value["type"];
-  if (typeof type !== "string" || !(type in CARTESIAN_CHART_TYPES)) {
-    return false;
-  }
-  const axisConfig = value["axis_config"];
-  return (
-    Array.isArray(value["series"]) &&
-    value["series"].every(isCartesianSeries) &&
-    isRecord(axisConfig) &&
-    Array.isArray(axisConfig["categories"]) &&
-    axisConfig["categories"].every((category) => typeof category === "string")
-  );
-}
-
-export function DataVisualizationBlock({
-  block,
-  className,
-}: BlockComponentProps<DataVisualizationBlockData>): ReactElement {
-  const chart: unknown = block.chart;
-  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "chart");
-  let content: ReactNode;
-  let legendLabels: readonly string[];
-  if (isPieChart(chart)) {
-    content = <PieChart chart={chart} title={title} />;
-    legendLabels = chart.segments.map((segment) => segment.label);
-  } else if (isCartesianChart(chart)) {
-    content = <CartesianChart chart={chart} title={title} />;
-    legendLabels = chart.series.map((series) => series.name);
-  } else {
-    content = (
-      <div
-        {...stylex.props(styles.unhandled)}
-        data-unhandled-chart-type={discriminator(chart) ?? "unknown"}
-      >
-        {fallbackLabel(chart, "chart")}
-      </div>
-    );
-    legendLabels = [];
-  }
-  return (
-    <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.chart)}>
-        <strong>{title}</strong>
-        {content}
-        <div {...stylex.props(styles.chartLegend)}>
-          {legendLabels.map((label, index) => (
-            <span {...stylex.props(styles.chartLegendItem)} key={`${label}-${String(index)}`}>
-              <span
-                {...stylex.props(styles.colorSwatch)}
-                aria-hidden="true"
-                style={{
-                  backgroundColor: CHART_COLORS[index % CHART_COLORS.length] ?? "#1d9bd1",
+        <div
+          {...stylex.props(styles.dataTableBand, pageCount <= 1 && styles.dataTableBandUnpaginated)}
+        >
+          <table {...stylex.props(styles.dataTableTable)}>
+            {caption === undefined ? null : (
+              <caption {...stylex.props(styles.visuallyHidden)}>{caption}</caption>
+            )}
+            <thead>
+              <tr>
+                {headerRow.map((cell, index) => (
+                  <th
+                    {...stylex.props(styles.dataTableTh)}
+                    key={`header-${String(index)}`}
+                    scope="col"
+                  >
+                    <DataTableCellContent cell={cell} path={`${path}.rows[0][${String(index)}]`} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map((row, rowIndex) => {
+                const sourceIndex = safePage * pageSize + rowIndex + 1;
+                const lastColumnIndex = row.length - 1;
+                return (
+                  <tr key={`row-${String(sourceIndex)}`}>
+                    {row.map((cell, cellIndex) => {
+                      const cellSx = stylex.props(
+                        styles.dataTableTd,
+                        rowIndex === 0 && cellIndex === 0 && styles.dataTableRadiusTopStart,
+                        rowIndex === 0 &&
+                          cellIndex === lastColumnIndex &&
+                          styles.dataTableRadiusTopEnd,
+                        rowIndex === lastVisibleIndex &&
+                          cellIndex === 0 &&
+                          styles.dataTableRadiusBottomStart,
+                        rowIndex === lastVisibleIndex &&
+                          cellIndex === lastColumnIndex &&
+                          styles.dataTableRadiusBottomEnd,
+                      );
+                      const content = (
+                        <DataTableCellContent
+                          cell={cell}
+                          path={`${path}.rows[${String(sourceIndex)}][${String(cellIndex)}]`}
+                        />
+                      );
+                      return cellIndex === rowHeaderColumnIndex ? (
+                        <th {...cellSx} key={`cell-${String(cellIndex)}`} scope="row">
+                          {content}
+                        </th>
+                      ) : (
+                        <td {...cellSx} key={`cell-${String(cellIndex)}`}>
+                          {content}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {pageCount <= 1 ? null : (
+            <div {...stylex.props(styles.dataTablePagination)}>
+              <button
+                {...stylex.props(styles.dataTablePageChevron)}
+                aria-label="Previous"
+                disabled={safePage === 0}
+                onClick={() => {
+                  setPage((current) => Math.max(0, current - 1));
                 }}
-              />
-              {label}
-            </span>
-          ))}
+                type="button"
+              >
+                <span aria-hidden="true">‹</span>
+              </button>
+              {Array.from({ length: pageCount }, (_, pageIndex) => (
+                <button
+                  {...stylex.props(
+                    styles.dataTablePageButton,
+                    pageIndex === safePage && styles.dataTablePageButtonActive,
+                  )}
+                  aria-current={pageIndex === safePage ? "page" : undefined}
+                  key={`page-${String(pageIndex)}`}
+                  onClick={() => {
+                    setPage(pageIndex);
+                  }}
+                  type="button"
+                >
+                  {pageIndex + 1}
+                </button>
+              ))}
+              <button
+                {...stylex.props(styles.dataTablePageChevron)}
+                aria-label="Next"
+                disabled={safePage === pageCount - 1}
+                onClick={() => {
+                  setPage((current) => Math.min(pageCount - 1, current + 1));
+                }}
+                type="button"
+              >
+                <span aria-hidden="true">›</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </Frame>

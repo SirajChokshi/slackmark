@@ -1,0 +1,620 @@
+import * as stylex from "@stylexjs/stylex";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  CHART_CARD_MAX_WIDTH,
+  CHART_CARD_MIN_WIDTH,
+  CHART_PLOT_BOTTOM,
+  CHART_PLOT_GUTTER,
+  CHART_PLOT_TOP,
+  CHART_SVG_HEIGHT,
+  CHART_SVG_INSET,
+  PIE_CENTER_Y,
+  PIE_RADIUS,
+} from "../constants.js";
+import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import {
+  chartSeriesStyles,
+  defaultChartSeriesStyle,
+  styles,
+  type ChartSeriesStyle,
+} from "../styles.js";
+import type {
+  BlockComponentProps,
+  CartesianChartData,
+  DataVisualizationBlockData,
+  PieChartData,
+} from "../types.js";
+import { Frame } from "./BasicBlocks.js";
+
+/**
+ * Slack redraws charts at absolute pixel coordinates for the current
+ * container width (no SVG viewBox scaling) — measured 2026-07-21, see
+ * docs/slack-style-baseline.md. The default matches the 580px Builder
+ * message column: card 580 − 26 (padding + border) = 554.
+ */
+const DEFAULT_SVG_WIDTH = 554;
+
+function useChartWidth(): {
+  readonly ref: (node: HTMLDivElement | null) => void;
+  readonly width: number;
+} {
+  const [width, setWidth] = useState(DEFAULT_SVG_WIDTH + CHART_SVG_INSET);
+  const observerRef = useRef<ResizeObserver | undefined>(undefined);
+  const ref = (node: HTMLDivElement | null): void => {
+    observerRef.current?.disconnect();
+    if (node === null || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      const next = node.getBoundingClientRect().width;
+      if (next > 0) {
+        setWidth(next);
+      }
+    });
+    observer.observe(node);
+    observerRef.current = observer;
+  };
+  useEffect(() => () => observerRef.current?.disconnect(), []);
+  return { ref, width };
+}
+
+/** d3-style tick step: 1/2/5 × 10^k targeting a given tick count. */
+function tickStep(span: number, count: number): number {
+  const step = span / Math.max(1, count);
+  const power = Math.pow(10, Math.floor(Math.log10(step)));
+  const error = step / power;
+  if (error >= Math.sqrt(50)) {
+    return power * 10;
+  }
+  if (error >= Math.sqrt(10)) {
+    return power * 5;
+  }
+  if (error >= Math.SQRT2) {
+    return power * 2;
+  }
+  return power;
+}
+
+/**
+ * Nice ticks covering [min(0, dataMin), dataMax]. The Builder showed
+ * 0/20/40/60/80 for a data max of 75 with the top tick as the scale
+ * maximum; extending the domain to the next tick when data exceeds the
+ * last tick is inferred.
+ */
+function niceTicks(dataMin: number, dataMax: number): readonly number[] {
+  const low = Math.min(0, dataMin);
+  const high = dataMax > low ? dataMax : low + 1;
+  const step = tickStep(high - low, 4);
+  const first = Math.floor(low / step);
+  const last = Math.ceil(high / step);
+  const ticks: number[] = [];
+  for (let index = first; index <= last; index += 1) {
+    ticks.push(index * step);
+  }
+  return ticks;
+}
+
+/** Slack rounds gridlines half-down to a crisp half-pixel. */
+function crisp(y: number): number {
+  return Math.ceil(y - 0.5) + 0.5;
+}
+
+interface CartesianGeometry {
+  readonly plotLeft: number;
+  readonly plotRight: number;
+  readonly svgWidth: number;
+  readonly ticks: readonly number[];
+  readonly y: (value: number) => number;
+}
+
+function cartesianGeometry(svgWidth: number, values: readonly number[]): CartesianGeometry {
+  let dataMin = 0;
+  let dataMax = 0;
+  for (const value of values) {
+    dataMin = Math.min(dataMin, value);
+    dataMax = Math.max(dataMax, value);
+  }
+  const ticks = niceTicks(dataMin, dataMax);
+  const domainMin = ticks[0] ?? 0;
+  const domainMax = ticks[ticks.length - 1] ?? 1;
+  const range = domainMax - domainMin || 1;
+  return {
+    plotLeft: CHART_PLOT_GUTTER,
+    plotRight: svgWidth,
+    svgWidth,
+    ticks,
+    y: (value: number) =>
+      CHART_PLOT_BOTTOM - ((value - domainMin) / range) * (CHART_PLOT_BOTTOM - CHART_PLOT_TOP),
+  };
+}
+
+function seriesEntry(index: number): ChartSeriesStyle {
+  return chartSeriesStyles[index % chartSeriesStyles.length] ?? defaultChartSeriesStyle;
+}
+
+type CartesianSeries = CartesianChartData["series"][number];
+type CartesianPoint = CartesianSeries["data"][number];
+
+function pointsInCategoryOrder(
+  series: CartesianSeries,
+  categories: readonly string[],
+): readonly (CartesianPoint | undefined)[] {
+  const pointsByLabel = new Map(series.data.map((point) => [point.label, point]));
+  return categories.map((category) => pointsByLabel.get(category));
+}
+
+/**
+ * Rounded-top bar path matching Slack's shape: 4px arcs on the top corners
+ * only, flat bottom at the baseline.
+ */
+function barPath(x: number, width: number, top: number, bottom: number): string {
+  const radius = Math.min(4, width / 2, Math.abs(bottom - top));
+  const left = x;
+  const right = x + width;
+  return [
+    `M${String(left + radius)} ${String(top)}`,
+    `L${String(right - radius)} ${String(top)}`,
+    `A${String(radius)} ${String(radius)} 0 0 1 ${String(right)} ${String(top + radius)}`,
+    `L${String(right)} ${String(bottom)}`,
+    `L${String(left)} ${String(bottom)}`,
+    `L${String(left)} ${String(top + radius)}`,
+    `A${String(radius)} ${String(radius)} 0 0 1 ${String(left + radius)} ${String(top)}`,
+    "Z",
+  ].join("");
+}
+
+interface XY {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Smooth curve through the points with zeroed end tangents, approximating
+ * Slack's spline (exact algorithm unidentified — see baseline doc open
+ * questions). Interior tangents follow centripetal Catmull-Rom.
+ */
+function curvePath(points: readonly XY[]): string {
+  if (points.length === 0) {
+    return "";
+  }
+  const first = points[0];
+  if (first === undefined) {
+    return "";
+  }
+  if (points.length === 1) {
+    return `M${String(first.x)} ${String(first.y)}`;
+  }
+  const tangents: XY[] = points.map((_, index) => {
+    if (index === 0 || index === points.length - 1) {
+      return { x: 0, y: 0 };
+    }
+    const previous = points[index - 1];
+    const next = points[index + 1];
+    if (previous === undefined || next === undefined) {
+      return { x: 0, y: 0 };
+    }
+    return { x: (next.x - previous.x) * 0.29, y: (next.y - previous.y) * 0.29 };
+  });
+  const parts: string[] = [`M${String(first.x)} ${String(first.y)}`];
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const p0 = points[index];
+    const p1 = points[index + 1];
+    const t0 = tangents[index];
+    const t1 = tangents[index + 1];
+    if (p0 === undefined || p1 === undefined || t0 === undefined || t1 === undefined) {
+      continue;
+    }
+    const c1x = p0.x + t0.x;
+    const c1y = p0.y + t0.y;
+    const c2x = p1.x - t1.x;
+    const c2y = p1.y - t1.y;
+    parts.push(
+      `C${String(c1x)} ${String(c1y)} ${String(c2x)} ${String(c2y)} ${String(p1.x)} ${String(
+        p1.y,
+      )}`,
+    );
+  }
+  return parts.join("");
+}
+
+interface AxisTextProps {
+  readonly geometry: CartesianGeometry;
+}
+
+function CartesianAxes({ geometry }: AxisTextProps): ReactElement {
+  const { plotLeft, plotRight, ticks, y } = geometry;
+  return (
+    <>
+      {ticks.map((tick) => {
+        const lineY = crisp(y(tick));
+        return (
+          <path
+            {...stylex.props(styles.chartGridline)}
+            d={`M${String(plotLeft)} ${String(lineY)}L${String(plotRight)} ${String(lineY)}`}
+            fill="none"
+            key={`grid-${String(tick)}`}
+          />
+        );
+      })}
+      {ticks.map((tick) => (
+        <text
+          {...stylex.props(styles.chartTickText)}
+          dy="0.32em"
+          key={`tick-${String(tick)}`}
+          textAnchor="end"
+          x={plotLeft - 8}
+          y={y(tick)}
+        >
+          {tick}
+        </text>
+      ))}
+    </>
+  );
+}
+
+interface CategoryTicksProps {
+  readonly categories: readonly string[];
+  readonly tickX: (index: number) => number;
+}
+
+/**
+ * Bar charts label band centers; line and area charts label the point
+ * positions themselves (measured).
+ */
+function CategoryTicks({ categories, tickX }: CategoryTicksProps): ReactElement {
+  return (
+    <>
+      {categories.map((category, index) => (
+        <text
+          {...stylex.props(styles.chartTickText)}
+          key={`${category}-${String(index)}`}
+          textAnchor="middle"
+          x={tickX(index)}
+          y={CHART_PLOT_BOTTOM + 17}
+        >
+          {category}
+        </text>
+      ))}
+    </>
+  );
+}
+
+interface CartesianChartProps {
+  readonly chart: CartesianChartData;
+  readonly svgWidth: number;
+  readonly title: string;
+}
+
+/**
+ * Bar group layout fitted to Builder measurements at 1/3/6 series: gap
+ * between bars is 10% of a bar; the group's outer margin per band is
+ * band × clamp(0.175 − 0.02 × series, 0.075, 0.155) (interpolation
+ * inferred between observed counts).
+ */
+function barLayout(
+  band: number,
+  seriesCount: number,
+): { readonly barWidth: number; readonly outer: number } {
+  const outerFraction = Math.min(0.155, Math.max(0.075, 0.175 - 0.02 * seriesCount));
+  const outer = band * outerFraction;
+  const barWidth = (band - 2 * outer) / (1.1 * seriesCount - 0.1);
+  return { barWidth, outer };
+}
+
+function CartesianChart({ chart, svgWidth, title }: CartesianChartProps): ReactElement {
+  const categories = chart.axis_config.categories;
+  const orderedSeries = chart.series.map((series) => ({
+    points: pointsInCategoryOrder(series, categories),
+    series,
+  }));
+  const values = orderedSeries.flatMap(({ points }) =>
+    points.flatMap((point) => (point === undefined ? [] : [point.value])),
+  );
+  const geometry = cartesianGeometry(svgWidth, values);
+  const { plotLeft, plotRight, y } = geometry;
+
+  let seriesShapes: ReactNode;
+  let tickX: (index: number) => number;
+  if (chart.type === "bar") {
+    const band = (plotRight - plotLeft) / Math.max(1, categories.length);
+    const { barWidth, outer } = barLayout(band, Math.max(1, chart.series.length));
+    tickX = (index) => plotLeft + band * (index + 0.5);
+    seriesShapes = orderedSeries.map(({ points, series }, seriesIndex) =>
+      points.map((point, categoryIndex) => {
+        if (point === undefined) {
+          return null;
+        }
+        const x = plotLeft + categoryIndex * band + outer + seriesIndex * (1.1 * barWidth);
+        return (
+          <path
+            {...stylex.props(seriesEntry(seriesIndex).fill)}
+            d={barPath(x, barWidth, y(point.value), CHART_PLOT_BOTTOM)}
+            data-category={point.label}
+            data-series={series.name}
+            key={`${series.name}-${String(seriesIndex)}-${point.label}-${String(categoryIndex)}`}
+          />
+        );
+      }),
+    );
+  } else {
+    const innerRight = plotRight - 13;
+    const pointX = (index: number): number =>
+      categories.length <= 1
+        ? (plotLeft + innerRight) / 2
+        : plotLeft + (index * (innerRight - plotLeft)) / (categories.length - 1);
+    tickX = pointX;
+    seriesShapes = orderedSeries.map(({ points, series }, seriesIndex) => {
+      const xy = points.flatMap((point, categoryIndex) =>
+        point === undefined ? [] : [{ x: pointX(categoryIndex), y: y(point.value) }],
+      );
+      const path = curvePath(xy);
+      if (path === "") {
+        return null;
+      }
+      const lastPoint = xy[xy.length - 1];
+      const firstPoint = xy[0];
+      return (
+        <g key={`${series.name}-${String(seriesIndex)}`}>
+          {chart.type === "area" && firstPoint !== undefined && lastPoint !== undefined ? (
+            <path
+              {...stylex.props(
+                seriesEntry(seriesIndex).tint,
+                styles.chartAreaFill,
+                seriesIndex >= 6 && styles.chartAreaFallbackFill,
+              )}
+              d={`${path}L${String(lastPoint.x)} ${String(CHART_PLOT_BOTTOM)}L${String(
+                firstPoint.x,
+              )} ${String(CHART_PLOT_BOTTOM)}Z`}
+              data-series-area={series.name}
+            />
+          ) : null}
+          <path
+            {...stylex.props(seriesEntry(seriesIndex).stroke, styles.chartLinePath)}
+            d={path}
+            data-series={series.name}
+            fill="none"
+          />
+        </g>
+      );
+    });
+  }
+
+  return (
+    <svg
+      {...stylex.props(styles.chartSvg)}
+      aria-label={title}
+      height={CHART_SVG_HEIGHT}
+      role="img"
+      width={svgWidth}
+    >
+      <CartesianAxes geometry={geometry} />
+      {seriesShapes}
+      <CategoryTicks categories={categories} tickX={tickX} />
+    </svg>
+  );
+}
+
+interface PieChartProps {
+  readonly chart: PieChartData;
+  readonly svgWidth: number;
+  readonly title: string;
+}
+
+function polar(cx: number, cy: number, radius: number, angle: number): XY {
+  return { x: cx + radius * Math.sin(angle), y: cy - radius * Math.cos(angle) };
+}
+
+function PieChart({ chart, svgWidth, title }: PieChartProps): ReactElement {
+  const values = chart.segments.map((segment) =>
+    Number.isFinite(segment.value) ? Math.max(0, segment.value) : 0,
+  );
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (total <= 0) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        aria-label={`${title}: no chart data`}
+        data-empty-chart
+        role="img"
+      >
+        No chart data
+      </div>
+    );
+  }
+  const cx = svgWidth / 2;
+  let cursor = 0;
+  const slices = chart.segments.map((segment, index) => {
+    const fraction = (values[index] ?? 0) / total;
+    const start = cursor * 2 * Math.PI;
+    cursor += fraction;
+    const end = cursor * 2 * Math.PI;
+    const from = polar(cx, PIE_CENTER_Y, PIE_RADIUS, start);
+    const to = polar(cx, PIE_CENTER_Y, PIE_RADIUS, end);
+    const largeArc = end - start > Math.PI ? 1 : 0;
+    const d =
+      fraction >= 1
+        ? // A full circle cannot be a single arc command; draw two halves.
+          `M${String(cx)} ${String(PIE_CENTER_Y - PIE_RADIUS)}A${String(PIE_RADIUS)} ${String(
+            PIE_RADIUS,
+          )} 0 1 1 ${String(cx)} ${String(PIE_CENTER_Y + PIE_RADIUS)}A${String(
+            PIE_RADIUS,
+          )} ${String(PIE_RADIUS)} 0 1 1 ${String(cx)} ${String(PIE_CENTER_Y - PIE_RADIUS)}Z`
+        : `M${String(from.x)} ${String(from.y)}A${String(PIE_RADIUS)} ${String(
+            PIE_RADIUS,
+          )} 0 ${String(largeArc)} 1 ${String(to.x)} ${String(to.y)}L${String(cx)} ${String(
+            PIE_CENTER_Y,
+          )}Z`;
+    return fraction <= 0 ? null : (
+      <path
+        {...stylex.props(seriesEntry(index).fill, styles.pieSlice)}
+        d={d}
+        data-segment={segment.label}
+        key={`${segment.label}-${String(index)}`}
+      />
+    );
+  });
+  return (
+    <svg
+      {...stylex.props(styles.chartSvg)}
+      aria-label={title}
+      height={CHART_SVG_HEIGHT}
+      role="img"
+      width={svgWidth}
+    >
+      {slices}
+    </svg>
+  );
+}
+
+const CARTESIAN_CHART_TYPES = {
+  area: true,
+  bar: true,
+  line: true,
+} as const satisfies Readonly<Record<CartesianChartData["type"], true>>;
+
+type PieSegment = PieChartData["segments"][number];
+
+function isPieSegment(value: unknown): value is PieSegment {
+  return (
+    isRecord(value) &&
+    typeof value["label"] === "string" &&
+    typeof value["value"] === "number" &&
+    Number.isFinite(value["value"])
+  );
+}
+
+function isCartesianPoint(value: unknown): value is CartesianPoint {
+  return (
+    isRecord(value) &&
+    typeof value["label"] === "string" &&
+    typeof value["value"] === "number" &&
+    Number.isFinite(value["value"])
+  );
+}
+
+function isCartesianSeries(value: unknown): value is CartesianSeries {
+  return (
+    isRecord(value) &&
+    typeof value["name"] === "string" &&
+    Array.isArray(value["data"]) &&
+    value["data"].every(isCartesianPoint)
+  );
+}
+
+/**
+ * Runtime payloads may carry chart shapes this renderer does not know;
+ * validation no longer runs before render, so gate on the fields each chart
+ * component dereferences instead of assuming every non-pie chart is
+ * Cartesian.
+ */
+function isPieChart(value: unknown): value is PieChartData {
+  return (
+    isRecord(value) &&
+    value["type"] === "pie" &&
+    Array.isArray(value["segments"]) &&
+    value["segments"].every(isPieSegment)
+  );
+}
+
+function isCartesianChart(value: unknown): value is CartesianChartData {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const type = value["type"];
+  if (typeof type !== "string" || !(type in CARTESIAN_CHART_TYPES)) {
+    return false;
+  }
+  const axisConfig = value["axis_config"];
+  return (
+    Array.isArray(value["series"]) &&
+    value["series"].every(isCartesianSeries) &&
+    isRecord(axisConfig) &&
+    Array.isArray(axisConfig["categories"]) &&
+    axisConfig["categories"].every((category) => typeof category === "string")
+  );
+}
+
+export function DataVisualizationBlock({
+  block,
+  className,
+}: BlockComponentProps<DataVisualizationBlockData>): ReactElement {
+  const chart: unknown = block.chart;
+  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "chart");
+  const { ref, width } = useChartWidth();
+  const cardWidth = Math.min(CHART_CARD_MAX_WIDTH, Math.max(CHART_CARD_MIN_WIDTH, width));
+  const svgWidth = cardWidth - CHART_SVG_INSET;
+
+  const cartesian = isCartesianChart(chart) ? chart : undefined;
+  const pie = cartesian === undefined && isPieChart(chart) ? chart : undefined;
+
+  let content: ReactNode;
+  let legendLabels: readonly string[];
+  if (pie !== undefined) {
+    content = <PieChart chart={pie} svgWidth={svgWidth} title={title} />;
+    legendLabels = pie.segments.map((segment) => segment.label);
+  } else if (cartesian !== undefined) {
+    content = <CartesianChart chart={cartesian} svgWidth={svgWidth} title={title} />;
+    legendLabels = cartesian.series.map((series) => series.name);
+  } else {
+    content = (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-unhandled-chart-type={discriminator(chart) ?? "unknown"}
+      >
+        {fallbackLabel(chart, "chart")}
+      </div>
+    );
+    legendLabels = [];
+  }
+
+  const xLabel = cartesian?.axis_config.x_label;
+  const yLabel = cartesian?.axis_config.y_label;
+
+  return (
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
+      <div {...stylex.props(styles.chartScroller)}>
+        <div {...stylex.props(styles.chartCard)} ref={ref}>
+          <div {...stylex.props(styles.chartContent)}>
+            <h3 {...stylex.props(styles.chartTitle)}>{title}</h3>
+            <div {...stylex.props(styles.chartPlotArea)}>
+              <div {...stylex.props(styles.chartCanvas)}>
+                {content}
+                {yLabel === undefined ? null : (
+                  <div {...stylex.props(styles.chartYAxisLabel)}>
+                    <span {...stylex.props(styles.chartYAxisLabelText)}>{yLabel}</span>
+                  </div>
+                )}
+              </div>
+              {/* Cartesian charts always reserve the 8px label strip, even
+                  with no x_label (measured). */}
+              {cartesian === undefined ? null : (
+                <div {...stylex.props(styles.chartXAxisLabel)}>{xLabel}</div>
+              )}
+              {legendLabels.length === 0 ? null : (
+                <div
+                  {...stylex.props(
+                    styles.chartLegend,
+                    cartesian !== undefined && styles.chartLegendCartesian,
+                  )}
+                >
+                  {legendLabels.map((label, index) => (
+                    <span
+                      {...stylex.props(styles.chartLegendItem)}
+                      key={`${label}-${String(index)}`}
+                    >
+                      <span
+                        {...stylex.props(styles.chartLegendSwatch, seriesEntry(index).swatch)}
+                        aria-hidden="true"
+                      />
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
