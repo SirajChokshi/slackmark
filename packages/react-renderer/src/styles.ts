@@ -38,6 +38,7 @@ type StyleKey =
   | "containerHeaderDivider"
   | "context"
   | "contextImage"
+  | "contextText"
   | "divider"
   | "fields"
   | "file"
@@ -63,6 +64,10 @@ type StyleKey =
   | "listOrderedRoman"
   | "markdown"
   | "mention"
+  | "overflowButton"
+  | "picker"
+  | "pickerChevron"
+  | "pickerIcon"
   | "plan"
   | "pre"
   | "quote"
@@ -98,13 +103,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexDirection: "column",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.fontSize,
+    fontSynthesis: "weight style small-caps",
     lineHeight: tokens.lineHeight,
     maxWidth: "100%",
     minWidth: 0,
     overflowWrap: "break-word",
+    paddingBlockEnd: tokens.space1,
+    textRendering: "optimizeLegibility",
+    WebkitFontSmoothing: "antialiased",
   },
   block: {
+    marginBlockEnd: "-4px",
     minWidth: 0,
+    paddingBlock: tokens.space1,
   },
   section: {
     alignItems: "flex-start",
@@ -112,6 +123,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space2,
     justifyContent: "space-between",
     marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space2,
     minWidth: 0,
   },
   sectionContent: {
@@ -121,9 +133,8 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   fields: {
     display: "grid",
     columnGap: tokens.space4,
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    marginTop: tokens.space2,
-    rowGap: tokens.space2,
+    gridTemplateColumns: "repeat(2, minmax(0, calc(50% - 16px)))",
+    rowGap: 0,
   },
   accessory: {
     flexShrink: 0,
@@ -151,14 +162,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     textDecorationLine: "underline",
   },
   inlineCode: {
-    backgroundColor: tokens.codeSurface,
-    borderColor: tokens.border,
+    backgroundColor: tokens.inlineCodeSurface,
+    borderColor: tokens.codeBorder,
     borderRadius: "3px",
     borderStyle: "solid",
     borderWidth: "1px",
+    color: tokens.codeText,
     fontFamily: tokens.monoFamily,
-    fontSize: "0.86em",
-    paddingBlock: "1px",
+    fontSize: "12px",
+    lineHeight: "18px",
+    paddingBlockEnd: "1px",
+    paddingBlockStart: "2px",
     paddingInline: "3px",
   },
   link: {
@@ -247,20 +261,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "pre",
   },
   heading: {
-    fontWeight: 700,
-    marginBlock: 0,
+    fontWeight: 900,
+    marginBlock: tokens.space1,
   },
   heading1: {
-    fontSize: "22px",
-    lineHeight: "28px",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
   },
   heading2: {
-    fontSize: "18px",
-    lineHeight: "24px",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
   },
   heading3: {
-    fontSize: "16px",
-    lineHeight: "22px",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
   },
   heading4: {
     fontSize: tokens.fontSize,
@@ -287,17 +301,26 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   accessoryImage: {
     borderRadius: tokens.radiusMedium,
     height: "88px",
+    marginInlineStart: tokens.space1,
     objectFit: "cover",
     width: "88px",
   },
   context: {
     alignItems: "center",
-    color: tokens.textSecondary,
+    color: tokens.text,
     display: "flex",
     flexWrap: "wrap",
+    fontSize: tokens.fontSize,
+    gap: 0,
+    lineHeight: tokens.lineHeight,
+    marginBlock: tokens.space1,
+    minHeight: tokens.lineHeight,
+  },
+  contextText: {
+    color: tokens.contextText,
     fontSize: tokens.smallFontSize,
-    gap: tokens.space2,
     lineHeight: tokens.smallLineHeight,
+    paddingInlineEnd: tokens.space4,
   },
   contextImage: {
     borderRadius: "2px",
@@ -343,7 +366,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
       default: tokens.primary,
       ":hover": tokens.primaryHover,
     },
-    borderColor: tokens.primary,
+    borderWidth: 0,
     color: "#ffffff",
   },
   buttonDanger: {
@@ -353,6 +376,41 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     },
     borderColor: tokens.danger,
     color: "#ffffff",
+  },
+  overflowButton: {
+    minWidth: "30px",
+    paddingInline: "7px",
+    width: "30px",
+  },
+  picker: {
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.text,
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 400,
+    height: "28px",
+    justifyContent: "flex-start",
+    lineHeight: tokens.smallLineHeight,
+    marginBlockEnd: tokens.space1,
+    paddingInline: "28px",
+    position: "relative",
+    width: "195px",
+  },
+  pickerIcon: {
+    color: tokens.contextText,
+    fontSize: "12px",
+    insetInlineStart: tokens.space2,
+    position: "absolute",
+  },
+  pickerChevron: {
+    color: tokens.contextText,
+    insetInlineEnd: tokens.space2,
+    position: "absolute",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,
