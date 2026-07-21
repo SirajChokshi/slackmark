@@ -4,17 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm run prepare:renderer && waku dev",
-    "build": "pnpm run prepare:renderer && waku build",
+    "dev": "pnpm run prepare:packages && waku dev",
+    "build": "pnpm run prepare:packages && waku build",
     "start": "waku start",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots",
-    "typecheck": "pnpm run prepare:renderer && tsc -p tsconfig.json --noEmit",
-    "prepare:renderer": "pnpm --filter gfm-to-slack-react build"
+    "typecheck": "pnpm run prepare:packages && tsc -p tsconfig.json --noEmit",
+    "prepare:packages": "pnpm --filter gfm-to-slack --filter gfm-to-slack-react build"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.5.1",
     "@uiw/react-codemirror": "^4.25.11",
+    "gfm-to-slack": "workspace:*",
     "gfm-to-slack-react": "workspace:*",
     "react": "~19.2.7",
     "react-dom": "~19.2.7",
