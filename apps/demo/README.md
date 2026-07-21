@@ -7,6 +7,10 @@ The `/` route explicitly uses Waku's `render: "static"` mode. The resulting
 HTML is emitted to `dist/public`; only the CodeMirror playground hydrates as a
 client component.
 
+The playground includes seven runtime-validated use-case templates: release
+updates, approvals, incident response, metrics, agent research, team surveys,
+and product catalogs.
+
 ## Development
 
 ```bash

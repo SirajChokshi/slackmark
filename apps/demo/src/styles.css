@@ -92,6 +92,26 @@ body {
   font-weight: 800;
 }
 
+.template-picker {
+  min-width: 0;
+}
+
+.template-select {
+  display: block;
+  max-width: 260px;
+  margin: 0;
+  padding: 0 22px 0 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+}
+
 .panel-caption {
   margin-top: 1px;
   color: #77767b;

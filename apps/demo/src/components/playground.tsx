@@ -8,10 +8,17 @@ import {
   type BlockKitAction,
   type BlockKitData,
 } from "gfm-to-slack-react";
-import { DEFAULT_JSON } from "../default-payload.js";
+import {
+  DEFAULT_TEMPLATE_ID,
+  DEMO_TEMPLATES,
+  findTemplate,
+  requireTemplate,
+} from "../templates.js";
 import { PreviewFrame } from "./preview-frame.js";
 
 const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
+const CUSTOM_TEMPLATE_ID = "custom";
+const INITIAL_TEMPLATE = requireTemplate(DEFAULT_TEMPLATE_ID);
 
 type ParseResult =
   | { readonly data: BlockKitData; readonly ok: true }
@@ -46,21 +53,44 @@ function actionLabel(action: BlockKitAction): string {
 }
 
 export function Playground(): ReactElement {
-  const [source, setSource] = useState(DEFAULT_JSON);
+  const [source, setSource] = useState(INITIAL_TEMPLATE.json);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(INITIAL_TEMPLATE.id);
   const [lastAction, setLastAction] = useState<string | undefined>(undefined);
   const deferredSource = useDeferredValue(source);
   const parseResult = useMemo(() => parsePayload(deferredSource), [deferredSource]);
   const editorExtensions = useMemo(() => [jsonLanguage()], []);
   const isUpdating = source !== deferredSource;
+  const selectedTemplate = findTemplate(selectedTemplateId);
 
   return (
     <section className="playground" aria-label="Block Kit playground">
       <div className="playground-grid">
         <section className="workspace-panel editor-panel" aria-label="Payload editor">
           <div className="panel-toolbar">
-            <div>
-              <span className="panel-kicker">Payload</span>
-              <span className="panel-caption">Block Kit JSON</span>
+            <div className="template-picker">
+              <select
+                aria-label="Use case template"
+                className="template-select"
+                onChange={(event) => {
+                  const template = requireTemplate(event.currentTarget.value);
+                  setSelectedTemplateId(template.id);
+                  setSource(template.json);
+                  setLastAction(undefined);
+                }}
+                value={selectedTemplateId}
+              >
+                {selectedTemplateId === CUSTOM_TEMPLATE_ID ? (
+                  <option value={CUSTOM_TEMPLATE_ID}>Custom JSON</option>
+                ) : null}
+                {DEMO_TEMPLATES.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.label}
+                  </option>
+                ))}
+              </select>
+              <span className="panel-caption">
+                {selectedTemplate?.description ?? "Custom Block Kit JSON"}
+              </span>
             </div>
             <div className="panel-actions">
               <span
@@ -72,7 +102,9 @@ export function Playground(): ReactElement {
               <button
                 className="quiet-button"
                 onClick={() => {
-                  setSource(DEFAULT_JSON);
+                  const template = selectedTemplate ?? INITIAL_TEMPLATE;
+                  setSelectedTemplateId(template.id);
+                  setSource(template.json);
                   setLastAction(undefined);
                 }}
                 type="button"
@@ -87,7 +119,12 @@ export function Playground(): ReactElement {
               basicSetup={EDITOR_SETUP}
               extensions={editorExtensions}
               height="calc(100vh - 138px)"
-              onChange={setSource}
+              onChange={(value) => {
+                setSource(value);
+                if (selectedTemplate?.json !== value) {
+                  setSelectedTemplateId(CUSTOM_TEMPLATE_ID);
+                }
+              }}
               theme="light"
               value={source}
             />
@@ -103,7 +140,9 @@ export function Playground(): ReactElement {
           <div className="panel-toolbar">
             <div>
               <span className="panel-kicker">Preview</span>
-              <span className="panel-caption">Desktop message</span>
+              <span className="panel-caption">
+                {selectedTemplate?.label ?? "Custom JSON"} · Desktop message
+              </span>
             </div>
             {lastAction === undefined ? (
               <span className="live-dot">
