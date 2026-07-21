@@ -7,6 +7,8 @@
     "dev": "pnpm run prepare:renderer && waku dev",
     "build": "pnpm run prepare:renderer && waku build",
     "start": "waku start",
+    "test:visual": "playwright test",
+    "test:visual:update": "playwright test --update-snapshots",
     "typecheck": "pnpm run prepare:renderer && tsc -p tsconfig.json --noEmit",
     "prepare:renderer": "pnpm --filter gfm-to-slack-react build"
   },
@@ -20,6 +22,7 @@
     "waku": "^1.0.0-beta.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3"
   },

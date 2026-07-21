@@ -359,6 +359,25 @@ body {
   font-weight: 800;
 }
 
+.visual-suite {
+  display: grid;
+  gap: 32px;
+  justify-content: start;
+  min-height: 100vh;
+  padding: 32px;
+  background: #888b91;
+}
+
+.visual-fixture {
+  width: 580px;
+  min-height: 1px;
+  overflow: hidden;
+}
+
+.visual-fixture > [data-block-kit-root] {
+  width: 580px;
+}
+
 @media (max-width: 900px) {
   .playground-grid {
     grid-template-columns: 1fr;

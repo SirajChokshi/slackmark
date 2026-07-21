@@ -4,6 +4,8 @@ type TokenName =
   | "border"
   | "borderStrong"
   | "codeSurface"
+  | "codeText"
+  | "codeBorder"
   | "controlBorder"
   | "contextText"
   | "danger"
@@ -12,6 +14,7 @@ type TokenName =
   | "fontFamily"
   | "fontSize"
   | "info"
+  | "inlineCodeSurface"
   | "lineHeight"
   | "link"
   | "linkHover"
@@ -64,12 +67,15 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   info: "#1d9bd1",
   success: "#2eb67d",
   codeSurface: "#f8f8f8",
+  codeText: "#c01343",
+  codeBorder: "rgba(29, 28, 29, 0.13)",
+  inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
-  monoFamily: "Monaco, Menlo, Consolas, Courier New, monospace",
+  monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
   fontSize: "15px",
   lineHeight: "22px",
   smallFontSize: "13px",
@@ -106,12 +112,15 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   info: "#1d9bd1",
   success: "#2eb67d",
   codeSurface: "#f8f8f8",
+  codeText: "#c01343",
+  codeBorder: "rgba(29, 28, 29, 0.13)",
+  inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
-  monoFamily: "Monaco, Menlo, Consolas, Courier New, monospace",
+  monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
   fontSize: "15px",
   lineHeight: "22px",
   smallFontSize: "13px",
@@ -148,12 +157,15 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   info: "#36c5f0",
   success: "#2eb67d",
   codeSurface: "#232529",
+  codeText: "#ffa3c2",
+  codeBorder: "rgba(248, 248, 248, 0.13)",
+  inlineCodeSurface: "rgba(248, 248, 248, 0.08)",
   controlBorder: "rgba(121, 124, 129, 0.5)",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
-  monoFamily: "Monaco, Menlo, Consolas, Courier New, monospace",
+  monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
   fontSize: "15px",
   lineHeight: "22px",
   smallFontSize: "13px",

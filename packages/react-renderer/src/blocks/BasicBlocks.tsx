@@ -184,6 +184,7 @@ export function ContextBlock({
             />
           ) : (
             <Text
+              className={stylex.props(styles.contextText).className}
               key={`${element.type}-${String(index)}`}
               path={`${path}.elements[${String(index)}]`}
               text={element}

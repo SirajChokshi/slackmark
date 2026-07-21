@@ -38,6 +38,7 @@ type StyleKey =
   | "containerHeaderDivider"
   | "context"
   | "contextImage"
+  | "contextText"
   | "divider"
   | "fields"
   | "file"
@@ -90,13 +91,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexDirection: "column",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.fontSize,
+    fontSynthesis: "weight style small-caps",
     lineHeight: tokens.lineHeight,
     maxWidth: "100%",
     minWidth: 0,
     overflowWrap: "break-word",
+    paddingBlockEnd: tokens.space1,
+    textRendering: "optimizeLegibility",
+    WebkitFontSmoothing: "antialiased",
   },
   block: {
+    marginBlockEnd: "-4px",
     minWidth: 0,
+    paddingBlock: tokens.space1,
   },
   section: {
     alignItems: "flex-start",
@@ -104,6 +111,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space2,
     justifyContent: "space-between",
     marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space2,
     minWidth: 0,
   },
   sectionContent: {
@@ -142,14 +150,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     textDecorationLine: "underline",
   },
   inlineCode: {
-    backgroundColor: tokens.codeSurface,
-    borderColor: tokens.border,
+    backgroundColor: tokens.inlineCodeSurface,
+    borderColor: tokens.codeBorder,
     borderRadius: "3px",
     borderStyle: "solid",
     borderWidth: "1px",
+    color: tokens.codeText,
     fontFamily: tokens.monoFamily,
-    fontSize: "0.86em",
-    paddingBlock: "1px",
+    fontSize: "12px",
+    lineHeight: "18px",
+    paddingBlockEnd: "1px",
+    paddingBlockStart: "2px",
     paddingInline: "3px",
   },
   link: {
@@ -263,13 +274,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   context: {
     alignItems: "center",
-    color: tokens.contextText,
+    color: tokens.text,
     display: "flex",
     flexWrap: "wrap",
-    fontSize: tokens.smallFontSize,
-    gap: tokens.space2,
-    lineHeight: tokens.smallLineHeight,
+    fontSize: tokens.fontSize,
+    gap: 0,
+    lineHeight: tokens.lineHeight,
     marginBlock: tokens.space1,
+    minHeight: tokens.lineHeight,
+  },
+  contextText: {
+    color: tokens.contextText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    paddingInlineEnd: tokens.space4,
   },
   contextImage: {
     borderRadius: "2px",

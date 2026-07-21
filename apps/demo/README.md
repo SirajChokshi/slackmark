@@ -21,3 +21,18 @@ pnpm --filter @gfm-to-slack/demo build
 
 The demo build first compiles the workspace renderer, then writes the static
 site to `apps/demo/dist/public`.
+
+## Visual parity harness
+
+The hidden static `/visual` route renders 20 typed fixture groups in both light
+and dark themes. The corpus covers every current layout block and the complete
+interactive-element families.
+
+```bash
+pnpm --filter @gfm-to-slack/demo test:visual
+```
+
+Playwright runs pinned system Chrome at DPR 1 and compares each 580px renderer
+against Builder goldens with `threshold: 0` and `maxDiffPixels: 0`. Missing
+goldens and any differing pixel fail the suite; local snapshots must never be
+accepted as Builder goldens.

@@ -1,0 +1,24 @@
+{
+  "source": "https://app.slack.com/block-kit-builder/",
+  "capturedAt": "2026-07-20T17:16:27-07:00",
+  "environment": {
+    "browser": "Google Chrome 150",
+    "deviceScaleFactor": 1,
+    "rendererWidth": 580,
+    "viewport": {
+      "width": 2074,
+      "height": 1167
+    }
+  },
+  "capture": {
+    "method": "Chrome DevTools Protocol Page.captureScreenshot",
+    "selector": ".p-block_kit_renderer",
+    "scale": 1
+  },
+  "goldens": {
+    "text-layout-light.png": {
+      "fixture": "text-layout-light",
+      "sha256": "49d44185e5f436bef69ea43873ea8f851fc63400e7f57be0adb4470a24d750d3"
+    }
+  }
+}

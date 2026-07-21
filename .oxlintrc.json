@@ -105,6 +105,7 @@
     {
       "files": [
         "**/vitest.config.ts",
+        "**/playwright.config.ts",
         "**/vite.config.ts",
         "**/waku.config.ts",
         "**/tsup.config.ts",

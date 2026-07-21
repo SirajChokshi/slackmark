@@ -9,3 +9,4 @@ coverage/
 pnpm-debug.log*
 .turbo/
 **/src/pages.gen.ts
+**/test-results/
