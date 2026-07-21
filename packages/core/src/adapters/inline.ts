@@ -2,6 +2,8 @@ import type { Emphasis, Link, LinkReference, PhrasingContent, Strong, Text } fro
 import { toString } from "mdast-util-to-string";
 
 import type {
+  ImageBlock,
+  RichTextBlock,
   RichTextEmoji,
   RichTextInline,
   RichTextLink,
@@ -9,7 +11,12 @@ import type {
   RichTextText,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, IMAGE_URL_MAX_CHARS } from "../constants.js";
+import {
+  ELLIPSIS,
+  IMAGE_ALT_MAX_CHARS,
+  IMAGE_URL_MAX_CHARS,
+  SECTION_TEXT_MAX_CHARS,
+} from "../constants.js";
 
 const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
 
@@ -56,13 +63,15 @@ const KNOWN_SLACK_EMOJI = new Set<string>([
 const HTTP_URL_RE = /^(https?:|mailto:)/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
 
+export type HoistedImage = {
+  readonly url: string;
+  readonly alt: string;
+  readonly title: string | undefined;
+};
+
 export interface InlineEmitResult {
   readonly elements: ReadonlyArray<RichTextInline>;
-  readonly hoistedImages: ReadonlyArray<{
-    readonly url: string;
-    readonly alt: string;
-    readonly title: string | undefined;
-  }>;
+  readonly hoistedImages: ReadonlyArray<HoistedImage>;
 }
 
 /**
@@ -74,7 +83,7 @@ export function emitPhrasing(
   baseStyle: RichTextStyle = {},
 ): InlineEmitResult {
   const elements: RichTextInline[] = [];
-  const hoistedImages: InlineEmitResult["hoistedImages"][number][] = [];
+  const hoistedImages: HoistedImage[] = [];
   // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
   let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
 
@@ -344,6 +353,49 @@ export function truncateLabel(label: string, max: number): { text: string; trunc
     return { text: label, truncated: false };
   }
   return { text: `${label.slice(0, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
+}
+
+/** Standalone image block for an image hoisted out of phrasing content. */
+export function hoistedImageBlock(h: HoistedImage, ctx: ConversionContext): ImageBlock {
+  return {
+    type: "image",
+    image_url: h.url,
+    alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", ctx, "alt_text"),
+    title:
+      h.title !== undefined && h.title.length > 0
+        ? { type: "plain_text", text: clampImageText(h.title, ctx, "title") }
+        : undefined,
+  };
+}
+
+/** Clamp section mrkdwn to 3000 chars and record a degradation when clipped. */
+export function clampSectionText(text: string, ctx: ConversionContext, nodeType: string): string {
+  if (text.length <= SECTION_TEXT_MAX_CHARS) {
+    return text;
+  }
+  ctx.degradations.add({
+    nodeType,
+    from: `${String(text.length)} chars`,
+    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
+    reason: "Section text truncated to 3000 chars",
+    path: ctx.path,
+  });
+  return text.slice(0, SECTION_TEXT_MAX_CHARS);
+}
+
+/** rich_text_preformatted block shared by code/math/mermaid/table fallbacks. */
+export function preformattedRichText(text: string, language: string | undefined): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_preformatted",
+        elements: [{ type: "text", text: text.length > 0 ? text : " " }],
+        border: 0,
+        language,
+      },
+    ],
+  };
 }
 
 /** Clamp image alt/title to Slack limits and record a degradation when clipped. */

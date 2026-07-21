@@ -3,6 +3,7 @@ import type { RootContent } from "mdast";
 import type { Block, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 
+import { preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -48,15 +49,5 @@ function preformattedMath(value: string, withLang: boolean, ctx: ConversionConte
     reason: "No math renderer configured; emitting TeX source",
     path: ctx.path,
   });
-  return {
-    type: "rich_text",
-    elements: [
-      {
-        type: "rich_text_preformatted",
-        elements: [{ type: "text", text: value.length > 0 ? value : " " }],
-        border: 0,
-        language: withLang ? "latex" : undefined,
-      },
-    ],
-  };
+  return preformattedRichText(value, withLang ? "latex" : undefined);
 }

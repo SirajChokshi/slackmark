@@ -2,7 +2,7 @@
  * gfm-to-slack — GitHub-Flavored Markdown → Slack Block Kit.
  */
 
-export type { NodeAdapter, Candidate, BudgetClaim } from "./adapters/node-adapter.js";
+export type { NodeAdapter, Candidate } from "./adapters/node-adapter.js";
 export type { Block } from "./blocks/types.js";
 export type {
   RichTextBlock,
@@ -59,6 +59,7 @@ export type {
   ConvertOptions,
   Degradation,
   DegradationCollector,
+  BudgetClaim,
   BudgetLedger,
   BudgetSnapshot,
   ImageRenderer,

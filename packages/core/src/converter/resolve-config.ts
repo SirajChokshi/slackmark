@@ -8,25 +8,23 @@ import {
   type ImageRenderer,
 } from "../types.js";
 
-export interface ResolveConfigInput {
-  readonly defaults: ConvertOptions;
-  readonly overrides: ConvertOptions | undefined;
-}
-
 /**
  * Merge defaults + per-call options into a frozen ResolvedConfig.
  */
-export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
+export function resolveConfig(
+  defaults: ConvertOptions,
+  overrides: ConvertOptions | undefined,
+): ResolvedConfig {
   const merged: ConvertOptions = {
-    ...input.defaults,
-    ...input.overrides,
+    ...defaults,
+    ...overrides,
     capabilityOverrides: {
-      ...input.defaults.capabilityOverrides,
-      ...input.overrides?.capabilityOverrides,
+      ...defaults.capabilityOverrides,
+      ...overrides?.capabilityOverrides,
     },
-    renderers: input.overrides?.renderers ?? input.defaults.renderers,
-    uploader: input.overrides?.uploader ?? input.defaults.uploader,
-    mentionResolvers: input.overrides?.mentionResolvers ?? input.defaults.mentionResolvers,
+    renderers: overrides?.renderers ?? defaults.renderers,
+    uploader: overrides?.uploader ?? defaults.uploader,
+    mentionResolvers: overrides?.mentionResolvers ?? defaults.mentionResolvers,
   };
 
   const capabilities = resolveCapabilities(merged.capabilities, merged.capabilityOverrides);

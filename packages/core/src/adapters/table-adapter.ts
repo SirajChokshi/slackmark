@@ -19,7 +19,7 @@ import {
   TABLE_PREFERRED_MAX_ROWS,
 } from "../constants.js";
 
-import { emitPhrasing } from "./inline.js";
+import { emitPhrasing, preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -296,15 +296,5 @@ function toPipeMarkdown(table: Table): string {
 }
 
 function asciiTableBlock(table: Table): RichTextBlock {
-  const md = toPipeMarkdown(table);
-  return {
-    type: "rich_text",
-    elements: [
-      {
-        type: "rich_text_preformatted",
-        elements: [{ type: "text", text: md.length > 0 ? md : " " }],
-        border: 0,
-      },
-    ],
-  };
+  return preformattedRichText(toPipeMarkdown(table), undefined);
 }

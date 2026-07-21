@@ -2,12 +2,9 @@ import type { Html, RootContent } from "mdast";
 
 import type { Block, ContainerBlock, SectionBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import {
-  CONTAINER_CHILDREN_MAX,
-  CONTAINER_TITLE_MAX_CHARS,
-  SECTION_TEXT_MAX_CHARS,
-} from "../constants.js";
+import { CONTAINER_CHILDREN_MAX, CONTAINER_TITLE_MAX_CHARS } from "../constants.js";
 
+import { clampSectionText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 const DETAILS_RE =
@@ -104,20 +101,6 @@ export class HtmlBlockAdapter implements NodeAdapter {
 
 function stripTags(html: string): string {
   return html.replace(/<[^>]{0,200}>/g, "");
-}
-
-function clampSectionText(text: string, ctx: ConversionContext, nodeType: string): string {
-  if (text.length <= SECTION_TEXT_MAX_CHARS) {
-    return text;
-  }
-  ctx.degradations.add({
-    nodeType,
-    from: `${String(text.length)} chars`,
-    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
-    reason: "Section text truncated to 3000 chars",
-    path: ctx.path,
-  });
-  return text.slice(0, SECTION_TEXT_MAX_CHARS);
 }
 
 function clampContainerTitle(text: string, ctx: ConversionContext): string {

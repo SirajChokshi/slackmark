@@ -75,10 +75,7 @@ export class GfmToSlackConverter {
     markdown: string,
     options?: ConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    const config = resolveConfig({
-      defaults: this.defaultOptions,
-      overrides: options,
-    });
+    const config = resolveConfig(this.defaultOptions, options);
     const degradations = new RecordingDegradationCollector();
     // When splitting, lift the block + chart caps during emission; the assembler
     // re-applies per-message budgets. Table/markdown/total char caps stay on so
