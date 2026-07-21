@@ -136,6 +136,20 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               url: "https://slack.com",
               text: { type: "plain_text", text: "Link" },
             },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "workflow-button",
+    title: "Workflow button",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
             {
               type: "workflow_button",
               text: { type: "plain_text", text: "Workflow" },

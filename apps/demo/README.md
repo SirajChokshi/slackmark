@@ -24,7 +24,7 @@ site to `apps/demo/dist/public`.
 
 ## Visual parity harness
 
-The hidden static `/visual` route renders 20 typed fixture groups in both light
+The hidden static `/visual` route renders 21 typed fixture groups in both light
 and dark themes. The corpus covers every current layout block and the complete
 interactive-element families.
 
