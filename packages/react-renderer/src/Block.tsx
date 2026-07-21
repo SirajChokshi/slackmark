@@ -5,7 +5,6 @@ import {
   AlertBlock,
   CardBlock,
   CarouselBlock,
-  ContainerBlock,
   DataTableBlock,
   DataVisualizationBlock,
   PlanBlock,
@@ -16,6 +15,7 @@ import {
   ContextBlock,
   DividerBlock,
   FileBlock,
+  Frame,
   HeaderBlock,
   ImageBlock,
   MarkdownBlock,
@@ -25,9 +25,11 @@ import {
 } from "./blocks/BasicBlocks.js";
 import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
 import { BLOCK_TYPES } from "./constants.js";
-import { discriminator, fallbackLabel } from "./runtime.js";
+import { ImageElement } from "./elements/Elements.js";
+import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
-import type { BlockComponentProps, RenderableBlock } from "./types.js";
+import { RichText } from "./text/RichText.js";
+import type { BlockComponentProps, ContainerBlockData, RenderableBlock } from "./types.js";
 
 export type BlockProps = BlockComponentProps<RenderableBlock>;
 
@@ -115,4 +117,138 @@ export function RuntimeBlock({
 
 export function Block(props: BlockProps): ReactElement {
   return <RuntimeBlock {...props} />;
+}
+
+// ContainerBlock lives beside the dispatch (not in AdvancedBlocks) because its
+// legal children re-enter RuntimeBlock — anywhere else would be a cycle.
+
+const CONTAINER_CHILD_TYPES = {
+  actions: true,
+  context: true,
+  divider: true,
+  file: true,
+  header: true,
+  image: true,
+  input: true,
+  rich_text: true,
+  section: true,
+  table: true,
+  video: true,
+} as const satisfies Readonly<Record<ContainerBlockData["child_blocks"][number]["type"], true>>;
+
+function isContainerChildBlock(
+  value: unknown,
+): value is ContainerBlockData["child_blocks"][number] {
+  const type = discriminator(value);
+  return type !== undefined && type in CONTAINER_CHILD_TYPES;
+}
+
+function ContainerHeaderContents({
+  block,
+  path,
+}: {
+  readonly block: ContainerBlockData;
+  readonly path: string;
+}): ReactElement {
+  const title: unknown = block.title;
+  const subtitle: unknown = block.subtitle;
+  return (
+    <>
+      {block.icon === undefined ? null : (
+        <ImageElement element={block.icon} path={`${path}.icon`} variant="cardIcon" />
+      )}
+      <div>
+        {block.rich_text_title === undefined ? (
+          block.title === undefined ? null : (
+            <strong>
+              {isRecord(title) && typeof title["text"] === "string"
+                ? title["text"]
+                : fallbackLabel(title, "container title")}
+            </strong>
+          )
+        ) : (
+          <RichText block={block.rich_text_title} path={`${path}.rich_text_title`} />
+        )}
+        {block.subtitle === undefined ? null : (
+          <div {...stylex.props(styles.smallText)}>
+            {isRecord(subtitle) && typeof subtitle["text"] === "string"
+              ? subtitle["text"]
+              : fallbackLabel(subtitle, "container subtitle")}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ContainerBody({
+  block,
+  path,
+}: {
+  readonly block: ContainerBlockData;
+  readonly path: string;
+}): ReactElement {
+  const children: unknown = block.child_blocks;
+  return (
+    <div {...stylex.props(styles.containerBody)}>
+      {Array.isArray(children)
+        ? children.map((child, index) =>
+            isContainerChildBlock(child) ? (
+              <RuntimeBlock
+                block={child}
+                key={`${discriminator(child) ?? "unknown"}-${
+                  blockIdentifier(child) ?? "block"
+                }-${String(index)}`}
+                path={`${path}.child_blocks[${String(index)}]`}
+              />
+            ) : (
+              <div
+                {...stylex.props(styles.unhandled)}
+                data-block-type={discriminator(child) ?? "unknown"}
+                data-unhandled-block
+                key={`unknown-${String(index)}`}
+              >
+                {fallbackLabel(child, "Slack block")}
+              </div>
+            ),
+          )
+        : null}
+    </div>
+  );
+}
+
+export function ContainerBlock({
+  block,
+  className,
+  path = "block",
+}: BlockComponentProps<ContainerBlockData>): ReactElement {
+  return (
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
+      {block.is_collapsible === true ? (
+        <details {...stylex.props(styles.container)} open={block.default_collapsed !== true}>
+          <summary
+            {...stylex.props(
+              styles.containerHeader,
+              block.has_header_divider === true && styles.containerHeaderDivider,
+            )}
+          >
+            <ContainerHeaderContents block={block} path={path} />
+          </summary>
+          <ContainerBody block={block} path={path} />
+        </details>
+      ) : (
+        <div {...stylex.props(styles.container)}>
+          <div
+            {...stylex.props(
+              styles.containerHeader,
+              block.has_header_divider === true && styles.containerHeaderDivider,
+            )}
+          >
+            <ContainerHeaderContents block={block} path={path} />
+          </div>
+          <ContainerBody block={block} path={path} />
+        </div>
+      )}
+    </Frame>
+  );
 }

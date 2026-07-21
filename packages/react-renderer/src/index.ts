@@ -1,6 +1,6 @@
 import "./base.css";
 
-export { Block } from "./Block.js";
+export { Block, ContainerBlock } from "./Block.js";
 export type { BlockProps } from "./Block.js";
 export { BlockKit } from "./BlockKit.js";
 export type { BlockKitProps } from "./BlockKit.js";
@@ -8,7 +8,6 @@ export {
   AlertBlock,
   CardBlock,
   CarouselBlock,
-  ContainerBlock,
   DataTableBlock,
   DataVisualizationBlock,
   PlanBlock,
