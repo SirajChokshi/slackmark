@@ -458,11 +458,7 @@ export function CardBlock({
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.card)}>
         {block.hero_image === undefined ? null : (
-          <ImageElement
-            className={stylex.props(styles.cardHero).className}
-            element={block.hero_image}
-            path={`${path}.hero_image`}
-          />
+          <ImageElement element={block.hero_image} path={`${path}.hero_image`} variant="cardHero" />
         )}
         <div {...stylex.props(styles.cardContent)}>
           {block.icon === undefined &&
@@ -475,11 +471,7 @@ export function CardBlock({
                   <span aria-hidden="true">◆</span>
                 )
               ) : (
-                <ImageElement
-                  className={stylex.props(styles.cardIcon).className}
-                  element={block.icon}
-                  path={`${path}.icon`}
-                />
+                <ImageElement element={block.icon} path={`${path}.icon`} variant="cardIcon" />
               )}
               <div>
                 {block.title === undefined ? null : (
@@ -688,11 +680,7 @@ function ContainerHeaderContents({
   return (
     <>
       {block.icon === undefined ? null : (
-        <ImageElement
-          className={stylex.props(styles.cardIcon).className}
-          element={block.icon}
-          path={`${path}.icon`}
-        />
+        <ImageElement element={block.icon} path={`${path}.icon`} variant="cardIcon" />
       )}
       <div>
         {block.rich_text_title === undefined ? (

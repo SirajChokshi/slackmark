@@ -8,6 +8,7 @@ pnpm workspace for **gfm-to-slack** — GitHub-Flavored Markdown → Slack Block
 | --- | --- | --- |
 | Core library | [`packages/core`](./packages/core) | `gfm-to-slack` |
 | React renderer | [`packages/react-renderer`](./packages/react-renderer) | `gfm-to-slack-react` |
+| Static demo | [`apps/demo`](./apps/demo) | private |
 
 Future siblings (not yet): CLI.
 
@@ -21,7 +22,9 @@ pnpm build
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion and
 [`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for
-preview rendering. Lint rule mapping: [`docs/linting.md`](./docs/linting.md).
+preview rendering. The Waku demo is documented in
+[`apps/demo/README.md`](./apps/demo/README.md). Lint rule mapping:
+[`docs/linting.md`](./docs/linting.md).
 
 ## License
 

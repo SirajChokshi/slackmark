@@ -1561,7 +1561,7 @@ export function parseBlockKitData(
     try {
       value = JSON.parse(input) as unknown;
     } catch {
-      throw new BlockKitInvariantError("data: expected valid JSON", {
+      throw new BlockKitInvariantError("expected valid JSON", {
         code: "invalid_json",
         path: "data",
       });

@@ -83,14 +83,18 @@ export function SectionBlock({
             </div>
           )}
         </div>
-        {block.accessory === undefined ? null : (
+        {block.accessory === undefined ? null : block.accessory.type === "image" ? (
+          <div {...stylex.props(styles.accessory)}>
+            <ImageElement
+              element={block.accessory}
+              path={`${path}.accessory`}
+              variant="accessory"
+            />
+          </div>
+        ) : (
           <InteractiveElement
             blockId={block.block_id}
-            className={
-              block.accessory.type === "image"
-                ? stylex.props(styles.accessory, styles.accessoryImage).className
-                : stylex.props(styles.accessory).className
-            }
+            className={stylex.props(styles.accessory).className}
             element={block.accessory}
             path={`${path}.accessory`}
           />
@@ -177,13 +181,14 @@ export function ContextBlock({
         {block.elements.map((element, index) =>
           element.type === "image" ? (
             <ImageElement
-              className={stylex.props(styles.contextImage).className}
               element={element}
               key={`${element.type}-${String(index)}`}
               path={`${path}.elements[${String(index)}]`}
+              variant="context"
             />
           ) : (
             <Text
+              className={stylex.props(styles.contextText).className}
               key={`${element.type}-${String(index)}`}
               path={`${path}.elements[${String(index)}]`}
               text={element}
