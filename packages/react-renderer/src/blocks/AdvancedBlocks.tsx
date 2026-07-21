@@ -1,8 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
-import { useBlockKitContext } from "../context.js";
+import { BLOCK_TYPES, type BlockType } from "../constants.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
+import { discriminator, fallbackLabel } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -22,18 +23,18 @@ import type {
   TableCellData,
   TaskCardBlockData,
 } from "../types.js";
-import { assertBlockType } from "../validation.js";
 import {
   ContextBlock,
   DividerBlock,
   FileBlock,
   HeaderBlock,
   ImageBlock,
+  MarkdownBlock,
   RichTextBlock,
   SectionBlock,
   VideoBlock,
 } from "./BasicBlocks.js";
-import { ActionsBlock, InputBlock } from "./InteractiveBlocks.js";
+import { ActionsBlock, ContextActionsBlock, InputBlock } from "./InteractiveBlocks.js";
 
 const CHART_COLORS = [
   "#1d9bd1",
@@ -49,24 +50,6 @@ const CHART_COLORS = [
   "#a3023f",
   "#7c3085",
 ] as const;
-
-function useValidateBlock(
-  block: unknown,
-  type:
-    | "alert"
-    | "card"
-    | "carousel"
-    | "container"
-    | "data_table"
-    | "data_visualization"
-    | "plan"
-    | "table"
-    | "task_card",
-  path: string,
-): void {
-  const { surface } = useBlockKitContext();
-  assertBlockType(block, type, surface, path);
-}
 
 interface AdvancedFrameProps {
   readonly blockId?: string | undefined;
@@ -118,14 +101,20 @@ export function TableCell({
     header && styles.tableHeader,
     wrapped && styles.tableCellWrapped,
   );
-  const content =
-    cell.type === "rich_text" ? (
-      <RichText block={cell} path={path} />
-    ) : cell.type === "raw_number" ? (
-      (cell.text ?? String(cell.value))
-    ) : (
-      cell.text
-    );
+  let content: ReactNode;
+  switch (cell.type) {
+    case "rich_text":
+      content = <RichText block={cell} path={path} />;
+      break;
+    case "raw_number":
+      content = cell.text ?? String(cell.value);
+      break;
+    case "raw_text":
+      content = cell.text;
+      break;
+    default:
+      content = fallbackLabel(cell, "table cell");
+  }
   return header ? (
     <th
       {...sx}
@@ -143,6 +132,7 @@ export function TableCell({
 }
 
 interface TableViewProps {
+  readonly caption?: string | undefined;
   readonly columnSettings?: TableBlockData["column_settings"];
   readonly header: boolean;
   readonly path: string;
@@ -151,6 +141,7 @@ interface TableViewProps {
 }
 
 function TableView({
+  caption,
   columnSettings,
   header,
   path,
@@ -160,6 +151,9 @@ function TableView({
   return (
     <div {...stylex.props(styles.tableScroller)}>
       <table {...stylex.props(styles.table)}>
+        {caption === undefined ? null : (
+          <caption {...stylex.props(styles.visuallyHidden)}>{caption}</caption>
+        )}
         {header ? (
           <thead>
             <tr>
@@ -206,12 +200,11 @@ export function TableBlock({
   className,
   path = "block",
 }: BlockComponentProps<TableBlockData>): ReactElement {
-  useValidateBlock(block, "table", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView
         columnSettings={block.column_settings}
-        header={false}
+        header
         path={`${path}.rows`}
         rows={block.rows}
       />
@@ -224,8 +217,11 @@ export function DataTableBlock({
   className,
   path = "block",
 }: BlockComponentProps<DataTableBlockData>): ReactElement {
-  useValidateBlock(block, "data_table", path);
-  const pageSize = block.page_size ?? 5;
+  const requestedPageSize = block.page_size ?? 5;
+  const pageSize =
+    Number.isFinite(requestedPageSize) && requestedPageSize > 0
+      ? Math.max(1, Math.trunc(requestedPageSize))
+      : 5;
   const dataRows = block.rows.slice(1);
   const pageCount = Math.max(1, Math.ceil(dataRows.length / pageSize));
   const [page, setPage] = useState(0);
@@ -238,6 +234,7 @@ export function DataTableBlock({
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView
+        caption={block.caption}
         header
         path={`${path}.rows`}
         rowHeaderColumnIndex={block.row_header_column_index ?? 0}
@@ -270,7 +267,6 @@ export function DataTableBlock({
           </button>
         </div>
       )}
-      <span {...stylex.props(styles.visuallyHidden)}>{block.caption}</span>
     </AdvancedFrame>
   );
 }
@@ -390,11 +386,26 @@ function PieChart({
   readonly chart: PieChartData;
   readonly title: string;
 }): ReactElement {
-  const total = chart.segments.reduce((sum, segment) => sum + segment.value, 0);
+  const values = chart.segments.map((segment) =>
+    Number.isFinite(segment.value) ? Math.max(0, segment.value) : 0,
+  );
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (total <= 0) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        aria-label={`${title}: no chart data`}
+        data-empty-chart
+        role="img"
+      >
+        No chart data
+      </div>
+    );
+  }
   let cursor = 0;
-  const stops = chart.segments.map((segment, index) => {
+  const stops = chart.segments.map((_, index) => {
     const start = cursor;
-    cursor += (segment.value / total) * 100;
+    cursor += ((values[index] ?? 0) / total) * 100;
     const color = CHART_COLORS[index % CHART_COLORS.length] ?? "#1d9bd1";
     return `${color} ${String(start)}% ${String(cursor)}%`;
   });
@@ -414,9 +425,7 @@ function PieChart({
 export function DataVisualizationBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<DataVisualizationBlockData>): ReactElement {
-  useValidateBlock(block, "data_visualization", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.chart)}>
@@ -453,7 +462,6 @@ export function CardBlock({
   className,
   path = "block",
 }: BlockComponentProps<CardBlockData>): ReactElement {
-  useValidateBlock(block, "card", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.card)}>
@@ -530,7 +538,6 @@ export function CarouselBlock({
   className,
   path = "block",
 }: BlockComponentProps<CarouselBlockData>): ReactElement {
-  useValidateBlock(block, "carousel", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.carousel)}>
@@ -552,7 +559,6 @@ export function AlertBlock({
   className,
   path = "block",
 }: BlockComponentProps<AlertBlockData>): ReactElement {
-  useValidateBlock(block, "alert", path);
   const level = block.level ?? "default";
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
@@ -579,7 +585,6 @@ export function TaskCardBlock({
   className,
   path = "block",
 }: BlockComponentProps<TaskCardBlockData>): ReactElement {
-  useValidateBlock(block, "task_card", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.task)}>
@@ -626,7 +631,6 @@ export function PlanBlock({
   className,
   path = "block",
 }: BlockComponentProps<PlanBlockData>): ReactElement {
-  useValidateBlock(block, "plan", path);
   const tasks = block.tasks ?? [];
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
@@ -651,11 +655,37 @@ function ContainerChild({
   readonly block: ContainerBlockData["child_blocks"][number];
   readonly path: string;
 }): ReactElement {
+  const runtimeType = discriminator(block as unknown);
+  if (runtimeType === undefined || !BLOCK_TYPES.includes(runtimeType as BlockType)) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-block-type={runtimeType ?? "unknown"}
+        data-unhandled-block
+      >
+        {fallbackLabel(block, "Slack block")}
+      </div>
+    );
+  }
   switch (block.type) {
     case "actions":
       return <ActionsBlock block={block} path={path} />;
+    case "alert":
+      return <AlertBlock block={block} path={path} />;
+    case "card":
+      return <CardBlock block={block} path={path} />;
+    case "carousel":
+      return <CarouselBlock block={block} path={path} />;
+    case "container":
+      return <ContainerBlock block={block} path={path} />;
     case "context":
       return <ContextBlock block={block} path={path} />;
+    case "context_actions":
+      return <ContextActionsBlock block={block} path={path} />;
+    case "data_table":
+      return <DataTableBlock block={block} path={path} />;
+    case "data_visualization":
+      return <DataVisualizationBlock block={block} path={path} />;
     case "divider":
       return <DividerBlock block={block} path={path} />;
     case "file":
@@ -666,12 +696,18 @@ function ContainerChild({
       return <ImageBlock block={block} path={path} />;
     case "input":
       return <InputBlock block={block} path={path} />;
+    case "markdown":
+      return <MarkdownBlock block={block} path={path} />;
+    case "plan":
+      return <PlanBlock block={block} path={path} />;
     case "rich_text":
       return <RichTextBlock block={block} path={path} />;
     case "section":
       return <SectionBlock block={block} path={path} />;
     case "table":
       return <TableBlock block={block} path={path} />;
+    case "task_card":
+      return <TaskCardBlock block={block} path={path} />;
     case "video":
       return <VideoBlock block={block} path={path} />;
   }
@@ -754,7 +790,6 @@ export function ContainerBlock({
   className,
   path = "block",
 }: BlockComponentProps<ContainerBlockData>): ReactElement {
-  useValidateBlock(block, "container", path);
   return (
     <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
       {block.is_collapsible === true ? (

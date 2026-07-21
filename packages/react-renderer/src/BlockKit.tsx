@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 import { useMemo, type ReactElement } from "react";
 import { Block } from "./Block.js";
 import { BlockKitProvider } from "./context.js";
+import { BlockKitInvariantError } from "./errors.js";
+import { blockIdentifier, discriminator, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { darkTheme, lightTheme } from "./tokens.stylex.js";
 import type {
@@ -10,8 +12,34 @@ import type {
   BlockKitResolvers,
   BlockKitSurface,
   BlockKitTheme,
+  RenderableBlock,
 } from "./types.js";
-import { blocksOf, parseBlockKitData } from "./validation.js";
+
+interface RenderInput {
+  readonly blockListPath: string;
+  readonly blocks: readonly unknown[];
+}
+
+function parseRenderInput(input: BlockKitInput): RenderInput {
+  let value: unknown = input;
+  if (typeof input === "string") {
+    try {
+      value = JSON.parse(input) as unknown;
+    } catch {
+      throw new BlockKitInvariantError("data: expected valid JSON", {
+        code: "invalid_json",
+        path: "data",
+      });
+    }
+  }
+  if (Array.isArray(value)) {
+    return { blockListPath: "data", blocks: value };
+  }
+  if (isRecord(value) && Array.isArray(value["blocks"])) {
+    return { blockListPath: "data.blocks", blocks: value["blocks"] };
+  }
+  return { blockListPath: "data", blocks: [value] };
+}
 
 export interface BlockKitProps {
   readonly "aria-label"?: string | undefined;
@@ -32,9 +60,7 @@ export function BlockKit({
   surface = "message",
   theme = "light",
 }: BlockKitProps): ReactElement {
-  const parsed = useMemo(() => parseBlockKitData(data, surface), [data, surface]);
-  const blocks = blocksOf(parsed);
-  const blockListPath = Array.isArray(parsed) ? "data" : "data.blocks";
+  const parsed = useMemo(() => parseRenderInput(data), [data]);
   const sx = stylex.props(theme === "dark" ? darkTheme : lightTheme, styles.root);
 
   return (
@@ -48,11 +74,11 @@ export function BlockKit({
         data-theme={theme}
         role="article"
       >
-        {blocks.map((block, index) => (
+        {parsed.blocks.map((block, index) => (
           <Block
-            block={block}
-            key={`${block.type}-${block.block_id ?? String(index)}`}
-            path={`${blockListPath}[${String(index)}]`}
+            block={block as RenderableBlock}
+            key={`${discriminator(block) ?? "unknown"}-${blockIdentifier(block) ?? String(index)}`}
+            path={`${parsed.blockListPath}[${String(index)}]`}
           />
         ))}
       </div>

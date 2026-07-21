@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { assertNever } from "./assert-never.js";
 import {
@@ -23,15 +24,33 @@ import {
   VideoBlock,
 } from "./blocks/BasicBlocks.js";
 import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
-import { useBlockKitContext } from "./context.js";
+import { BLOCK_TYPES, type BlockType } from "./constants.js";
+import { discriminator, fallbackLabel } from "./runtime.js";
+import { joinClassNames, styles } from "./styles.js";
 import type { BlockComponentProps, RenderableBlock } from "./types.js";
-import { assertRenderableBlock } from "./validation.js";
 
 export type BlockProps = BlockComponentProps<RenderableBlock>;
 
+function isKnownBlockType(value: string | undefined): value is BlockType {
+  return value !== undefined && BLOCK_TYPES.includes(value as BlockType);
+}
+
 export function Block({ block, className, path = "block" }: BlockProps): ReactElement {
-  const { surface } = useBlockKitContext();
-  assertRenderableBlock(block, surface, path);
+  const runtimeType = discriminator(block as unknown);
+  if (!isKnownBlockType(runtimeType)) {
+    const sx = stylex.props(styles.block, styles.unhandled);
+    return (
+      <div
+        {...sx}
+        className={joinClassNames(sx.className, className)}
+        data-block-type={runtimeType ?? "unknown"}
+        data-unhandled-block
+        role="note"
+      >
+        {fallbackLabel(block, "Slack block")}
+      </div>
+    );
+  }
 
   switch (block.type) {
     case "actions":

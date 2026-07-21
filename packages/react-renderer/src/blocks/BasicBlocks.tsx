@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
-import { useBlockKitContext } from "../context.js";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -19,7 +18,6 @@ import type {
   SectionBlockData,
   VideoBlockData,
 } from "../types.js";
-import { assertBlockType } from "../validation.js";
 
 interface FrameProps {
   readonly blockId?: string | undefined;
@@ -42,30 +40,11 @@ function Frame({ blockId, blockType, children, className }: FrameProps): ReactEl
   );
 }
 
-function useValidateBlock(
-  block: unknown,
-  type:
-    | "context"
-    | "divider"
-    | "file"
-    | "header"
-    | "image"
-    | "markdown"
-    | "rich_text"
-    | "section"
-    | "video",
-  path: string,
-): void {
-  const { surface } = useBlockKitContext();
-  assertBlockType(block, type, surface, path);
-}
-
 export function SectionBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<SectionBlockData>): ReactElement {
-  useValidateBlock(block, "section", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.section)}>
@@ -103,10 +82,8 @@ export function SectionBlock({
 export function HeaderBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<HeaderBlockData>): ReactElement {
-  useValidateBlock(block, "header", path);
-  const level = block.level ?? 1;
+  const level = Math.min(4, Math.max(1, Math.trunc(block.level ?? 1)));
   const content = block.text.text;
   const headingStyles = stylex.props(
     styles.heading,
@@ -135,9 +112,7 @@ export function HeaderBlock({
 export function DividerBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<DividerBlockData>): ReactElement {
-  useValidateBlock(block, "divider", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <hr {...stylex.props(styles.divider)} />
@@ -150,7 +125,6 @@ export function ImageBlock({
   className,
   path = "block",
 }: BlockComponentProps<ImageBlockData>): ReactElement {
-  useValidateBlock(block, "image", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <ImageElement element={block} path={path} />
@@ -170,7 +144,6 @@ export function ContextBlock({
   className,
   path = "block",
 }: BlockComponentProps<ContextBlockData>): ReactElement {
-  useValidateBlock(block, "context", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.context)}>
@@ -200,7 +173,6 @@ export function RichTextBlock({
   className,
   path = "block",
 }: BlockComponentProps<RichTextBlockData>): ReactElement {
-  useValidateBlock(block, "rich_text", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <RichText block={block} path={path} />
@@ -211,9 +183,7 @@ export function RichTextBlock({
 export function MarkdownBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<MarkdownBlockData>): ReactElement {
-  useValidateBlock(block, "markdown", path);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <Markdown markdown={block.text} />
@@ -221,12 +191,7 @@ export function MarkdownBlock({
   );
 }
 
-export function FileBlock({
-  block,
-  className,
-  path = "block",
-}: BlockComponentProps<FileBlockData>): ReactElement {
-  useValidateBlock(block, "file", path);
+export function FileBlock({ block, className }: BlockComponentProps<FileBlockData>): ReactElement {
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.file)}>
@@ -243,9 +208,7 @@ export function FileBlock({
 export function VideoBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<VideoBlockData>): ReactElement {
-  useValidateBlock(block, "video", path);
   const href = safeHref(block.title_url ?? block.video_url);
   const content: ReactNode = (
     <>
