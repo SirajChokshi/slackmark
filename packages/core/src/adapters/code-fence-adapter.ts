@@ -3,6 +3,7 @@ import type { Code, RootContent } from "mdast";
 import type { Block, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 
+import { preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -47,15 +48,5 @@ function preformatted(code: Code, withLang: boolean): RichTextBlock {
     withLang && code.lang !== null && code.lang !== undefined && code.lang.length > 0
       ? code.lang.toLowerCase()
       : undefined;
-  return {
-    type: "rich_text",
-    elements: [
-      {
-        type: "rich_text_preformatted",
-        elements: [{ type: "text", text: code.value.length > 0 ? code.value : " " }],
-        border: 0,
-        language,
-      },
-    ],
-  };
+  return preformattedRichText(code.value, language);
 }

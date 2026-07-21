@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import { assertNever } from "../assert-never.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
 import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
@@ -13,7 +12,6 @@ import type {
   CardBlockData,
   CarouselBlockData,
   CartesianChartData,
-  ContainerBlockData,
   DataTableBlockData,
   DataVisualizationBlockData,
   PlanBlockData,
@@ -22,17 +20,7 @@ import type {
   TableCellData,
   TaskCardBlockData,
 } from "../types.js";
-import {
-  ContextBlock,
-  DividerBlock,
-  FileBlock,
-  HeaderBlock,
-  ImageBlock,
-  RichTextBlock,
-  SectionBlock,
-  VideoBlock,
-} from "./BasicBlocks.js";
-import { ActionsBlock, InputBlock } from "./InteractiveBlocks.js";
+import { Frame } from "./BasicBlocks.js";
 
 const CHART_COLORS = [
   "#1d9bd1",
@@ -48,32 +36,6 @@ const CHART_COLORS = [
   "#a3023f",
   "#7c3085",
 ] as const;
-
-interface AdvancedFrameProps {
-  readonly blockId?: string | undefined;
-  readonly blockType: string;
-  readonly children: ReactNode;
-  readonly className?: string | undefined;
-}
-
-function AdvancedFrame({
-  blockId,
-  blockType,
-  children,
-  className,
-}: AdvancedFrameProps): ReactElement {
-  const sx = stylex.props(styles.block);
-  return (
-    <div
-      {...sx}
-      className={joinClassNames(sx.className, className)}
-      data-block-id={blockId}
-      data-block-type={blockType}
-    >
-      {children}
-    </div>
-  );
-}
 
 export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
@@ -209,9 +171,9 @@ export function TableBlock({
 }: BlockComponentProps<TableBlockData>): ReactElement {
   const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView columnSettings={block.column_settings} header path={`${path}.rows`} rows={rows} />
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -236,7 +198,7 @@ export function DataTableBlock({
   ];
 
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView
         caption={typeof block.caption === "string" ? block.caption : undefined}
         header
@@ -271,7 +233,7 @@ export function DataTableBlock({
           </button>
         </div>
       )}
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -522,7 +484,7 @@ export function DataVisualizationBlock({
     legendLabels = [];
   }
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.chart)}>
         <strong>{title}</strong>
         {content}
@@ -541,7 +503,7 @@ export function DataVisualizationBlock({
           ))}
         </div>
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -552,7 +514,7 @@ export function CardBlock({
 }: BlockComponentProps<CardBlockData>): ReactElement {
   const actions = Array.isArray(block.actions) ? block.actions : undefined;
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.card)}>
         {block.hero_image === undefined ? null : (
           <ImageElement element={block.hero_image} path={`${path}.hero_image`} variant="cardHero" />
@@ -614,7 +576,7 @@ export function CardBlock({
           </div>
         )}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -629,7 +591,7 @@ export function CarouselBlock({
 }: BlockComponentProps<CarouselBlockData>): ReactElement {
   const elements: unknown = block.elements;
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.carousel)}>
         {Array.isArray(elements)
           ? elements.map((card, index) =>
@@ -652,7 +614,7 @@ export function CarouselBlock({
             )
           : null}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -663,7 +625,7 @@ export function AlertBlock({
 }: BlockComponentProps<AlertBlockData>): ReactElement {
   const level = block.level ?? "default";
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div
         {...stylex.props(
           styles.alert,
@@ -678,7 +640,7 @@ export function AlertBlock({
         </span>
         <Text path={`${path}.text`} text={block.text} />
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -691,7 +653,7 @@ export function TaskCardBlock({
   const status = typeof block.status === "string" ? block.status : "unknown";
   const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "task");
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.task)}>
         <div {...stylex.props(styles.taskHeading)}>
           <span aria-hidden="true">
@@ -741,7 +703,7 @@ export function TaskCardBlock({
           </div>
         ) : null}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -757,7 +719,7 @@ export function PlanBlock({
   const tasks: unknown = block.tasks;
   const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "plan");
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.plan)}>
         <strong>{title}</strong>
         {Array.isArray(tasks)
@@ -782,195 +744,6 @@ export function PlanBlock({
             )
           : null}
       </div>
-    </AdvancedFrame>
-  );
-}
-
-const CONTAINER_CHILD_TYPES = {
-  actions: true,
-  context: true,
-  divider: true,
-  file: true,
-  header: true,
-  image: true,
-  input: true,
-  rich_text: true,
-  section: true,
-  table: true,
-  video: true,
-} as const satisfies Readonly<Record<ContainerBlockData["child_blocks"][number]["type"], true>>;
-
-function isContainerChildBlock(
-  value: unknown,
-): value is ContainerBlockData["child_blocks"][number] {
-  const type = discriminator(value);
-  return type !== undefined && type in CONTAINER_CHILD_TYPES;
-}
-
-function ContainerChild({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData["child_blocks"][number];
-  readonly path: string;
-}): ReactElement {
-  const runtimeType = discriminator(block);
-  if (runtimeType === undefined || !(runtimeType in CONTAINER_CHILD_TYPES)) {
-    return (
-      <div
-        {...stylex.props(styles.unhandled)}
-        data-block-type={runtimeType ?? "unknown"}
-        data-unhandled-block
-      >
-        {fallbackLabel(block, "Slack block")}
-      </div>
-    );
-  }
-  switch (block.type) {
-    case "actions":
-      return <ActionsBlock block={block} path={path} />;
-    case "context":
-      return <ContextBlock block={block} path={path} />;
-    case "divider":
-      return <DividerBlock block={block} path={path} />;
-    case "file":
-      return <FileBlock block={block} path={path} />;
-    case "header":
-      return <HeaderBlock block={block} path={path} />;
-    case "image":
-      return <ImageBlock block={block} path={path} />;
-    case "input":
-      return <InputBlock block={block} path={path} />;
-    case "rich_text":
-      return <RichTextBlock block={block} path={path} />;
-    case "section":
-      return <SectionBlock block={block} path={path} />;
-    case "table":
-      return <TableBlock block={block} path={path} />;
-    case "video":
-      return <VideoBlock block={block} path={path} />;
-  }
-  return assertNever(block);
-}
-
-function ContainerHeaderContents({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData;
-  readonly path: string;
-}): ReactElement {
-  const title: unknown = block.title;
-  const subtitle: unknown = block.subtitle;
-  return (
-    <>
-      {block.icon === undefined ? null : (
-        <ImageElement element={block.icon} path={`${path}.icon`} variant="cardIcon" />
-      )}
-      <div>
-        {block.rich_text_title === undefined ? (
-          block.title === undefined ? null : (
-            <strong>
-              {isRecord(title) && typeof title["text"] === "string"
-                ? title["text"]
-                : fallbackLabel(title, "container title")}
-            </strong>
-          )
-        ) : (
-          <RichText block={block.rich_text_title} path={`${path}.rich_text_title`} />
-        )}
-        {block.subtitle === undefined ? null : (
-          <div {...stylex.props(styles.smallText)}>
-            {isRecord(subtitle) && typeof subtitle["text"] === "string"
-              ? subtitle["text"]
-              : fallbackLabel(subtitle, "container subtitle")}
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-
-function ContainerBody({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData;
-  readonly path: string;
-}): ReactElement {
-  const children: unknown = block.child_blocks;
-  return (
-    <div {...stylex.props(styles.containerBody)}>
-      {Array.isArray(children)
-        ? children.map((child, index) =>
-            isContainerChildBlock(child) ? (
-              <ContainerChild
-                block={child}
-                key={`${discriminator(child) ?? "unknown"}-${
-                  blockIdentifier(child) ?? "block"
-                }-${String(index)}`}
-                path={`${path}.child_blocks[${String(index)}]`}
-              />
-            ) : (
-              <div
-                {...stylex.props(styles.unhandled)}
-                data-block-type={discriminator(child) ?? "unknown"}
-                data-unhandled-block
-                key={`unknown-${String(index)}`}
-              >
-                {fallbackLabel(child, "Slack block")}
-              </div>
-            ),
-          )
-        : null}
-    </div>
-  );
-}
-
-function ContainerHeader({
-  block,
-  path,
-}: {
-  readonly block: ContainerBlockData;
-  readonly path: string;
-}): ReactElement {
-  return (
-    <div
-      {...stylex.props(
-        styles.containerHeader,
-        block.has_header_divider === true && styles.containerHeaderDivider,
-      )}
-    >
-      <ContainerHeaderContents block={block} path={path} />
-    </div>
-  );
-}
-
-export function ContainerBlock({
-  block,
-  className,
-  path = "block",
-}: BlockComponentProps<ContainerBlockData>): ReactElement {
-  return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
-      {block.is_collapsible === true ? (
-        <details {...stylex.props(styles.container)} open={block.default_collapsed !== true}>
-          <summary
-            {...stylex.props(
-              styles.containerHeader,
-              block.has_header_divider === true && styles.containerHeaderDivider,
-            )}
-          >
-            <ContainerHeaderContents block={block} path={path} />
-          </summary>
-          <ContainerBody block={block} path={path} />
-        </details>
-      ) : (
-        <div {...stylex.props(styles.container)}>
-          <ContainerHeader block={block} path={path} />
-          <ContainerBody block={block} path={path} />
-        </div>
-      )}
-    </AdvancedFrame>
+    </Frame>
   );
 }

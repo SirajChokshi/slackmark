@@ -5,9 +5,9 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 import { HEADER_LEVEL_MAX, HEADER_TEXT_MAX_CHARS } from "../constants.js";
 
 import {
-  clampImageText,
   countHoistableImages,
   emitPhrasing,
+  hoistedImageBlock,
   phrasingNeedsMentionResolution,
   phrasingToPlain,
 } from "./inline.js";
@@ -164,15 +164,7 @@ function emitRichHeading(
     return blocks;
   }
   for (const h of inline.hoistedImages) {
-    blocks.push({
-      type: "image",
-      image_url: h.url,
-      alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", ctx, "alt_text"),
-      title:
-        h.title !== undefined && h.title.length > 0
-          ? { type: "plain_text", text: clampImageText(h.title, ctx, "title") }
-          : undefined,
-    });
+    blocks.push(hoistedImageBlock(h, ctx));
   }
   return blocks;
 }

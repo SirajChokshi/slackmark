@@ -5,8 +5,6 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 import type { CapabilityFlag } from "../capabilities/capabilities.js";
 import type { BudgetClaim } from "../types.js";
 
-export type { BudgetClaim };
-
 /**
  * Ordered emission candidate for an adapter.
  */

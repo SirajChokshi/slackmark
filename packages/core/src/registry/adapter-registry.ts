@@ -4,7 +4,6 @@ import type { NodeAdapter } from "../adapters/node-adapter.js";
 import type { Block } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import type { CapabilityFlag } from "../capabilities/capabilities.js";
-import type { BudgetClaim } from "../types.js";
 
 /**
  * First-matching adapter wins; candidates tried in order with capability/budget gates.
@@ -29,7 +28,7 @@ export class AdapterRegistry {
           continue;
         }
         const beforeClaim = ctx.budget.snapshot();
-        if (!tryClaim(candidate.budget, ctx)) {
+        if (!ctx.budget.tryReserveClaim(candidate.budget)) {
           budgetBlocked = true;
           continue;
         }
@@ -83,8 +82,4 @@ function capabilitiesAllow(
     }
   }
   return true;
-}
-
-function tryClaim(claim: BudgetClaim | undefined, ctx: ConversionContext): boolean {
-  return ctx.budget.tryReserveClaim(claim);
 }

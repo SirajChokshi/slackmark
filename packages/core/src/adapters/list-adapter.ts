@@ -5,7 +5,12 @@ import type { Block, RichTextBlock, RichTextList, RichTextSection } from "../blo
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
-import { clampImageText, countHoistableImages, emitPhrasing } from "./inline.js";
+import {
+  countHoistableImages,
+  emitPhrasing,
+  hoistedImageBlock,
+  type HoistedImage,
+} from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -61,15 +66,7 @@ function emitListBlocks(
     return blocks;
   }
   for (const h of hoistedImages) {
-    blocks.push({
-      type: "image",
-      image_url: h.url,
-      alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", emitCtx, "alt_text"),
-      title:
-        h.title !== undefined && h.title.length > 0
-          ? { type: "plain_text", text: clampImageText(h.title, emitCtx, "title") }
-          : undefined,
-    });
+    blocks.push(hoistedImageBlock(h, emitCtx));
   }
   return blocks;
 }
@@ -78,17 +75,10 @@ export function isTaskList(list: List): boolean {
   return list.children.some((item) => item.checked === true || item.checked === false);
 }
 
-type HoistedImage = {
-  readonly url: string;
-  readonly alt: string;
-  readonly title: string | undefined;
-};
-
 function countHoistableImagesInList(list: List, ctx: ConversionContext): number {
   let count = 0;
   for (const item of list.children) {
-    const phrasing = collectListItemPhrasing(item).phrasing;
-    count += countHoistableImages(phrasing, ctx);
+    count += countHoistableImages(collectListItemPhrasing(item), ctx);
     for (const child of item.children) {
       if (child.type === "list") {
         count += countHoistableImagesInList(child, ctx);
@@ -147,12 +137,9 @@ function emitListTree(
   return { elements: [primary, ...nested], hoistedImages };
 }
 
-function collectListItemPhrasing(item: ListItem): {
-  phrasing: PhrasingContent[];
-  childLists: List[];
-} {
+/** Phrasing content of a list item for hoist counting — no degradations emitted. */
+function collectListItemPhrasing(item: ListItem): PhrasingContent[] {
   const phrasing: PhrasingContent[] = [];
-  const childLists: List[] = [];
   let sawBlock = false;
 
   for (const child of item.children) {
@@ -162,13 +149,11 @@ function collectListItemPhrasing(item: ListItem): {
       }
       phrasing.push(...child.children);
       sawBlock = true;
-    } else if (child.type === "list") {
-      childLists.push(child);
-    } else {
+    } else if (child.type !== "list") {
       sawBlock = true;
     }
   }
-  return { phrasing, childLists };
+  return phrasing;
 }
 
 function emitListItem(

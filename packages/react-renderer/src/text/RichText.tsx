@@ -172,12 +172,22 @@ function referenceLabel(element: RichTextReferenceElementData): string {
   );
 }
 
-interface KnownInlineElementProps {
-  readonly element: RichTextInlineElementData;
+interface InlineElementProps {
+  readonly element: unknown;
 }
 
-function KnownInlineElement({ element }: KnownInlineElementProps): ReactNode {
+function InlineElement({ element }: InlineElementProps): ReactNode {
   const { resolvers } = useBlockKitContext();
+  if (!isKnownInlineElement(element)) {
+    return (
+      <span
+        {...stylex.props(styles.reference)}
+        data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
+      >
+        {fallbackLabel(element, "rich text element")}
+      </span>
+    );
+  }
   const richStyle = inlineStyle(element);
 
   switch (element.type) {
@@ -288,24 +298,6 @@ function KnownInlineElement({ element }: KnownInlineElementProps): ReactNode {
   return assertNever(element);
 }
 
-interface InlineElementProps {
-  readonly element: unknown;
-}
-
-function InlineElement({ element }: InlineElementProps): ReactNode {
-  if (!isKnownInlineElement(element)) {
-    return (
-      <span
-        {...stylex.props(styles.reference)}
-        data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
-      >
-        {fallbackLabel(element, "rich text element")}
-      </span>
-    );
-  }
-  return <KnownInlineElement element={element} />;
-}
-
 interface RichContainerProps {
   readonly element: unknown;
   readonly path: string;
@@ -355,13 +347,17 @@ function listMarkerStyle(listStyle: "bullet" | "ordered", indent: number): style
       : styles.listBullet;
 }
 
-function KnownRichContainer({
-  element,
-  path,
-}: {
-  readonly element: RichTextBlockElementData;
-  readonly path: string;
-}): ReactElement {
+function RichContainer({ element, path }: RichContainerProps): ReactElement {
+  if (!isKnownContainerElement(element)) {
+    return (
+      <div
+        {...stylex.props(styles.unhandled)}
+        data-unhandled-rich-text-container={discriminator(element) ?? "unknown"}
+      >
+        {fallbackLabel(element, "rich text container")}
+      </div>
+    );
+  }
   switch (element.type) {
     case "rich_text_section":
       return (
@@ -447,20 +443,6 @@ function KnownRichContainer({
     }
   }
   return assertNever(element);
-}
-
-function RichContainer({ element, path }: RichContainerProps): ReactElement {
-  if (!isKnownContainerElement(element)) {
-    return (
-      <div
-        {...stylex.props(styles.unhandled)}
-        data-unhandled-rich-text-container={discriminator(element) ?? "unknown"}
-      >
-        {fallbackLabel(element, "rich text container")}
-      </div>
-    );
-  }
-  return <KnownRichContainer element={element} path={path} />;
 }
 
 export interface RichTextProps {

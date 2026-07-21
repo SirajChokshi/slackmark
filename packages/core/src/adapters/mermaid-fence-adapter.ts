@@ -19,7 +19,7 @@ import type {
   SlackUploader,
 } from "../types.js";
 
-import { clampImageText, truncateLabel } from "./inline.js";
+import { clampImageText, preformattedRichText, truncateLabel } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 export interface MermaidFenceAdapterDeps {
@@ -346,15 +346,5 @@ function preformattedMermaid(source: string, ctx: ConversionContext): RichTextBl
       path: ctx.path,
     });
   }
-  return {
-    type: "rich_text",
-    elements: [
-      {
-        type: "rich_text_preformatted",
-        elements: [{ type: "text", text: source.length > 0 ? source : " " }],
-        border: 0,
-        language: withLang ? "mermaid" : undefined,
-      },
-    ],
-  };
+  return preformattedRichText(source, withLang ? "mermaid" : undefined);
 }

@@ -2,9 +2,15 @@ import type { Paragraph, RootContent } from "mdast";
 
 import type { Block, ImageBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { SECTION_TEXT_MAX_CHARS } from "../constants.js";
 
-import { clampImageText, countHoistableImages, emitPhrasing, isPublicImageUrl } from "./inline.js";
+import {
+  clampImageText,
+  clampSectionText,
+  countHoistableImages,
+  emitPhrasing,
+  hoistedImageBlock,
+  isPublicImageUrl,
+} from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
@@ -89,7 +95,7 @@ function emitParagraph(
         type: "section",
         text: {
           type: "mrkdwn",
-          text: clampSectionText(linkText, emitCtx),
+          text: clampSectionText(linkText, emitCtx, "section"),
         },
       },
     ];
@@ -111,29 +117,7 @@ function emitParagraph(
     return blocks;
   }
   for (const h of inline.hoistedImages) {
-    blocks.push({
-      type: "image",
-      image_url: h.url,
-      alt_text: clampImageText(h.alt.length > 0 ? h.alt : "image", emitCtx, "alt_text"),
-      title:
-        h.title !== undefined && h.title.length > 0
-          ? { type: "plain_text", text: clampImageText(h.title, emitCtx, "title") }
-          : undefined,
-    });
+    blocks.push(hoistedImageBlock(h, emitCtx));
   }
   return blocks;
-}
-
-function clampSectionText(text: string, ctx: ConversionContext): string {
-  if (text.length <= SECTION_TEXT_MAX_CHARS) {
-    return text;
-  }
-  ctx.degradations.add({
-    nodeType: "section",
-    from: `${String(text.length)} chars`,
-    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
-    reason: "Section text truncated to 3000 chars",
-    path: ctx.path,
-  });
-  return text.slice(0, SECTION_TEXT_MAX_CHARS);
 }

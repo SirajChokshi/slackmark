@@ -19,7 +19,6 @@ import type {
   BudgetClaim,
   ConversionMessage,
   DegradationCollector,
-  OverflowMode,
   PlainTextRenderer,
 } from "../types.js";
 import { OverflowMode as Overflow } from "../types.js";
@@ -44,10 +43,9 @@ export class MessageAssembler {
     footnoteBlocks: ReadonlyArray<Block>,
   ): ReadonlyArray<ConversionMessage> {
     const coalesced = coalesceRichText(blocks);
-    const overflow: OverflowMode = ctx.config.overflow;
 
-    if (overflow === Overflow.Split) {
-      return this.splitMessages([...coalesced, ...footnoteBlocks], ctx, overflow);
+    if (ctx.config.overflow === Overflow.Split) {
+      return this.splitMessages([...coalesced, ...footnoteBlocks], ctx);
     }
 
     // Degrade: reserve trailing slots for footnotes so they are not sliced off.
@@ -86,20 +84,7 @@ export class MessageAssembler {
   private splitMessages(
     blocks: ReadonlyArray<Block>,
     ctx: ConversionContext,
-    overflow: OverflowMode,
   ): ReadonlyArray<ConversionMessage> {
-    if (overflow !== Overflow.Split && blocks.length > MAX_BLOCKS_PER_MESSAGE) {
-      ctx.degradations.add({
-        nodeType: "message",
-        from: `${String(blocks.length)} blocks`,
-        to: "truncated",
-        reason: "Content exceeds 50 blocks; overflow is not split",
-        path: ctx.path,
-      });
-      const clipped = blocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
-      return [this.toMessage(clipped, ctx)];
-    }
-
     const messages: ConversionMessage[] = [];
     let current: Block[] = [];
     let ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
