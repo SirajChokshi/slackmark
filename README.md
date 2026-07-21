@@ -5,7 +5,7 @@ Slackmark is the Markdown dialect this suite understands: CommonMark → GFM + e
 mentions to GFM. The `slackmark` compiler emits Slack Block Kit JSON.
 
 This repo also includes `react-blockkit`: React components that render Slack
-Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs and writing tests around how different content fits.
+Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs by faithfully visualizing message templates and generative content.
 
 ## Packages
 
