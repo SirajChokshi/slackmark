@@ -59,15 +59,15 @@ export function Preview() {
 }
 ```
 
-`data` may also be a JSON string. It is parsed and validated before any block
-renders:
+`data` may also be a JSON string. It is parsed before blocks render:
 
 ```tsx
 <BlockKit data={jsonFromEditor} />
 ```
 
-Invalid JSON or illegal Block Kit throws `BlockKitInvariantError` with a stable
-`code` and JSON `path`.
+Malformed JSON throws `BlockKitInvariantError` with a stable `code` and JSON
+`path`. Valid JSON with future or unusual block shapes renders a visible,
+human-readable fallback instead of crashing or silently dropping content.
 
 ## Compose individual blocks
 
@@ -101,7 +101,8 @@ export function ComposedPreview() {
 }
 ```
 
-Standalone components run the same invariant guards as `<BlockKit />`.
+Standalone components use the same tolerant rendering behavior as
+`<BlockKit />`.
 
 ## Themes and surfaces
 
@@ -135,7 +136,10 @@ Resolvers may return any React node.
 
 ## Runtime guarantees
 
-Validation includes:
+Rendering is total for valid block-shaped JSON: unknown blocks and elements,
+empty collections, and out-of-range presentation values degrade to bounded,
+visible output. Use the explicit validation API when strict Slack acceptance
+checks are required. Strict validation includes:
 
 - message/view block limits and duplicate `block_id` detection
 - required fields, discriminators, lengths, and per-block element limits
@@ -158,6 +162,9 @@ import {
 assertBlockKitData(unknownPayload, "message");
 const typed = parseBlockKitData(json, "message");
 ```
+
+The audited before/after inventory is in
+[`docs/coverage-matrix.md`](./docs/coverage-matrix.md).
 
 ## Type source
 
