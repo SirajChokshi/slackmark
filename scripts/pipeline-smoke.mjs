@@ -7,7 +7,7 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -68,7 +68,9 @@ async function assertCoreBuilt() {
 }
 
 async function loadCore() {
-  return import(CORE_DIST);
+  // Windows absolute paths (C:\...) are not valid ESM specifiers — dynamic
+  // import needs a file:// URL there; harmless everywhere else.
+  return import(pathToFileURL(CORE_DIST).href);
 }
 
 async function loadFixtures() {
