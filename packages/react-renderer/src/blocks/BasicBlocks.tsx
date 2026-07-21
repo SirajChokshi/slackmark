@@ -26,7 +26,8 @@ interface FrameProps {
   readonly className?: string | undefined;
 }
 
-function Frame({ blockId, blockType, children, className }: FrameProps): ReactElement {
+/** Shared per-block wrapper (data attributes + base style); internal to blocks/. */
+export function Frame({ blockId, blockType, children, className }: FrameProps): ReactElement {
   const sx = stylex.props(styles.block);
   return (
     <div

@@ -25,10 +25,8 @@ type StyleKey =
   | "carousel"
   | "carouselCard"
   | "chart"
-  | "chartBar"
   | "chartLegend"
   | "chartLegendItem"
-  | "chartPlot"
   | "choice"
   | "choiceGroup"
   | "colorSwatch"
@@ -617,19 +615,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space3,
     paddingBlock: tokens.space4,
     paddingInline: tokens.space4,
-  },
-  chartPlot: {
-    alignItems: "flex-end",
-    display: "flex",
-    gap: tokens.space2,
-    height: "180px",
-  },
-  chartBar: {
-    backgroundColor: tokens.info,
-    borderStartEndRadius: tokens.radiusSmall,
-    borderStartStartRadius: tokens.radiusSmall,
-    flexGrow: 1,
-    minHeight: "2px",
   },
   chartLegend: {
     display: "flex",

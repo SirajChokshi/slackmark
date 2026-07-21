@@ -27,6 +27,7 @@ import {
   ContextBlock,
   DividerBlock,
   FileBlock,
+  Frame,
   HeaderBlock,
   ImageBlock,
   MarkdownBlock,
@@ -50,32 +51,6 @@ const CHART_COLORS = [
   "#a3023f",
   "#7c3085",
 ] as const;
-
-interface AdvancedFrameProps {
-  readonly blockId?: string | undefined;
-  readonly blockType: string;
-  readonly children: ReactNode;
-  readonly className?: string | undefined;
-}
-
-function AdvancedFrame({
-  blockId,
-  blockType,
-  children,
-  className,
-}: AdvancedFrameProps): ReactElement {
-  const sx = stylex.props(styles.block);
-  return (
-    <div
-      {...sx}
-      className={joinClassNames(sx.className, className)}
-      data-block-id={blockId}
-      data-block-type={blockType}
-    >
-      {children}
-    </div>
-  );
-}
 
 export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
@@ -201,14 +176,14 @@ export function TableBlock({
   path = "block",
 }: BlockComponentProps<TableBlockData>): ReactElement {
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView
         columnSettings={block.column_settings}
         header
         path={`${path}.rows`}
         rows={block.rows}
       />
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -232,7 +207,7 @@ export function DataTableBlock({
   ];
 
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <TableView
         caption={block.caption}
         header
@@ -267,7 +242,7 @@ export function DataTableBlock({
           </button>
         </div>
       )}
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -427,7 +402,7 @@ export function DataVisualizationBlock({
   className,
 }: BlockComponentProps<DataVisualizationBlockData>): ReactElement {
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.chart)}>
         <strong>{block.title}</strong>
         {block.chart.type === "pie" ? (
@@ -453,7 +428,7 @@ export function DataVisualizationBlock({
           ))}
         </div>
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -463,7 +438,7 @@ export function CardBlock({
   path = "block",
 }: BlockComponentProps<CardBlockData>): ReactElement {
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.card)}>
         {block.hero_image === undefined ? null : (
           <ImageElement
@@ -529,7 +504,7 @@ export function CardBlock({
           </div>
         )}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -539,7 +514,7 @@ export function CarouselBlock({
   path = "block",
 }: BlockComponentProps<CarouselBlockData>): ReactElement {
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.carousel)}>
         {block.elements.map((card, index) => (
           <CardBlock
@@ -550,7 +525,7 @@ export function CarouselBlock({
           />
         ))}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -561,7 +536,7 @@ export function AlertBlock({
 }: BlockComponentProps<AlertBlockData>): ReactElement {
   const level = block.level ?? "default";
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div
         {...stylex.props(
           styles.alert,
@@ -576,7 +551,7 @@ export function AlertBlock({
         </span>
         <Text path={`${path}.text`} text={block.text} />
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -586,7 +561,7 @@ export function TaskCardBlock({
   path = "block",
 }: BlockComponentProps<TaskCardBlockData>): ReactElement {
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.task)}>
         <div {...stylex.props(styles.taskHeading)}>
           <span aria-hidden="true">
@@ -622,7 +597,7 @@ export function TaskCardBlock({
           </div>
         )}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -633,7 +608,7 @@ export function PlanBlock({
 }: BlockComponentProps<PlanBlockData>): ReactElement {
   const tasks = block.tasks ?? [];
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.plan)}>
         <strong>{block.title}</strong>
         {tasks.map((task, index) => (
@@ -644,7 +619,7 @@ export function PlanBlock({
           />
         ))}
       </div>
-    </AdvancedFrame>
+    </Frame>
   );
 }
 
@@ -791,7 +766,7 @@ export function ContainerBlock({
   path = "block",
 }: BlockComponentProps<ContainerBlockData>): ReactElement {
   return (
-    <AdvancedFrame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       {block.is_collapsible === true ? (
         <details {...stylex.props(styles.container)} open={block.default_collapsed !== true}>
           <summary
@@ -810,6 +785,6 @@ export function ContainerBlock({
           <ContainerBody block={block} path={path} />
         </div>
       )}
-    </AdvancedFrame>
+    </Frame>
   );
 }
