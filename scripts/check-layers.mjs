@@ -19,6 +19,7 @@ const LAYER = {
   adapters: 4,
   mermaid: 4,
   parsers: 4,
+  renderers: 4,
   registry: 5,
   assemble: 6,
   validate: 6,
@@ -30,12 +31,19 @@ const IMPORT_RE = /(?:import|export)\s+(?:type\s+)?(?:[^'";]+?\s+from\s+)?["'](\
 
 function layerOf(file) {
   const rel = path.relative(SRC, file).replaceAll("\\", "/");
-  if (rel === "index.ts") return LAYER.index;
+  if (rel === "index.ts" || rel === "renderers.ts") {
+    return LAYER.index;
+  }
   const top = rel.split("/")[0];
   // Shared non-layered modules:
   // - constants/errors/assert-never: foundation (no upward imports)
   // - types.ts: API types that import blocks + capabilities → budget layer
-  if (rel === "constants.ts" || rel === "errors.ts" || rel === "assert-never.ts") {
+  if (
+    rel === "constants.ts" ||
+    rel === "errors.ts" ||
+    rel === "assert-never.ts" ||
+    rel === "web-globals.d.ts"
+  ) {
     return LAYER.foundation;
   }
   if (rel === "types.ts") {

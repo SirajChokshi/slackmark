@@ -21,6 +21,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./renderers": {
+      "types": "./dist/renderers.d.ts",
+      "default": "./dist/renderers.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
