@@ -1,11 +1,11 @@
-# Slack Builder style baseline
+# react-blockkit Slack Builder style baseline
 
 Observed July 20, 2026 in the authenticated
 [Block Kit Builder](https://app.slack.com/block-kit-builder/) desktop message
 preview. The fixture contained sections, section image accessories, dividers,
 mrkdwn, and action buttons.
 
-These are measurements, not estimates.
+These are measurements for `react-blockkit`, not estimates.
 
 ## Message content
 

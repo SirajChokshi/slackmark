@@ -1,6 +1,7 @@
 # Block Kit demo
 
-Static one-page demo for `gfm-to-slack-react`, built with
+Static demo for the standalone `react-blockkit` renderer and the `slackmark`
+compiler, built with
 [Waku](https://waku.gg/).
 
 The `/` route explicitly uses Waku's `render: "static"` mode. The resulting
@@ -11,22 +12,23 @@ The playground includes seven runtime-validated use-case templates: release
 updates, approvals, incident response, metrics, agent research, team surveys,
 and product catalogs.
 
-The `/markdown` route demonstrates the full pipeline: markdown typed on the
-left is converted client-side with `gfm-to-slack`'s `convert()` (debounced),
-and the resulting blocks render on the right — as the Block Kit preview by
-default, with a toggle to the pretty-printed JSON. Conversion fallbacks
-(degradations) are listed beneath the preview when present.
+The `/markdown` route demonstrates how the packages pair: SlackMark typed on
+the left is converted client-side with `slackmark`'s `convert()` (debounced),
+and the resulting blocks render through `react-blockkit` on the right — as the
+Block Kit preview by default, with a toggle to the pretty-printed JSON.
+Conversion fallbacks (degradations) are listed beneath the preview when
+present.
 
 ## Development
 
 ```bash
-pnpm --filter @gfm-to-slack/demo dev
+pnpm --filter @slackmark/demo dev
 ```
 
 ## Static build
 
 ```bash
-pnpm --filter @gfm-to-slack/demo build
+pnpm --filter @slackmark/demo build
 ```
 
 The demo build first compiles the workspace renderer, then writes the static
@@ -39,7 +41,7 @@ and dark themes. The corpus covers every current layout block and the complete
 interactive-element families.
 
 ```bash
-pnpm --filter @gfm-to-slack/demo test:visual
+pnpm --filter @slackmark/demo test:visual
 ```
 
 Playwright runs pinned system Chrome at DPR 1 and compares each 580px renderer

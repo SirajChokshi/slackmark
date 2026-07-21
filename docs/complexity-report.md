@@ -1,7 +1,8 @@
 # Complexity report — flattening pass (2026-07-20)
 
-Behavior-preserving audit of `packages/core`, `packages/react-renderer`, and `scripts/`
-against the "abstraction must earn its keep" rule. Every finding is listed as
+Behavior-preserving audit of `slackmark` (`packages/core`), `react-blockkit`
+(`packages/react-renderer`), and `scripts/` against the "abstraction must earn
+its keep" rule. Every finding is listed as
 **flattened** (removed/merged in this PR), **kept** (with the fake or second
 implementation that justifies it), or **deferred** (public API — reported instead of
 removed, per the audit rules).
@@ -35,7 +36,7 @@ named exports (values and types, including re-exports) in the listed entry modul
 
 | # | Finding | Kind | Where | LOC delta |
 | --- | --- | --- | --- | --- |
-| 1 | `GfmToSlackConverterDeps.adapters` — required field passed by `createConverter`, never stored or read | dead plumbing | core `converter/` | −6 |
+| 1 | `SlackMarkConverterDeps.adapters` — required field passed by `createConverter`, never stored or read | dead plumbing | core `converter/` | −6 |
 | 2 | `tryClaim()` — one-line delegate to `ctx.budget.tryReserveClaim` | pass-through fn | core `registry/` | −4 |
 | 3 | `splitMessages` `overflow` param + `overflow !== split` truncation branch — private method only ever called under `overflow === split` | unreachable code | core `assemble/` | −15 |
 | 4 | Hoisted-image → `image` block loop copied verbatim in paragraph/heading/list adapters → `hoistedImageBlock()` in `adapters/inline.ts`; local `HoistedImage` type in list-adapter replaced by the shared exported one | duplicated helper ×3 | core `adapters/` | −24 |
@@ -82,4 +83,4 @@ named exports (values and types, including re-exports) in the listed entry modul
 | `MermaidPieAst.showData`, `MermaidXyChartAst.yMin`/`yMax` | Parsed and exposed but never consumed by chart building (asserted only in parser tests). |
 | `OverflowModes` / `ConversionStrategies` value aliases (core `index.ts`) | Never used internally; `OverflowMode`/`ConversionStrategy` are already exported as values. |
 | react `TextProps.maxLength` / `path`; `path` on `ImageElement` | Accepted and ignored; kept for uniform element API. (#6 made the interactive elements — `ButtonElement`, `ChoiceGroup`, `SelectElement`, `OverflowElement`, `InputElement` — consume `path` in their validation guards, so they are no longer in this list.) |
-| Core DI classes exported but untested as exports (`AdapterRegistry`, `MessageAssembler`, `DeterministicPlainTextRenderer`, `RemarkMarkdownParser`, `GfmToSlackConverter`, …) | Documented DI/composition surface; exercised indirectly through `createConverter`. |
+| Core DI classes exported but untested as exports (`AdapterRegistry`, `MessageAssembler`, `DeterministicPlainTextRenderer`, `RemarkMarkdownParser`, `SlackMarkConverter`, …) | Documented DI/composition surface; exercised indirectly through `createConverter`. |

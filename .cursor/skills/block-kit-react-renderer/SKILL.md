@@ -63,10 +63,10 @@ is prohibited.
 Required checks:
 
 ```bash
-pnpm --filter gfm-to-slack-react typecheck
+pnpm --filter react-blockkit typecheck
 pnpm exec oxlint --type-aware packages/react-renderer
-pnpm --filter gfm-to-slack-react test
-pnpm --filter gfm-to-slack-react build
+pnpm --filter react-blockkit test
+pnpm --filter react-blockkit build
 ```
 
 Follow the repository `code-standards` skill and the attached React best

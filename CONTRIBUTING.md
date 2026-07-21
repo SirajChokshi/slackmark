@@ -1,6 +1,7 @@
 # Contributing
 
-Thanks for helping improve `gfm-to-slack`.
+Thanks for helping improve the SlackMark suite: `slackmark` and
+`react-blockkit`.
 
 ## Prerequisites
 

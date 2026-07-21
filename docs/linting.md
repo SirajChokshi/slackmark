@@ -1,8 +1,10 @@
-# Linting & house-rule enforcement
+# SlackMark suite linting & house-rule enforcement
 
 Toolchain (July 2026): **TypeScript 7.0.2**, **oxlint 1.74.0** (+ **oxlint-tsgolint 0.25.0**, type-aware), **oxfmt 0.59.0**. No ESLint/Prettier/Biome.
 
-This maps every rule from [`.cursor/skills/code-standards/SKILL.md`](../.cursor/skills/code-standards/SKILL.md) to its enforcement mechanism.
+This maps every rule for `slackmark` and `react-blockkit` from
+[`.cursor/skills/code-standards/SKILL.md`](../.cursor/skills/code-standards/SKILL.md)
+to its enforcement mechanism.
 
 ## Mapping table
 

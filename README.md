@@ -1,14 +1,20 @@
-# gfm-to-slack (monorepo)
+# The SlackMark suite
 
-pnpm workspace for **gfm-to-slack** — GitHub-Flavored Markdown → Slack Block Kit.
+SlackMark is the Markdown dialect this suite understands: CommonMark → GFM →
+**SlackMark**. It adds Mermaid charts, math, admonitions, task lists, and
+mentions to GFM. The `slackmark` compiler emits Slack Block Kit JSON.
+
+The suite also includes `react-blockkit`: React components that render Slack
+Block Kit JSON exactly as Slack does. It accepts any Block Kit payload and
+pairs perfectly with `slackmark` when a React preview is useful.
 
 ## Packages
 
-| Package | Path | npm name |
-| --- | --- | --- |
-| Core library | [`packages/core`](./packages/core) | `gfm-to-slack` |
-| React renderer | [`packages/react-renderer`](./packages/react-renderer) | `gfm-to-slack-react` |
-| Static demo | [`apps/demo`](./apps/demo) | private |
+| Package | Path | npm name | Purpose |
+| --- | --- | --- | --- |
+| SlackMark compiler | [`packages/core`](./packages/core) | `slackmark` | Compile SlackMark to Slack Block Kit |
+| React Block Kit renderer | [`packages/react-renderer`](./packages/react-renderer) | `react-blockkit` | Render any Block Kit JSON in React |
+| Static demo | [`apps/demo`](./apps/demo) | private | Exercise both packages independently and together |
 
 Future siblings (not yet): CLI.
 
@@ -23,7 +29,7 @@ pnpm smoke    # offline pipeline smoke (requires build first)
 
 ## Smoke testing
 
-After `pnpm -r build`, run the markdown → Block Kit pipeline against fixture
+After `pnpm -r build`, run the SlackMark → Block Kit pipeline against fixture
 documents (kitchen sink, multi-message split, hostile input):
 
 ```bash

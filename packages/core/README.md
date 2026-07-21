@@ -1,10 +1,16 @@
-# gfm-to-slack
+# slackmark
 
-Convert GitHub-Flavored Markdown into Slack Block Kit JSON — rich_text-first, capability-gated, with structured degradations.
+SlackMark is the Markdown dialect this compiler understands: CommonMark → GFM
+→ **SlackMark**. It adds Mermaid charts, math, admonitions, task lists, and
+mentions to GFM, then compiles the result to Slack Block Kit JSON. Compilation
+is rich_text-first, capability-gated, and reports structured degradations.
+
+Need a React preview? [`react-blockkit`](https://github.com/SirajChokshi/slackmark/tree/main/packages/react-renderer)
+renders any Block Kit JSON and pairs perfectly with `slackmark`.
 
 ## Features
 
-- GFM → Block Kit (`rich_text`, `header`, `table`, `data_table`, `markdown`, `data_visualization`, `container`, …)
+- SlackMark → Block Kit (`rich_text`, `header`, `table`, `data_table`, `markdown`, `data_visualization`, `container`, …)
 - Capability profiles (`latest`, `conservative`, dated presets)
 - Ordered fallback chains with `Degradation` records (never silent)
 - Message budgets (50 blocks, table/markdown/chart caps)
@@ -13,8 +19,12 @@ Convert GitHub-Flavored Markdown into Slack Block Kit JSON — rich_text-first, 
 
 ## Quickstart
 
+```bash
+pnpm add slackmark
+```
+
 ```ts
-import { convert } from "gfm-to-slack";
+import { convert } from "slackmark";
 
 const { blocks, text, degradations } = await convert("# Hello **Slack**");
 ```
@@ -22,7 +32,7 @@ const { blocks, text, degradations } = await convert("# Hello **Slack**");
 Advanced (inject fakes / custom adapters):
 
 ```ts
-import { createConverter } from "gfm-to-slack";
+import { createConverter } from "slackmark";
 
 const converter = createConverter({
   capabilities: "2026-03",
@@ -38,7 +48,7 @@ const result = await converter.convert(markdown);
 | --- | --- |
 | `convert` / `convertToMessages` | Convenience functions (default wiring per call) |
 | `createConverter` | Composition root |
-| `GfmToSlackConverter` | Stateless converter class |
+| `SlackMarkConverter` | Stateless converter class |
 | `NodeAdapter` / `Candidate` | Extension seams |
 | `ImageRenderer` / `SlackUploader` | Renderer and upload seams |
 | `validateBlocks` | Limit validator |
@@ -68,13 +78,13 @@ No renderer or uploader is enabled by default, so default conversion performs no
 Import first-party URL adapters from the dedicated subpath:
 
 ```ts
-import { createConverter } from "gfm-to-slack";
+import { createConverter } from "slackmark";
 import {
   CodeCogsRenderer,
   KrokiRenderer,
   MermaidInkRenderer,
   QuickChartRenderer,
-} from "gfm-to-slack/renderers";
+} from "slackmark/renderers";
 
 const converter = createConverter({
   renderers: [new KrokiRenderer()],
@@ -99,8 +109,8 @@ const privateRenderers = [
 Bytes-producing renderers need a `SlackUploader`. The fetch implementation uses Slack's external upload flow and waits for `files.info` to report processed image metadata before returning:
 
 ```ts
-import { createConverter } from "gfm-to-slack";
-import { FetchSlackUploader } from "gfm-to-slack/slack";
+import { createConverter } from "slackmark";
+import { FetchSlackUploader } from "slackmark/slack";
 
 const uploader = new FetchSlackUploader({
   token: slackBotToken,
