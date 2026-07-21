@@ -6,20 +6,30 @@ against the "abstraction must earn its keep" rule. Every finding is listed as
 implementation that justifies it), or **deferred** (public API — reported instead of
 removed, per the audit rules).
 
-The kitchen-sink snapshot is byte-identical before and after; all 119 tests pass
-unmodified.
+The kitchen-sink snapshot is byte-identical before and after; all 129 tests pass
+unmodified (the count includes the renderer-hardening suites added by #6).
+
+After #6 (renderer hardening) squash-merged to main, the three react findings were
+re-applied on top of the merged hardening code and re-validated against it: all
+three still hold. Their LOC deltas shrank versus the first audit because #6 had
+already narrowed the container child dispatch to the 11 legal child types and
+reshaped the guard components this pass merges. No finding became
+"no longer flattenable".
 
 ## Before / after totals
+
+"Before" is `main` after #6/#5 merged (`1c8a7cd`). Exported symbols are counted as
+named exports (values and types, including re-exports) in the listed entry modules.
 
 | Metric | Before | After | Delta |
 | --- | --- | --- | --- |
 | core `src/` files | 45 | 45 | 0 |
 | core `src/` LOC | 5 879 | 5 806 | −73 |
-| core exported symbols (`index` / `renderers` / `slack`) | 69 / 10 / 11 | 69 / 10 / 11 | 0 |
+| core exported symbols (`index` / `renderers` / `slack`) | 77 / 14 / 13 | 77 / 14 / 13 | 0 |
 | react `src/` files | 24 | 24 | 0 |
-| react `src/` LOC | 6 284 | 6 160 | −124 |
-| react exported symbols (`index` + `export type *` from `types.ts`) | 67 + 74 | 67 + 74 | 0 |
-| refactor diff (src only, tests untouched) | — | — | +273 / −470 |
+| react `src/` LOC | 6 907 | 6 783 | −124 |
+| react exported symbols (`index` + `export type *` from `types.ts`) | 80 + 74 | 80 + 74 | 0 |
+| refactor diff (src only, tests untouched) | — | — | +294 / −491 |
 
 ## Flattened
 
@@ -34,11 +44,11 @@ unmodified.
 | 7 | `collectListItemPhrasing` returned `childLists` its only caller ignored | dead return value | core `adapters/list-adapter.ts` | −6 |
 | 8 | `BudgetClaim` re-exported through `node-adapter.ts` purely so `index.ts` could import three names from one file | pass-through re-export | core `adapters/` | −2 |
 | 9 | `ResolveConfigInput` — single-use options interface for an internal 2-arg function → positional params | 1:1 wrapper type | core `converter/resolve-config.ts` | −6 |
-| 10 | `AdvancedFrame` — byte-identical copy of `BasicBlocks`' `Frame` | duplicated component | react `blocks/` | −25 |
-| 11 | `ContainerChild` reimplemented `Block`'s entire 19-case dispatch (existed only because `AdvancedBlocks` → `Block.tsx` would be an import cycle); Container now lives next to the dispatch in `Block.tsx` and children re-enter `Block` directly. Its distinct unknown-block fallback is preserved verbatim | duplicated dispatch | react `Block.tsx` | −55 |
-| 12 | `ContainerHeader` — one-call-site wrapper around a div the collapsible branch already inlined as `<summary>` | 1-site component | react `Block.tsx` | −18 |
-| 13 | `chartPlot` / `chartBar` styles — zero consumers (charts render as SVG) | dead styles | react `styles.ts` | −15 |
-| 14 | `KnownInlineElement` / `KnownRichContainer` — single-call-site components whose callers only performed the runtime type guard; guard early-return narrows identically inside the component | 1-site guard wrappers | react `text/RichText.tsx` | −30 |
+| 10 | `AdvancedFrame` — byte-identical copy of `BasicBlocks`' `Frame` | duplicated component | react `blocks/` | −24 |
+| 11 | `ContainerChild` reimplemented block dispatch (11 legal-child cases after #6 narrowed the set; existed only because `AdvancedBlocks` → `Block.tsx` would be an import cycle); Container now lives next to the dispatch in `Block.tsx` and legal children re-enter `RuntimeBlock` directly. The `CONTAINER_CHILD_TYPES` guard and the illegal/unknown-child fallback from #6 are preserved verbatim | duplicated dispatch | react `Block.tsx` | −56 |
+| 12 | `ContainerHeader` — one-call-site wrapper around a div the collapsible branch already inlined as `<summary>` | 1-site component | react `Block.tsx` | −11 |
+| 13 | `chartPlot` / `chartBar` styles — zero consumers (Cartesian charts render as SVG, pie as a conic-gradient; the unknown-chart-type fallback from #6 uses the shared `unhandled` style) | dead styles | react `styles.ts` | −15 |
+| 14 | `KnownInlineElement` / `KnownRichContainer` — single-call-site components whose callers only performed the runtime type guard; guard early-return narrows identically inside the component (the `preformattedChild` fallback from #6 is a distinct path, untouched) | 1-site guard wrappers | react `text/RichText.tsx` | −18 |
 
 ## Kept (abstraction earns its keep)
 
@@ -71,5 +81,5 @@ unmodified.
 | `MermaidChartParser.diagramType` | Never read; parsers are selected by named dep, not dispatched. |
 | `MermaidPieAst.showData`, `MermaidXyChartAst.yMin`/`yMax` | Parsed and exposed but never consumed by chart building (asserted only in parser tests). |
 | `OverflowModes` / `ConversionStrategies` value aliases (core `index.ts`) | Never used internally; `OverflowMode`/`ConversionStrategy` are already exported as values. |
-| react `TextProps.maxLength` / `path`; `path` on `ImageElement`/`ButtonElement`/`ChoiceGroup`/`SelectElement` | Accepted and ignored; kept for uniform element API. |
+| react `TextProps.maxLength` / `path`; `path` on `ImageElement` | Accepted and ignored; kept for uniform element API. (#6 made the interactive elements — `ButtonElement`, `ChoiceGroup`, `SelectElement`, `OverflowElement`, `InputElement` — consume `path` in their validation guards, so they are no longer in this list.) |
 | Core DI classes exported but untested as exports (`AdapterRegistry`, `MessageAssembler`, `DeterministicPlainTextRenderer`, `RemarkMarkdownParser`, `GfmToSlackConverter`, …) | Documented DI/composition surface; exercised indirectly through `createConverter`. |
