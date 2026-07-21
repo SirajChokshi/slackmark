@@ -1,6 +1,6 @@
 {
   "name": "slackmark",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Compile SlackMark (CommonMark and GFM plus Slack extensions) to Slack Block Kit JSON",
   "keywords": [
     "block kit",
