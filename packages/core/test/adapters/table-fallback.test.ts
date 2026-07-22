@@ -42,6 +42,24 @@ describe("table fallbacks", () => {
     expect(result.degradations.length).toBeGreaterThan(0);
   });
 
+  it("keeps numeric-looking header cells as text", async () => {
+    const md = `| 2024 | Name |
+| --- | --- |
+| 100 | Alice |`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    expect(table?.type).toBe("table");
+    if (table?.type !== "table") return;
+    const header = table.rows[0]?.[0];
+    expect(header?.type).toBe("raw_text");
+    if (header?.type === "raw_text") {
+      expect(header.text).toContain("2024");
+    }
+    const value = table.rows[1]?.[0];
+    expect(value?.type).toBe("raw_number");
+  });
+
   it("pads rows with fewer cells than the header to the header width", async () => {
     const result = await convert(`| a | b | c |
 | --- | --- | --- |
@@ -89,23 +107,5 @@ describe("table fallbacks", () => {
     expect(lines.every((line) => line.split("|").length === lines[0]?.split("|").length)).toBe(
       true,
     );
-  });
-
-  it("keeps numeric-looking header cells as text", async () => {
-    const md = `| 2024 | Name |
-| --- | --- |
-| 100 | Alice |`;
-    const result = await convert(md);
-    validateBlocks(result.blocks);
-    const table = result.blocks.find((b) => b.type === "table");
-    expect(table?.type).toBe("table");
-    if (table?.type !== "table") return;
-    const header = table.rows[0]?.[0];
-    expect(header?.type).toBe("raw_text");
-    if (header?.type === "raw_text") {
-      expect(header.text).toContain("2024");
-    }
-    const value = table.rows[1]?.[0];
-    expect(value?.type).toBe("raw_number");
   });
 });
