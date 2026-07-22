@@ -17,7 +17,8 @@ the left is converted client-side with `slackmark`'s `convert()` (debounced),
 and the resulting blocks render through `react-blockkit` on the right — as the
 Block Kit preview by default, with a toggle to the pretty-printed JSON.
 Conversion fallbacks (degradations) are listed beneath the preview when
-present.
+present. The markdown editor ships five sample templates (release notes,
+incident update, standup notes, RFC proposal, research brief).
 
 The `/changelog` route renders the published `CHANGELOG.md` files for both
 `react-blockkit` and `slackmark` (imported from the package sources).

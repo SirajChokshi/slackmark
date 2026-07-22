@@ -4,7 +4,12 @@ import { markdown as markdownLanguage } from "@codemirror/lang-markdown";
 import { BlockKit } from "react-blockkit";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from "react";
 import { convert, type ConversionResult } from "slackmark";
-import { SHOWCASE_MARKDOWN } from "../markdown-sample.js";
+import {
+  DEFAULT_MARKDOWN_TEMPLATE_ID,
+  findMarkdownTemplate,
+  MARKDOWN_TEMPLATES,
+  requireMarkdownTemplate,
+} from "../markdown-sample.js";
 import { PreviewFrame } from "./preview-frame.js";
 import { SlackPreviewChrome } from "./slack-preview-chrome.js";
 import {
@@ -21,12 +26,14 @@ import {
   workspacePreviewPaneClass,
   workspaceSplitClass,
 } from "./chrome.js";
-import { ViewToggle } from "./ui/index.js";
+import { Select, ViewToggle } from "./ui/index.js";
 
 const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 
 /** Owner spec: live re-convert on input, debounced ~150-300ms. */
 const CONVERT_DEBOUNCE_MS = 200;
+const CUSTOM_TEMPLATE_ID = "custom";
+const INITIAL_TEMPLATE = requireMarkdownTemplate(DEFAULT_MARKDOWN_TEMPLATE_ID);
 
 type RightPaneView = "preview" | "json";
 
@@ -45,10 +52,23 @@ const EDITOR_SETUP = Object.freeze({
 });
 
 export function MarkdownPlayground(): ReactElement {
-  const [source, setSource] = useState(SHOWCASE_MARKDOWN);
+  const [source, setSource] = useState(INITIAL_TEMPLATE.markdown);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(INITIAL_TEMPLATE.id);
   const [view, setView] = useState<RightPaneView>("preview");
   const [converted, setConverted] = useState<ConvertedState | undefined>(undefined);
   const editorExtensions = useMemo(() => [markdownLanguage()], []);
+  const selectedTemplate = findMarkdownTemplate(selectedTemplateId);
+
+  const templateOptions = useMemo(() => {
+    const options = MARKDOWN_TEMPLATES.map((template) => ({
+      label: template.label,
+      value: template.id,
+    }));
+    if (selectedTemplateId === CUSTOM_TEMPLATE_ID) {
+      return [{ label: "Custom markdown", value: CUSTOM_TEMPLATE_ID }, ...options];
+    }
+    return options;
+  }, [selectedTemplateId]);
 
   useEffect(() => {
     // Debounce keystrokes; the cancelled flag guards the async race so only
@@ -82,8 +102,20 @@ export function MarkdownPlayground(): ReactElement {
         <div className={workspaceSplitClass}>
           <section aria-label="Markdown editor" className={workspaceEditorPaneClass}>
             <div className={toolbarClass}>
-              <div>
-                <span className={kickerClass}>Markdown</span>
+              <div className="min-w-0">
+                <Select
+                  ariaLabel="Markdown template"
+                  onValueChange={(next) => {
+                    if (next === CUSTOM_TEMPLATE_ID) {
+                      return;
+                    }
+                    const template = requireMarkdownTemplate(next);
+                    setSelectedTemplateId(template.id);
+                    setSource(template.markdown);
+                  }}
+                  options={templateOptions}
+                  value={selectedTemplateId}
+                />
               </div>
             </div>
             <Suspense fallback={<div className={editorLoadingClass}>Loading markdown editor…</div>}>
@@ -95,6 +127,9 @@ export function MarkdownPlayground(): ReactElement {
                   height="100%"
                   onChange={(value) => {
                     setSource(value);
+                    if (selectedTemplate?.markdown !== value) {
+                      setSelectedTemplateId(CUSTOM_TEMPLATE_ID);
+                    }
                   }}
                   theme="light"
                   value={source}
