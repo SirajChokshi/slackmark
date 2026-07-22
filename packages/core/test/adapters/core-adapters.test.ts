@@ -61,6 +61,104 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.to.includes("unicode"))).toBe(true);
   });
 
+  it("degrades relative link URLs to text with suffix (Slack requires absolute URLs)", async () => {
+    const result = await convert(
+      "[frag](#section) and [rel](/path/page) and [ok](https://example.com)",
+    );
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const links = section.elements.filter((e) => e.type === "link");
+    expect(links).toEqual([
+      { type: "link", url: "https://example.com", text: "ok", style: undefined },
+    ]);
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).toContain("frag (#section)");
+    expect(text).toContain("rel (/path/page)");
+    expect(
+      result.degradations.filter((d) => d.nodeType === "link" && d.to === "text"),
+    ).toHaveLength(2);
+  });
+
+  it("keeps mailto links as links", async () => {
+    const result = await convert("[mail](mailto:a@example.com)");
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toContainEqual({
+      type: "link",
+      url: "mailto:a@example.com",
+      text: "mail",
+      style: undefined,
+    });
+  });
+
+  it("degrades inline anchors with relative hrefs to text with suffix", async () => {
+    const result = await convert(`see <a href="/rel">label</a> end`);
+    validateBlocks(result.blocks);
+    const json = JSON.stringify(result.blocks);
+    expect(json).not.toContain('"type":"link"');
+    expect(json).toContain("label (/rel)");
+    expect(result.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
+  });
+
+  it("degrades inline images with non-link-safe URLs to text, not links", async () => {
+    const result = await convert("see ![alt](ftp://host/i.png) mid ![noalt]() end");
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "link")).toBe(false);
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).toContain("alt (ftp://host/i.png)");
+    expect(text).toContain("noalt");
+    expect(text).not.toContain("#");
+    expect(result.degradations.filter((d) => d.nodeType === "image")).toHaveLength(2);
+  });
+
+  it("keeps inline links for https images that just are not embeddable", async () => {
+    const result = await convert("see ![doc](https://example.com/file.pdf) end");
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toContainEqual({
+      type: "link",
+      url: "https://example.com/file.pdf",
+      text: "doc",
+      style: undefined,
+    });
+  });
+
+  it("lone-image fallback section never emits mrkdwn links for invalid URLs", async () => {
+    const result = await convert("![alt](ftp://host/i.png)");
+    validateBlocks(result.blocks);
+    const section = result.blocks[0];
+    if (section?.type !== "section" || section.text === undefined) {
+      throw new Error("expected section");
+    }
+    expect(section.text.text).toBe("alt (ftp://host/i.png)");
+
+    const empty = await convert("![]()");
+    validateBlocks(empty.blocks);
+    const emptySection = empty.blocks[0];
+    if (emptySection?.type !== "section" || emptySection.text === undefined) {
+      throw new Error("expected section");
+    }
+    expect(emptySection.text.text).toBe("image");
+  });
+
   it("admonitions get styled first line", async () => {
     const result = await convert(`> [!NOTE]
 > Be careful`);
