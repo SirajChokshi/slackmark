@@ -83,7 +83,7 @@ export function SiteShell({
           aria-label={`${meta.label} overview`}
           className="flex min-h-[30vh] flex-col justify-center gap-[18px] px-5 py-7"
         >
-          <h1 className="font-display m-0 text-[clamp(2.4rem,5vw,3.6rem)] font-bold leading-none tracking-tight text-ink">
+          <h1 className="font-display m-0 text-[clamp(2.4rem,5vw,3.6rem)] font-[650] leading-none tracking-tight text-ink">
             {meta.label}
           </h1>
           <div className="inline-flex w-fit max-w-full self-start overflow-hidden rounded-lg border border-soft bg-panel text-ink">

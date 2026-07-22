@@ -10,7 +10,7 @@ export function DocsPage({ packageName }: DocsPageProps): ReactElement {
 
   return (
     <article className="mx-auto w-full max-w-2xl px-5 py-10">
-      <h1 className="font-display m-0 text-[clamp(1.8rem,3.5vw,2.4rem)] font-bold tracking-tight text-ink">
+      <h1 className="font-display m-0 text-[clamp(1.8rem,3.5vw,2.4rem)] font-[650] tracking-tight text-ink">
         Docs
       </h1>
       <p className="mt-3 mb-0 text-[15px] leading-relaxed text-muted">
