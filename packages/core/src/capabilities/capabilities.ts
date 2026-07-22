@@ -2,6 +2,7 @@
  * Capability profiles keyed to Slack changelog dates.
  * @see design/mapping-matrix.md
  */
+import { ConfigurationError } from "../errors.js";
 
 export interface CapabilityFlags {
   readonly richText: boolean;
@@ -97,6 +98,8 @@ export type CapabilityFlagsPartial = {
 
 /**
  * Resolve a preset name, flags object, or preset + overrides into immutable flags.
+ * Unknown preset names throw {@link ConfigurationError}: silently substituting
+ * `latest` would enable every capability behind a typo.
  */
 export function resolveCapabilities(
   input: CapabilityPresetName | CapabilityFlags | CapabilityFlagsPartial | undefined,
@@ -106,12 +109,13 @@ export function resolveCapabilities(
   if (input === undefined) {
     base = CAPABILITY_PRESETS.latest;
   } else if (typeof input === "string") {
-    const preset = CAPABILITY_PRESETS[input];
+    const preset = isPresetName(input) ? CAPABILITY_PRESETS[input] : undefined;
     if (preset === undefined) {
-      base = CAPABILITY_PRESETS.latest;
-    } else {
-      base = preset;
+      throw new ConfigurationError(
+        `Unknown capability preset ${JSON.stringify(input)}; use one of: ${Object.keys(CAPABILITY_PRESETS).join(", ")}.`,
+      );
     }
+    base = preset;
   } else if (isFullFlags(input)) {
     base = input;
   } else {
@@ -121,6 +125,12 @@ export function resolveCapabilities(
     return Object.freeze({ ...base });
   }
   return Object.freeze({ ...base, ...overrides });
+}
+
+// TS narrows string inputs to CapabilityPresetName, but JS callers can pass
+// any string; membership must be checked at runtime.
+function isPresetName(value: string): value is CapabilityPresetName {
+  return Object.hasOwn(CAPABILITY_PRESETS, value);
 }
 
 function isFullFlags(value: CapabilityFlags | CapabilityFlagsPartial): value is CapabilityFlags {
