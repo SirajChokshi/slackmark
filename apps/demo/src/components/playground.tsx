@@ -18,6 +18,7 @@ import {
   actionStatusClass,
   editorErrorClass,
   editorHelpClass,
+  editorHostClass,
   editorLoadingClass,
   kickerClass,
   previewCanvasClass,
@@ -114,20 +115,22 @@ export function Playground(): ReactElement {
               </div>
             </div>
             <Suspense fallback={<div className={editorLoadingClass}>Loading JSON editor…</div>}>
-              <CodeMirror
-                aria-label="Block Kit JSON"
-                basicSetup={EDITOR_SETUP}
-                extensions={editorExtensions}
-                height="58vh"
-                onChange={(value) => {
-                  setSource(value);
-                  if (selectedTemplate?.json !== value) {
-                    setSelectedTemplateId(CUSTOM_TEMPLATE_ID);
-                  }
-                }}
-                theme="light"
-                value={source}
-              />
+              <div className={editorHostClass}>
+                <CodeMirror
+                  aria-label="Block Kit JSON"
+                  basicSetup={EDITOR_SETUP}
+                  extensions={editorExtensions}
+                  height="100%"
+                  onChange={(value) => {
+                    setSource(value);
+                    if (selectedTemplate?.json !== value) {
+                      setSelectedTemplateId(CUSTOM_TEMPLATE_ID);
+                    }
+                  }}
+                  theme="light"
+                  value={source}
+                />
+              </div>
             </Suspense>
             {parseResult.ok ? (
               <p className={editorHelpClass}>

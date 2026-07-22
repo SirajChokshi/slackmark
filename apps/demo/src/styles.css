@@ -44,10 +44,18 @@
   }
 }
 
-/* CodeMirror internals — not practical as utilities */
+/* CodeMirror internals — fill the flex editor pane, not a fixed vh/px height */
+.editor-panel .editor-host,
+.editor-panel .editor-host .cm-theme-light,
+.editor-panel .editor-host .cm-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
 .editor-panel .cm-editor {
-  height: 58vh;
-  min-height: 420px;
   background: white;
   color: #242326;
   font-family: var(--font-mono);
@@ -55,6 +63,8 @@
 }
 
 .editor-panel .cm-scroller {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   line-height: 1.62;
 }
@@ -72,13 +82,6 @@
 
 .editor-panel .cm-focused {
   outline: none;
-}
-
-@media (max-width: 900px) {
-  .editor-panel .cm-editor {
-    height: 500px !important;
-    min-height: 500px;
-  }
 }
 
 /* Visual harness only — playground iframe mounts its own Block Kit + chrome CSS */

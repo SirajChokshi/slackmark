@@ -9,9 +9,12 @@ export const workspaceClass: string = panelClass;
 export const workspaceSplitClass = "grid min-h-[62vh] grid-cols-1 md:grid-cols-2";
 
 export const workspaceEditorPaneClass =
-  "editor-panel min-w-0 border-b border-soft md:border-r md:border-b-0";
+  "editor-panel flex min-h-[62vh] min-w-0 flex-col border-b border-soft md:border-r md:border-b-0";
 
-export const workspacePreviewPaneClass = "flex min-w-0 flex-col";
+export const workspacePreviewPaneClass = "flex min-h-[62vh] min-w-0 flex-col";
+
+/** Flex fill wrapper around CodeMirror so the scroller tracks pane height. */
+export const editorHostClass = "editor-host min-h-0 flex-1";
 
 export const toolbarClass =
   "flex min-h-[62px] items-center justify-between border-b border-soft px-4 py-2.5 max-sm:px-3";
@@ -30,7 +33,7 @@ export const editorErrorClass =
   "m-0 min-h-[42px] overflow-hidden border-t border-soft px-4 py-3 text-[11px] whitespace-nowrap text-[#b41449] text-ellipsis";
 
 export const editorLoadingClass =
-  "grid h-[58vh] min-h-[420px] place-items-center bg-[#fafafa] font-mono text-xs text-[#77767b] max-md:h-[500px] max-md:min-h-[500px]";
+  "grid min-h-0 flex-1 place-items-center bg-[#fafafa] font-mono text-xs text-[#77767b]";
 
 export const previewCanvasClass = "flex min-h-0 flex-1 bg-white";
 

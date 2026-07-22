@@ -10,6 +10,7 @@ import { SlackPreviewChrome } from "./slack-preview-chrome.js";
 import {
   actionsClass,
   editorHelpClass,
+  editorHostClass,
   editorLoadingClass,
   kickerClass,
   previewCanvasClass,
@@ -88,17 +89,19 @@ export function MarkdownPlayground(): ReactElement {
               </div>
             </div>
             <Suspense fallback={<div className={editorLoadingClass}>Loading markdown editor…</div>}>
-              <CodeMirror
-                aria-label="Markdown source"
-                basicSetup={EDITOR_SETUP}
-                extensions={editorExtensions}
-                height="58vh"
-                onChange={(value) => {
-                  setSource(value);
-                }}
-                theme="light"
-                value={source}
-              />
+              <div className={editorHostClass}>
+                <CodeMirror
+                  aria-label="Markdown source"
+                  basicSetup={EDITOR_SETUP}
+                  extensions={editorExtensions}
+                  height="100%"
+                  onChange={(value) => {
+                    setSource(value);
+                  }}
+                  theme="light"
+                  value={source}
+                />
+              </div>
             </Suspense>
             <p className={editorHelpClass}>
               Converted with slackmark convert(); fallbacks are listed under the preview.
