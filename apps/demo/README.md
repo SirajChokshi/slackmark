@@ -4,23 +4,19 @@ Static demo for the standalone `react-blockkit` renderer and the `slackmark`
 compiler, built with
 [Waku](https://waku.gg/).
 
-The `/` route explicitly uses Waku's `render: "static"` mode. The resulting
-HTML is emitted to `dist/public`; only the CodeMirror playground hydrates as a
-client component.
+The app is one static Waku site with two package homes: `/react-blockkit` and
+`/slackmark`. Each home has its own header nav (Playground / Docs) plus
+Changelog and GitHub. The package name in the top-left opens a menu to jump
+between homes (label + version). `/` and `/markdown` redirect to those homes.
 
-The playground includes eight runtime-validated use-case templates: release
-updates, approvals, incident response, metrics, agent research, team surveys,
-product catalogs, and changelog announcements.
+The react-blockkit playground includes eight runtime-validated use-case
+templates: release updates, approvals, incident response, metrics, agent
+research, team surveys, product catalogs, and changelog announcements.
 
-The `/markdown` route demonstrates how the packages pair: SlackMark typed on
-the left is converted client-side with `slackmark`'s `convert()` (debounced),
-and the resulting blocks render through `react-blockkit` on the right — as the
-Block Kit preview by default, with a toggle to the pretty-printed JSON.
-Conversion fallbacks (degradations) are listed beneath the preview when
-present. The markdown editor ships five sample templates (release notes,
-incident update, standup notes, RFC proposal, research brief).
-
-Header “Changelog” links out to each package’s `CHANGELOG.md` on GitHub.
+The slackmark playground converts GFM client-side with `convert()` (debounced)
+and renders the result through `react-blockkit`, with a preview/JSON toggle and
+listed degradations. It ships five markdown templates (release notes, incident
+update, standup notes, RFC proposal, research brief).
 
 ## Development
 
