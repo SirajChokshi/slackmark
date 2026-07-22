@@ -303,30 +303,67 @@ interface RichContainerProps {
   readonly path: string;
 }
 
+interface PreformattedInlineProps {
+  readonly element: unknown;
+}
+
 /**
- * Preformatted children render as plain code text (no styling/links per
- * Slack), but unknown runtime shapes must still surface the visible
- * fallback instead of silently dropping content.
+ * Preformatted children render as plain code text — Slack accepts the full
+ * inline union inside rich_text_preformatted and shows mentions, emoji, and
+ * dates as unstyled text (no links, chips, or highlights). Unknown runtime
+ * shapes must still surface the visible fallback instead of silently
+ * dropping content.
  */
-function preformattedChild(inline: unknown, index: number): ReactNode {
-  const kind = discriminator(inline);
-  if ((kind === "text" || kind === "link") && isRecord(inline)) {
-    const text = inline["text"];
-    if (typeof text === "string") {
-      return text;
+function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
+  const { resolvers } = useBlockKitContext();
+  if (isKnownInlineElement(element)) {
+    switch (element.type) {
+      case "text":
+        return element.text;
+      case "link":
+        return element.text ?? element.url;
+      case "user":
+        return <>@{resolvers.user?.(element.user_id) ?? element.user_id}</>;
+      case "usergroup":
+        return <>@{resolvers.usergroup?.(element.usergroup_id) ?? element.usergroup_id}</>;
+      case "channel":
+        return <>#{resolvers.channel?.(element.channel_id) ?? element.channel_id}</>;
+      case "team":
+        return <>@{resolvers.team?.(element.team_id) ?? element.team_id}</>;
+      case "broadcast":
+        return `@${element.range}`;
+      case "emoji":
+        return `:${element.name}:`;
+      case "date":
+        return (
+          resolvers.date?.(element.timestamp, element.format) ??
+          formatSlackDate(element.timestamp, element.format, element.fallback)
+        );
+      case "color":
+        return element.value;
+      case "citation":
+        return `[${element.index ?? element.text ?? "source"}]`;
+      case "attachment_mention":
+      case "canvas":
+      case "canvas_message_unfurl":
+      case "canvas_user_mention":
+      case "file":
+      case "list_record":
+      case "message_mention":
+      case "salesforce_data_field":
+      case "tag":
+      case "work_object_mention":
+      case "workflow_mention":
+        return referenceLabel(element);
     }
-    const url = inline["url"];
-    if (typeof url === "string") {
-      return url;
-    }
+    return assertNever(element);
   }
   return (
     <span
       {...stylex.props(styles.reference)}
-      data-unhandled-rich-text-element={kind ?? "unknown"}
-      key={`${kind ?? "unknown"}-${String(index)}`}
+      data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
     >
-      {fallbackLabel(inline, "rich text element")}
+      {fallbackLabel(element, "rich text element")}
     </span>
   );
 }
@@ -395,7 +432,12 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
           data-border={element.border ?? 0}
           data-language={element.language}
         >
-          {element.elements.map((inline, index) => preformattedChild(inline, index))}
+          {element.elements.map((inline, index) => (
+            <PreformattedInline
+              element={inline}
+              key={`${discriminator(inline) ?? "unknown"}-${String(index)}`}
+            />
+          ))}
         </pre>
       );
     case "rich_text_list": {

@@ -10,12 +10,10 @@ import type {
   RawTextElement,
   RichTextBlock as SlackRichTextBlock,
   RichTextElement,
-  RichTextLink,
   RichTextList as SlackRichTextList,
   RichTextPreformatted as SlackRichTextPreformatted,
   RichTextQuote as SlackRichTextQuote,
   RichTextSection as SlackRichTextSection,
-  RichTextText,
   SectionBlockAccessory,
   TaskCardBlock,
   TableBlock as SlackTableBlock,
@@ -107,7 +105,9 @@ export interface RichTextPreformattedData extends Omit<
   DeepReadonly<SlackRichTextPreformatted>,
   "elements"
 > {
-  readonly elements: readonly DeepReadonly<RichTextText | RichTextLink>[];
+  // Slack accepts the full inline union here (user/channel/emoji/date/…),
+  // rendering non-text inlines as plain code text — mirror that acceptance.
+  readonly elements: readonly RichTextInlineElementData[];
   readonly language?: string;
 }
 

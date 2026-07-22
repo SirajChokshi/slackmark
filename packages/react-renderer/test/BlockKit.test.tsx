@@ -42,6 +42,49 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("@Ada")).toBeTruthy();
   });
 
+  it("renders entity inlines inside rich_text_preformatted as plain code text", () => {
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_preformatted",
+              elements: [
+                { type: "text", text: "deployed by " },
+                { type: "user", user_id: "U123" },
+                { type: "text", text: " in " },
+                { type: "channel", channel_id: "C042" },
+                { type: "text", text: " " },
+                { type: "emoji", name: "rocket" },
+                { type: "text", text: " " },
+                { type: "broadcast", range: "here" },
+                { type: "text", text: " at " },
+                { type: "date", timestamp: 1392734382, format: "{date_short}" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <BlockKit
+        data={data}
+        resolvers={{
+          user: (id) => (id === "U123" ? "Ada" : id),
+          channel: (id) => (id === "C042" ? "releases" : id),
+        }}
+      />,
+    );
+
+    const pre = container.querySelector("pre");
+    expect(pre?.textContent).toBe("deployed by @Ada in #releases :rocket: @here at Feb 18, 2014");
+    // Slack shows these as plain code text — no mention chips, links, or fallbacks.
+    expect(pre?.querySelector("[data-unhandled-rich-text-element]")).toBeNull();
+    expect(pre?.querySelector("a")).toBeNull();
+  });
+
   it("emits typed actions from interactive elements", () => {
     const actions: BlockKitAction[] = [];
     const data: BlockKitData = {

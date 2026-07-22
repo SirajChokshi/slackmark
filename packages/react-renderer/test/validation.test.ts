@@ -133,6 +133,33 @@ describe("Block Kit invariants", () => {
     }).not.toThrow();
   });
 
+  it("accepts entity inlines inside rich_text_preformatted (Slack does)", () => {
+    const data = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_preformatted",
+              elements: [
+                { type: "text", text: "deployed by " },
+                { type: "user", user_id: "U123" },
+                { type: "channel", channel_id: "C042" },
+                { type: "emoji", name: "rocket" },
+                { type: "broadcast", range: "here" },
+                { type: "date", timestamp: 1392734382, format: "{date_short}" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(() => {
+      assertBlockKitData(data, "message");
+    }).not.toThrow();
+  });
+
   it("accepts alert blocks only for modals", () => {
     const data = {
       blocks: [
