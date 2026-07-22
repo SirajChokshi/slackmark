@@ -21,6 +21,7 @@ import {
   editorHostClass,
   editorLoadingClass,
   kickerClass,
+  playgroundSectionClass,
   previewCanvasClass,
   toolbarClass,
   workspaceClass,
@@ -89,10 +90,7 @@ export function Playground(): ReactElement {
   }, [selectedTemplateId]);
 
   return (
-    <section
-      aria-label="Block Kit playground"
-      className="w-full bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2"
-    >
+    <section aria-label="Block Kit playground" className={playgroundSectionClass}>
       <div className={workspaceClass}>
         <div className={workspaceSplitClass}>
           <section aria-label="Payload editor" className={workspaceEditorPaneClass}>

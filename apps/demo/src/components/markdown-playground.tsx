@@ -13,6 +13,7 @@ import {
   editorHostClass,
   editorLoadingClass,
   kickerClass,
+  playgroundSectionClass,
   previewCanvasClass,
   toolbarClass,
   workspaceClass,
@@ -76,10 +77,7 @@ export function MarkdownPlayground(): ReactElement {
   const degradations = converted?.result.degradations ?? [];
 
   return (
-    <section
-      aria-label="Markdown playground"
-      className="w-full bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2"
-    >
+    <section aria-label="Markdown playground" className={playgroundSectionClass}>
       <div className={workspaceClass}>
         <div className={workspaceSplitClass}>
           <section aria-label="Markdown editor" className={workspaceEditorPaneClass}>
