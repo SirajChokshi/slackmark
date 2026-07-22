@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CAPABILITY_PRESETS, resolveCapabilities } from "../../src/capabilities/capabilities.js";
+import { ConfigurationError } from "../../src/errors.js";
 import { convert } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
@@ -32,6 +33,19 @@ describe("capability presets", () => {
     expect(flags.richText).toBe(true);
     expect(flags.markdownBlock).toBe(true);
     expect(flags.tableBlock).toBe(false);
+  });
+
+  it("unknown preset names throw ConfigurationError instead of resolving to latest", () => {
+    expect(() => resolveCapabilities("2026-04" as never)).toThrowError(ConfigurationError);
+    expect(() => resolveCapabilities("2026-04" as never)).toThrowError(
+      /Unknown capability preset "2026-04"; use one of: latest, conservative/,
+    );
+  });
+
+  it("convert rejects with ConfigurationError for an unknown preset name", async () => {
+    await expect(convert("# Hi", { capabilities: "consrvative" as never })).rejects.toThrowError(
+      ConfigurationError,
+    );
   });
 
   it("same doc differs under latest vs conservative", async () => {
