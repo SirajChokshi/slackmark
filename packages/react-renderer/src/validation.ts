@@ -548,18 +548,9 @@ function assertRichTextBlock(value: unknown, path: string): void {
         });
         return;
       case "rich_text_preformatted":
-        assertArray(element["elements"], `${elementPath}.elements`);
-        element["elements"].forEach((inline, inlineIndex) => {
-          const inlinePath = `${elementPath}.elements[${String(inlineIndex)}]`;
-          assertRichTextInline(inline, inlinePath);
-          assertRecord(inline, inlinePath);
-          invariant(
-            inline["type"] === "text" || inline["type"] === "link",
-            "invalid_value",
-            `${inlinePath}.type`,
-            "preformatted text only accepts text or link elements",
-          );
-        });
+        // Slack accepts the full inline union here (user/channel/emoji/date/…)
+        // and renders non-text inlines as plain code text — do not over-reject.
+        assertRichTextInlineArray(element["elements"], `${elementPath}.elements`);
         assertOptionalString(element["language"], `${elementPath}.language`);
         return;
       default:
