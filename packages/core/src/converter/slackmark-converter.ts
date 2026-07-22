@@ -96,7 +96,7 @@ export class SlackMarkConverter {
         enableFrontmatter: config.enableFrontmatter,
       });
 
-      const { definitions, footnotes, footnoteOrder } = collectRefs(tree);
+      const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
       let precedingHeading: string | undefined;
       const emitted: Block[] = [];
 
@@ -274,19 +274,46 @@ function clampSectionFallback(text: string, degradations: DegradationCollector):
   return text.slice(0, SECTION_TEXT_MAX_CHARS);
 }
 
-function collectRefs(tree: Root): {
+function collectRefs(
+  tree: Root,
+  degradations: DegradationCollector,
+): {
   definitions: Map<string, Definition>;
   footnotes: Map<string, FootnoteDefinition>;
   footnoteOrder: string[];
 } {
   const definitions = new Map<string, Definition>();
   const footnotes = new Map<string, FootnoteDefinition>();
+  // CommonMark: when identifiers collide, the first definition takes
+  // precedence (spec §Link reference definitions); mdast-util-to-hast applies
+  // the same rule to footnote definitions. Ignored duplicates are flagged.
   for (const node of tree.children) {
     if (node.type === "definition") {
-      definitions.set(node.identifier.toLowerCase(), node);
+      const key = node.identifier.toLowerCase();
+      if (definitions.has(key)) {
+        degradations.add({
+          nodeType: "definition",
+          from: node.identifier,
+          to: "ignored",
+          reason: "Duplicate link reference definition; first definition wins",
+          path: "root",
+        });
+      } else {
+        definitions.set(key, node);
+      }
     }
     if (node.type === "footnoteDefinition") {
-      footnotes.set(node.identifier, node);
+      if (footnotes.has(node.identifier)) {
+        degradations.add({
+          nodeType: "footnoteDefinition",
+          from: node.identifier,
+          to: "ignored",
+          reason: "Duplicate footnote definition; first definition wins",
+          path: "root",
+        });
+      } else {
+        footnotes.set(node.identifier, node);
+      }
     }
   }
   // Number footnotes by first reference in document order (not definition order).
