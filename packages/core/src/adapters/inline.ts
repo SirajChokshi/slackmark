@@ -759,7 +759,7 @@ function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): Ric
       reason: "Invalid or oversized URL",
       path: ctx.path,
     });
-    const suffix = url.length > 0 ? ` (${url})` : "";
+    const suffix = url.length > 0 && url !== text ? ` (${url})` : "";
     return [{ type: "text", text: `${text}${suffix}`, style: styleOrUndefined(style) }];
   }
   const link: RichTextLink = {
@@ -837,7 +837,8 @@ function anchorInline(anchor: OpenAnchor, ctx: ConversionContext): RichTextInlin
     path: ctx.path,
   });
   const base = label.length > 0 ? label : anchor.href;
-  const suffix = label.length > 0 && anchor.href.length > 0 ? ` (${anchor.href})` : "";
+  const suffix =
+    label.length > 0 && anchor.href.length > 0 && anchor.href !== label ? ` (${anchor.href})` : "";
   return { type: "text", text: `${base}${suffix}`, style: styleOrUndefined(anchor.style) };
 }
 

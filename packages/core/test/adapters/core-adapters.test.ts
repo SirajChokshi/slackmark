@@ -144,6 +144,23 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
   });
 
+  it("skips the URL suffix when the degraded label equals the URL", async () => {
+    const result = await convert(`[/path](/path) and <a href="/path">/path</a>`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).not.toContain("/path (/path)");
+    expect(text).toContain("/path and /path");
+    // Same rule the image degradation path already applies (url !== label).
+    expect(result.degradations.filter((d) => d.nodeType === "link")).toHaveLength(2);
+  });
+
   it("degrades inline images with non-link-safe URLs to text, not links", async () => {
     const result = await convert("see ![alt](ftp://host/i.png) mid ![noalt]() end");
     validateBlocks(result.blocks);
