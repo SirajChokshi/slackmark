@@ -70,7 +70,7 @@ describe("ChoiceGroup radio grouping", () => {
   });
 
   it("still reports the action_id when radios change", () => {
-    const actions: Array<{ actionId: string; value?: string }> = [];
+    const actions: Array<{ actionId: string; value?: string | undefined }> = [];
     const { container } = render(
       <BlockKit
         data={{
