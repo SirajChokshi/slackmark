@@ -37,7 +37,9 @@ function decodeSlackEntities(value: string): string {
 function specialToken(contents: string): MrkdwnToken | undefined {
   const decoded = decodeSlackEntities(contents);
   if (decoded.startsWith("@")) {
-    return { id: decoded.slice(1), kind: "user" };
+    // <@U123|label> carries a legacy fallback label after the pipe.
+    const [id = "", fallback] = decoded.slice(1).split("|", 2);
+    return { id, kind: "user", ...(fallback === undefined ? {} : { fallback }) };
   }
   if (decoded.startsWith("#")) {
     const [id = "", fallback] = decoded.slice(1).split("|", 2);
@@ -58,8 +60,12 @@ function specialToken(contents: string): MrkdwnToken | undefined {
       ...(href === undefined ? {} : { href }),
     };
   }
-  if (decoded === "!here" || decoded === "!channel" || decoded === "!everyone") {
-    return { kind: "broadcast", range: decoded.slice(1) };
+  if (decoded.startsWith("!")) {
+    // <!here|here> style labels are legal; the range before the pipe wins.
+    const [range = ""] = decoded.slice(1).split("|", 2);
+    if (range === "here" || range === "channel" || range === "everyone") {
+      return { kind: "broadcast", range };
+    }
   }
   const separator = decoded.indexOf("|");
   if (separator >= 0) {
@@ -227,7 +233,9 @@ function TokenView({ token }: TokenViewProps): ReactNode {
     }
     case "user":
       return (
-        <span {...stylex.props(styles.mention)}>@{resolvers.user?.(token.id) ?? token.id}</span>
+        <span {...stylex.props(styles.mention)}>
+          @{resolvers.user?.(token.id) ?? token.fallback ?? token.id}
+        </span>
       );
     case "channel":
       return (

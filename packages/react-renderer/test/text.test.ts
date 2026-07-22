@@ -33,6 +33,16 @@ describe("mrkdwn tokenizer", () => {
       { href: "https://example.com", kind: "link", label: "open" },
     ]);
   });
+
+  it("splits legacy labels from user mentions and broadcasts", () => {
+    expect(tokenizeMrkdwn("<@U024BE7LH|bob> says <!here|here> and <!everyone|all>")).toEqual([
+      { fallback: "bob", id: "U024BE7LH", kind: "user" },
+      { kind: "text", value: " says " },
+      { kind: "broadcast", range: "here" },
+      { kind: "text", value: " and " },
+      { kind: "broadcast", range: "everyone" },
+    ]);
+  });
 });
 
 describe("formatSlackDate", () => {
