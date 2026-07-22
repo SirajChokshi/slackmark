@@ -61,6 +61,42 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.to.includes("unicode"))).toBe(true);
   });
 
+  it("admonitions get styled first line", async () => {
+    const result = await convert(`> [!NOTE]
+> Be careful`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const quote = rich.elements.find((e) => e.type === "rich_text_quote");
+    if (quote?.type !== "rich_text_quote") throw new Error("expected quote");
+    const first = quote.elements[0];
+    expect(first?.type).toBe("text");
+    if (first?.type === "text") {
+      expect(first.text).toContain("Note");
+      expect(first.style?.bold).toBe(true);
+    }
+  });
+
+  it("code fence preserves language when flagged", async () => {
+    const result = await convert("```ts\nconst x = 1;\n```");
+    validateBlocks(result.blocks);
+    const rich = result.blocks[0];
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const pre = rich.elements[0];
+    if (pre?.type !== "rich_text_preformatted") throw new Error("expected pre");
+    expect(pre.language).toBe("ts");
+  });
+
+  it("images validate public urls", async () => {
+    const ok = await convert("![cat](https://example.com/cat.png)");
+    validateBlocks(ok.blocks);
+    expect(ok.blocks.some((b) => b.type === "image")).toBe(true);
+
+    const bad = await convert("![x](http://localhost/a.png)");
+    validateBlocks(bad.blocks);
+    expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
+  });
+
   it("degrades relative link URLs to text with suffix (Slack requires absolute URLs)", async () => {
     const result = await convert(
       "[frag](#section) and [rel](/path/page) and [ok](https://example.com)",
@@ -157,42 +193,6 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
       throw new Error("expected section");
     }
     expect(emptySection.text.text).toBe("image");
-  });
-
-  it("admonitions get styled first line", async () => {
-    const result = await convert(`> [!NOTE]
-> Be careful`);
-    validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const quote = rich.elements.find((e) => e.type === "rich_text_quote");
-    if (quote?.type !== "rich_text_quote") throw new Error("expected quote");
-    const first = quote.elements[0];
-    expect(first?.type).toBe("text");
-    if (first?.type === "text") {
-      expect(first.text).toContain("Note");
-      expect(first.style?.bold).toBe(true);
-    }
-  });
-
-  it("code fence preserves language when flagged", async () => {
-    const result = await convert("```ts\nconst x = 1;\n```");
-    validateBlocks(result.blocks);
-    const rich = result.blocks[0];
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const pre = rich.elements[0];
-    if (pre?.type !== "rich_text_preformatted") throw new Error("expected pre");
-    expect(pre.language).toBe("ts");
-  });
-
-  it("images validate public urls", async () => {
-    const ok = await convert("![cat](https://example.com/cat.png)");
-    validateBlocks(ok.blocks);
-    expect(ok.blocks.some((b) => b.type === "image")).toBe(true);
-
-    const bad = await convert("![x](http://localhost/a.png)");
-    validateBlocks(bad.blocks);
-    expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
   });
 
   it("numbers footnotes by first reference order", async () => {
