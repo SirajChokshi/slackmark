@@ -35,14 +35,15 @@ export class TableAdapter implements NodeAdapter {
     const table = normalizeTableRows(node as Table, ctx);
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
-    // Match validateBlocks measurement (JSON size for rich_text cells).
-    const cellChars = countEmittedCellChars(table, ctx, "table");
 
     if (colCount > TABLE_MAX_COLS) {
+      const cellChars = countEmittedCellChars(table, ctx, "table");
       return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
     }
 
     if (rowCount <= TABLE_PREFERRED_MAX_ROWS) {
+      // Match validateBlocks measurement (JSON size for rich_text cells).
+      const cellChars = countEmittedCellChars(table, ctx, "table");
       return [
         {
           requires: ["tableBlock"],
@@ -60,6 +61,7 @@ export class TableAdapter implements NodeAdapter {
     if (dataRows <= DATA_TABLE_MAX_DATA_ROWS) {
       const preferredTable = truncateRows(table, TABLE_PREFERRED_MAX_ROWS);
       const preferredChars = countEmittedCellChars(preferredTable, ctx, "table");
+      // data_table headers stay raw_text — count with that mode so budget matches emit.
       const dataTableChars = countEmittedCellChars(table, ctx, "data_table");
       return [
         {
@@ -90,7 +92,7 @@ export class TableAdapter implements NodeAdapter {
             return [buildTableBlock(preferredTable, emitCtx)];
           },
         },
-        ...markdownThenAscii(table, cellChars, "native table unavailable"),
+        ...markdownThenAscii(table, dataTableChars, "native table unavailable"),
       ];
     }
 
@@ -112,7 +114,7 @@ export class TableAdapter implements NodeAdapter {
           return [buildDataTable(dataChunk, emitCtx)];
         },
       },
-      ...markdownThenAscii(table, cellChars, "oversized table"),
+      ...markdownThenAscii(table, dataChunkChars, "oversized table"),
     ];
   }
 }
