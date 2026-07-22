@@ -41,54 +41,6 @@ export class StandardBudgetLedger implements BudgetLedger {
     this.totalChars = 0;
   }
 
-  tryReserveBlocks(count: number): boolean {
-    if (this.blocks + count > this.maxBlocks) {
-      return false;
-    }
-    this.blocks += count;
-    return true;
-  }
-
-  tryReserveTableChars(chars: number): boolean {
-    if (this.tableChars + chars > TABLE_CELL_CHARS_MAX) {
-      return false;
-    }
-    this.tableChars += chars;
-    return true;
-  }
-
-  tryReserveDataTableChars(chars: number): boolean {
-    if (this.dataTableChars + chars > DATA_TABLE_CELL_CHARS_MAX) {
-      return false;
-    }
-    this.dataTableChars += chars;
-    return true;
-  }
-
-  tryReserveMarkdownChars(chars: number): boolean {
-    if (this.markdownChars + chars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
-      return false;
-    }
-    this.markdownChars += chars;
-    return true;
-  }
-
-  tryReserveChart(): boolean {
-    if (this.enforceChartCap && this.charts + 1 > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
-      return false;
-    }
-    this.charts += 1;
-    return true;
-  }
-
-  tryReserveTotalChars(chars: number): boolean {
-    if (this.totalChars + chars > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
-      return false;
-    }
-    this.totalChars += chars;
-    return true;
-  }
-
   tryReserveClaim(claim: BudgetClaim | undefined): boolean {
     if (claim === undefined) {
       return true;
@@ -114,10 +66,6 @@ export class StandardBudgetLedger implements BudgetLedger {
     this.charts = nextCharts;
     this.totalChars = nextTotal;
     return true;
-  }
-
-  remainingBlocks(): number {
-    return this.maxBlocks - this.blocks;
   }
 
   snapshot(): BudgetSnapshot {

@@ -58,22 +58,18 @@ export function SectionBlock({
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.section)}>
         <div {...stylex.props(styles.sectionContent)}>
-          {block.text === undefined ? null : <Text path={`${path}.text`} text={block.text} />}
+          {block.text === undefined ? null : <Text text={block.text} />}
           {fields === undefined ? null : (
             <div {...stylex.props(styles.fields)}>
               {fields.map((field, index) => (
-                <Text
-                  key={`${discriminator(field) ?? "unknown"}-${String(index)}`}
-                  path={`${path}.fields[${String(index)}]`}
-                  text={field}
-                />
+                <Text key={`${discriminator(field) ?? "unknown"}-${String(index)}`} text={field} />
               ))}
             </div>
           )}
         </div>
         {accessory === undefined ? null : isImageElementData(accessory) ? (
           <div {...stylex.props(styles.accessory)}>
-            <ImageElement element={accessory} path={`${path}.accessory`} variant="accessory" />
+            <ImageElement element={accessory} variant="accessory" />
           </div>
         ) : (
           <InteractiveElement
@@ -143,17 +139,12 @@ export function DividerBlock({
 export function ImageBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<ImageBlockData>): ReactElement {
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <ImageElement element={block} path={path} />
+      <ImageElement element={block} />
       {block.title === undefined ? null : (
-        <Text
-          className={stylex.props(styles.smallText).className}
-          path={`${path}.title`}
-          text={block.title}
-        />
+        <Text className={stylex.props(styles.smallText).className} text={block.title} />
       )}
     </Frame>
   );
@@ -179,7 +170,6 @@ function isContextTextElement(value: unknown): value is ContextTextElementData {
 export function ContextBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<ContextBlockData>): ReactElement {
   const elements: unknown = block.elements;
   return (
@@ -192,7 +182,6 @@ export function ContextBlock({
                 <ImageElement
                   element={element}
                   key={`${element.type}-${String(index)}`}
-                  path={`${path}.elements[${String(index)}]`}
                   variant="context"
                 />
               );
@@ -213,11 +202,7 @@ export function ContextBlock({
                 {...stylex.props(styles.contextElement)}
                 key={`${element.type}-${String(index)}`}
               >
-                <Text
-                  className={stylex.props(styles.contextText).className}
-                  path={`${path}.elements[${String(index)}]`}
-                  text={element}
-                />
+                <Text className={stylex.props(styles.contextText).className} text={element} />
               </div>
             );
           })

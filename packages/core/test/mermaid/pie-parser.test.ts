@@ -5,7 +5,7 @@ import { MermaidPieParser } from "../../src/mermaid/mermaid-pie-parser.js";
 describe("MermaidPieParser", () => {
   const parser = new MermaidPieParser();
 
-  it("parses title, showData, and quoted entries", () => {
+  it("parses title and quoted entries", () => {
     const src = `pie showData title Pets
 "Dogs" : 386
 "Cats" : 85.5
@@ -17,7 +17,6 @@ describe("MermaidPieParser", () => {
     expect(result.value.kind).toBe("pie");
     if (result.value.kind !== "pie") return;
     expect(result.value.title).toBe("Pets");
-    expect(result.value.showData).toBe(true);
     expect(result.value.segments).toEqual([
       { label: "Dogs", value: 386 },
       { label: "Cats", value: 85.5 },

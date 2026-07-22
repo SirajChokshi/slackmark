@@ -79,8 +79,3 @@ export type {
   OverflowMode,
   ConversionStrategy,
 } from "./types.js";
-
-export {
-  OverflowMode as OverflowModes,
-  ConversionStrategy as ConversionStrategies,
-} from "./types.js";

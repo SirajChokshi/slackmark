@@ -1,7 +1,11 @@
 import type { Root } from "mdast";
 
 import type { Block } from "./blocks/types.js";
-import type { CapabilityFlags, CapabilityPresetName } from "./capabilities/capabilities.js";
+import type {
+  CapabilityFlags,
+  CapabilityFlagsPartial,
+  CapabilityPresetName,
+} from "./capabilities/capabilities.js";
 
 /**
  * Structured degradation emitted when content falls back or is truncated.
@@ -119,10 +123,6 @@ export interface ConvertOptions {
   readonly mentionResolvers?: MentionResolvers | undefined;
 }
 
-export type CapabilityFlagsPartial = {
-  readonly [K in keyof CapabilityFlags]?: boolean;
-};
-
 /**
  * Collects degradations during a single conversion.
  */
@@ -148,14 +148,7 @@ export interface BudgetClaim {
  */
 export interface BudgetLedger {
   readonly maxBlocks: number;
-  tryReserveBlocks(count: number): boolean;
-  tryReserveTableChars(chars: number): boolean;
-  tryReserveDataTableChars(chars: number): boolean;
-  tryReserveMarkdownChars(chars: number): boolean;
-  tryReserveChart(): boolean;
-  tryReserveTotalChars(chars: number): boolean;
   tryReserveClaim(claim: BudgetClaim | undefined): boolean;
-  remainingBlocks(): number;
   snapshot(): BudgetSnapshot;
   /** Restore counters to a prior {@link snapshot} (e.g. after an empty emit). */
   restore(snapshot: BudgetSnapshot): void;
@@ -195,7 +188,6 @@ export interface ParserOptions {
  * Mermaid chart grammar parser (pie / xychart).
  */
 export interface MermaidChartParser {
-  readonly diagramType: "pie" | "xychart-beta";
   parse(source: string): MermaidParseResult;
 }
 
@@ -206,7 +198,6 @@ export type MermaidParseResult =
 export interface MermaidPieAst {
   readonly kind: "pie";
   readonly title: string | undefined;
-  readonly showData: boolean;
   readonly segments: ReadonlyArray<{ readonly label: string; readonly value: number }>;
 }
 
@@ -216,8 +207,6 @@ export interface MermaidXyChartAst {
   readonly categories: ReadonlyArray<string>;
   readonly xLabel: string | undefined;
   readonly yLabel: string | undefined;
-  readonly yMin: number | undefined;
-  readonly yMax: number | undefined;
   readonly bars: ReadonlyArray<ReadonlyArray<number>>;
   readonly lines: ReadonlyArray<ReadonlyArray<number>>;
 }

@@ -10,12 +10,6 @@ const STR_LIST_RE = /\[\s*((?:"[^"]{0,200}"\s*,\s*)*"[^"]{0,200}")\s*\]/;
  * Parses mermaid `xychart-beta` grammar (categories, bar/line series).
  */
 export class MermaidXyChartParser implements MermaidChartParser {
-  readonly diagramType: "xychart-beta";
-
-  constructor() {
-    this.diagramType = "xychart-beta";
-  }
-
   parse(source: string): MermaidParseResult {
     const cleaned = source.replace(COMMENT_RE, "");
     const lines = cleaned.split(/\r?\n/);
@@ -23,8 +17,6 @@ export class MermaidXyChartParser implements MermaidChartParser {
     let categories: string[] = [];
     let xLabel: string | undefined;
     let yLabel: string | undefined;
-    let yMin: number | undefined;
-    let yMax: number | undefined;
     const bars: number[][] = [];
     const linesSeries: number[][] = [];
     let seenHeader = false;
@@ -93,10 +85,6 @@ export class MermaidXyChartParser implements MermaidChartParser {
         ).exec(line);
         if (ym !== null) {
           yLabel = ym[1];
-          if (ym[2] !== undefined && ym[3] !== undefined) {
-            yMin = Number(ym[2]);
-            yMax = Number(ym[3]);
-          }
           continue;
         }
         return { ok: false, reason: `Invalid y-axis: ${line}` };
@@ -139,8 +127,6 @@ export class MermaidXyChartParser implements MermaidChartParser {
       categories,
       xLabel,
       yLabel,
-      yMin,
-      yMax,
       bars,
       lines: linesSeries,
     };

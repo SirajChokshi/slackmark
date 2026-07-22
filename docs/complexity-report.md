@@ -5,7 +5,8 @@ Behavior-preserving audit of `slackmark` (`packages/core`), `react-blockkit`
 its keep" rule. Every finding is listed as
 **flattened** (removed/merged in this PR), **kept** (with the fake or second
 implementation that justifies it), or **deferred** (public API — reported instead of
-removed, per the audit rules).
+removed, per the original audit rules). The 0.3.0 API-slim follow-up resolves
+every deferred row below.
 
 The kitchen-sink snapshot is byte-identical before and after; all 129 tests pass
 unmodified (the count includes the renderer-hardening suites added by #6).
@@ -70,17 +71,44 @@ named exports (values and types, including re-exports) in the listed entry modul
 | react `Frame` | Multi-site shared wrapper (now the only frame) |
 | react `TableView` | Two call sites (`table`, `data_table`) |
 | react `CartesianChart` / `PieChart` / `MarkdownTokenView` / `TokenView` | Real rendering boundaries; `TokenView` is recursive |
+| Core DI classes (`AdapterRegistry`, `MessageAssembler`, `DeterministicPlainTextRenderer`, `RemarkMarkdownParser`, `SlackMarkConverter`, …) | Intentional documented composition surface; exercised indirectly through `createConverter` and retained as library API. |
 | Test fakes + `helpers/web-encoding.ts` | Shape-complete, each exercised; no over-abstracted builders found |
 | `test/converter-compatibility.ts` | Compile-time gate that core `Block[]` stays assignable to react `BlockKitInput` |
 
-## Deferred (public API — report, don't remove)
+## Resolved deferred public API (0.3.0)
 
-| Surface | Observation |
-| --- | --- |
-| `BudgetLedger.tryReserveBlocks/-TableChars/-DataTableChars/-MarkdownChars/-Chart/-TotalChars`, `remainingBlocks()` | Zero callers anywhere in the monorepo (all reservation goes through `tryReserveClaim`); the per-type methods duplicate `tryReserveClaim`'s cap logic (drift hazard). Candidate for removal in a deliberate breaking pass. |
-| `ConversionContext.withPath` / `withPrecedingHeading` | Zero internal callers; plausible custom-adapter conveniences. |
-| `MermaidChartParser.diagramType` | Never read; parsers are selected by named dep, not dispatched. |
-| `MermaidPieAst.showData`, `MermaidXyChartAst.yMin`/`yMax` | Parsed and exposed but never consumed by chart building (asserted only in parser tests). |
-| `OverflowModes` / `ConversionStrategies` value aliases (core `index.ts`) | Never used internally; `OverflowMode`/`ConversionStrategy` are already exported as values. |
-| react `TextProps.maxLength` / `path`; `path` on `ImageElement` | Accepted and ignored; kept for uniform element API. (#6 made the interactive elements — `ButtonElement`, `ChoiceGroup`, `SelectElement`, `OverflowElement`, `InputElement` — consume `path` in their validation guards, so they are no longer in this list.) |
-| Core DI classes exported but untested as exports (`AdapterRegistry`, `MessageAssembler`, `DeterministicPlainTextRenderer`, `RemarkMarkdownParser`, `SlackMarkConverter`, …) | Documented DI/composition surface; exercised indirectly through `createConverter`. |
+Each candidate was searched again across source, tests, scripts, the demo, and
+documentation before removal.
+
+| Surface | Resolution | Removal commit |
+| --- | --- | --- |
+| `BudgetLedger.tryReserveBlocks/-TableChars/-DataTableChars/-MarkdownChars/-Chart/-TotalChars`, `remainingBlocks()` | Removed. `tryReserveClaim` is the single atomic reservation API; remaining blocks are `maxBlocks - snapshot().blocks`. | `12b47fd` |
+| `ConversionContext.withPath` / `withPrecedingHeading` | Removed; zero callers and no documented custom-adapter usage. Construct a context with changed deps when needed. | `7c5ead6` |
+| `MermaidChartParser.diagramType` | Removed; dispatch uses the parsed AST's `kind`. | `7c5ead6` |
+| `MermaidPieAst.showData`, `MermaidXyChartAst.yMin`/`yMax` | Removed; chart generation never consumed the parsed fields. | `7c5ead6` |
+| `OverflowModes` / `ConversionStrategies` | Removed; use the already-exported `OverflowMode` / `ConversionStrategy` values. | `7c5ead6` |
+| react `TextProps.maxLength` / `path`; `ImageElementProps.path` | Removed; all were accepted and ignored. Strict validator functions retain explicit path arguments. | `7c5ead6` |
+| react `ButtonElement`, `ChoiceGroup`, `OverflowElement`, and `SelectElement` `path` props | Re-audited after render-path validation was removed on `main`; now ignored, so removed in the same breaking pass. | `7c5ead6` |
+| Core DI classes | Reclassified as intentional public API and retained; they are the documented composition surface behind `createConverter`. | — |
+
+Export counts changed from core `77 / 14 / 13` (`index` / `renderers` /
+`slack`) to `75 / 14 / 13`. React stayed at `80 + 74` (`index` plus
+`export type *` from `types.ts`).
+
+## Knip audit (0.3.0)
+
+Commit `27ec097` adds a pnpm-workspace-aware root config. Package exports are
+discovered from each manifest; tests, root scripts, and Waku page entries are
+explicit roots. The full entry-export audit produced these triage totals:
+
+- **Keep — 141 findings:** 140 deliberate package/framework entry exports plus
+  `@typescript/native-preview`, retained for the documented `tsgo` toolchain.
+- **Remove from export surface — 21 findings:** the two deprecated value
+  aliases, 18 internal-only exports, and the duplicate local
+  `CapabilityFlagsPartial` declaration.
+- **Delete — 7 findings:** unused `BlockType` plus six unused dependencies
+  (`mdast-util-from-markdown`, `mdast-util-gfm`, `micromark-extension-gfm`,
+  `unist-util-visit`, core's `@slack/types`, and `@types/unist`).
+
+No files were dead once package exports, test globs, scripts, and demo entries
+were modeled.

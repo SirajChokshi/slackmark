@@ -154,9 +154,7 @@ function ContainerHeaderContents({
   const subtitle: unknown = block.subtitle;
   return (
     <>
-      {block.icon === undefined ? null : (
-        <ImageElement element={block.icon} path={`${path}.icon`} variant="cardIcon" />
-      )}
+      {block.icon === undefined ? null : <ImageElement element={block.icon} variant="cardIcon" />}
       <div>
         {block.rich_text_title === undefined ? (
           block.title === undefined ? null : (

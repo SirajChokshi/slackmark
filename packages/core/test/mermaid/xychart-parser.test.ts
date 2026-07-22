@@ -21,8 +21,6 @@ line [5, 15, 25, 35]
     expect(result.value.title).toBe("Sales");
     expect(result.value.categories).toEqual(["Q1", "Q2", "Q3", "Q4"]);
     expect(result.value.yLabel).toBe("Revenue");
-    expect(result.value.yMin).toBe(0);
-    expect(result.value.yMax).toBe(100);
     expect(result.value.bars).toEqual([[10, 20, 30, 40]]);
     expect(result.value.lines).toEqual([[5, 15, 25, 35]]);
   });
