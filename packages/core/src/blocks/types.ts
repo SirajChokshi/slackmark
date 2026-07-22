@@ -3,19 +3,19 @@
  * that may lag behind `@slack/types`.
  */
 
-export interface PlainTextObject {
+interface PlainTextObject {
   readonly type: "plain_text";
   readonly text: string;
   readonly emoji?: boolean;
 }
 
-export interface MrkdwnTextObject {
+interface MrkdwnTextObject {
   readonly type: "mrkdwn";
   readonly text: string;
   readonly verbatim?: boolean;
 }
 
-export type TextObject = PlainTextObject | MrkdwnTextObject;
+type TextObject = PlainTextObject | MrkdwnTextObject;
 
 export interface RichTextStyle {
   readonly bold?: boolean;
@@ -44,13 +44,13 @@ export interface RichTextEmoji {
   readonly unicode?: string | undefined;
 }
 
-export interface RichTextUser {
+interface RichTextUser {
   readonly type: "user";
   readonly user_id: string;
   readonly style?: RichTextStyle | undefined;
 }
 
-export interface RichTextChannel {
+interface RichTextChannel {
   readonly type: "channel";
   readonly channel_id: string;
   readonly style?: RichTextStyle | undefined;
@@ -77,14 +77,14 @@ export interface RichTextList {
   readonly border?: number | undefined;
 }
 
-export interface RichTextPreformatted {
+interface RichTextPreformatted {
   readonly type: "rich_text_preformatted";
   readonly elements: ReadonlyArray<RichTextText | RichTextLink>;
   readonly border?: number | undefined;
   readonly language?: string | undefined;
 }
 
-export interface RichTextQuote {
+interface RichTextQuote {
   readonly type: "rich_text_quote";
   readonly elements: ReadonlyArray<RichTextInline>;
   readonly border?: number | undefined;
@@ -132,7 +132,7 @@ export interface ContextBlock {
   readonly block_id?: string | undefined;
 }
 
-export interface ImageElement {
+interface ImageElement {
   readonly type: "image";
   readonly image_url: string;
   readonly alt_text: string;
@@ -144,12 +144,12 @@ export interface MarkdownBlock {
   readonly block_id?: string | undefined;
 }
 
-export interface RawTextCell {
+interface RawTextCell {
   readonly type: "raw_text";
   readonly text: string;
 }
 
-export interface RawNumberCell {
+interface RawNumberCell {
   readonly type: "raw_number";
   readonly value: number;
   readonly text: string;
@@ -178,39 +178,39 @@ export interface DataTableBlock {
   readonly block_id?: string | undefined;
 }
 
-export interface PieSegment {
+interface PieSegment {
   readonly label: string;
   readonly value: number;
 }
 
-export interface PieChart {
+interface PieChart {
   readonly type: "pie";
   readonly segments: ReadonlyArray<PieSegment>;
 }
 
-export interface ChartDataPoint {
+interface ChartDataPoint {
   readonly label: string;
   readonly value: number;
 }
 
-export interface ChartSeries {
+interface ChartSeries {
   readonly name: string;
   readonly data: ReadonlyArray<ChartDataPoint>;
 }
 
-export interface AxisConfig {
+interface AxisConfig {
   readonly categories: ReadonlyArray<string>;
   readonly x_label?: string | undefined;
   readonly y_label?: string | undefined;
 }
 
-export interface CartesianChart {
+interface CartesianChart {
   readonly type: "bar" | "area" | "line";
   readonly series: ReadonlyArray<ChartSeries>;
   readonly axis_config: AxisConfig;
 }
 
-export type ChartPayload = PieChart | CartesianChart;
+type ChartPayload = PieChart | CartesianChart;
 
 export interface DataVisualizationBlock {
   readonly type: "data_visualization";

@@ -417,7 +417,7 @@ export function clampImageText(
   return value.slice(0, IMAGE_ALT_MAX_CHARS);
 }
 
-export function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
+function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
   if (
     style.bold === true ||
     style.italic === true ||

@@ -83,5 +83,3 @@ export const BLOCK_TYPES = [
   "task_card",
   "video",
 ] as const;
-
-export type BlockType = (typeof BLOCK_TYPES)[number];

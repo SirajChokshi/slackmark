@@ -1,7 +1,11 @@
 import type { Root } from "mdast";
 
 import type { Block } from "./blocks/types.js";
-import type { CapabilityFlags, CapabilityPresetName } from "./capabilities/capabilities.js";
+import type {
+  CapabilityFlags,
+  CapabilityFlagsPartial,
+  CapabilityPresetName,
+} from "./capabilities/capabilities.js";
 
 /**
  * Structured degradation emitted when content falls back or is truncated.
@@ -118,10 +122,6 @@ export interface ConvertOptions {
   readonly enableFrontmatter?: boolean | undefined;
   readonly mentionResolvers?: MentionResolvers | undefined;
 }
-
-export type CapabilityFlagsPartial = {
-  readonly [K in keyof CapabilityFlags]?: boolean;
-};
 
 /**
  * Collects degradations during a single conversion.

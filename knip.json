@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreDependencies": ["@typescript/native-preview"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs"],
+      "project": ["scripts/**/*.mjs"]
+    },
+    "packages/core": {
+      "entry": ["test/**/*.{ts,tsx}"],
+      "project": ["src/**/*.ts", "test/**/*.{ts,tsx}", "*.config.ts"]
+    },
+    "packages/react-renderer": {
+      "entry": ["test/**/*.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
+    },
+    "apps/demo": {
+      "entry": ["src/pages/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
+    }
+  }
+}
