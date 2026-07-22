@@ -230,29 +230,32 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
 
 function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
   const plain = toString(cell);
-  const styled = cell.children.some(
-    (c) =>
-      c.type === "strong" ||
-      c.type === "emphasis" ||
-      c.type === "delete" ||
-      c.type === "link" ||
-      c.type === "inlineCode",
-  );
-  if (!styled) {
-    // Header row titles must stay text — numeric-looking labels like "2024" are not values.
-    if (!header && /^-?\d+(\.\d+)?$/.test(plain.trim())) {
-      const value = Number(plain.trim());
-      return { type: "raw_number", value, text: plain.trim() };
-    }
-    return { type: "raw_text", text: plain };
-  }
+  // Emit the cell through the shared inline pipeline so Slack entity tokens
+  // (<@U…>, <!here>), emoji shortcodes, mention resolvers, and labeled links
+  // are converted instead of landing in raw_text as literal source text. A
+  // cell that reduces to one unstyled text element stays raw_text/raw_number.
   const inline = emitPhrasing(cell.children, ctx);
+  const single = inline.elements.length === 1 ? inline.elements[0] : undefined;
+  const plainText =
+    inline.elements.length === 0
+      ? plain
+      : single?.type === "text" && single.style === undefined
+        ? single.text
+        : undefined;
+  if (plainText !== undefined) {
+    // Header row titles must stay text — numeric-looking labels like "2024" are not values.
+    if (!header && /^-?\d+(\.\d+)?$/.test(plainText.trim())) {
+      const value = Number(plainText.trim());
+      return { type: "raw_number", value, text: plainText.trim() };
+    }
+    return { type: "raw_text", text: plainText };
+  }
   const rich: RichTextBlock = {
     type: "rich_text",
     elements: [
       {
         type: "rich_text_section",
-        elements: inline.elements.length > 0 ? inline.elements : [{ type: "text", text: plain }],
+        elements: inline.elements,
       },
     ],
   };

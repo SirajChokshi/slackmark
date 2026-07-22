@@ -42,6 +42,81 @@ describe("table fallbacks", () => {
     expect(result.degradations.length).toBeGreaterThan(0);
   });
 
+  it("converts raw Slack entity tokens in table cells to rich_text cells", async () => {
+    const md = `| Who | When |
+| --- | --- |
+| <@U12345> | <!here> now |
+| plain | 42 |`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    if (table?.type !== "table") throw new Error("expected table");
+
+    const userCell = table.rows[1]?.[0];
+    if (userCell?.type !== "rich_text") throw new Error("expected rich_text user cell");
+    const userSection = userCell.elements[0];
+    if (userSection?.type !== "rich_text_section") throw new Error("expected section");
+    expect(userSection.elements).toContainEqual({
+      type: "user",
+      user_id: "U12345",
+      style: undefined,
+    });
+
+    const broadcastCell = table.rows[1]?.[1];
+    if (broadcastCell?.type !== "rich_text") throw new Error("expected rich_text broadcast cell");
+    expect(JSON.stringify(broadcastCell)).toContain('"type":"broadcast"');
+    expect(JSON.stringify(table)).not.toContain("<@U12345>");
+    expect(JSON.stringify(table)).not.toContain("<!here>");
+
+    // Plain cells keep the compact raw shapes.
+    expect(table.rows[2]?.[0]).toEqual({ type: "raw_text", text: "plain" });
+    expect(table.rows[2]?.[1]).toEqual({ type: "raw_number", value: 42, text: "42" });
+  });
+
+  it("converts known emoji shortcodes in table cells", async () => {
+    const md = `| Status |
+| --- |
+| :white_check_mark: done |`;
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    if (table?.type !== "table") throw new Error("expected table");
+    const cell = table.rows[1]?.[0];
+    if (cell?.type !== "rich_text") throw new Error("expected rich_text cell");
+    expect(JSON.stringify(cell)).toContain('"type":"emoji"');
+  });
+
+  it("resolves @mentions in table cells when resolvers are configured", async () => {
+    const md = `| Owner |
+| --- |
+| @alice |`;
+    const result = await convert(md, {
+      mentionResolvers: { resolveUser: (h) => (h === "alice" ? "U777" : undefined) },
+    });
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    if (table?.type !== "table") throw new Error("expected table");
+    const cell = table.rows[1]?.[0];
+    if (cell?.type !== "rich_text") throw new Error("expected rich_text cell");
+    const section = cell.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toContainEqual({ type: "user", user_id: "U777", style: undefined });
+  });
+
+  it("keeps data_table header cells raw_text even with entity tokens", async () => {
+    const header = "| <@U1> | " + Array.from({ length: 1 }, () => "x").join("") + " |";
+    const sep = "| --- | --- |";
+    const body = Array.from({ length: 55 }, (_, r) => `| a${String(r)} | <@U2> |`).join("\n");
+    const result = await convert(`${header}\n${sep}\n${body}`);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "data_table");
+    if (table?.type !== "data_table") throw new Error("expected data_table");
+    // Slack forbids rich_text in the data_table header row; ID text is the best we can do.
+    expect(table.rows[0]?.[0]?.type).toBe("raw_text");
+    const dataCell = table.rows[1]?.[1];
+    expect(dataCell?.type).toBe("rich_text");
+  });
+
   it("keeps numeric-looking header cells as text", async () => {
     const md = `| 2024 | Name |
 | --- | --- |
