@@ -32,7 +32,7 @@ export class TableAdapter implements NodeAdapter {
   }
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
-    const table = node as Table;
+    const table = normalizeTableRows(node as Table, ctx);
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
     // Match validateBlocks measurement (JSON size for rich_text cells).
@@ -114,6 +114,41 @@ export class TableAdapter implements NodeAdapter {
       ...markdownThenAscii(table, cellChars, "oversized table"),
     ];
   }
+}
+
+/**
+ * GFM tables key column count off the header row: shorter rows get empty
+ * cells inserted and excess cells are ignored
+ * (https://github.github.com/gfm/#tables-extension-). remark preserves rows
+ * as authored, so without this step ragged rows reach the Slack table block
+ * misaligned against `column_settings`.
+ */
+function normalizeTableRows(table: Table, ctx: ConversionContext): Table {
+  const colCount = table.children[0]?.children.length ?? 0;
+  if (colCount === 0 || table.children.every((row) => row.children.length === colCount)) {
+    return table;
+  }
+  const children = table.children.map((row, rowIndex) => {
+    if (row.children.length === colCount) {
+      return row;
+    }
+    if (row.children.length > colCount) {
+      ctx.degradations.add({
+        nodeType: "table",
+        from: `row[${String(rowIndex)}]: ${String(row.children.length)} cells`,
+        to: `${String(colCount)} cells`,
+        reason: "Cells beyond the header column count dropped (GFM ignores the excess)",
+        path: ctx.path,
+      });
+      return { ...row, children: row.children.slice(0, colCount) };
+    }
+    const padding = Array.from(
+      { length: colCount - row.children.length },
+      (): MdastTableCell => ({ type: "tableCell", children: [] }),
+    );
+    return { ...row, children: [...row.children, ...padding] };
+  });
+  return { ...table, children };
 }
 
 function markdownThenAscii(table: Table, cellChars: number, reason: string): Candidate[] {
