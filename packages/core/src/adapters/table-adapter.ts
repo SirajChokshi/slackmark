@@ -35,14 +35,15 @@ export class TableAdapter implements NodeAdapter {
     const table = normalizeTableRows(node as Table, ctx);
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
-    // Match validateBlocks measurement (JSON size for rich_text cells).
-    const cellChars = countEmittedCellChars(table, ctx);
 
     if (colCount > TABLE_MAX_COLS) {
+      const cellChars = countEmittedCellChars(table, ctx, "table");
       return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
     }
 
     if (rowCount <= TABLE_PREFERRED_MAX_ROWS) {
+      // Match validateBlocks measurement (JSON size for rich_text cells).
+      const cellChars = countEmittedCellChars(table, ctx, "table");
       return [
         {
           requires: ["tableBlock"],
@@ -59,11 +60,13 @@ export class TableAdapter implements NodeAdapter {
     const dataRows = Math.max(0, rowCount - 1);
     if (dataRows <= DATA_TABLE_MAX_DATA_ROWS) {
       const preferredTable = truncateRows(table, TABLE_PREFERRED_MAX_ROWS);
-      const preferredChars = countEmittedCellChars(preferredTable, ctx);
+      const preferredChars = countEmittedCellChars(preferredTable, ctx, "table");
+      // data_table headers stay raw_text — count with that mode so budget matches emit.
+      const dataTableChars = countEmittedCellChars(table, ctx, "data_table");
       return [
         {
           requires: ["dataTable"],
-          budget: { blocks: 1, dataTableChars: cellChars },
+          budget: { blocks: 1, dataTableChars },
           emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
             emitCtx.degradations.add({
               nodeType: "table",
@@ -89,13 +92,13 @@ export class TableAdapter implements NodeAdapter {
             return [buildTableBlock(preferredTable, emitCtx)];
           },
         },
-        ...markdownThenAscii(table, cellChars, "native table unavailable"),
+        ...markdownThenAscii(table, dataTableChars, "native table unavailable"),
       ];
     }
 
     // >200 data rows → split warning + first chunk as data_table / table
     const dataChunk = truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1);
-    const dataChunkChars = countEmittedCellChars(dataChunk, ctx);
+    const dataChunkChars = countEmittedCellChars(dataChunk, ctx, "data_table");
     return [
       {
         requires: ["dataTable"],
@@ -111,7 +114,7 @@ export class TableAdapter implements NodeAdapter {
           return [buildDataTable(dataChunk, emitCtx)];
         },
       },
-      ...markdownThenAscii(table, cellChars, "oversized table"),
+      ...markdownThenAscii(table, dataChunkChars, "oversized table"),
     ];
   }
 }
@@ -212,12 +215,7 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
     });
   }
   const rows = table.children.map((row, rowIndex) =>
-    row.children.map((cell) => {
-      if (rowIndex === 0) {
-        return { type: "raw_text" as const, text: toString(cell) };
-      }
-      return cellToSlack(cell, ctx, false);
-    }),
+    row.children.map((cell) => cellForDataTable(cell, ctx, rowIndex)),
   );
   return {
     type: "data_table",
@@ -228,31 +226,42 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
   };
 }
 
-function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
-  const plain = toString(cell);
-  const styled = cell.children.some(
-    (c) =>
-      c.type === "strong" ||
-      c.type === "emphasis" ||
-      c.type === "delete" ||
-      c.type === "link" ||
-      c.type === "inlineCode",
-  );
-  if (!styled) {
-    // Header row titles must stay text — numeric-looking labels like "2024" are not values.
-    if (!header && /^-?\d+(\.\d+)?$/.test(plain.trim())) {
-      const value = Number(plain.trim());
-      return { type: "raw_number", value, text: plain.trim() };
-    }
-    return { type: "raw_text", text: plain };
+/** Slack forbids rich_text in data_table headers; keep emission and budget counting aligned. */
+function cellForDataTable(
+  cell: MdastTableCell,
+  ctx: ConversionContext,
+  rowIndex: number,
+): TableCell {
+  if (rowIndex === 0) {
+    return { type: "raw_text", text: toString(cell) };
   }
+  return cellToSlack(cell, ctx, false);
+}
+
+function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
+  // Emit the cell through the shared inline pipeline so Slack entity tokens
+  // (<@U…>, <!here>), emoji shortcodes, mention resolvers, and labeled links
+  // are converted instead of landing in raw_text as literal source text. A
+  // cell that reduces to one unstyled text element stays raw_text/raw_number.
   const inline = emitPhrasing(cell.children, ctx);
+  const single = inline.elements.length === 1 ? inline.elements[0] : undefined;
+  const isEmpty = inline.elements.length === 0;
+  const isSingleUnstyledText = single?.type === "text" && single.style === undefined;
+  const plainText = isEmpty ? toString(cell) : isSingleUnstyledText ? single.text : undefined;
+  if (plainText !== undefined) {
+    // Header row titles must stay text — numeric-looking labels like "2024" are not values.
+    const trimmed = plainText.trim();
+    if (!header && /^-?\d+(\.\d+)?$/.test(trimmed)) {
+      return { type: "raw_number", value: Number(trimmed), text: trimmed };
+    }
+    return { type: "raw_text", text: plainText };
+  }
   const rich: RichTextBlock = {
     type: "rich_text",
     elements: [
       {
         type: "rich_text_section",
-        elements: inline.elements.length > 0 ? inline.elements : [{ type: "text", text: plain }],
+        elements: inline.elements,
       },
     ],
   };
@@ -282,12 +291,20 @@ function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> 
   return settings;
 }
 
-function countEmittedCellChars(table: Table, ctx: ConversionContext): number {
+function countEmittedCellChars(
+  table: Table,
+  ctx: ConversionContext,
+  mode: "table" | "data_table",
+): number {
   const probe = ctx.withDegradations(new RecordingDegradationCollector());
   let n = 0;
   for (const [rowIndex, row] of table.children.entries()) {
     for (const cell of row.children) {
-      n += slackCellCharCount(cellToSlack(cell, probe, rowIndex === 0));
+      const emitted =
+        mode === "data_table"
+          ? cellForDataTable(cell, probe, rowIndex)
+          : cellToSlack(cell, probe, rowIndex === 0);
+      n += slackCellCharCount(emitted);
     }
   }
   return n;
