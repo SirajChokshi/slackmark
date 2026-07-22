@@ -84,6 +84,9 @@ export function emitPhrasing(
 ): InlineEmitResult {
   const elements: RichTextInline[] = [];
   const hoistedImages: HoistedImage[] = [];
+  // Mutable working copy: Slack labeled links with spaces (<https://u|two words>)
+  // parse as text("…<") + autolink + text("words>…") and are reassembled in place.
+  const work: PhrasingContent[] = [...nodes];
   // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
   let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
 
@@ -101,7 +104,24 @@ export function emitPhrasing(
     pendingAnchor = undefined;
   };
 
-  for (const node of nodes) {
+  for (let i = 0; i < work.length; i += 1) {
+    const node = work[i] as PhrasingContent;
+    if (pendingAnchor === undefined) {
+      const reassembled = reassembleSlackLabeledLink(work, i, baseStyle);
+      if (reassembled !== undefined) {
+        if (reassembled.leadingText.value.length > 0) {
+          elements.push(...emitTextWithMentionsAndEmoji(reassembled.leadingText, baseStyle, ctx));
+        }
+        elements.push(reassembled.link);
+        if (reassembled.trailingText.value.length > 0) {
+          work[i + 2] = reassembled.trailingText;
+        } else {
+          work.splice(i + 2, 1);
+        }
+        i += 1; // skip the consumed autolink node; trailing text (if any) runs next.
+        continue;
+      }
+    }
     if (pendingAnchor !== undefined) {
       if (node.type === "html" && /^<\/a\s*>$/i.test(node.value.trim())) {
         flushPendingAnchor();
@@ -121,6 +141,13 @@ export function emitPhrasing(
 
     if (node.type === "html") {
       const trimmed = node.value.trim();
+      // remark parses <!here>, <!date^…>, <!subteam^…> as inline html — convert
+      // them to their rich text elements instead of stripping (silent mangling).
+      const entityInlines = slackEntityRichTextInlines(trimmed, baseStyle);
+      if (entityInlines !== undefined) {
+        elements.push(...entityInlines);
+        continue;
+      }
       const openOnly = /^<a\b([^>]{0,500})>\s*$/i.exec(trimmed);
       if (openOnly !== null) {
         const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
@@ -430,6 +457,119 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
   return undefined;
 }
 
+// Raw Slack mrkdwn entity tokens (<@U…>, <#C…>, <!here>, <!subteam^S…>, <!date^…>).
+// These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
+// Candidates are matched broadly, then parsed strictly; non-parsing tokens stay literal text.
+const SLACK_ENTITY_CANDIDATE_RE =
+  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/gi;
+const SLACK_USER_RE = /^@([UW][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
+const SLACK_CHANNEL_RE = /^#([CDG][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
+const SLACK_USERGROUP_RE = /^!subteam\^(S[A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
+const SLACK_BROADCAST_RE = /^!(here|channel|everyone)(?:\|[^>]{0,300})?$/;
+const SLACK_DATE_RE =
+  /^!date\^(\d{1,13})\^([^^|]{1,300})(?:\^([^^|]{1,3000}))?(?:\|([^]{0,300}))?$/;
+const SLACK_LINK_RE = /^((?:https?:|mailto:)[^|]{1,3000})\|([^]{1,300})$/i;
+
+/** Parse the inside of one `<…>` token into a rich text element, or undefined if not Slack syntax. */
+function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline | undefined {
+  const labeledLink = SLACK_LINK_RE.exec(inner);
+  if (labeledLink?.[1] !== undefined && labeledLink[2] !== undefined) {
+    if (!isValidLinkUrl(labeledLink[1])) {
+      return undefined;
+    }
+    return {
+      type: "link",
+      url: labeledLink[1],
+      text: labeledLink[2],
+      style: styleOrUndefined(style),
+    };
+  }
+  const user = SLACK_USER_RE.exec(inner);
+  if (user?.[1] !== undefined) {
+    return { type: "user", user_id: user[1], style: styleOrUndefined(style) };
+  }
+  const channel = SLACK_CHANNEL_RE.exec(inner);
+  if (channel?.[1] !== undefined) {
+    return { type: "channel", channel_id: channel[1], style: styleOrUndefined(style) };
+  }
+  const usergroup = SLACK_USERGROUP_RE.exec(inner);
+  if (usergroup?.[1] !== undefined) {
+    return { type: "usergroup", usergroup_id: usergroup[1], style: styleOrUndefined(style) };
+  }
+  const broadcast = SLACK_BROADCAST_RE.exec(inner);
+  if (broadcast !== null) {
+    const range = broadcast[1];
+    if (range === "here" || range === "channel" || range === "everyone") {
+      return { type: "broadcast", range, style: styleOrUndefined(style) };
+    }
+  }
+  const date = SLACK_DATE_RE.exec(inner);
+  if (date?.[1] !== undefined && date[2] !== undefined) {
+    const timestamp = Number(date[1]);
+    if (Number.isSafeInteger(timestamp)) {
+      return {
+        type: "date",
+        timestamp,
+        format: date[2],
+        url: date[3],
+        fallback: date[4],
+        style: styleOrUndefined(style),
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Rich text inlines for a string that may contain raw Slack entity tokens.
+ * Returns undefined when the string contains none (callers keep their own path).
+ * Non-entity slices flow through {@link emit} so mention/emoji handling still applies.
+ */
+function slackEntitySplit(
+  value: string,
+  style: RichTextStyle,
+  emit: (slice: string) => ReadonlyArray<RichTextInline>,
+): RichTextInline[] | undefined {
+  SLACK_ENTITY_CANDIDATE_RE.lastIndex = 0;
+  let match: RegExpExecArray | null = SLACK_ENTITY_CANDIDATE_RE.exec(value);
+  if (match === null) {
+    return undefined;
+  }
+  const out: RichTextInline[] = [];
+  let last = 0;
+  let sawEntity = false;
+  while (match !== null) {
+    const element = slackEntityElement(match[1] ?? "", style);
+    if (element !== undefined) {
+      sawEntity = true;
+      if (match.index > last) {
+        out.push(...emit(value.slice(last, match.index)));
+      }
+      out.push(element);
+      last = match.index + match[0].length;
+    }
+    match = SLACK_ENTITY_CANDIDATE_RE.exec(value);
+  }
+  if (!sawEntity) {
+    return undefined;
+  }
+  if (last < value.length) {
+    out.push(...emit(value.slice(last)));
+  }
+  return out;
+}
+
+/**
+ * Section inlines for raw HTML values carrying Slack entity tokens (remark parses
+ * `<!here>` and friends as html nodes). Undefined when the value has no entities.
+ */
+export function slackEntityRichTextInlines(
+  value: string,
+  style: RichTextStyle,
+): ReadonlyArray<RichTextInline> | undefined {
+  return slackEntitySplit(value, style, (slice) => emitTextWithEmoji(slice, style));
+}
+
 // Require a non-identifier boundary so emails like user@example.com are not mentions.
 const MENTION_RE =
   /(?<![A-Za-z0-9._-])@([a-zA-Z0-9._-]{1,64})|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
@@ -453,14 +593,29 @@ function emitTextWithMentionsAndEmoji(
   style: RichTextStyle,
   ctx: ConversionContext,
 ): RichTextInline[] {
+  // Raw Slack entity tokens (<@U…>, <#C…>, …) convert first; remaining slices
+  // still get resolver-based @handle/#channel and emoji shortcode handling.
+  const viaEntities = slackEntitySplit(node.value, style, (slice) =>
+    emitMentionsAndEmoji(slice, style, ctx),
+  );
+  if (viaEntities !== undefined) {
+    return viaEntities;
+  }
+  return emitMentionsAndEmoji(node.value, style, ctx);
+}
+
+function emitMentionsAndEmoji(
+  value: string,
+  style: RichTextStyle,
+  ctx: ConversionContext,
+): RichTextInline[] {
   const resolvers = ctx.config.mentionResolvers;
   const canUser = resolvers?.resolveUser !== undefined;
   const canChannel = resolvers?.resolveChannel !== undefined;
   if (!canUser && !canChannel) {
-    return emitTextWithEmoji(node.value, style);
+    return emitTextWithEmoji(value, style);
   }
 
-  const value = node.value;
   const out: RichTextInline[] = [];
   MENTION_RE.lastIndex = 0;
   let last = 0;
@@ -530,9 +685,72 @@ function emitTextWithEmoji(value: string, style: RichTextStyle): RichTextInline[
   return out;
 }
 
+interface ReassembledSlackLink {
+  readonly leadingText: Text;
+  readonly link: RichTextLink;
+  readonly trailingText: Text;
+}
+
+/**
+ * Slack labeled links whose label contains spaces (`<https://u|two words>`)
+ * parse as text ending in "<", an autolink whose url swallowed "|firstWord",
+ * then text carrying the rest of the label up to ">". Reassemble the trio.
+ */
+function reassembleSlackLabeledLink(
+  work: ReadonlyArray<PhrasingContent>,
+  i: number,
+  style: RichTextStyle,
+): ReassembledSlackLink | undefined {
+  const lead = work[i];
+  const linkNode = work[i + 1];
+  const tail = work[i + 2];
+  if (lead?.type !== "text" || !lead.value.endsWith("<")) {
+    return undefined;
+  }
+  if (linkNode?.type !== "link" || tail?.type !== "text") {
+    return undefined;
+  }
+  const url = linkNode.url;
+  const pipeIndex = url.indexOf("|");
+  if (pipeIndex <= 0 || !HTTP_URL_RE.test(url)) {
+    return undefined;
+  }
+  // Only GFM literal autolinks qualify (label text equals the raw url).
+  if (phrasingToPlain(linkNode.children) !== url) {
+    return undefined;
+  }
+  const closeIndex = tail.value.indexOf(">");
+  if (closeIndex === -1) {
+    return undefined;
+  }
+  const realUrl = url.slice(0, pipeIndex);
+  if (!isValidLinkUrl(realUrl)) {
+    return undefined;
+  }
+  const label = `${url.slice(pipeIndex + 1)}${tail.value.slice(0, closeIndex)}`;
+  if (label.length === 0) {
+    return undefined;
+  }
+  return {
+    leadingText: { type: "text", value: lead.value.slice(0, -1) },
+    link: { type: "link", url: realUrl, text: label, style: styleOrUndefined(style) },
+    trailingText: { type: "text", value: tail.value.slice(closeIndex + 1) },
+  };
+}
+
 function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
   const url = node.url;
   const text = phrasingToPlain(node.children);
+  // Slack-style labeled autolink <https://url|label>: remark folds the pipe and
+  // label into the URL of an autolink. Split them back apart.
+  const pipeIndex = url.indexOf("|");
+  if (pipeIndex > 0 && HTTP_URL_RE.test(url) && text === url) {
+    const realUrl = url.slice(0, pipeIndex);
+    const label = url.slice(pipeIndex + 1);
+    if (label.length > 0 && isValidLinkUrl(realUrl)) {
+      return [{ type: "link", url: realUrl, text: label, style: styleOrUndefined(style) }];
+    }
+  }
   if (!isValidLinkUrl(url)) {
     ctx.degradations.add({
       nodeType: "link",

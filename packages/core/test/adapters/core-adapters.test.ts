@@ -294,3 +294,116 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     ).toBe(true);
   });
 });
+
+describe("raw Slack entity syntax", () => {
+  async function firstSectionElements(md: string) {
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    return { elements: section.elements, result };
+  }
+
+  it("converts <@U…> to a user element without resolvers", async () => {
+    const { elements } = await firstSectionElements("hey <@U123ABC> hello");
+    expect(elements).toContainEqual({ type: "user", user_id: "U123ABC", style: undefined });
+    const text = elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).toBe("hey  hello");
+  });
+
+  it("converts <#C…|label> to a channel element (ID wins over label)", async () => {
+    const { elements } = await firstSectionElements("see <#C042|releases>");
+    expect(elements).toContainEqual({ type: "channel", channel_id: "C042", style: undefined });
+    expect(JSON.stringify(elements)).not.toContain("releases");
+  });
+
+  it("converts <!subteam^S…> to a usergroup element", async () => {
+    const { elements } = await firstSectionElements("ping <!subteam^S99AB> team");
+    expect(elements).toContainEqual({ type: "usergroup", usergroup_id: "S99AB", style: undefined });
+  });
+
+  it("converts inline <!here> to broadcast instead of mangling to '!here>'", async () => {
+    const { elements } = await firstSectionElements("cc <!here> for visibility");
+    expect(elements).toContainEqual({ type: "broadcast", range: "here", style: undefined });
+    const joined = elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(joined).not.toContain("!here");
+    expect(joined).toContain("cc ");
+    expect(joined).toContain(" for visibility");
+  });
+
+  it("converts a standalone <!here> line (block html path)", async () => {
+    const result = await convert("<!here>");
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toContainEqual({ type: "broadcast", range: "here", style: undefined });
+    expect(result.text).toContain("@here");
+  });
+
+  it("converts <!date^…> with format, url, and fallback", async () => {
+    const { elements } = await firstSectionElements(
+      "due <!date^1700000000^{date_short} at {time}^https://cal.example|Nov 14>",
+    );
+    expect(elements).toContainEqual({
+      type: "date",
+      timestamp: 1700000000,
+      format: "{date_short} at {time}",
+      url: "https://cal.example",
+      fallback: "Nov 14",
+      style: undefined,
+    });
+  });
+
+  it("splits Slack labeled autolinks <https://url|label>", async () => {
+    const { elements } = await firstSectionElements("docs: <https://example.com/a|the docs>");
+    expect(elements).toContainEqual({
+      type: "link",
+      url: "https://example.com/a",
+      text: "the docs",
+      style: undefined,
+    });
+  });
+
+  it("keeps mention style from surrounding markdown emphasis", async () => {
+    const { elements } = await firstSectionElements("**<@U123ABC>**");
+    expect(elements).toContainEqual({
+      type: "user",
+      user_id: "U123ABC",
+      style: { bold: true },
+    });
+  });
+
+  it("leaves non-entity angle text literal", async () => {
+    const { elements } = await firstSectionElements("compare <@lowercase> and 1 < 2 ok");
+    expect(elements.some((e) => e.type === "user")).toBe(false);
+    const joined = elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(joined).toContain("<@lowercase>");
+  });
+
+  it("does not convert entities inside inline code", async () => {
+    const { elements } = await firstSectionElements("use `<@U123ABC>` syntax");
+    expect(elements.some((e) => e.type === "user")).toBe(false);
+    expect(
+      elements.some((e) => e.type === "text" && e.text === "<@U123ABC>" && e.style?.code === true),
+    ).toBe(true);
+  });
+
+  it("notification fallback renders entities readably", async () => {
+    const result = await convert("cc <!here> and <@U123ABC>");
+    expect(result.text).toContain("@here");
+    expect(result.text).toContain("@U123ABC");
+  });
+});
