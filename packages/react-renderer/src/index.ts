@@ -1,5 +1,3 @@
-import "./base.css";
-
 export { Block, ContainerBlock } from "./Block.js";
 export type { BlockProps } from "./Block.js";
 export { BlockKit } from "./BlockKit.js";

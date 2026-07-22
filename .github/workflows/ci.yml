@@ -186,3 +186,21 @@ jobs:
           fi
           pnpm dlx publint@0.3.21 --strict "$TARBALL"
           pnpm dlx @arethetypeswrong/cli@0.18.5 --profile esm-only "$TARBALL"
+
+      - if: steps.pkg.outputs.present == 'true'
+        run: pnpm --filter react-blockkit run --if-present build
+
+      # styles.css is excluded from attw: CSS entrypoints have no type
+      # declarations by design and always report NoResolution.
+      - name: Pack react-blockkit + publint --strict + attw
+        if: steps.pkg.outputs.present == 'true'
+        working-directory: packages/react-renderer
+        run: |
+          pnpm pack
+          TARBALL=$(find . -maxdepth 1 -type f -name 'react-blockkit-*.tgz' | head -1)
+          if [[ -z "$TARBALL" ]]; then
+            echo "No packed tarball found" >&2
+            exit 1
+          fi
+          pnpm dlx publint@0.3.21 --strict "$TARBALL"
+          pnpm dlx @arethetypeswrong/cli@0.18.5 --exclude-entrypoints ./styles.css -- "$TARBALL"

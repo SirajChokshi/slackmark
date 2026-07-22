@@ -12,7 +12,9 @@ export default defineConfig({
   ],
   build: {
     lib: {
-      entry: "src/index.ts",
+      // bundle-entry adds the base.css side effect that must stay out of
+      // declaration emit (see src/bundle-entry.ts).
+      entry: "src/bundle-entry.ts",
       formats: ["es", "cjs"],
       fileName: (format): string => (format === "es" ? "index.js" : "index.cjs"),
       cssFileName: "styles",
