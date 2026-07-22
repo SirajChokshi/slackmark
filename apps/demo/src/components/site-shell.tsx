@@ -4,10 +4,25 @@ import { Copy01Icon, GithubIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState, type ReactElement, type ReactNode } from "react";
 
-const CHANGELOG_URLS = {
-  "react-blockkit":
-    "https://github.com/SirajChokshi/slackmark/blob/main/packages/react-renderer/CHANGELOG.md",
-  slackmark: "https://github.com/SirajChokshi/slackmark/blob/main/packages/core/CHANGELOG.md",
+const PACKAGE_META = {
+  "react-blockkit": {
+    changelogUrl:
+      "https://github.com/SirajChokshi/slackmark/blob/main/packages/react-renderer/CHANGELOG.md",
+    href: "/",
+    other: {
+      href: "/markdown",
+      label: "slackmark",
+    },
+  },
+  slackmark: {
+    changelogUrl:
+      "https://github.com/SirajChokshi/slackmark/blob/main/packages/core/CHANGELOG.md",
+    href: "/markdown",
+    other: {
+      href: "/",
+      label: "react-blockkit",
+    },
+  },
 } as const;
 
 export interface SiteShellProps {
@@ -16,45 +31,34 @@ export interface SiteShellProps {
   readonly packageName: "react-blockkit" | "slackmark";
 }
 
-function packageLinkClass(active: boolean): string {
-  return active
-    ? "font-display text-[18px] font-bold tracking-tight text-ink"
-    : "text-sm font-medium tracking-tight text-muted hover:text-ink";
-}
-
 export function SiteShell({
   children,
   installCommand,
   packageName,
 }: SiteShellProps): ReactElement {
   const [copied, setCopied] = useState(false);
+  const meta = PACKAGE_META[packageName];
 
   return (
     <div className="min-h-screen bg-white text-ink">
       <header className="flex items-center justify-between gap-4 border-b border-soft px-5 py-3.5">
-        <nav aria-label="Packages" className="flex min-w-0 items-baseline gap-2.5">
-          <a
-            aria-current={packageName === "react-blockkit" ? "page" : undefined}
-            className={packageLinkClass(packageName === "react-blockkit")}
-            href="/"
-          >
-            react-blockkit
-          </a>
-          <span aria-hidden="true" className="text-[13px] text-[#b0afb4]">
-            /
-          </span>
-          <a
-            aria-current={packageName === "slackmark" ? "page" : undefined}
-            className={packageLinkClass(packageName === "slackmark")}
-            href="/markdown"
-          >
-            slackmark
-          </a>
-        </nav>
-        <div className="flex shrink-0 items-center gap-4">
+        <a
+          aria-current="page"
+          className="font-display text-[17px] font-bold tracking-tight text-ink"
+          href={meta.href}
+        >
+          {packageName}
+        </a>
+        <nav aria-label="Site" className="flex shrink-0 items-center gap-4">
           <a
             className="text-[13px] font-medium text-muted hover:text-ink"
-            href={CHANGELOG_URLS[packageName]}
+            href={meta.other.href}
+          >
+            {meta.other.label}
+          </a>
+          <a
+            className="text-[13px] font-medium text-muted hover:text-ink"
+            href={meta.changelogUrl}
             rel="noreferrer"
             target="_blank"
           >
@@ -75,7 +79,7 @@ export function SiteShell({
             />
             GitHub
           </a>
-        </div>
+        </nav>
       </header>
 
       <section
