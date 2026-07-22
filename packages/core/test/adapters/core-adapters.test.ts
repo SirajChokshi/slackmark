@@ -295,6 +295,77 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
   });
 });
 
+describe("list nesting order", () => {
+  async function listElements(md: string, options?: Parameters<typeof convert>[1]) {
+    const result = await convert(md, options);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    return rich.elements.map((el) => {
+      if (el.type !== "rich_text_list") throw new Error("expected rich_text_list");
+      return {
+        indent: el.indent,
+        offset: el.offset,
+        style: el.style,
+        items: el.elements.map((section) =>
+          section.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+        ),
+      };
+    });
+  }
+
+  it("emits sublists directly after their parent item, not after all siblings", async () => {
+    const lists = await listElements(`- a
+  - a1
+- b`);
+    expect(lists).toEqual([
+      { indent: 0, offset: undefined, style: "bullet", items: ["a"] },
+      { indent: 1, offset: undefined, style: "bullet", items: ["a1"] },
+      { indent: 0, offset: undefined, style: "bullet", items: ["b"] },
+    ]);
+  });
+
+  it("continues ordered numbering across a nested sublist via offset", async () => {
+    const lists = await listElements(`3. a
+   1. a1
+4. b`);
+    expect(lists).toEqual([
+      { indent: 0, offset: 2, style: "ordered", items: ["a"] },
+      { indent: 1, offset: undefined, style: "ordered", items: ["a1"] },
+      { indent: 0, offset: 3, style: "ordered", items: ["b"] },
+    ]);
+  });
+
+  it("keeps deep nesting in document order", async () => {
+    const lists = await listElements(`- a
+  - a1
+    - a2
+  - a3
+- b`);
+    expect(lists.map((l) => ({ indent: l.indent, items: l.items }))).toEqual([
+      { indent: 0, items: ["a"] },
+      { indent: 1, items: ["a1"] },
+      { indent: 2, items: ["a2"] },
+      { indent: 1, items: ["a3"] },
+      { indent: 0, items: ["b"] },
+    ]);
+  });
+
+  it("interleaves unicode task-list fallback sublists in document order", async () => {
+    const lists = await listElements(
+      `- [ ] a
+  - [x] a1
+- [ ] b`,
+      { capabilities: "conservative" },
+    );
+    expect(lists.map((l) => ({ indent: l.indent, items: l.items }))).toEqual([
+      { indent: 0, items: ["☐ a"] },
+      { indent: 1, items: ["☑ a1"] },
+      { indent: 0, items: ["☐ b"] },
+    ]);
+  });
+});
+
 describe("raw Slack entity syntax", () => {
   async function firstSectionElements(md: string) {
     const result = await convert(md);

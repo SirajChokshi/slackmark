@@ -104,31 +104,48 @@ function emitUnicodeTaskTree(
     effectiveIndent = RICH_TEXT_LIST_INDENT_MAX;
   }
 
-  const sections: RichTextSection[] = [];
-  const nested: RichTextList[] = [];
+  const elements: RichTextList[] = [];
+  // Sublists must directly follow their parent item (Slack nests via sibling
+  // rich_text_list elements in document order), so items flush in runs.
+  let run: RichTextSection[] = [];
+
+  const flushRun = (): void => {
+    if (run.length === 0) {
+      return;
+    }
+    elements.push({
+      type: "rich_text_list",
+      style: "bullet",
+      elements: run,
+      indent: effectiveIndent,
+    });
+    run = [];
+  };
 
   for (const item of list.children) {
     const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
-    sections.push({
+    run.push({
       type: "rich_text_section",
       elements: [{ type: "text", text: `${prefix}${itemText(item)}` }],
     });
-    for (const child of item.children) {
-      if (child.type === "list") {
-        nested.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
+    const childLists = item.children.filter((child) => child.type === "list");
+    if (childLists.length > 0) {
+      flushRun();
+      for (const child of childLists) {
+        elements.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
       }
     }
   }
+  flushRun();
 
-  const primary: RichTextList = {
-    type: "rich_text_list",
-    style: "bullet",
-    elements:
-      sections.length > 0
-        ? sections
-        : [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
-    indent: effectiveIndent,
-  };
+  if (elements.length === 0) {
+    elements.push({
+      type: "rich_text_list",
+      style: "bullet",
+      elements: [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
+      indent: effectiveIndent,
+    });
+  }
 
-  return [primary, ...nested];
+  return elements;
 }

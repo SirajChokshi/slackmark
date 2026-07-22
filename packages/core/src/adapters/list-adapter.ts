@@ -105,36 +105,63 @@ function emitListTree(
     effectiveIndent = RICH_TEXT_LIST_INDENT_MAX;
   }
 
-  const sections: RichTextSection[] = [];
-  const nested: RichTextList[] = [];
+  const style = list.ordered === true ? "ordered" : "bullet";
+  const baseOffset =
+    list.ordered === true && list.start !== null && list.start !== undefined && list.start > 1
+      ? list.start - 1
+      : 0;
+
+  const elements: RichTextList[] = [];
   const hoistedImages: HoistedImage[] = [];
+  // Slack represents nesting as sibling rich_text_list elements in document
+  // order: a sublist must directly follow its parent item, so items accumulate
+  // into runs that flush before each nested list. Ordered continuation runs
+  // carry an offset so numbering resumes where the previous run stopped.
+  let run: RichTextSection[] = [];
+  let emittedItems = 0;
+
+  const flushRun = (): void => {
+    if (run.length === 0) {
+      return;
+    }
+    const offset = baseOffset + emittedItems;
+    elements.push({
+      type: "rich_text_list",
+      style,
+      elements: run,
+      indent: effectiveIndent,
+      offset: style === "ordered" && offset > 0 ? offset : undefined,
+    });
+    emittedItems += run.length;
+    run = [];
+  };
 
   for (const item of list.children) {
     const { section, childLists, hoistedImages: itemImages } = emitListItem(item, ctx);
-    sections.push(section);
+    run.push(section);
     hoistedImages.push(...itemImages);
-    for (const child of childLists) {
-      const nestedResult = emitListTree(child, effectiveIndent + 1, ctx);
-      nested.push(...nestedResult.elements);
-      hoistedImages.push(...nestedResult.hoistedImages);
+    if (childLists.length > 0) {
+      flushRun();
+      for (const child of childLists) {
+        const nestedResult = emitListTree(child, effectiveIndent + 1, ctx);
+        elements.push(...nestedResult.elements);
+        hoistedImages.push(...nestedResult.hoistedImages);
+      }
     }
   }
+  flushRun();
 
-  const primary: RichTextList = {
-    type: "rich_text_list",
-    style: list.ordered === true ? "ordered" : "bullet",
-    elements:
-      sections.length > 0
-        ? sections
-        : [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
-    indent: effectiveIndent,
-    offset:
-      list.ordered === true && list.start !== null && list.start !== undefined && list.start > 1
-        ? list.start - 1
-        : undefined,
-  };
+  if (elements.length === 0) {
+    elements.push({
+      type: "rich_text_list",
+      style,
+      elements: [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
+      indent: effectiveIndent,
+      offset: undefined,
+    });
+  }
 
-  return { elements: [primary, ...nested], hoistedImages };
+  return { elements, hoistedImages };
 }
 
 /** Phrasing content of a list item for hoist counting — no degradations emitted. */

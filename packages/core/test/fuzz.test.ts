@@ -29,6 +29,9 @@ function hostileMarkdown(rng: () => number): string {
     "![x](data:image/png;base64,xx)",
     "[ref][missing]",
     '```mermaid\npie\n"A" : -1\n```',
+    // Deep mixed ordered/bullet nesting with continuation runs.
+    "1. a\n   - a1\n     1. a2\n2. b\n   1. b1\n3. c",
+    "5. only\n   - deep\n     - deeper\n       - deepest",
   ];
   const n = 3 + Math.floor(rng() * 8);
   const parts: string[] = [];
