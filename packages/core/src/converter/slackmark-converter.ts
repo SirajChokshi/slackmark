@@ -129,11 +129,13 @@ export class SlackMarkConverter {
         index += 1;
       }
 
+      const footnoteNumbers = new Map<string, number>();
+      footnoteOrder.forEach((id, i) => footnoteNumbers.set(id, i + 1));
       const footnoteEntries = footnoteOrder.map((id, i) => {
         const def = footnotes.get(id);
         return {
           n: i + 1,
-          text: def !== undefined ? toString(def).trim() : id,
+          text: def !== undefined ? footnoteBodyText(def, footnoteNumbers).trim() : id,
         };
       });
       const footnoteBlocks = buildFootnoteBlocks(footnoteEntries, degradations);
@@ -326,7 +328,59 @@ function collectRefs(
       footnoteOrder.push(id);
     }
   });
+  // Footnotes referenced only from other footnote bodies are rendered too
+  // (GitHub lists them after body-referenced ones); breadth-first over the
+  // bodies of already-ordered footnotes, cycle-safe via `seen`.
+  for (let i = 0; i < footnoteOrder.length; i += 1) {
+    const def = footnotes.get(footnoteOrder[i] ?? "");
+    if (def === undefined) {
+      continue;
+    }
+    for (const child of def.children) {
+      walkFootnoteReferences(child, (id) => {
+        if (!seen.has(id)) {
+          seen.add(id);
+          footnoteOrder.push(id);
+        }
+      });
+    }
+  }
   return { definitions, footnotes, footnoteOrder };
+}
+
+/**
+ * Footnote definition body as plain text with nested footnote references
+ * rendered as their `[n]` markers (mdast-util-to-string drops them entirely).
+ */
+function footnoteBodyText(node: unknown, numbers: ReadonlyMap<string, number>): string {
+  if (node === null || typeof node !== "object") {
+    return "";
+  }
+  const record = node as {
+    readonly type?: string;
+    readonly identifier?: string;
+    readonly value?: string;
+    readonly alt?: string;
+    readonly children?: ReadonlyArray<unknown>;
+  };
+  if (record.type === "footnoteReference" && typeof record.identifier === "string") {
+    const n = numbers.get(record.identifier);
+    return n !== undefined ? `[${String(n)}]` : `[^${record.identifier}]`;
+  }
+  if (typeof record.value === "string") {
+    return record.value;
+  }
+  if (typeof record.alt === "string") {
+    return record.alt;
+  }
+  if (record.children !== undefined) {
+    const parts: string[] = [];
+    for (const child of record.children) {
+      parts.push(footnoteBodyText(child, numbers));
+    }
+    return parts.join("");
+  }
+  return "";
 }
 
 function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {
