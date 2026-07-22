@@ -113,12 +113,14 @@ export function emitPhrasing(
           elements.push(...emitTextWithMentionsAndEmoji(reassembled.leadingText, baseStyle, ctx));
         }
         elements.push(reassembled.link);
+        // Drop the lead+autolink+tail trio so the fractured autolink cannot be
+        // emitLink'd again; keep only a non-empty trailing remnant for the next pass.
         if (reassembled.trailingText.value.length > 0) {
-          work[i + 2] = reassembled.trailingText;
+          work.splice(i, 3, reassembled.trailingText);
         } else {
-          work.splice(i + 2, 1);
+          work.splice(i, 3);
         }
-        i += 1; // skip the consumed autolink node; trailing text (if any) runs next.
+        i -= 1;
         continue;
       }
     }

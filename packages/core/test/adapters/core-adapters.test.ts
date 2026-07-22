@@ -374,6 +374,43 @@ describe("raw Slack entity syntax", () => {
     });
   });
 
+  it("reassembles spaced Slack labeled autolinks without duplicating the link", async () => {
+    const { elements } = await firstSectionElements("see <https://example.com/path|two words> end");
+    const links = elements.filter((e) => e.type === "link");
+    expect(links).toEqual([
+      {
+        type: "link",
+        url: "https://example.com/path",
+        text: "two words",
+        style: undefined,
+      },
+    ]);
+    const joined = elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(joined).toBe("see  end");
+  });
+
+  it("keeps details/summary as a container when the body has Slack entities", async () => {
+    const result = await convert("<details><summary>Title</summary>Hey <@U123ABC> body</details>", {
+      capabilities: "latest",
+    });
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "container")).toBe(true);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type === "rich_text") {
+      const section = rich.elements[0];
+      if (section?.type === "rich_text_section") {
+        const joined = section.elements
+          .filter((e) => e.type === "text")
+          .map((e) => e.text)
+          .join("");
+        expect(joined).not.toMatch(/details|summary/i);
+      }
+    }
+  });
+
   it("keeps mention style from surrounding markdown emphasis", async () => {
     const { elements } = await firstSectionElements("**<@U123ABC>**");
     expect(elements).toContainEqual({

@@ -20,22 +20,8 @@ export class HtmlBlockAdapter implements NodeAdapter {
 
   plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
     const html = node as Html;
-    // A line like "<!here> deploying now" parses as one block html node; Slack
-    // entity tokens must survive as rich text elements, not be stripped as tags.
-    const entityInlines = slackEntityRichTextInlines(html.value.trim(), {});
-    if (entityInlines !== undefined) {
-      return [
-        {
-          budget: { blocks: 1 },
-          emit: (): ReadonlyArray<Block> => [
-            {
-              type: "rich_text",
-              elements: [{ type: "rich_text_section", elements: entityInlines }],
-            },
-          ],
-        },
-      ];
-    }
+    // details/summary must win over the Slack-entity path: a collapsible block
+    // that also mentions <@U…> should stay a container, not flatten to rich_text.
     const details = DETAILS_RE.exec(html.value);
     if (details !== null) {
       const title = stripTags(details[1] ?? "Details").trim();
@@ -84,6 +70,23 @@ export class HtmlBlockAdapter implements NodeAdapter {
               },
             ];
           },
+        },
+      ];
+    }
+
+    // A line like "<!here> deploying now" parses as one block html node; Slack
+    // entity tokens must survive as rich text elements, not be stripped as tags.
+    const entityInlines = slackEntityRichTextInlines(html.value.trim(), {});
+    if (entityInlines !== undefined) {
+      return [
+        {
+          budget: { blocks: 1 },
+          emit: (): ReadonlyArray<Block> => [
+            {
+              type: "rich_text",
+              elements: [{ type: "rich_text_section", elements: entityInlines }],
+            },
+          ],
         },
       ];
     }
