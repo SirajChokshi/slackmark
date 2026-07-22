@@ -56,12 +56,36 @@ interface RichTextChannel {
   readonly style?: RichTextStyle | undefined;
 }
 
+interface RichTextUsergroup {
+  readonly type: "usergroup";
+  readonly usergroup_id: string;
+  readonly style?: RichTextStyle | undefined;
+}
+
+interface RichTextBroadcast {
+  readonly type: "broadcast";
+  readonly range: "here" | "channel" | "everyone";
+  readonly style?: RichTextStyle | undefined;
+}
+
+interface RichTextDate {
+  readonly type: "date";
+  readonly timestamp: number;
+  readonly format: string;
+  readonly url?: string | undefined;
+  readonly fallback?: string | undefined;
+  readonly style?: RichTextStyle | undefined;
+}
+
 export type RichTextInline =
   | RichTextText
   | RichTextLink
   | RichTextEmoji
   | RichTextUser
-  | RichTextChannel;
+  | RichTextChannel
+  | RichTextUsergroup
+  | RichTextBroadcast
+  | RichTextDate;
 
 export interface RichTextSection {
   readonly type: "rich_text_section";

@@ -140,6 +140,15 @@ function inlinesToPlain(elements: ReadonlyArray<RichTextInline>): string {
       case "channel":
         parts.push(`#${el.channel_id}`);
         break;
+      case "usergroup":
+        parts.push(`@${el.usergroup_id}`);
+        break;
+      case "broadcast":
+        parts.push(`@${el.range}`);
+        break;
+      case "date":
+        parts.push(el.fallback ?? el.format);
+        break;
       default:
         break;
     }
