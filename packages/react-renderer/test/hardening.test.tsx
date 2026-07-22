@@ -467,6 +467,37 @@ describe("renderer hardening", () => {
     expect(container.querySelector('[data-unhandled-element="datepicker"]')).toBeTruthy();
   });
 
+  it("ignores malformed fields the element type never renders", () => {
+    const option = { text: { type: "plain_text", text: "Alpha" }, value: "alpha" };
+    const data = {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            // Guards gate only what each type's render branch dereferences:
+            // a static_select never reads initial_user, checkboxes never read
+            // initial_option, and a plain_text_input never reads initial_date.
+            {
+              type: "static_select",
+              placeholder: { type: "plain_text", text: "Pick one" },
+              options: [option],
+              initial_user: 42,
+            },
+            { type: "checkboxes", options: [option], initial_option: 42 },
+            { type: "plain_text_input", initial_date: 20260721 },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    expect(container.querySelector("[data-unhandled-element]")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Pick one" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).toBeTruthy();
+    expect(screen.getByRole("textbox")).toBeTruthy();
+  });
+
   it("shows a neutral fallback for unknown chart types instead of throwing", () => {
     const data = {
       blocks: [

@@ -3,6 +3,7 @@ import type { ChangeEvent, ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import type { UnknownRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -97,73 +98,103 @@ function isRenderableButton(element: unknown): boolean {
   return isRecord(element) && isPlainTextObject(element["text"]);
 }
 
+/** Checkboxes read initial_options; radio buttons read initial_option — mirror that split. */
 function isRenderableChoiceGroup(element: unknown): boolean {
-  return (
-    isRecord(element) &&
-    isOptionList(element["options"]) &&
-    (element["initial_option"] === undefined || isRenderableOption(element["initial_option"])) &&
-    (element["initial_options"] === undefined || isOptionList(element["initial_options"]))
-  );
-}
-
-const SELECT_ELEMENT_TYPES = {
-  channels_select: true,
-  conversations_select: true,
-  external_select: true,
-  multi_channels_select: true,
-  multi_conversations_select: true,
-  multi_external_select: true,
-  multi_static_select: true,
-  multi_users_select: true,
-  static_select: true,
-  users_select: true,
-} as const satisfies Readonly<Record<SelectElementData["type"], true>>;
-
-/** The type pin keeps the exhaustive select switches unreachable for junk. */
-function isRenderableSelect(element: unknown): boolean {
-  if (!isRecord(element) || !((discriminator(element) ?? "") in SELECT_ELEMENT_TYPES)) {
+  if (!isRecord(element) || !isOptionList(element["options"])) {
     return false;
   }
+  return discriminator(element) === "checkboxes"
+    ? element["initial_options"] === undefined || isOptionList(element["initial_options"])
+    : element["initial_option"] === undefined || isRenderableOption(element["initial_option"]);
+}
+
+/** All select variants render placeholder.text as the label when placeholder is set. */
+function hasRenderablePlaceholder(element: UnknownRecord): boolean {
+  return element["placeholder"] === undefined || isPlainTextObject(element["placeholder"]);
+}
+
+function hasRenderableStaticOptions(element: UnknownRecord): boolean {
   const optionGroups = element["option_groups"];
   return (
-    (element["placeholder"] === undefined || isPlainTextObject(element["placeholder"])) &&
     (element["options"] === undefined || isOptionList(element["options"])) &&
     (optionGroups === undefined ||
       (Array.isArray(optionGroups) &&
-        optionGroups.every((group) => isRecord(group) && isOptionList(group["options"])))) &&
-    (element["initial_option"] === undefined || isRenderableOption(element["initial_option"])) &&
-    (element["initial_options"] === undefined || isOptionList(element["initial_options"])) &&
-    isOptionalString(element["initial_user"]) &&
-    isOptionalString(element["initial_channel"]) &&
-    isOptionalString(element["initial_conversation"]) &&
-    (element["initial_users"] === undefined || isStringList(element["initial_users"])) &&
-    (element["initial_channels"] === undefined || isStringList(element["initial_channels"])) &&
-    (element["initial_conversations"] === undefined ||
-      isStringList(element["initial_conversations"]))
+        optionGroups.every((group) => isRecord(group) && isOptionList(group["options"]))))
   );
 }
 
-const INPUT_ELEMENT_TYPES = {
-  datepicker: true,
-  datetimepicker: true,
-  email_text_input: true,
-  file_input: true,
-  number_input: true,
-  plain_text_input: true,
-  rich_text_input: true,
-  timepicker: true,
-  url_text_input: true,
-} as const satisfies Readonly<Record<InputElementData["type"], true>>;
+/**
+ * Gate only the fields the matching selectChoices/initialSelectValues branch
+ * dereferences; the default arm doubles as the type pin that keeps the
+ * exhaustive select switches unreachable for junk.
+ */
+function isRenderableSelect(element: unknown): boolean {
+  if (!isRecord(element) || !hasRenderablePlaceholder(element)) {
+    return false;
+  }
+  switch (discriminator(element) ?? "") {
+    case "static_select":
+      return (
+        hasRenderableStaticOptions(element) &&
+        (element["initial_option"] === undefined || isRenderableOption(element["initial_option"]))
+      );
+    case "multi_static_select":
+      return (
+        hasRenderableStaticOptions(element) &&
+        (element["initial_options"] === undefined || isOptionList(element["initial_options"]))
+      );
+    case "external_select":
+      return (
+        element["initial_option"] === undefined || isRenderableOption(element["initial_option"])
+      );
+    case "multi_external_select":
+      return element["initial_options"] === undefined || isOptionList(element["initial_options"]);
+    case "users_select":
+      return isOptionalString(element["initial_user"]);
+    case "multi_users_select":
+      return element["initial_users"] === undefined || isStringList(element["initial_users"]);
+    case "channels_select":
+      return isOptionalString(element["initial_channel"]);
+    case "multi_channels_select":
+      return element["initial_channels"] === undefined || isStringList(element["initial_channels"]);
+    case "conversations_select":
+      return isOptionalString(element["initial_conversation"]);
+    case "multi_conversations_select":
+      return (
+        element["initial_conversations"] === undefined ||
+        isStringList(element["initial_conversations"])
+      );
+    default:
+      return false;
+  }
+}
 
-/** The type pin keeps the exhaustive input switch unreachable for junk. */
+/**
+ * Gate only the fields the matching input branch dereferences; the default
+ * arm doubles as the type pin that keeps the exhaustive input switch
+ * unreachable for junk.
+ */
 function isRenderableInput(element: unknown): boolean {
-  return (
-    isRecord(element) &&
-    (discriminator(element) ?? "") in INPUT_ELEMENT_TYPES &&
-    (element["placeholder"] === undefined || isPlainTextObject(element["placeholder"])) &&
-    isOptionalString(element["initial_date"]) &&
-    (element["filetypes"] === undefined || Array.isArray(element["filetypes"]))
-  );
+  if (!isRecord(element)) {
+    return false;
+  }
+  switch (discriminator(element) ?? "") {
+    case "plain_text_input":
+    case "email_text_input":
+    case "url_text_input":
+    case "number_input":
+      return hasRenderablePlaceholder(element);
+    case "datepicker":
+      return isOptionalString(element["initial_date"]);
+    case "file_input":
+      return element["filetypes"] === undefined || Array.isArray(element["filetypes"]);
+    case "datetimepicker":
+    case "timepicker":
+    case "rich_text_input":
+      return true;
+    default:
+      return false;
+  }
 }
 
 function UnhandledElement({
