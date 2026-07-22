@@ -42,6 +42,26 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("@Ada")).toBeTruthy();
   });
 
+  it("resolves labeled user mentions by id and falls back to the label", () => {
+    const data = JSON.stringify({
+      blocks: [
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: "<@U123|ada> and <@U999|bob>" },
+        },
+      ],
+    });
+
+    render(
+      <BlockKit data={data} resolvers={{ user: (id) => (id === "U123" ? "Ada" : undefined) }} />,
+    );
+
+    // Resolver receives the bare id (not "U123|ada") and wins over the label.
+    expect(screen.getByText("@Ada")).toBeTruthy();
+    // Unresolved mention shows the mrkdwn label, not the raw id + label blob.
+    expect(screen.getByText("@bob")).toBeTruthy();
+  });
+
   it("emits typed actions from interactive elements", () => {
     const actions: BlockKitAction[] = [];
     const data: BlockKitData = {

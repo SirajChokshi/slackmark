@@ -32,6 +32,10 @@ describe("mrkdwn tokenizer", () => {
       { href: "https://example.com", kind: "link", label: "open" },
     ]);
   });
+
+  it("splits user mention labels off the id like channels and usergroups", () => {
+    expect(tokenizeMrkdwn("<@U123|ada>")).toEqual([{ fallback: "ada", id: "U123", kind: "user" }]);
+  });
 });
 
 describe("standard Markdown tokenizer", () => {

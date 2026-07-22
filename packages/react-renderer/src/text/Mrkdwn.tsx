@@ -37,7 +37,8 @@ function decodeSlackEntities(value: string): string {
 function specialToken(contents: string): MrkdwnToken | undefined {
   const decoded = decodeSlackEntities(contents);
   if (decoded.startsWith("@")) {
-    return { id: decoded.slice(1), kind: "user" };
+    const [id = "", fallback] = decoded.slice(1).split("|", 2);
+    return { id, kind: "user", ...(fallback === undefined ? {} : { fallback }) };
   }
   if (decoded.startsWith("#")) {
     const [id = "", fallback] = decoded.slice(1).split("|", 2);
@@ -227,7 +228,9 @@ function TokenView({ token }: TokenViewProps): ReactNode {
     }
     case "user":
       return (
-        <span {...stylex.props(styles.mention)}>@{resolvers.user?.(token.id) ?? token.id}</span>
+        <span {...stylex.props(styles.mention)}>
+          @{resolvers.user?.(token.id) ?? token.fallback ?? token.id}
+        </span>
       );
     case "channel":
       return (
