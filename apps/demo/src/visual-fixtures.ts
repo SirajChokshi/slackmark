@@ -10,8 +10,8 @@ export interface VisualFixture {
    */
   readonly maxDiffPixelRatio?: number | undefined;
   /**
-   * Set when the fixture is not yet at Builder parity. The parity suite
-   * reports these as expected failures instead of hard failures. The string
+   * Set when the fixture is not yet at Builder parity. The parity tests
+   * report these as expected failures instead of hard failures. The string
    * documents why (surface not harvested yet, or the Builder cannot render
    * the payload at all).
    */

@@ -6,7 +6,7 @@ import { VISUAL_FIXTURES } from "../visual-fixtures.js";
 
 export function VisualHarness(): ReactElement {
   return (
-    <div className="visual-suite" data-visual-ready="true">
+    <div className="visual-harness" data-visual-ready="true">
       {VISUAL_FIXTURES.map((fixture) => (
         <section
           className={`visual-fixture visual-fixture-${fixture.theme}`}

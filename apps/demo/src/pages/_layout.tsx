@@ -12,7 +12,7 @@ export default async function RootLayout({ children }: RootLayoutProps): Promise
     <>
       <meta
         name="description"
-        content="Edit Slack Block Kit JSON and inspect a live isolated React preview."
+        content="Compile extended Markdown to Slack Block Kit with slackmark, or render Block Kit JSON in React with react-blockkit."
       />
       <meta name="theme-color" content="#eeeef0" />
       <main>{children}</main>
