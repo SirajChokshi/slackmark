@@ -111,19 +111,20 @@ function emitListTree(
       ? list.start - 1
       : 0;
 
-  // Slack models nesting as consecutive rich_text_list elements whose indent
-  // rises and falls in document order. A nested list must therefore appear
-  // right after its parent item, splitting the parent list into chunks; ordered
-  // continuation chunks carry an offset so numbering resumes where it left off.
+  // Slack nests a higher-indent rich_text_list under the *last* item of the
+  // preceding same-indent chunk (see Block Kit rich_text examples). Keep
+  // nest-free siblings in the buffer and flush only when an item has children
+  // so that item is last in its chunk; ordered continuation chunks carry an
+  // offset so numbering resumes where it left off.
   const out: RichTextList[] = [];
   const hoistedImages: HoistedImage[] = [];
   let pendingSections: RichTextSection[] = [];
-  let chunkStartIndex = 0;
 
-  const flush = (): void => {
+  const flush = (lastIndex: number): void => {
     if (pendingSections.length === 0) {
       return;
     }
+    const chunkStartIndex = lastIndex - pendingSections.length + 1;
     const offset = startOffset + chunkStartIndex;
     out.push({
       type: "rich_text_list",
@@ -137,22 +138,19 @@ function emitListTree(
 
   for (const [index, item] of list.children.entries()) {
     const { section, childLists, hoistedImages: itemImages } = emitListItem(item, ctx);
-    if (pendingSections.length === 0) {
-      chunkStartIndex = index;
-    }
     pendingSections.push(section);
     hoistedImages.push(...itemImages);
     if (childLists.length === 0) {
       continue;
     }
-    flush();
+    flush(index);
     for (const child of childLists) {
       const nestedResult = emitListTree(child, effectiveIndent + 1, ctx);
       out.push(...nestedResult.elements);
       hoistedImages.push(...nestedResult.hoistedImages);
     }
   }
-  flush();
+  flush(list.children.length - 1);
 
   if (out.length === 0) {
     out.push({
