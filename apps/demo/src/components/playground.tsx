@@ -1,7 +1,15 @@
 "use client";
 
 import { json as jsonLanguage } from "@codemirror/lang-json";
-import { lazy, Suspense, useDeferredValue, useMemo, useState, type ReactElement } from "react";
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useDeferredValue,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import {
   BlockKit,
   parseBlockKitData,
@@ -31,11 +39,17 @@ import {
 } from "./chrome.js";
 import { PreviewFrame } from "./preview-frame.js";
 import { SlackPreviewChrome } from "./slack-preview-chrome.js";
-import { Select } from "./ui/index.js";
+import { Select } from "./ui/select.js";
 
 const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 const CUSTOM_TEMPLATE_ID = "custom";
 const INITIAL_TEMPLATE = requireTemplate(DEFAULT_TEMPLATE_ID);
+const EDITOR_EXTENSIONS = [jsonLanguage()];
+const TEMPLATE_OPTIONS = DEMO_TEMPLATES.map((template) => ({
+  label: template.label,
+  value: template.id,
+}));
+const CUSTOM_TEMPLATE_OPTION = { label: "Custom JSON", value: CUSTOM_TEMPLATE_ID };
 
 type ParseResult =
   | { readonly data: BlockKitData; readonly ok: true }
@@ -49,6 +63,13 @@ const EDITOR_SETUP = Object.freeze({
   highlightActiveLineGutter: true,
   lineNumbers: true,
 });
+
+const PREVIEW_EMPTY = (
+  <div className="preview-empty">
+    <span aria-hidden="true">{"{ }"}</span>
+    <strong>Fix the JSON to restore the preview.</strong>
+  </div>
+);
 
 function parsePayload(value: string): ParseResult {
   try {
@@ -75,19 +96,11 @@ export function Playground(): ReactElement {
   const [lastAction, setLastAction] = useState<string | undefined>(undefined);
   const deferredSource = useDeferredValue(source);
   const parseResult = useMemo(() => parsePayload(deferredSource), [deferredSource]);
-  const editorExtensions = useMemo(() => [jsonLanguage()], []);
   const selectedTemplate = findTemplate(selectedTemplateId);
-
-  const templateOptions = useMemo(() => {
-    const options = DEMO_TEMPLATES.map((template) => ({
-      label: template.label,
-      value: template.id,
-    }));
-    if (selectedTemplateId === CUSTOM_TEMPLATE_ID) {
-      return [{ label: "Custom JSON", value: CUSTOM_TEMPLATE_ID }, ...options];
-    }
-    return options;
-  }, [selectedTemplateId]);
+  const templateOptions =
+    selectedTemplateId === CUSTOM_TEMPLATE_ID
+      ? [CUSTOM_TEMPLATE_OPTION, ...TEMPLATE_OPTIONS]
+      : TEMPLATE_OPTIONS;
 
   return (
     <section aria-label="Block Kit playground" className={playgroundSectionClass}>
@@ -117,7 +130,7 @@ export function Playground(): ReactElement {
                 <CodeMirror
                   aria-label="Block Kit JSON"
                   basicSetup={EDITOR_SETUP}
-                  extensions={editorExtensions}
+                  extensions={EDITOR_EXTENSIONS}
                   height="100%"
                   onChange={(value) => {
                     setSource(value);
@@ -158,14 +171,13 @@ export function Playground(): ReactElement {
                     <BlockKit
                       data={parseResult.data}
                       onAction={(action) => {
-                        setLastAction(actionLabel(action));
+                        startTransition(() => {
+                          setLastAction(actionLabel(action));
+                        });
                       }}
                     />
                   ) : (
-                    <div className="preview-empty">
-                      <span aria-hidden="true">{"{ }"}</span>
-                      <strong>Fix the JSON to restore the preview.</strong>
-                    </div>
+                    PREVIEW_EMPTY
                   )}
                 </SlackPreviewChrome>
               </PreviewFrame>

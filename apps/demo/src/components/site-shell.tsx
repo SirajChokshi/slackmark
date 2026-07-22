@@ -2,7 +2,7 @@
 
 import { Copy01Icon, GithubIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { requireSitePackage, type SitePackageId } from "../lib/site-packages.js";
 import { PackageSwitcher } from "./package-switcher.js";
 
@@ -26,8 +26,17 @@ export function SiteShell({
   section = "playground",
 }: SiteShellProps): ReactElement {
   const [copied, setCopied] = useState(false);
+  const copiedResetTimerRef = useRef<number | undefined>(undefined);
   const meta = requireSitePackage(packageName);
   const showSplash = section === "playground";
+
+  useEffect(() => {
+    return () => {
+      if (copiedResetTimerRef.current !== undefined) {
+        window.clearTimeout(copiedResetTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div className="min-h-screen bg-white text-ink">
@@ -108,8 +117,12 @@ export function SiteShell({
               onClick={() => {
                 void navigator.clipboard.writeText(meta.installCommand).then(() => {
                   setCopied(true);
-                  window.setTimeout(() => {
+                  if (copiedResetTimerRef.current !== undefined) {
+                    window.clearTimeout(copiedResetTimerRef.current);
+                  }
+                  copiedResetTimerRef.current = window.setTimeout(() => {
                     setCopied(false);
+                    copiedResetTimerRef.current = undefined;
                   }, 1600);
                 });
               }}
