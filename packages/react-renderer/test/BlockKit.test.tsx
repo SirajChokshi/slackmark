@@ -42,33 +42,6 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("@Ada")).toBeTruthy();
   });
 
-  it("renders labeled user mentions and broadcasts as mentions, not raw ids or links", () => {
-    const data = JSON.stringify({
-      blocks: [
-        {
-          type: "section",
-          text: {
-            type: "mrkdwn",
-            text: "<@U024BE7LH|bob> ping <!here|here>",
-          },
-        },
-      ],
-    });
-
-    const { container } = render(<BlockKit data={data} />);
-
-    // Without a resolver the legacy label is the best display name.
-    expect(screen.getByText("@bob")).toBeTruthy();
-    expect(screen.getByText("@here")).toBeTruthy();
-    expect(screen.queryByText(/U024BE7LH/)).toBeNull();
-    expect(container.querySelector("a")).toBeNull();
-
-    const resolved = render(
-      <BlockKit data={data} resolvers={{ user: (id) => (id === "U024BE7LH" ? "Bob Real" : id) }} />,
-    );
-    expect(resolved.getByText("@Bob Real")).toBeTruthy();
-  });
-
   it("emits typed actions from interactive elements", () => {
     const actions: BlockKitAction[] = [];
     const data: BlockKitData = {
@@ -313,6 +286,33 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("Bold").tagName).toBe("STRONG");
     expect(screen.getByText("#general")).toBeTruthy();
     expect(screen.getByRole("list").getAttribute("start")).toBe("3");
+  });
+
+  it("renders labeled user mentions and broadcasts as mentions, not raw ids or links", () => {
+    const data = JSON.stringify({
+      blocks: [
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "<@U024BE7LH|bob> ping <!here|here>",
+          },
+        },
+      ],
+    });
+
+    const { container } = render(<BlockKit data={data} />);
+
+    // Without a resolver the legacy label is the best display name.
+    expect(screen.getByText("@bob")).toBeTruthy();
+    expect(screen.getByText("@here")).toBeTruthy();
+    expect(screen.queryByText(/U024BE7LH/)).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+
+    const resolved = render(
+      <BlockKit data={data} resolvers={{ user: (id) => (id === "U024BE7LH" ? "Bob Real" : id) }} />,
+    );
+    expect(resolved.getByText("@Bob Real")).toBeTruthy();
   });
 
   it("renders and paginates data tables", () => {
