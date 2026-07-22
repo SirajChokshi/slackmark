@@ -104,8 +104,8 @@ function emitUnicodeTaskTree(
     effectiveIndent = RICH_TEXT_LIST_INDENT_MAX;
   }
 
-  // Same document-order interleaving as the list adapter: a nested list is
-  // emitted right after its parent item, splitting the parent into chunks.
+  // Same interleaving as the list adapter: nest under the last item of each
+  // same-indent chunk (Slack's flat indent model).
   const out: RichTextList[] = [];
   let pendingSections: RichTextSection[] = [];
 

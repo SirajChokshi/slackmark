@@ -82,6 +82,31 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     ]);
   });
 
+  it("batches nest-free prior siblings with the nested parent item", async () => {
+    // Slack's own rich_text examples put nest-free siblings in the same chunk as
+    // the parent (nest attaches to the last item of the preceding same-indent list).
+    const result = await convert(`1. a
+2. b
+   1. b1
+3. c`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
+    const shape = lists.map((l) => ({
+      indent: l.indent,
+      offset: l.offset,
+      items: l.elements.map((s) =>
+        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+      ),
+    }));
+    expect(shape).toEqual([
+      { indent: 0, offset: undefined, items: ["a", "b"] },
+      { indent: 1, offset: undefined, items: ["b1"] },
+      { indent: 0, offset: 2, items: ["c"] },
+    ]);
+  });
+
   it("continues ordered numbering after a nested list via offset", async () => {
     const result = await convert(`1. a
    1. a1
