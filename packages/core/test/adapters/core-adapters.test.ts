@@ -160,6 +160,40 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.nodeType === "heading")).toBe(true);
   });
 
+  it("does not swallow sentence punctuation into @handles", async () => {
+    const result = await convert("ping @sarah. then @sarah... and @sarah.doe wins", {
+      mentionResolvers: {
+        resolveUser: (handle) =>
+          handle === "sarah" ? "U777" : handle === "sarah.doe" ? "U888" : undefined,
+      },
+    });
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const users = section.elements.filter((e) => e.type === "user");
+    expect(users).toEqual([
+      { type: "user", user_id: "U777", style: undefined },
+      { type: "user", user_id: "U777", style: undefined },
+      { type: "user", user_id: "U888", style: undefined },
+    ]);
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).toBe("ping . then ... and  wins");
+  });
+
+  it("leaves dot-led handles as literal text", async () => {
+    const result = await convert("see @.hidden now", {
+      mentionResolvers: { resolveUser: () => "U999" },
+    });
+    validateBlocks(result.blocks);
+    expect(JSON.stringify(result.blocks)).not.toContain('"type":"user"');
+    expect(JSON.stringify(result.blocks)).toContain("@.hidden");
+  });
+
   it("does not treat email local-parts as @mentions", async () => {
     const result = await convert("Email user@example.com please", {
       mentionResolvers: {

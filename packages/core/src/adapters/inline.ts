@@ -572,9 +572,12 @@ export function slackEntityRichTextInlines(
   return slackEntitySplit(value, style, (slice) => emitTextWithEmoji(slice, style));
 }
 
-// Require a non-identifier boundary so emails like user@example.com are not mentions.
+// Require a non-identifier boundary so emails like user@example.com are not
+// mentions. Handles may contain dots ("john.doe") but never start or end with
+// one — a trailing dot is sentence punctuation ("ping @sarah."), and matching
+// it made the handle unresolvable.
 const MENTION_RE =
-  /(?<![A-Za-z0-9._-])@([a-zA-Z0-9._-]{1,64})|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
+  /(?<![A-Za-z0-9._-])@([a-zA-Z0-9_-](?:[a-zA-Z0-9._-]{0,62}[a-zA-Z0-9_-])?)|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
 
 /** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
 export function phrasingNeedsMentionResolution(
