@@ -29,6 +29,11 @@ function hostileMarkdown(rng: () => number): string {
     "![x](data:image/png;base64,xx)",
     "[ref][missing]",
     '```mermaid\npie\n"A" : -1\n```',
+    // Mixed inline HTML: unclosed, unknown, nested, and anchor tags.
+    "x <b><i>never closed",
+    "a <kbd>k</kbd> <b>b</b> <bad attr='1'>junk</bad>",
+    '<a href="https://x.example/a">l</a> <code>c</code> <br/> tail',
+    "<@U0AA11> <b><!here></b> &lt;fake&gt;",
   ];
   const n = 3 + Math.floor(rng() * 8);
   const parts: string[] = [];
