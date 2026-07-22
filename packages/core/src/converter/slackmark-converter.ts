@@ -12,6 +12,7 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
+import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
@@ -257,7 +258,7 @@ function safeNotificationText(
     reason: "Notification text truncated to 40k safety limit",
     path: "root",
   });
-  return raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS);
+  return sliceSurrogateSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
 }
 
 function clampSectionFallback(text: string, degradations: DegradationCollector): string {
@@ -271,7 +272,7 @@ function clampSectionFallback(text: string, degradations: DegradationCollector):
     reason: "Section text truncated to 3000 chars",
     path: "root",
   });
-  return text.slice(0, SECTION_TEXT_MAX_CHARS);
+  return sliceSurrogateSafe(text, SECTION_TEXT_MAX_CHARS);
 }
 
 function collectRefs(tree: Root): {
@@ -330,8 +331,12 @@ function chunkMarkdown(text: string, max: number): string[] {
     return [text.length > 0 ? text : " "];
   }
   const out: string[] = [];
-  for (let i = 0; i < text.length; i += max) {
-    out.push(text.slice(i, i + max));
+  let i = 0;
+  while (i < text.length) {
+    // Chunk boundaries must not split a surrogate pair (max ≥ 2 guarantees progress).
+    const end = surrogateSafeEnd(text, i + max);
+    out.push(text.slice(i, end));
+    i = end;
   }
   return out;
 }

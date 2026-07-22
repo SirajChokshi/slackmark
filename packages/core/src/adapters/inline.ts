@@ -17,6 +17,7 @@ import {
   IMAGE_URL_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
+import { sliceSurrogateSafe } from "../utf16.js";
 
 const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
 
@@ -381,7 +382,7 @@ export function truncateLabel(label: string, max: number): { text: string; trunc
   if (label.length <= max) {
     return { text: label, truncated: false };
   }
-  return { text: `${label.slice(0, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
+  return { text: `${sliceSurrogateSafe(label, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
 }
 
 /** Standalone image block for an image hoisted out of phrasing content. */
@@ -409,7 +410,7 @@ export function clampSectionText(text: string, ctx: ConversionContext, nodeType:
     reason: "Section text truncated to 3000 chars",
     path: ctx.path,
   });
-  return text.slice(0, SECTION_TEXT_MAX_CHARS);
+  return sliceSurrogateSafe(text, SECTION_TEXT_MAX_CHARS);
 }
 
 /** rich_text_preformatted block shared by code/math/mermaid/table fallbacks. */
@@ -443,7 +444,7 @@ export function clampImageText(
     reason: `Image ${field} truncated to ${String(IMAGE_ALT_MAX_CHARS)} chars`,
     path: ctx.path,
   });
-  return value.slice(0, IMAGE_ALT_MAX_CHARS);
+  return sliceSurrogateSafe(value, IMAGE_ALT_MAX_CHARS);
 }
 
 function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {

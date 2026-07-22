@@ -21,6 +21,7 @@ import type {
   DegradationCollector,
   PlainTextRenderer,
 } from "../types.js";
+import { sliceSurrogateSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
 export interface MessageAssemblerDeps {
@@ -143,7 +144,7 @@ export class MessageAssembler {
       reason: "Notification text truncated to 40k safety limit",
       path: ctx.path,
     });
-    return { blocks, text: raw.slice(0, MESSAGE_TEXT_SAFETY_MAX_CHARS) };
+    return { blocks, text: sliceSurrogateSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS) };
   }
 }
 
@@ -169,7 +170,7 @@ export function buildFootnoteBlocks(
         reason: "Footnote context text truncated to 3000 chars",
         path: "footnote",
       });
-      elements.push({ type: "mrkdwn", text: note.slice(0, SECTION_TEXT_MAX_CHARS) });
+      elements.push({ type: "mrkdwn", text: sliceSurrogateSafe(note, SECTION_TEXT_MAX_CHARS) });
     } else {
       elements.push({ type: "mrkdwn", text: note });
     }
