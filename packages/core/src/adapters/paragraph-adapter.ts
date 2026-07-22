@@ -10,6 +10,7 @@ import {
   emitPhrasing,
   hoistedImageBlock,
   isPublicImageUrl,
+  isValidLinkUrl,
 } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
@@ -82,20 +83,30 @@ function emitParagraph(
       };
       return [block];
     }
+    // mrkdwn <url|label> links share the rich text link URL rules; a relative
+    // or non-http(s) URL renders as literal "<…|…>" garbage, so degrade those
+    // to plain text with the URL preserved as a suffix.
+    const linkable = isValidLinkUrl(img.url);
     emitCtx.degradations.add({
       nodeType: "image",
       from: "image",
-      to: "section.link",
+      to: linkable ? "section.link" : "section.text",
       reason: "Non-public or invalid image URL",
       path: emitCtx.path,
     });
-    const linkText = `<${img.url}|${img.alt ?? img.url}>`;
+    const alt = img.alt ?? "";
+    const label = alt.length > 0 ? alt : img.url.length > 0 ? img.url : "image";
+    const fallbackText = linkable
+      ? `<${img.url}|${label}>`
+      : img.url.length > 0 && img.url !== label
+        ? `${label} (${img.url})`
+        : label;
     return [
       {
         type: "section",
         text: {
           type: "mrkdwn",
-          text: clampSectionText(linkText, emitCtx, "section"),
+          text: clampSectionText(fallbackText, emitCtx, "section"),
         },
       },
     ];
