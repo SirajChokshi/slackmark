@@ -104,7 +104,7 @@ describe("table fallbacks", () => {
   });
 
   it("keeps data_table header cells raw_text even with entity tokens", async () => {
-    const header = "| <@U1> | " + Array.from({ length: 1 }, () => "x").join("") + " |";
+    const header = "| <@U1> | x |";
     const sep = "| --- | --- |";
     const body = Array.from({ length: 55 }, (_, r) => `| a${String(r)} | <@U2> |`).join("\n");
     const result = await convert(`${header}\n${sep}\n${body}`);
@@ -115,6 +115,26 @@ describe("table fallbacks", () => {
     expect(table.rows[0]?.[0]?.type).toBe("raw_text");
     const dataCell = table.rows[1]?.[1];
     expect(dataCell?.type).toBe("rich_text");
+  });
+
+  it("budgets data_table headers as raw_text, not rich_text JSON", async () => {
+    // Emoji-heavy headers inflate rich_text JSON well past raw_text length. Body is sized so
+    // the real emission fits the 20k data_table budget, but counting headers via cellToSlack
+    // (rich_text) would over-claim and force an ascii fallback.
+    const emoji = ":white_check_mark:";
+    const cols = 5;
+    const headerCell = Array.from({ length: 15 }, () => emoji).join(" ");
+    const header = Array.from({ length: cols }, () => headerCell).join(" | ");
+    const sep = Array.from({ length: cols }, () => "---").join(" | ");
+    const bodyCell = "x".repeat(61);
+    const body = Array.from(
+      { length: 54 },
+      () => `| ${Array.from({ length: cols }, () => bodyCell).join(" | ")} |`,
+    ).join("\n");
+    const result = await convert(`| ${header} |\n| ${sep} |\n${body}`);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "data_table")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(false);
   });
 
   it("keeps numeric-looking header cells as text", async () => {
