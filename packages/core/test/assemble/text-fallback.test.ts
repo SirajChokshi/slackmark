@@ -44,6 +44,11 @@ describe("date inline in notification text", () => {
     expect(text).toBe("Tuesday, February 18th, 2014 | 2014-02-18 | 14:39:42");
   });
 
+  it("renders {date} with ordinal+year and {date_slash} month-first like Slack", () => {
+    const text = renderer.renderFromBlocks([dateBlock(1392734382, "{date} / {date_slash}")]);
+    expect(text).toBe("February 18th, 2014 / 02/18/2014");
+  });
+
   it("falls back to the raw timestamp when the instant is outside Date range", () => {
     const text = renderer.renderFromBlocks([dateBlock(9999999999999, "{date_short}")]);
     expect(text).toBe("9999999999999");
