@@ -128,7 +128,12 @@ function emitUnicodeTaskTree(
       type: "rich_text_section",
       elements: [{ type: "text", text: `${prefix}${itemText(item)}` }],
     });
-    const childLists = item.children.filter((child) => child.type === "list");
+    const childLists: List[] = [];
+    for (const child of item.children) {
+      if (child.type === "list") {
+        childLists.push(child);
+      }
+    }
     if (childLists.length === 0) {
       continue;
     }

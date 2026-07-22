@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 
+import type { Block, RichTextList } from "../../src/blocks/types.js";
 import { convert } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
+
+function richTextLists(blocks: ReadonlyArray<Block>): RichTextList[] {
+  const rich = blocks.find((b) => b.type === "rich_text");
+  if (rich?.type !== "rich_text") {
+    throw new Error("expected rich_text");
+  }
+  return rich.elements.filter((e) => e.type === "rich_text_list");
+}
+
+function listItemTexts(list: RichTextList): string[] {
+  return list.elements.map((s) =>
+    s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+  );
+}
 
 describe("core adapters", () => {
   it("maps headings, paragraphs, lists, divider, quote", async () => {
@@ -66,16 +81,13 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
   - a1
 - b`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, items: ["a"] },
       { indent: 1, items: ["a1"] },
       { indent: 0, items: ["b"] },
@@ -90,17 +102,14 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
    1. b1
 3. c`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      offset: l.offset,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        offset: l.offset,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, offset: undefined, items: ["a", "b"] },
       { indent: 1, offset: undefined, items: ["b1"] },
       { indent: 0, offset: 2, items: ["c"] },
@@ -113,17 +122,14 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
 2. b
 3. c`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      offset: l.offset,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        offset: l.offset,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, offset: undefined, items: ["a"] },
       { indent: 1, offset: undefined, items: ["a1"] },
       { indent: 0, offset: 1, items: ["b", "c"] },
@@ -135,10 +141,7 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
    - x
 4. b`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    expect(lists.map((l) => l.offset)).toEqual([2, undefined, 3]);
+    expect(richTextLists(result.blocks).map((l) => l.offset)).toEqual([2, undefined, 3]);
   });
 
   it("interleaves nested unicode task lists at their parent item position", async () => {
@@ -149,16 +152,13 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
       { capabilities: "conservative" },
     );
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, items: ["☐ parent"] },
       { indent: 1, items: ["☑ child"] },
       { indent: 0, items: ["☐ tail"] },

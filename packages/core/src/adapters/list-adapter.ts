@@ -119,12 +119,12 @@ function emitListTree(
   const out: RichTextList[] = [];
   const hoistedImages: HoistedImage[] = [];
   let pendingSections: RichTextSection[] = [];
-  let chunkStartIndex = 0;
 
-  const flush = (): void => {
+  const flush = (lastIndex: number): void => {
     if (pendingSections.length === 0) {
       return;
     }
+    const chunkStartIndex = lastIndex - pendingSections.length + 1;
     const offset = startOffset + chunkStartIndex;
     out.push({
       type: "rich_text_list",
@@ -138,22 +138,19 @@ function emitListTree(
 
   for (const [index, item] of list.children.entries()) {
     const { section, childLists, hoistedImages: itemImages } = emitListItem(item, ctx);
-    if (pendingSections.length === 0) {
-      chunkStartIndex = index;
-    }
     pendingSections.push(section);
     hoistedImages.push(...itemImages);
     if (childLists.length === 0) {
       continue;
     }
-    flush();
+    flush(index);
     for (const child of childLists) {
       const nestedResult = emitListTree(child, effectiveIndent + 1, ctx);
       out.push(...nestedResult.elements);
       hoistedImages.push(...nestedResult.hoistedImages);
     }
   }
-  flush();
+  flush(list.children.length - 1);
 
   if (out.length === 0) {
     out.push({
