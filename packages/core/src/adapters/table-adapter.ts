@@ -237,24 +237,20 @@ function cellForDataTable(
 }
 
 function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
-  const plain = toString(cell);
   // Emit the cell through the shared inline pipeline so Slack entity tokens
   // (<@U…>, <!here>), emoji shortcodes, mention resolvers, and labeled links
   // are converted instead of landing in raw_text as literal source text. A
   // cell that reduces to one unstyled text element stays raw_text/raw_number.
   const inline = emitPhrasing(cell.children, ctx);
   const single = inline.elements.length === 1 ? inline.elements[0] : undefined;
-  const plainText =
-    inline.elements.length === 0
-      ? plain
-      : single?.type === "text" && single.style === undefined
-        ? single.text
-        : undefined;
+  const isEmpty = inline.elements.length === 0;
+  const isSingleUnstyledText = single?.type === "text" && single.style === undefined;
+  const plainText = isEmpty ? toString(cell) : isSingleUnstyledText ? single.text : undefined;
   if (plainText !== undefined) {
     // Header row titles must stay text — numeric-looking labels like "2024" are not values.
-    if (!header && /^-?\d+(\.\d+)?$/.test(plainText.trim())) {
-      const value = Number(plainText.trim());
-      return { type: "raw_number", value, text: plainText.trim() };
+    const trimmed = plainText.trim();
+    if (!header && /^-?\d+(\.\d+)?$/.test(trimmed)) {
+      return { type: "raw_number", value: Number(trimmed), text: trimmed };
     }
     return { type: "raw_text", text: plainText };
   }
