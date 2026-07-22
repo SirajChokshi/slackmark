@@ -1,7 +1,7 @@
 /** Shared Tailwind class strings for playground chrome (panels, toolbars, status). */
 
 export const playgroundSectionClass =
-  "flex h-[520px] max-h-[520px] w-full flex-col overflow-hidden bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2";
+  "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2";
 
 export const panelClass =
   "min-w-0 overflow-hidden rounded-[20px] border border-line bg-white max-md:rounded-[14px]";
