@@ -29,8 +29,8 @@ Environment (--post only, unless --dry-run):
 
 Exit status:
   Non-zero when offline validation fails OR (with --post) when any live
-  fixture post fails. The chart-cap probe is exploratory and never affects
-  the exit status.
+  fixture post fails. The chart-cap and emoji-fallback probes are
+  exploratory and never affect the exit status.
 
 Build first:
   pnpm -r build
@@ -366,6 +366,46 @@ async function runChartCapProbe(creds, dryRun) {
   return body;
 }
 
+async function runEmojiFallbackProbe(creds, dryRun) {
+  console.log("--- emoji-fallback probe (unknown emoji element name in rich_text) ---");
+  const blocks = [
+    {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [
+            { type: "text", text: "emoji fallback probe: " },
+            { type: "emoji", name: "slackmark_probe_nonexistent_emoji" },
+            { type: "text", text: " end" },
+          ],
+        },
+      ],
+    },
+  ];
+  const text = "Emoji fallback probe: unknown emoji element name";
+  if (dryRun) {
+    console.log("  [dry-run] would post 1 rich_text block with an unknown emoji name");
+    console.log("  Outcome: unknown (dry-run — run --post without --dry-run against a workspace)");
+    console.log("");
+    return { ok: true, dryRun: true };
+  }
+  const body = await slackPostMessage(creds, { blocks, text, label: "emoji-fallback-probe" });
+  if (body.ok === true) {
+    console.log(
+      `  Outcome: Slack ACCEPTED the unknown emoji name (ts=${String(body.ts ?? "—")}) — expect literal :name: fallback in the channel. Liberal conversion is safe.`,
+    );
+  } else {
+    console.log("  Slack error payload:");
+    console.log(JSON.stringify(body, null, 2));
+    console.log(
+      `  Outcome: Slack REJECTED the unknown emoji name (error=${String(body.error)}) — liberal conversion needs revisiting.`,
+    );
+  }
+  console.log("");
+  return body;
+}
+
 async function main() {
   const flags = parseArgs(process.argv.slice(2));
   if (flags.help) {
@@ -415,9 +455,10 @@ async function main() {
       if (!dryRun) await sleep(1000);
     }
 
-    // Exploratory by design: the probe's outcome (accept vs reject) is the
-    // data point, so it never gates the exit status.
+    // Exploratory by design: each probe's outcome (accept vs reject) is the
+    // data point, so they never gate the exit status.
     await runChartCapProbe(creds, dryRun);
+    await runEmojiFallbackProbe(creds, dryRun);
   }
 
   if (anyFailed) {

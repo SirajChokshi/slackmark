@@ -51,11 +51,13 @@ non-zero exit, so CI and scripts can trust the process status. Use
 `pnpm smoke --post --dry-run` to exercise the post code path without calling
 `chat.postMessage` (no token required).
 
-The live run also sends a **chart-cap probe**: one message containing three
-small `data_visualization` pie blocks. The library enforces a two-chart budget
-per message; this probe checks whether Slack’s API accepts or rejects a third
-chart in a single `chat.postMessage` payload. The probe is exploratory — its
-outcome is reported but never affects the exit status.
+The live run also sends two exploratory probes whose outcomes are reported but
+never affect the exit status: a **chart-cap probe** (one message with three
+small `data_visualization` pie blocks, checking whether Slack accepts a third
+chart per message beyond the library's two-chart budget) and an
+**emoji-fallback probe** (a rich text `emoji` element with an unknown name,
+confirming Slack renders the literal `:name:` fallback that liberal shortcode
+conversion relies on).
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion and
 [`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for

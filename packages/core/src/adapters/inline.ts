@@ -19,47 +19,12 @@ import {
 } from "../constants.js";
 import { sliceSurrogateSafe } from "../utf16.js";
 
-const EMOJI_SHORTCODE_RE = /:([a-z0-9_+-]{1,64}):/g;
-
-/** Small gemoji↔Slack overlap set for shortcode → emoji element. */
-const KNOWN_SLACK_EMOJI = new Set<string>([
-  "smile",
-  "grinning",
-  "wink",
-  "blush",
-  "wave",
-  "thumbsup",
-  "thumbsdown",
-  "tada",
-  "rocket",
-  "fire",
-  "heart",
-  "eyes",
-  "thinking_face",
-  "sweat_smile",
-  "joy",
-  "sob",
-  "clap",
-  "100",
-  "white_check_mark",
-  "x",
-  "warning",
-  "bulb",
-  "memo",
-  "mag",
-  "link",
-  "gear",
-  "bug",
-  "sparkles",
-  "+1",
-  "-1",
-  "ok_hand",
-  "pray",
-  "star",
-  "zap",
-  "check",
-  "heavy_check_mark",
-]);
+// Every well-formed `:name:` becomes an emoji element — Slack accepts arbitrary
+// names and renders a literal `:name:` fallback for unknown ones (verified via
+// Builder probe 2026-07-22), which is also the only way custom workspace emoji
+// (`:party-parrot:`) can work. Word boundaries prevent misparsing times/ratios
+// like `12:30:45` (same rule as react-blockkit's mrkdwn tokenizer).
+const EMOJI_SHORTCODE_RE = /(?<![A-Za-z0-9]):([a-z0-9_+-]{1,64}):(?![A-Za-z0-9])/g;
 
 const HTTP_URL_RE = /^(https?:|mailto:)/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
@@ -669,13 +634,8 @@ function emitTextWithEmoji(value: string, style: RichTextStyle): RichTextInline[
     if (start > last) {
       out.push({ type: "text", text: value.slice(last, start), style: styleOrUndefined(style) });
     }
-    const name = match[1] ?? "";
-    if (KNOWN_SLACK_EMOJI.has(name)) {
-      const emoji: RichTextEmoji = { type: "emoji", name };
-      out.push(emoji);
-    } else {
-      out.push({ type: "text", text: match[0], style: styleOrUndefined(style) });
-    }
+    const emoji: RichTextEmoji = { type: "emoji", name: match[1] ?? "" };
+    out.push(emoji);
     last = start + match[0].length;
     match = EMOJI_SHORTCODE_RE.exec(value);
   }
