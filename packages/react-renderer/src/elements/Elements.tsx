@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ChangeEvent, ReactElement } from "react";
+import { useId, type ChangeEvent, type ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
@@ -367,6 +367,11 @@ interface ChoiceGroupProps extends ActionElementProps {
 
 export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  // Radio exclusivity is DOM-scoped by `name`. action_id is optional and only
+  // unique within one block, so a per-instance id is the only value that both
+  // groups unnamed radios and keeps same-action_id groups in different blocks
+  // from capturing each other's selection.
+  const groupName = useId();
   if (!isRenderableChoiceGroup(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
@@ -390,7 +395,7 @@ export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): 
           <label {...stylex.props(styles.choice)} key={value}>
             <input
               defaultChecked={isSelected(option, selected)}
-              name={element.action_id}
+              name={groupName}
               onChange={(event) => {
                 if (element.action_id !== undefined) {
                   const values =
