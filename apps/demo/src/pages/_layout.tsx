@@ -15,7 +15,7 @@ export default async function RootLayout({ children }: RootLayoutProps): Promise
       <link href="https://fonts.googleapis.com" rel="preconnect" />
       <link crossOrigin="anonymous" href="https://fonts.gstatic.com" rel="preconnect" />
       <link
-        href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,100..900&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400..700&display=swap"
         rel="stylesheet"
       />
       <meta

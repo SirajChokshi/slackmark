@@ -3,7 +3,7 @@
 @theme {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-display: "Fredoka", "Avenir Next Rounded", "Segoe UI Rounded", sans-serif;
   --font-mono: "SFMono-Regular", ui-monospace, Consolas, "Liberation Mono", monospace;
   --color-ink: #1d1c1d;
   --color-muted: #5e5d60;

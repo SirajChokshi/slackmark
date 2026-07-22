@@ -18,7 +18,7 @@ export interface SiteShellProps {
 
 function packageLinkClass(active: boolean): string {
   return active
-    ? "font-display text-[18px] font-[850] tracking-tight text-ink"
+    ? "font-display text-[18px] font-bold tracking-tight text-ink"
     : "text-sm font-medium tracking-tight text-muted hover:text-ink";
 }
 
@@ -82,7 +82,7 @@ export function SiteShell({
         aria-label={`${packageName} overview`}
         className="flex min-h-[30vh] flex-col justify-center gap-[18px] px-5 py-7"
       >
-        <h1 className="font-display m-0 text-[clamp(2.4rem,5vw,3.6rem)] font-[850] leading-none tracking-tight text-ink">
+        <h1 className="font-display m-0 text-[clamp(2.4rem,5vw,3.6rem)] font-bold leading-none tracking-tight text-ink">
           {packageName}
         </h1>
         <div className="inline-flex w-fit max-w-full self-start overflow-hidden rounded-lg border border-soft bg-panel text-ink">
