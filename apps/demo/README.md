@@ -20,8 +20,7 @@ Conversion fallbacks (degradations) are listed beneath the preview when
 present. The markdown editor ships five sample templates (release notes,
 incident update, standup notes, RFC proposal, research brief).
 
-The `/changelog` route renders the published `CHANGELOG.md` files for both
-`react-blockkit` and `slackmark` (imported from the package sources).
+Header “Changelog” links out to each package’s `CHANGELOG.md` on GitHub.
 
 ## Development
 
