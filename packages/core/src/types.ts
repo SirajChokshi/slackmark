@@ -148,14 +148,7 @@ export interface BudgetClaim {
  */
 export interface BudgetLedger {
   readonly maxBlocks: number;
-  tryReserveBlocks(count: number): boolean;
-  tryReserveTableChars(chars: number): boolean;
-  tryReserveDataTableChars(chars: number): boolean;
-  tryReserveMarkdownChars(chars: number): boolean;
-  tryReserveChart(): boolean;
-  tryReserveTotalChars(chars: number): boolean;
   tryReserveClaim(claim: BudgetClaim | undefined): boolean;
-  remainingBlocks(): number;
   snapshot(): BudgetSnapshot;
   /** Restore counters to a prior {@link snapshot} (e.g. after an empty emit). */
   restore(snapshot: BudgetSnapshot): void;
