@@ -71,17 +71,20 @@ function dateToken(token: string, date: Date): string | undefined {
   switch (token) {
     case "date_num":
       return `${String(year)}-${pad(date.getUTCMonth() + 1)}-${pad(day)}`;
+    // Slack renders {date_slash} month-first: 02/18/2014 (docs example for
+    // timestamp 1392734382), matching this renderer's en-US date frame.
     case "date_slash":
-      return `${pad(day)}/${pad(date.getUTCMonth() + 1)}/${String(year)}`;
+      return `${pad(date.getUTCMonth() + 1)}/${pad(day)}/${String(year)}`;
     case "date_long":
     case "date_long_pretty":
     case "day_divider_pretty":
       return `${weekday}, ${month} ${ordinal(day)}, ${String(year)}`;
     case "date_long_full":
       return `${month} ${String(day)}, ${String(year)}`;
+    // {date} renders "February 18th, 2014" (ordinal + year), not "February 18".
     case "date":
     case "date_pretty":
-      return `${month} ${String(day)}`;
+      return `${month} ${ordinal(day)}, ${String(year)}`;
     case "date_short":
     case "date_short_pretty":
       return `${shortMonth} ${String(day)}, ${String(year)}`;
