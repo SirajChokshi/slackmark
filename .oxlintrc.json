@@ -117,7 +117,7 @@
       }
     },
     {
-      "files": ["packages/react-renderer/src/index.ts"],
+      "files": ["packages/react-renderer/src/bundle-entry.ts"],
       "rules": {
         "import/no-unassigned-import": "off"
       }
