@@ -17,6 +17,12 @@ Intro with **bold**, *italic*, ~~strike~~, `code`, [link](https://example.com), 
 2. second
    - nested
 
+## Mentions
+
+Ping <@U024BE7LH> in <#C024BE7LH|general> — <!subteam^S0604QSJC> please review.
+
+<!here> release went out <!date^1392734382^{date_short} at {time}|Feb 18, 2014 at 14:39> via <https://example.com/releases|the release page>.
+
 ## Quote
 
 > [!WARNING]
