@@ -89,6 +89,11 @@ export function emitPhrasing(
   const work: PhrasingContent[] = [...nodes];
   // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
   let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+  // remark also splits <b>bold</b> into html/text/html siblings, so formatting
+  // tags must style the text nodes BETWEEN them; a per-call stack tracks the
+  // currently open cross-node tags.
+  const htmlStyles: RichTextStyle[] = [];
+  const activeStyle = (): RichTextStyle => htmlStyles[htmlStyles.length - 1] ?? baseStyle;
 
   const flushPendingAnchor = (): void => {
     if (pendingAnchor === undefined) {
@@ -107,10 +112,12 @@ export function emitPhrasing(
   for (let i = 0; i < work.length; i += 1) {
     const node = work[i] as PhrasingContent;
     if (pendingAnchor === undefined) {
-      const reassembled = reassembleSlackLabeledLink(work, i, baseStyle);
+      const reassembled = reassembleSlackLabeledLink(work, i, activeStyle());
       if (reassembled !== undefined) {
         if (reassembled.leadingText.value.length > 0) {
-          elements.push(...emitTextWithMentionsAndEmoji(reassembled.leadingText, baseStyle, ctx));
+          elements.push(
+            ...emitTextWithMentionsAndEmoji(reassembled.leadingText, activeStyle(), ctx),
+          );
         }
         elements.push(reassembled.link);
         // Drop the lead+autolink+tail trio so the fractured autolink cannot be
@@ -145,7 +152,7 @@ export function emitPhrasing(
       const trimmed = node.value.trim();
       // remark parses <!here>, <!date^…>, <!subteam^…> as inline html — convert
       // them to their rich text elements instead of stripping (silent mangling).
-      const entityInlines = slackEntityRichTextInlines(trimmed, baseStyle);
+      const entityInlines = slackEntityRichTextInlines(trimmed, activeStyle());
       if (entityInlines !== undefined) {
         elements.push(...entityInlines);
         continue;
@@ -155,28 +162,40 @@ export function emitPhrasing(
         const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
         const href = hrefMatch?.[1];
         if (href !== undefined && isValidLinkUrl(href)) {
-          pendingAnchor = { href, style: baseStyle, textParts: [] };
+          pendingAnchor = { href, style: activeStyle(), textParts: [] };
           continue;
         }
       }
-      elements.push(...emitInlineHtml(node.value, baseStyle, ctx));
+      const openTag = HTML_STYLE_OPEN_RE.exec(trimmed);
+      if (openTag !== null) {
+        htmlStyles.push(htmlTagStyle(activeStyle(), openTag[1] ?? ""));
+        continue;
+      }
+      if (HTML_STYLE_CLOSE_RE.test(trimmed)) {
+        htmlStyles.pop();
+        continue;
+      }
+      elements.push(...emitInlineHtml(node.value, activeStyle(), ctx));
       continue;
     }
 
     switch (node.type) {
       case "text": {
-        elements.push(...emitTextWithMentionsAndEmoji(node as Text, baseStyle, ctx));
+        elements.push(...emitTextWithMentionsAndEmoji(node as Text, activeStyle(), ctx));
         break;
       }
       case "strong": {
-        const inner = emitPhrasing((node as Strong).children, ctx, { ...baseStyle, bold: true });
+        const inner = emitPhrasing((node as Strong).children, ctx, {
+          ...activeStyle(),
+          bold: true,
+        });
         elements.push(...inner.elements);
         hoistedImages.push(...inner.hoistedImages);
         break;
       }
       case "emphasis": {
         const inner = emitPhrasing((node as Emphasis).children, ctx, {
-          ...baseStyle,
+          ...activeStyle(),
           italic: true,
         });
         elements.push(...inner.elements);
@@ -184,7 +203,7 @@ export function emitPhrasing(
         break;
       }
       case "delete": {
-        const inner = emitPhrasing(node.children, ctx, { ...baseStyle, strike: true });
+        const inner = emitPhrasing(node.children, ctx, { ...activeStyle(), strike: true });
         elements.push(...inner.elements);
         hoistedImages.push(...inner.hoistedImages);
         break;
@@ -193,21 +212,21 @@ export function emitPhrasing(
         const el: RichTextText = {
           type: "text",
           text: node.value,
-          style: styleOrUndefined({ ...baseStyle, code: true }),
+          style: styleOrUndefined({ ...activeStyle(), code: true }),
         };
         elements.push(el);
         break;
       }
       case "break": {
-        elements.push({ type: "text", text: "\n", style: styleOrUndefined(baseStyle) });
+        elements.push({ type: "text", text: "\n", style: styleOrUndefined(activeStyle()) });
         break;
       }
       case "link": {
-        elements.push(...emitLink(node, ctx, baseStyle));
+        elements.push(...emitLink(node, ctx, activeStyle()));
         break;
       }
       case "linkReference": {
-        elements.push(...emitLinkReference(node, ctx, baseStyle));
+        elements.push(...emitLinkReference(node, ctx, activeStyle()));
         break;
       }
       case "image": {
@@ -222,7 +241,7 @@ export function emitPhrasing(
             type: "link",
             url,
             text: node.alt && node.alt.length > 0 ? node.alt : url,
-            style: styleOrUndefined(baseStyle),
+            style: styleOrUndefined(activeStyle()),
           });
         } else {
           ctx.degradations.add({
@@ -236,7 +255,7 @@ export function emitPhrasing(
             type: "link",
             url: url.length > 0 ? url : "#",
             text: node.alt && node.alt.length > 0 ? node.alt : url,
-            style: styleOrUndefined(baseStyle),
+            style: styleOrUndefined(activeStyle()),
           });
         }
         break;
@@ -247,7 +266,7 @@ export function emitPhrasing(
           elements.push({
             type: "text",
             text: node.alt ?? node.identifier,
-            style: styleOrUndefined(baseStyle),
+            style: styleOrUndefined(activeStyle()),
           });
           break;
         }
@@ -261,7 +280,7 @@ export function emitPhrasing(
             },
           ],
           ctx,
-          baseStyle,
+          activeStyle(),
         );
         elements.push(...asImage.elements);
         hoistedImages.push(...asImage.hoistedImages);
@@ -273,7 +292,7 @@ export function emitPhrasing(
         elements.push({
           type: "text",
           text: `[${String(n)}]`,
-          style: styleOrUndefined(baseStyle),
+          style: styleOrUndefined(activeStyle()),
         });
         break;
       }
@@ -281,7 +300,7 @@ export function emitPhrasing(
         elements.push({
           type: "text",
           text: node.value,
-          style: styleOrUndefined({ ...baseStyle, code: true }),
+          style: styleOrUndefined({ ...activeStyle(), code: true }),
         });
         ctx.degradations.add({
           nodeType: "inlineMath",
@@ -295,7 +314,7 @@ export function emitPhrasing(
       default: {
         const text = toString(node);
         if (text.length > 0) {
-          elements.push({ type: "text", text, style: styleOrUndefined(baseStyle) });
+          elements.push({ type: "text", text, style: styleOrUndefined(activeStyle()) });
         }
         break;
       }
@@ -807,7 +826,31 @@ function isValidLinkUrl(url: string): boolean {
   return HTTP_URL_RE.test(url) || url.startsWith("#") || url.startsWith("/");
 }
 
-const INLINE_TAG_RE = /<\/?(b|strong|i|em|s|del|code|br|a)(\s+[^>]{0,200})?>|[^<]+/gi;
+// remark emits formatting tags as standalone html nodes (<b> and </b> are
+// siblings of the text they wrap); these single-tag patterns drive the
+// cross-node style stack in emitPhrasing.
+const HTML_STYLE_OPEN_RE = /^<(b|strong|i|em|s|del|code)(\s+[^>]{0,200})?>$/i;
+const HTML_STYLE_CLOSE_RE = /^<\/(b|strong|i|em|s|del|code)\s*>$/i;
+
+function htmlTagStyle(base: RichTextStyle, tag: string): RichTextStyle {
+  const t = tag.toLowerCase();
+  if (t === "b" || t === "strong") {
+    return { ...base, bold: true };
+  }
+  if (t === "i" || t === "em") {
+    return { ...base, italic: true };
+  }
+  if (t === "s" || t === "del") {
+    return { ...base, strike: true };
+  }
+  return { ...base, code: true };
+}
+
+// Alternatives in match order: known tag (optionally self-closing), unknown
+// tag (stripped), a text run, or a stray "<" kept literal so unknown tags can
+// never leak fragments like "ad>" into the output.
+const INLINE_TAG_RE =
+  /<\/?(b|strong|i|em|s|del|code|br|a)(\s+[^>]{0,200})?\s*\/?>|<[^>]{0,200}>|[^<]+|</gi;
 
 function emitInlineHtml(
   html: string,
@@ -820,11 +863,16 @@ function emitInlineHtml(
   let openAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
   INLINE_TAG_RE.lastIndex = 0;
   let m: RegExpExecArray | null = INLINE_TAG_RE.exec(html);
-  let matched = false;
+  let strippedUnknown = false;
   while (m !== null) {
-    matched = true;
     const token = m[0];
-    if (token.startsWith("<")) {
+    if (token.startsWith("<") && token.length > 1 && m[1] === undefined) {
+      // Unknown <…> tag — strip it (flagged below) instead of leaking fragments.
+      strippedUnknown = true;
+      m = INLINE_TAG_RE.exec(html);
+      continue;
+    }
+    if (token.startsWith("<") && m[1] !== undefined) {
       const tag = (m[1] ?? "").toLowerCase();
       const closing = token.startsWith("</");
       if (tag === "br") {
@@ -881,7 +929,7 @@ function emitInlineHtml(
       style: styleOrUndefined(openAnchor.style),
     });
   }
-  if (!matched) {
+  if (strippedUnknown) {
     ctx.degradations.add({
       nodeType: "html",
       from: "html",
@@ -889,10 +937,6 @@ function emitInlineHtml(
       reason: "Unrecognized inline HTML stripped to text",
       path: ctx.path,
     });
-    const stripped = html.replace(/<[^>]{0,200}>/g, "");
-    if (stripped.length > 0) {
-      out.push({ type: "text", text: stripped, style: styleOrUndefined(style) });
-    }
   }
   return out;
 }

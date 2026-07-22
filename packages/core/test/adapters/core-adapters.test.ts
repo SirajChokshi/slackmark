@@ -295,6 +295,90 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
   });
 });
 
+describe("inline HTML styling", () => {
+  async function sectionElements(md: string) {
+    const result = await convert(md);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    return { elements: section.elements, result };
+  }
+
+  it("applies <b> styling to text between the split html nodes", async () => {
+    const { elements } = await sectionElements("mid <b>bold</b> end");
+    expect(elements).toEqual([
+      { type: "text", text: "mid ", style: undefined },
+      { type: "text", text: "bold", style: { bold: true } },
+      { type: "text", text: " end", style: undefined },
+    ]);
+  });
+
+  it("nests cross-node html styles (<i> around <b>)", async () => {
+    const { elements } = await sectionElements("x <i>a <b>ab</b> c</i> y");
+    expect(elements).toEqual([
+      { type: "text", text: "x ", style: undefined },
+      { type: "text", text: "a ", style: { italic: true } },
+      { type: "text", text: "ab", style: { italic: true, bold: true } },
+      { type: "text", text: " c", style: { italic: true } },
+      { type: "text", text: " y", style: undefined },
+    ]);
+  });
+
+  it("maps <code> spans to code style", async () => {
+    const { elements } = await sectionElements("run <code>pnpm verify</code> first");
+    expect(elements).toContainEqual({
+      type: "text",
+      text: "pnpm verify",
+      style: { code: true },
+    });
+  });
+
+  it("strips unknown tags without leaking fragments", async () => {
+    const { elements, result } = await sectionElements("x <kbd>k</kbd> y");
+    const joined = elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(joined).toBe("x k y");
+    expect(JSON.stringify(elements)).not.toContain("kbd");
+    expect(
+      result.degradations.some((d) => d.nodeType === "html" && d.reason.includes("Unrecognized")),
+    ).toBe(true);
+  });
+
+  it("styles the rest of the phrasing run when a tag is left unclosed", async () => {
+    const { elements } = await sectionElements("plain <b>rest of line");
+    expect(elements).toEqual([
+      { type: "text", text: "plain ", style: undefined },
+      { type: "text", text: "rest of line", style: { bold: true } },
+    ]);
+  });
+
+  it("keeps self-closing <br/> as a line break", async () => {
+    const { elements } = await sectionElements("first<br/>second");
+    const joined = elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(joined).toBe("first\nsecond");
+  });
+
+  it("carries the open html style onto anchors", async () => {
+    const { elements } = await sectionElements(
+      '<b>see <a href="https://example.com">Click</a></b>',
+    );
+    expect(elements).toContainEqual({
+      type: "link",
+      url: "https://example.com",
+      text: "Click",
+      style: { bold: true },
+    });
+    expect(elements).toContainEqual({ type: "text", text: "see ", style: { bold: true } });
+  });
+});
+
 describe("raw Slack entity syntax", () => {
   async function firstSectionElements(md: string) {
     const result = await convert(md);
