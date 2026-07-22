@@ -1,5 +1,21 @@
 # react-blockkit
 
+## 0.3.0
+
+### Minor Changes
+
+- [#17](https://github.com/SirajChokshi/slackmark/pull/17) [`67a7182`](https://github.com/SirajChokshi/slackmark/commit/67a71828edfe496960f944e56f99272fa4b19aa6) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - BREAKING: Remove ignored component props ahead of the 0.3.0 release.
+
+  - Replace `TextProps.maxLength` by truncating `text.text` before rendering or validating it with `assertTextObjectData`.
+  - Replace `TextProps.path` with the `path` argument on `assertTextObjectData` when diagnostics need a custom location.
+  - Replace `ImageElementProps.path` with the `path` argument on `assertImageElementData`.
+  - Replace the ignored `path` props on `ButtonElement`, `ChoiceGroup`, `OverflowElement`, and `SelectElement` with the `path` argument on `assertInteractiveElementData`.
+  - CommonJS consumers now resolve a CJS declaration entry instead of the ESM declaration file.
+
+### Patch Changes
+
+- [#15](https://github.com/SirajChokshi/slackmark/pull/15) [`0ef72a3`](https://github.com/SirajChokshi/slackmark/commit/0ef72a3fa385116df8e600213709d1d21dcac66b) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Interactive elements (buttons, selects, choice groups, inputs) no longer run the strict validator during render. Like every other component they now gate only the fields they dereference: malformed elements degrade to the visible fallback, and payloads that merely exceed Slack limits (e.g. long button labels) render instead of falling back. `assertBlockKitData` / `parseBlockKitData` remain the strict acceptance API.
+
 ## 0.2.0
 
 ### Minor Changes
