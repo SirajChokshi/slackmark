@@ -4,14 +4,18 @@ import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Menu } from "@base-ui/react/menu";
 import type { ReactElement } from "react";
-import { SITE_PACKAGES, type SitePackageId } from "../lib/site-packages.js";
+import {
+  requireSitePackage,
+  SITE_PACKAGES,
+  type SitePackageId,
+} from "../lib/site-packages.js";
 
 export interface PackageSwitcherProps {
   readonly packageId: SitePackageId;
 }
 
 export function PackageSwitcher({ packageId }: PackageSwitcherProps): ReactElement {
-  const current = SITE_PACKAGES.find((pkg) => pkg.id === packageId) ?? SITE_PACKAGES[0]!;
+  const current = requireSitePackage(packageId);
 
   return (
     <Menu.Root>

@@ -2,7 +2,7 @@
 
 import { Copy01Icon, GithubIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { requireSitePackage, type SitePackageId } from "../lib/site-packages.js";
 import { PackageSwitcher } from "./package-switcher.js";
 
@@ -26,17 +26,19 @@ export function SiteShell({
   section = "playground",
 }: SiteShellProps): ReactElement {
   const [copied, setCopied] = useState(false);
-  const copiedResetTimerRef = useRef<number | undefined>(undefined);
   const meta = requireSitePackage(packageName);
-  const showSplash = section === "playground";
 
   useEffect(() => {
+    if (!copied) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setCopied(false);
+    }, 1600);
     return () => {
-      if (copiedResetTimerRef.current !== undefined) {
-        window.clearTimeout(copiedResetTimerRef.current);
-      }
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [copied]);
 
   return (
     <div className="min-h-screen bg-white text-ink">
@@ -87,7 +89,7 @@ export function SiteShell({
         </div>
       </header>
 
-      {showSplash ? (
+      {section === "playground" ? (
         <section
           aria-label={`${meta.label} overview`}
           className="flex min-h-[30vh] flex-col justify-center gap-[18px] px-5 py-7"
@@ -117,13 +119,6 @@ export function SiteShell({
               onClick={() => {
                 void navigator.clipboard.writeText(meta.installCommand).then(() => {
                   setCopied(true);
-                  if (copiedResetTimerRef.current !== undefined) {
-                    window.clearTimeout(copiedResetTimerRef.current);
-                  }
-                  copiedResetTimerRef.current = window.setTimeout(() => {
-                    setCopied(false);
-                    copiedResetTimerRef.current = undefined;
-                  }, 1600);
                 });
               }}
               type="button"
