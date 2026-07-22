@@ -38,23 +38,23 @@ export type BlockKitSurface = "message" | "modal" | "home";
 export type BlockKitTheme = "light" | "dark";
 
 export interface HeaderBlockData extends DeepReadonly<SlackHeaderBlock> {
-  readonly level?: 1 | 2 | 3 | 4;
+  readonly level?: 1 | 2 | 3 | 4 | undefined;
 }
 
 export interface RawNumberElement {
   readonly type: "raw_number";
   readonly value: number;
-  readonly text?: string;
+  readonly text?: string | undefined;
 }
 
 export interface RichTextCitationElementData {
   readonly type: "citation";
-  readonly url?: string;
-  readonly text?: string;
-  readonly index?: number;
+  readonly url?: string | undefined;
+  readonly text?: string | undefined;
+  readonly index?: number | undefined;
   readonly details: Readonly<Record<string, unknown>>;
-  readonly from_llm?: boolean;
-  readonly is_slack_url?: boolean;
+  readonly from_llm?: boolean | undefined;
+  readonly is_slack_url?: boolean | undefined;
 }
 
 export interface RichTextReferenceElementData {
@@ -70,17 +70,17 @@ export interface RichTextReferenceElementData {
     | "tag"
     | "work_object_mention"
     | "workflow_mention";
-  readonly id?: string;
-  readonly text?: string;
-  readonly url?: string;
-  readonly user_id?: string;
-  readonly channel_id?: string;
-  readonly team_id?: string;
-  readonly file_id?: string;
-  readonly canvas_id?: string;
-  readonly record_id?: string;
-  readonly message_ts?: string;
-  readonly workflow_id?: string;
+  readonly id?: string | undefined;
+  readonly text?: string | undefined;
+  readonly url?: string | undefined;
+  readonly user_id?: string | undefined;
+  readonly channel_id?: string | undefined;
+  readonly team_id?: string | undefined;
+  readonly file_id?: string | undefined;
+  readonly canvas_id?: string | undefined;
+  readonly record_id?: string | undefined;
+  readonly message_ts?: string | undefined;
+  readonly workflow_id?: string | undefined;
 }
 
 export type RichTextInlineElementData =
@@ -94,7 +94,7 @@ export interface RichTextSectionData extends Omit<DeepReadonly<SlackRichTextSect
 
 export interface RichTextListData extends Omit<DeepReadonly<SlackRichTextList>, "elements"> {
   readonly elements: readonly RichTextSectionData[];
-  readonly offset?: number;
+  readonly offset?: number | undefined;
 }
 
 export interface RichTextQuoteData extends Omit<DeepReadonly<SlackRichTextQuote>, "elements"> {
@@ -108,7 +108,7 @@ export interface RichTextPreformattedData extends Omit<
   // Slack accepts the full inline union here (user/channel/emoji/date/…),
   // rendering non-text inlines as plain code text — mirror that acceptance.
   readonly elements: readonly RichTextInlineElementData[];
-  readonly language?: string;
+  readonly language?: string | undefined;
 }
 
 export type RichTextBlockElementData =
@@ -138,11 +138,11 @@ export interface TableBlockData extends Omit<
 
 export interface DataTableBlockData {
   readonly type: "data_table";
-  readonly block_id?: string;
+  readonly block_id?: string | undefined;
   readonly rows: readonly (readonly TableCellData[])[];
   readonly caption: string;
-  readonly page_size?: number;
-  readonly row_header_column_index?: number;
+  readonly page_size?: number | undefined;
+  readonly row_header_column_index?: number | undefined;
 }
 
 export interface PieChartSegment {
@@ -167,8 +167,8 @@ export interface CartesianChartSeries {
 
 export interface ChartAxisConfig {
   readonly categories: readonly string[];
-  readonly x_label?: string;
-  readonly y_label?: string;
+  readonly x_label?: string | undefined;
+  readonly y_label?: string | undefined;
 }
 
 export interface CartesianChartData {
@@ -179,7 +179,7 @@ export interface CartesianChartData {
 
 export interface DataVisualizationBlockData {
   readonly type: "data_visualization";
-  readonly block_id?: string;
+  readonly block_id?: string | undefined;
   readonly title: string;
   readonly chart: PieChartData | CartesianChartData;
 }
@@ -188,30 +188,32 @@ export interface CardBlockData extends Omit<
   DeepReadonly<SlackCardBlock>,
   "title" | "subtitle" | "body" | "actions" | "hero_image" | "icon"
 > {
-  readonly hero_image?: DeepReadonly<SlackCardBlock["hero_image"]>;
-  readonly icon?: DeepReadonly<SlackCardBlock["icon"]>;
-  readonly title?: DeepReadonly<TextObject>;
-  readonly subtitle?: DeepReadonly<TextObject>;
-  readonly body?: DeepReadonly<TextObject>;
-  readonly subtext?: DeepReadonly<TextObject>;
-  readonly actions?: readonly DeepReadonly<Button>[];
-  readonly slack_icon?: {
-    readonly type: "icon";
-    readonly name: string;
-  };
+  readonly hero_image?: DeepReadonly<SlackCardBlock["hero_image"]> | undefined;
+  readonly icon?: DeepReadonly<SlackCardBlock["icon"]> | undefined;
+  readonly title?: DeepReadonly<TextObject> | undefined;
+  readonly subtitle?: DeepReadonly<TextObject> | undefined;
+  readonly body?: DeepReadonly<TextObject> | undefined;
+  readonly subtext?: DeepReadonly<TextObject> | undefined;
+  readonly actions?: readonly DeepReadonly<Button>[] | undefined;
+  readonly slack_icon?:
+    | {
+        readonly type: "icon";
+        readonly name: string;
+      }
+    | undefined;
 }
 
 export interface CarouselBlockData {
   readonly type: "carousel";
-  readonly block_id?: string;
+  readonly block_id?: string | undefined;
   readonly elements: readonly CardBlockData[];
 }
 
 export interface PlanBlockData {
   readonly type: "plan";
-  readonly block_id?: string;
+  readonly block_id?: string | undefined;
   readonly title: string;
-  readonly tasks?: readonly DeepReadonly<TaskCardBlock>[];
+  readonly tasks?: readonly DeepReadonly<TaskCardBlock>[] | undefined;
 }
 
 type OfficialContainerChild = DeepReadonly<
@@ -242,16 +244,16 @@ export type ContainerChildBlock =
 
 export interface ContainerBlockData {
   readonly type: "container";
-  readonly block_id?: string;
-  readonly title?: DeepReadonly<PlainTextElement>;
-  readonly rich_text_title?: RichTextBlockData;
-  readonly subtitle?: DeepReadonly<PlainTextElement>;
+  readonly block_id?: string | undefined;
+  readonly title?: DeepReadonly<PlainTextElement> | undefined;
+  readonly rich_text_title?: RichTextBlockData | undefined;
+  readonly subtitle?: DeepReadonly<PlainTextElement> | undefined;
   readonly child_blocks: readonly ContainerChildBlock[];
-  readonly width?: "narrow" | "standard" | "wide" | "full";
-  readonly icon?: DeepReadonly<SlackCardBlock["icon"]>;
-  readonly is_collapsible?: boolean;
-  readonly default_collapsed?: boolean;
-  readonly has_header_divider?: boolean;
+  readonly width?: "narrow" | "standard" | "wide" | "full" | undefined;
+  readonly icon?: DeepReadonly<SlackCardBlock["icon"]> | undefined;
+  readonly is_collapsible?: boolean | undefined;
+  readonly default_collapsed?: boolean | undefined;
+  readonly has_header_divider?: boolean | undefined;
 }
 
 type ReplacedOfficialBlock = DeepReadonly<
@@ -288,19 +290,19 @@ export type BlockKitInput =
 
 export interface BlockKitAction {
   readonly actionId: string;
-  readonly blockId?: string;
+  readonly blockId?: string | undefined;
   readonly type: string;
-  readonly value?: string;
-  readonly values?: readonly string[];
+  readonly value?: string | undefined;
+  readonly values?: readonly string[] | undefined;
 }
 
 export interface BlockKitResolvers {
-  readonly channel?: (id: string) => ReactNode;
-  readonly date?: (timestamp: number, format: string) => ReactNode;
-  readonly emoji?: (name: string, unicode?: string) => ReactNode;
-  readonly team?: (id: string) => ReactNode;
-  readonly user?: (id: string) => ReactNode;
-  readonly usergroup?: (id: string) => ReactNode;
+  readonly channel?: (id: string) => ReactNode | undefined;
+  readonly date?: (timestamp: number, format: string) => ReactNode | undefined;
+  readonly emoji?: (name: string, unicode?: string) => ReactNode | undefined;
+  readonly team?: (id: string) => ReactNode | undefined;
+  readonly user?: (id: string) => ReactNode | undefined;
+  readonly usergroup?: (id: string) => ReactNode | undefined;
 }
 
 export interface BlockComponentProps<TBlock> {

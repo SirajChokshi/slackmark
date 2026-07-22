@@ -107,9 +107,17 @@ function emitPlainHeader(heading: Heading, withLevel: boolean): ReadonlyArray<Bl
   const block: HeaderBlock = {
     type: "header",
     text: { type: "plain_text", text: plain.length > 0 ? plain : " " },
-    level: withLevel ? heading.depth : undefined,
+    level: withLevel ? headerLevelOf(heading.depth) : undefined,
   };
   return [block];
+}
+
+/**
+ * Narrows mdast depth (1–6) to Slack's header domain (1–4, `HEADER_LEVEL_MAX`).
+ * Only reachable for depth ≤ 4: deeper headings take the rich_text path.
+ */
+function headerLevelOf(depth: Heading["depth"]): HeaderBlock["level"] {
+  return depth === 1 || depth === 2 || depth === 3 || depth === 4 ? depth : undefined;
 }
 
 function emitRichHeading(

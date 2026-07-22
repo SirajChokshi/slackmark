@@ -92,26 +92,32 @@ export interface RichTextSection {
   readonly elements: ReadonlyArray<RichTextInline>;
 }
 
+/**
+ * Slack accepts only 0 (no border) or 1 (left border) — matches
+ * `RichTextBorderable` in `@slack/types`.
+ */
+type RichTextBorder = 0 | 1;
+
 export interface RichTextList {
   readonly type: "rich_text_list";
   readonly style: "bullet" | "ordered";
   readonly elements: ReadonlyArray<RichTextSection>;
   readonly indent?: number | undefined;
   readonly offset?: number | undefined;
-  readonly border?: number | undefined;
+  readonly border?: RichTextBorder | undefined;
 }
 
 interface RichTextPreformatted {
   readonly type: "rich_text_preformatted";
   readonly elements: ReadonlyArray<RichTextText | RichTextLink>;
-  readonly border?: number | undefined;
+  readonly border?: RichTextBorder | undefined;
   readonly language?: string | undefined;
 }
 
 interface RichTextQuote {
   readonly type: "rich_text_quote";
   readonly elements: ReadonlyArray<RichTextInline>;
-  readonly border?: number | undefined;
+  readonly border?: RichTextBorder | undefined;
 }
 
 export type RichTextElement = RichTextSection | RichTextList | RichTextPreformatted | RichTextQuote;
@@ -125,7 +131,8 @@ export interface RichTextBlock {
 export interface HeaderBlock {
   readonly type: "header";
   readonly text: PlainTextObject;
-  readonly level?: number | undefined;
+  /** Slack renders levels 1–4 (`HEADER_LEVEL_MAX`); deeper headings degrade to bold rich_text. */
+  readonly level?: 1 | 2 | 3 | 4 | undefined;
   readonly block_id?: string | undefined;
 }
 
@@ -141,14 +148,28 @@ export interface SectionBlock {
   readonly block_id?: string | undefined;
 }
 
-export interface ImageBlock {
+interface ImageBlockBase {
   readonly type: "image";
   readonly alt_text: string;
-  readonly image_url?: string | undefined;
-  readonly slack_file?: { readonly id: string } | { readonly url: string } | undefined;
   readonly title?: PlainTextObject | undefined;
   readonly block_id?: string | undefined;
 }
+
+interface UrlImageBlock extends ImageBlockBase {
+  readonly image_url: string;
+  readonly slack_file?: never;
+}
+
+interface SlackFileImageBlock extends ImageBlockBase {
+  readonly image_url?: never;
+  readonly slack_file: { readonly id: string } | { readonly url: string };
+}
+
+/**
+ * Slack requires exactly one image source: a public URL or an uploaded Slack
+ * file — matches `UrlImageObject | SlackFileImageObject` in `@slack/types`.
+ */
+export type ImageBlock = UrlImageBlock | SlackFileImageBlock;
 
 export interface ContextBlock {
   readonly type: "context";
@@ -243,12 +264,25 @@ export interface DataVisualizationBlock {
   readonly block_id?: string | undefined;
 }
 
+/**
+ * Blocks Slack accepts inside `container.child_blocks`: markdown, data_table,
+ * data_visualization, and nested container blocks are not legal children.
+ */
+type ContainerChildBlock =
+  | RichTextBlock
+  | HeaderBlock
+  | DividerBlock
+  | SectionBlock
+  | ImageBlock
+  | ContextBlock
+  | TableBlock;
+
 export interface ContainerBlock {
   readonly type: "container";
   readonly title?: PlainTextObject | undefined;
   readonly rich_text_title?: RichTextBlock | undefined;
   readonly subtitle?: PlainTextObject | undefined;
-  readonly child_blocks: ReadonlyArray<Block>;
+  readonly child_blocks: ReadonlyArray<ContainerChildBlock>;
   readonly width?: "narrow" | "standard" | "wide" | "full" | undefined;
   readonly is_collapsible?: boolean | undefined;
   readonly default_collapsed?: boolean | undefined;
