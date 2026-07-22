@@ -429,6 +429,62 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
       ],
     },
   },
+  {
+    id: "changelog",
+    label: "Changelog",
+    description: "Version notes with sections and links",
+    data: {
+      blocks: [
+        {
+          type: "header",
+          level: 2,
+          text: { type: "plain_text", text: "Changelog · v0.3.0" },
+        },
+        {
+          type: "context",
+          elements: [
+            {
+              type: "plain_text",
+              text: "Published today · npm slackmark & react-blockkit",
+            },
+          ],
+        },
+        { type: "divider" },
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "*slackmark*\n• Native Slack entities in rich text (`<@U…>`, `<#C…>`, `<!here>`)\n• Breaking budget API cleanup ahead of 0.3.0",
+          },
+        },
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "*react-blockkit*\n• Interactive elements no longer hard-fail on Slack limit overflows\n• Breaking: remove ignored component props",
+          },
+        },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              action_id: "read_full_changelog",
+              style: "primary",
+              text: { type: "plain_text", text: "Full changelog" },
+              url: "https://github.com/SirajChokshi/slackmark",
+            },
+            {
+              type: "button",
+              action_id: "view_on_npm",
+              text: { type: "plain_text", text: "View on npm" },
+              url: "https://www.npmjs.com/package/slackmark",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export const DEMO_TEMPLATES: readonly DemoTemplate[] = TEMPLATE_SOURCES.map((template) => ({

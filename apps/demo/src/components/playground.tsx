@@ -14,7 +14,22 @@ import {
   findTemplate,
   requireTemplate,
 } from "../templates.js";
+import {
+  actionStatusClass,
+  editorErrorClass,
+  editorHelpClass,
+  editorLoadingClass,
+  kickerClass,
+  previewCanvasClass,
+  toolbarClass,
+  workspaceClass,
+  workspaceEditorPaneClass,
+  workspacePreviewPaneClass,
+  workspaceSplitClass,
+} from "./chrome.js";
 import { PreviewFrame } from "./preview-frame.js";
+import { SlackPreviewChrome } from "./slack-preview-chrome.js";
+import { Select } from "./ui/index.js";
 
 const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 const CUSTOM_TEMPLATE_ID = "custom";
@@ -59,121 +74,85 @@ export function Playground(): ReactElement {
   const deferredSource = useDeferredValue(source);
   const parseResult = useMemo(() => parsePayload(deferredSource), [deferredSource]);
   const editorExtensions = useMemo(() => [jsonLanguage()], []);
-  const isUpdating = source !== deferredSource;
   const selectedTemplate = findTemplate(selectedTemplateId);
 
+  const templateOptions = useMemo(() => {
+    const options = DEMO_TEMPLATES.map((template) => ({
+      label: template.label,
+      value: template.id,
+    }));
+    if (selectedTemplateId === CUSTOM_TEMPLATE_ID) {
+      return [{ label: "Custom JSON", value: CUSTOM_TEMPLATE_ID }, ...options];
+    }
+    return options;
+  }, [selectedTemplateId]);
+
   return (
-    <section className="playground" aria-label="Block Kit playground">
-      <div className="playground-grid">
-        <section className="workspace-panel editor-panel" aria-label="Payload editor">
-          <div className="panel-toolbar">
-            <div className="template-picker">
-              <select
-                aria-label="Use case template"
-                className="template-select"
-                onChange={(event) => {
-                  const template = requireTemplate(event.currentTarget.value);
-                  setSelectedTemplateId(template.id);
-                  setSource(template.json);
-                  setLastAction(undefined);
+    <section
+      aria-label="Block Kit playground"
+      className="w-full bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2"
+    >
+      <div className={workspaceClass}>
+        <div className={workspaceSplitClass}>
+          <section aria-label="Payload editor" className={workspaceEditorPaneClass}>
+            <div className={toolbarClass}>
+              <div className="min-w-0">
+                <Select
+                  ariaLabel="Use case template"
+                  onValueChange={(next) => {
+                    if (next === CUSTOM_TEMPLATE_ID) {
+                      return;
+                    }
+                    const template = requireTemplate(next);
+                    setSelectedTemplateId(template.id);
+                    setSource(template.json);
+                    setLastAction(undefined);
+                  }}
+                  options={templateOptions}
+                  value={selectedTemplateId}
+                />
+              </div>
+            </div>
+            <Suspense fallback={<div className={editorLoadingClass}>Loading JSON editor…</div>}>
+              <CodeMirror
+                aria-label="Block Kit JSON"
+                basicSetup={EDITOR_SETUP}
+                extensions={editorExtensions}
+                height="58vh"
+                onChange={(value) => {
+                  setSource(value);
+                  if (selectedTemplate?.json !== value) {
+                    setSelectedTemplateId(CUSTOM_TEMPLATE_ID);
+                  }
                 }}
-                value={selectedTemplateId}
-              >
-                {selectedTemplateId === CUSTOM_TEMPLATE_ID ? (
-                  <option value={CUSTOM_TEMPLATE_ID}>Custom JSON</option>
-                ) : null}
-                {DEMO_TEMPLATES.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.label}
-                  </option>
-                ))}
-              </select>
-              <span className="panel-caption">
-                {selectedTemplate?.description ?? "Custom Block Kit JSON"}
-              </span>
-            </div>
-            <div className="panel-actions">
-              <span
-                className={`status ${parseResult.ok ? "status-valid" : "status-error"}`}
-                role="status"
-              >
-                {isUpdating ? "Updating" : parseResult.ok ? "Valid" : "Invalid"}
-              </span>
-              <a className="quiet-button" href="/markdown">
-                Markdown playground
-              </a>
-              <button
-                className="quiet-button"
-                onClick={() => {
-                  const template = selectedTemplate ?? INITIAL_TEMPLATE;
-                  setSelectedTemplateId(template.id);
-                  setSource(template.json);
-                  setLastAction(undefined);
-                }}
-                type="button"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-          <Suspense fallback={<div className="editor-loading">Loading JSON editor…</div>}>
-            <CodeMirror
-              aria-label="Block Kit JSON"
-              basicSetup={EDITOR_SETUP}
-              extensions={editorExtensions}
-              height="calc(100vh - 138px)"
-              onChange={(value) => {
-                setSource(value);
-                if (selectedTemplate?.json !== value) {
-                  setSelectedTemplateId(CUSTOM_TEMPLATE_ID);
-                }
-              }}
-              theme="light"
-              value={source}
-            />
-          </Suspense>
-          {parseResult.ok ? (
-            <p className="editor-help">Strictly validated against the current Block Kit surface.</p>
-          ) : (
-            <p className="editor-error">{parseResult.message}</p>
-          )}
-        </section>
-
-        <section className="workspace-panel preview-panel" aria-label="Slack preview">
-          <div className="panel-toolbar">
-            <div>
-              <span className="panel-kicker">Preview</span>
-              <span className="panel-caption">
-                {selectedTemplate?.label ?? "Custom JSON"} · Desktop message
-              </span>
-            </div>
-            {lastAction === undefined ? (
-              <span className="live-dot">
-                <span aria-hidden="true" />
-                Live
-              </span>
+                theme="light"
+                value={source}
+              />
+            </Suspense>
+            {parseResult.ok ? (
+              <p className={editorHelpClass}>
+                Strictly validated against the current Block Kit surface.
+              </p>
             ) : (
-              <span className="action-status" role="status">
-                Action · {lastAction}
-              </span>
+              <p className={editorErrorClass}>{parseResult.message}</p>
             )}
-          </div>
+          </section>
 
-          <div className="preview-canvas">
-            <PreviewFrame>
-              <article className="slack-message">
-                <div className="app-avatar" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                </div>
-                <div className="message-body">
-                  <div className="message-meta">
-                    <strong>Your App</strong>
-                    <span className="app-badge">APP</span>
-                    <span>10:42 AM</span>
-                  </div>
+          <section aria-label="Slack preview" className={workspacePreviewPaneClass}>
+            <div className={toolbarClass}>
+              <div>
+                <span className={kickerClass}>Preview</span>
+              </div>
+              {lastAction === undefined ? null : (
+                <span className={actionStatusClass} role="status">
+                  Action · {lastAction}
+                </span>
+              )}
+            </div>
+
+            <div className={previewCanvasClass}>
+              <PreviewFrame>
+                <SlackPreviewChrome>
                   {parseResult.ok ? (
                     <BlockKit
                       data={parseResult.data}
@@ -187,11 +166,11 @@ export function Playground(): ReactElement {
                       <strong>Fix the JSON to restore the preview.</strong>
                     </div>
                   )}
-                </div>
-              </article>
-            </PreviewFrame>
-          </div>
-        </section>
+                </SlackPreviewChrome>
+              </PreviewFrame>
+            </div>
+          </section>
+        </div>
       </div>
     </section>
   );

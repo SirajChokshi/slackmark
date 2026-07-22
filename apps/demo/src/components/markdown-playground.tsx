@@ -6,6 +6,20 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 
 import { convert, type ConversionResult } from "slackmark";
 import { SHOWCASE_MARKDOWN } from "../markdown-sample.js";
 import { PreviewFrame } from "./preview-frame.js";
+import { SlackPreviewChrome } from "./slack-preview-chrome.js";
+import {
+  actionsClass,
+  editorHelpClass,
+  editorLoadingClass,
+  kickerClass,
+  previewCanvasClass,
+  toolbarClass,
+  workspaceClass,
+  workspaceEditorPaneClass,
+  workspacePreviewPaneClass,
+  workspaceSplitClass,
+} from "./chrome.js";
+import { ViewToggle } from "./ui/index.js";
 
 const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 
@@ -57,101 +71,56 @@ export function MarkdownPlayground(): ReactElement {
     () => (converted === undefined ? "" : JSON.stringify(converted.result.blocks, null, 2)),
     [converted],
   );
-  const isUpdating = converted === undefined || converted.source !== source;
   const blockCount = converted?.result.blocks.length ?? 0;
   const degradations = converted?.result.degradations ?? [];
 
   return (
-    <section className="playground" aria-label="Markdown playground">
-      <div className="playground-grid">
-        <section className="workspace-panel editor-panel" aria-label="Markdown editor">
-          <div className="panel-toolbar">
-            <div>
-              <span className="panel-kicker">Markdown</span>
-              <span className="panel-caption">GitHub-Flavored Markdown, converted as you type</span>
+    <section
+      aria-label="Markdown playground"
+      className="w-full bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2"
+    >
+      <div className={workspaceClass}>
+        <div className={workspaceSplitClass}>
+          <section aria-label="Markdown editor" className={workspaceEditorPaneClass}>
+            <div className={toolbarClass}>
+              <div>
+                <span className={kickerClass}>Markdown</span>
+              </div>
             </div>
-            <div className="panel-actions">
-              <span className="status status-valid" role="status">
-                {isUpdating ? "Updating" : `${blockCount} ${blockCount === 1 ? "block" : "blocks"}`}
-              </span>
-              <a className="quiet-button" href="/">
-                JSON playground
-              </a>
-              <button
-                className="quiet-button"
-                onClick={() => {
-                  setSource(SHOWCASE_MARKDOWN);
+            <Suspense fallback={<div className={editorLoadingClass}>Loading markdown editor…</div>}>
+              <CodeMirror
+                aria-label="Markdown source"
+                basicSetup={EDITOR_SETUP}
+                extensions={editorExtensions}
+                height="58vh"
+                onChange={(value) => {
+                  setSource(value);
                 }}
-                type="button"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-          <Suspense fallback={<div className="editor-loading">Loading markdown editor…</div>}>
-            <CodeMirror
-              aria-label="Markdown source"
-              basicSetup={EDITOR_SETUP}
-              extensions={editorExtensions}
-              height="calc(100vh - 138px)"
-              onChange={(value) => {
-                setSource(value);
-              }}
-              theme="light"
-              value={source}
-            />
-          </Suspense>
-          <p className="editor-help">
-            Converted with slackmark convert(); fallbacks are listed under the preview.
-          </p>
-        </section>
+                theme="light"
+                value={source}
+              />
+            </Suspense>
+            <p className={editorHelpClass}>
+              Converted with slackmark convert(); fallbacks are listed under the preview.
+            </p>
+          </section>
 
-        <section className="workspace-panel preview-panel" aria-label="Block Kit output">
-          <div className="panel-toolbar">
-            <div>
-              <span className="panel-kicker">
-                {view === "preview" ? "Preview" : "Block Kit JSON"}
-              </span>
-              <span className="panel-caption">
-                {view === "preview"
-                  ? "Rendered with react-blockkit"
-                  : "blocks returned by convert()"}
-              </span>
+          <section aria-label="Block Kit output" className={workspacePreviewPaneClass}>
+            <div className={toolbarClass}>
+              <div>
+                <span className={kickerClass}>
+                  {view === "preview" ? "Preview" : "Block Kit JSON"}
+                </span>
+              </div>
+              <div className={actionsClass}>
+                <ViewToggle onValueChange={setView} value={view} />
+              </div>
             </div>
-            <div className="panel-actions">
-              <span className="live-dot">
-                <span aria-hidden="true" />
-                Live
-              </span>
-              <button
-                aria-pressed={view === "json"}
-                className="quiet-button"
-                onClick={() => {
-                  setView(view === "preview" ? "json" : "preview");
-                }}
-                type="button"
-              >
-                {view === "preview" ? "View JSON" : "View preview"}
-              </button>
-            </div>
-          </div>
 
-          {view === "preview" ? (
-            <div className="preview-canvas">
-              <PreviewFrame>
-                <article className="slack-message">
-                  <div className="app-avatar" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                  <div className="message-body">
-                    <div className="message-meta">
-                      <strong>Your App</strong>
-                      <span className="app-badge">APP</span>
-                      <span>10:42 AM</span>
-                    </div>
+            {view === "preview" ? (
+              <div className={previewCanvasClass}>
+                <PreviewFrame>
+                  <SlackPreviewChrome>
                     {converted !== undefined && blockCount > 0 ? (
                       <BlockKit data={converted.result.blocks} />
                     ) : (
@@ -164,30 +133,33 @@ export function MarkdownPlayground(): ReactElement {
                         </strong>
                       </div>
                     )}
-                  </div>
-                </article>
-              </PreviewFrame>
-            </div>
-          ) : (
-            <pre className="blocks-json">{blocksJson}</pre>
-          )}
+                  </SlackPreviewChrome>
+                </PreviewFrame>
+              </div>
+            ) : (
+              <pre className="m-0 min-h-0 flex-1 overflow-auto bg-white px-5 py-4 font-mono text-[12.5px] leading-[1.62] text-[#242326] max-md:h-[600px] max-md:flex-none">
+                {blocksJson}
+              </pre>
+            )}
 
-          {degradations.length > 0 ? (
-            <details className="degradation-panel">
-              <summary>
-                {degradations.length} {degradations.length === 1 ? "fallback" : "fallbacks"} applied
-              </summary>
-              <ul>
-                {degradations.map((degradation, index) => (
-                  <li key={`${degradation.path}-${String(index)}`}>
-                    <code>{degradation.nodeType}</code> {degradation.from} → {degradation.to} ·{" "}
-                    {degradation.reason}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-        </section>
+            {degradations.length > 0 ? (
+              <details className="border-t border-soft bg-white px-4 py-3 text-[11px] text-[#77767b]">
+                <summary className="cursor-pointer font-bold">
+                  {degradations.length} {degradations.length === 1 ? "fallback" : "fallbacks"}{" "}
+                  applied
+                </summary>
+                <ul className="mt-2 grid gap-1 pl-[18px]">
+                  {degradations.map((degradation, index) => (
+                    <li key={`${degradation.path}-${String(index)}`}>
+                      <code className="font-mono">{degradation.nodeType}</code> {degradation.from} →{" "}
+                      {degradation.to} · {degradation.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </section>
+        </div>
       </div>
     </section>
   );

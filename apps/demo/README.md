@@ -8,9 +8,9 @@ The `/` route explicitly uses Waku's `render: "static"` mode. The resulting
 HTML is emitted to `dist/public`; only the CodeMirror playground hydrates as a
 client component.
 
-The playground includes seven runtime-validated use-case templates: release
+The playground includes eight runtime-validated use-case templates: release
 updates, approvals, incident response, metrics, agent research, team surveys,
-and product catalogs.
+product catalogs, and changelog announcements.
 
 The `/markdown` route demonstrates how the packages pair: SlackMark typed on
 the left is converted client-side with `slackmark`'s `convert()` (debounced),
@@ -18,6 +18,9 @@ and the resulting blocks render through `react-blockkit` on the right — as the
 Block Kit preview by default, with a toggle to the pretty-printed JSON.
 Conversion fallbacks (degradations) are listed beneath the preview when
 present.
+
+The `/changelog` route renders the published `CHANGELOG.md` files for both
+`react-blockkit` and `slackmark` (imported from the package sources).
 
 ## Development
 
