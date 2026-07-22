@@ -42,6 +42,55 @@ describe("table fallbacks", () => {
     expect(result.degradations.length).toBeGreaterThan(0);
   });
 
+  it("pads rows with fewer cells than the header to the header width", async () => {
+    const result = await convert(`| a | b | c |
+| --- | --- | --- |
+| 1 |
+| 2 | 3 |`);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    expect(table?.type).toBe("table");
+    if (table?.type !== "table") return;
+    expect(table.rows.map((row) => row.length)).toEqual([3, 3, 3]);
+    expect(table.rows[1]).toEqual([
+      { type: "raw_number", value: 1, text: "1" },
+      { type: "raw_text", text: "" },
+      { type: "raw_text", text: "" },
+    ]);
+    expect(table.column_settings?.length).toBe(3);
+  });
+
+  it("drops cells beyond the header column count with a degradation", async () => {
+    const result = await convert(`| only |
+| --- |
+| 1 | extra | more |`);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((b) => b.type === "table");
+    expect(table?.type).toBe("table");
+    if (table?.type !== "table") return;
+    expect(table.rows.map((row) => row.length)).toEqual([1, 1]);
+    expect(JSON.stringify(table.rows)).not.toContain("extra");
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "table" && d.reason.includes("header column count"),
+      ),
+    ).toBe(true);
+  });
+
+  it("normalizes ragged rows in the markdown fallback too", async () => {
+    const result = await convert("| a | b | c |\n| --- | --- | --- |\n| 1 |", {
+      capabilities: "2025-02",
+    });
+    validateBlocks(result.blocks);
+    const md = result.blocks.find((b) => b.type === "markdown");
+    expect(md?.type).toBe("markdown");
+    if (md?.type !== "markdown") return;
+    const lines = md.text.split("\n");
+    expect(lines.every((line) => line.split("|").length === lines[0]?.split("|").length)).toBe(
+      true,
+    );
+  });
+
   it("keeps numeric-looking header cells as text", async () => {
     const md = `| 2024 | Name |
 | --- | --- |
