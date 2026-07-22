@@ -89,6 +89,62 @@ flowchart TD
     ).toBe(true);
   });
 
+  it("degrades to preformatted when the renderer throws, keeping the rest of the document", async () => {
+    const renderer = new FakeImageRenderer({ error: new Error("renderer boom") });
+    const converter = createConverter({
+      capabilities: "conservative",
+      renderers: [renderer],
+    });
+    const result = await converter.convert(
+      "# Title\n\nBefore text.\n\n```mermaid\nflowchart TD\nA-->B\n```\n\nAfter text.",
+    );
+    validateBlocks(result.blocks);
+    // The failure stays scoped to the mermaid fence: surrounding blocks survive.
+    expect(result.blocks.some((b) => b.type === "header")).toBe(true);
+    expect(result.blocks.length).toBeGreaterThanOrEqual(3);
+    const rich = result.blocks.find(
+      (b) => b.type === "rich_text" && b.elements[0]?.type === "rich_text_preformatted",
+    );
+    expect(rich).toBeDefined();
+    expect(
+      result.degradations.some(
+        (d) => d.from === "image.render" && d.reason.includes("renderer boom"),
+      ),
+    ).toBe(true);
+  });
+
+  it("degrades to preformatted when the uploader throws, keeping the rest of the document", async () => {
+    const renderer = new FakeImageRenderer({
+      result: {
+        kind: "bytes",
+        data: new Uint8Array([1, 2, 3]),
+        mimeType: "image/png",
+        filename: "d.png",
+        altText: "d",
+      },
+    });
+    const uploader = new FakeUploader("F1", new Error("slack 500"));
+    const converter = createConverter({
+      capabilities: "conservative",
+      renderers: [renderer],
+      uploader,
+    });
+    const result = await converter.convert(
+      "# Title\n\nBefore text.\n\n```mermaid\nflowchart TD\nA-->B\n```\n\nAfter text.",
+    );
+    validateBlocks(result.blocks);
+    expect(uploader.uploads.length).toBe(1);
+    expect(result.blocks.some((b) => b.type === "header")).toBe(true);
+    expect(result.blocks.some((b) => b.type === "image")).toBe(false);
+    const rich = result.blocks.find(
+      (b) => b.type === "rich_text" && b.elements[0]?.type === "rich_text_preformatted",
+    );
+    expect(rich).toBeDefined();
+    expect(
+      result.degradations.some((d) => d.from === "image.bytes" && d.reason.includes("slack 500")),
+    ).toBe(true);
+  });
+
   it("requires uploader for bytes renderer", async () => {
     const renderer = new FakeImageRenderer({
       result: {

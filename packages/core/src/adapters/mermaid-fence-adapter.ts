@@ -12,6 +12,7 @@ import {
   IMAGE_URL_MAX_CHARS,
 } from "../constants.js";
 import type {
+  ImageRenderer,
   MermaidChartParser,
   MermaidPieAst,
   MermaidXyChartAst,
@@ -293,7 +294,22 @@ async function tryRenderers(
     if (!renderer.canRender(req)) {
       continue;
     }
-    const result = await renderer.render(req);
+    // Renderer/uploader failures must stay scoped to this node: without the
+    // catch they propagate to the converter's top-level guard, which degrades
+    // the ENTIRE document to a plain-text section.
+    let result: Awaited<ReturnType<ImageRenderer["render"]>>;
+    try {
+      result = await renderer.render(req);
+    } catch (err) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid",
+        from: "image.render",
+        to: "skip",
+        reason: `Renderer failed: ${err instanceof Error ? err.message : String(err)}`,
+        path: ctx.path,
+      });
+      continue;
+    }
     if (result === null) {
       continue;
     }
@@ -325,7 +341,19 @@ async function tryRenderers(
       });
       continue;
     }
-    const uploaded = await uploader.upload(result);
+    let uploaded: { readonly fileId: string };
+    try {
+      uploaded = await uploader.upload(result);
+    } catch (err) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid",
+        from: "image.bytes",
+        to: "skip",
+        reason: `Slack upload failed: ${err instanceof Error ? err.message : String(err)}`,
+        path: ctx.path,
+      });
+      continue;
+    }
     return {
       type: "image",
       alt_text: clampImageText(result.altText, ctx, "alt_text"),
