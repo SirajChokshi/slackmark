@@ -147,13 +147,125 @@ function inlinesToPlain(elements: ReadonlyArray<RichTextInline>): string {
         parts.push(`@${el.range}`);
         break;
       case "date":
-        parts.push(el.fallback ?? el.format);
+        parts.push(el.fallback ?? formatDateTokensUtc(el.timestamp, el.format));
         break;
       default:
         break;
     }
   }
   return parts.join("");
+}
+
+const DATE_TOKEN_RE = /\{([a-z_]+)\}/g;
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function ordinal(value: number): string {
+  const remainder = value % 100;
+  if (remainder >= 11 && remainder <= 13) {
+    return `${String(value)}th`;
+  }
+  switch (value % 10) {
+    case 1:
+      return `${String(value)}st`;
+    case 2:
+      return `${String(value)}nd`;
+    case 3:
+      return `${String(value)}rd`;
+    default:
+      return `${String(value)}th`;
+  }
+}
+
+/** One Slack date-format token rendered in UTC, or undefined when unsupported. */
+function dateToken(token: string, date: Date): string | undefined {
+  const day = date.getUTCDate();
+  const month = MONTHS[date.getUTCMonth()] ?? "";
+  const shortMonth = month.slice(0, 3);
+  const weekday = WEEKDAYS[date.getUTCDay()] ?? "";
+  const year = date.getUTCFullYear();
+
+  switch (token) {
+    case "date_num":
+      return `${String(year)}-${pad2(date.getUTCMonth() + 1)}-${pad2(day)}`;
+    // Slack renders {date_slash} month-first: 02/18/2014 (docs example for
+    // timestamp 1392734382).
+    case "date_slash":
+      return `${pad2(date.getUTCMonth() + 1)}/${pad2(day)}/${String(year)}`;
+    case "date_long":
+    case "date_long_pretty":
+      return `${weekday}, ${month} ${ordinal(day)}, ${String(year)}`;
+    case "date_long_full":
+      return `${month} ${String(day)}, ${String(year)}`;
+    // {date} renders "February 18th, 2014" (ordinal + year), not "February 18".
+    case "date":
+    case "date_pretty":
+      return `${month} ${ordinal(day)}, ${String(year)}`;
+    case "date_short":
+    case "date_short_pretty":
+      return `${shortMonth} ${String(day)}, ${String(year)}`;
+    case "time":
+      return `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`;
+    case "time_secs":
+      return `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}:${pad2(date.getUTCSeconds())}`;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Deterministic UTC rendering of Slack date-format tokens for notification
+ * text. A date element without a fallback must not dump raw "{date_short}"
+ * tokens into the message preview. Tokens needing a clock ({ago}, relative
+ * "pretty" phrasing) render as their absolute equivalents; unknown tokens
+ * degrade the whole format to the ISO date.
+ * https://docs.slack.dev/messaging/formatting-message-text#date-formatting
+ */
+function formatDateTokensUtc(timestamp: number, format: string): string {
+  const date = new Date(timestamp * 1000);
+  if (!Number.isFinite(timestamp) || Number.isNaN(date.getTime())) {
+    return String(timestamp);
+  }
+  let unsupported = false;
+  const formatted = format.replace(DATE_TOKEN_RE, (_match, token: string) => {
+    const replacement = dateToken(token, date);
+    if (replacement === undefined) {
+      unsupported = true;
+      return "";
+    }
+    return replacement;
+  });
+  if (format.length === 0 || unsupported) {
+    return date.toISOString().slice(0, 10);
+  }
+  return formatted;
 }
 
 function tableToPlain(rows: ReadonlyArray<ReadonlyArray<unknown>>): string {
