@@ -1,6 +1,21 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleIcon,
+  EllipsisVerticalIcon,
+  ExpandIcon,
+  ImageIcon,
+  InfoIcon,
+  LoaderCircleIcon,
+  SearchIcon,
+  SLACK_ICON_COMPONENTS,
+  TriangleAlertIcon,
+} from "../icons.js";
 import { blockIdentifier, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -222,7 +237,10 @@ export function DataTableBlock({
         <div {...stylex.props(styles.dataTableHeaderBar)}>
           <span {...stylex.props(styles.dataTableTitle)}>{caption}</span>
           <span {...stylex.props(styles.dataTableFilter)}>
-            <span aria-hidden="true">⌕</span>
+            {/* Builder capture: magnifier ink 10×10 in body ink. */}
+            <span {...stylex.props(styles.dataTableFilterIcon)} aria-hidden="true">
+              <SearchIcon size={13} />
+            </span>
             <input
               {...stylex.props(styles.dataTableFilterInput)}
               aria-label={caption === undefined ? "Filter table" : `Filter ${caption}`}
@@ -240,14 +258,16 @@ export function DataTableBlock({
             aria-label={caption === undefined ? "Expand table" : `View ${caption}`}
             type="button"
           >
-            <span aria-hidden="true">⤢</span>
+            {/* Builder capture: four-corner expand arrows, ink 13×14. */}
+            <ExpandIcon size={18} />
           </button>
           <button
             {...stylex.props(styles.dataTableIconButton)}
             aria-label="More actions"
             type="button"
           >
-            <span aria-hidden="true">⋮</span>
+            {/* Builder capture: kebab dots span 12px of ink. */}
+            <EllipsisVerticalIcon size={16} />
           </button>
         </div>
         <div
@@ -322,7 +342,8 @@ export function DataTableBlock({
                 }}
                 type="button"
               >
-                <span aria-hidden="true">‹</span>
+                {/* Builder capture: pagination chevron ink ≈6×8. */}
+                <ChevronLeftIcon size={14} />
               </button>
               {Array.from({ length: pageCount }, (_, pageIndex) => (
                 <button
@@ -349,13 +370,31 @@ export function DataTableBlock({
                 }}
                 type="button"
               >
-                <span aria-hidden="true">›</span>
+                <ChevronRightIcon size={14} />
               </button>
             </div>
           )}
         </div>
       </div>
     </Frame>
+  );
+}
+
+/**
+ * Card slack_icon glyphs reference Slack's internal icon set by name. Known
+ * names map onto vendored glyphs (the Builder renders "rocket" at 20×20px of
+ * ink → 24px box); unknown names keep a generic placeholder glyph.
+ */
+function CardSlackIcon({ name }: { readonly name: unknown }): ReactElement {
+  const Icon = typeof name === "string" ? SLACK_ICON_COMPONENTS[name] : undefined;
+  return (
+    <span
+      {...stylex.props(styles.iconSlot)}
+      aria-hidden="true"
+      data-slack-icon={typeof name === "string" ? name : "unknown"}
+    >
+      {Icon === undefined ? <ImageIcon size={24} /> : <Icon size={24} />}
+    </span>
   );
 }
 
@@ -375,7 +414,9 @@ export function CardBlock({ block, className }: BlockComponentProps<CardBlockDat
             <div {...stylex.props(styles.cardHeading)}>
               {block.icon === undefined ? (
                 block.slack_icon === undefined ? null : (
-                  <span aria-hidden="true">◆</span>
+                  <CardSlackIcon
+                    name={isRecord(block.slack_icon) ? block.slack_icon["name"] : undefined}
+                  />
                 )
               ) : (
                 <ImageElement element={block.icon} variant="cardIcon" />
@@ -472,8 +513,17 @@ export function AlertBlock({
           level === "success" && styles.alertSuccess,
         )}
       >
-        <span aria-hidden="true">
-          {level === "warning" ? "⚠" : level === "error" ? "!" : level === "success" ? "✓" : "i"}
+        {/* Builder capture: level glyphs at ~18px ink → 20px box. Slack shows
+            a triangle for error too, and its logo for the default level (kept
+            as the info glyph — the logo is not vendorable). */}
+        <span {...stylex.props(styles.iconSlot, styles.alertIcon)} aria-hidden="true">
+          {level === "warning" || level === "error" ? (
+            <TriangleAlertIcon size={20} />
+          ) : level === "success" ? (
+            <CircleCheckIcon size={20} />
+          ) : (
+            <InfoIcon size={20} />
+          )}
         </span>
         <Text text={block.text} />
       </div>
@@ -493,14 +543,18 @@ export function TaskCardBlock({
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.task)}>
         <div {...stylex.props(styles.taskHeading)}>
-          <span aria-hidden="true">
-            {status === "complete"
-              ? "✓"
-              : status === "error"
-                ? "!"
-                : status === "in_progress"
-                  ? "◌"
-                  : "○"}
+          {/* Agent blocks never mount in the Builder (baseline open
+              questions); 16px matches the 15px heading cap height. */}
+          <span {...stylex.props(styles.iconSlot)} aria-hidden="true">
+            {status === "complete" ? (
+              <CircleCheckIcon size={16} />
+            ) : status === "error" ? (
+              <CircleAlertIcon size={16} />
+            ) : status === "in_progress" ? (
+              <LoaderCircleIcon size={16} />
+            ) : (
+              <CircleIcon size={16} />
+            )}
           </span>
           <span>{title}</span>
           <span {...stylex.props(styles.taskStatus)}>{status}</span>

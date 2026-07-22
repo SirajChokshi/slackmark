@@ -7,6 +7,7 @@ type StyleKey =
   | "actions"
   | "alert"
   | "alertError"
+  | "alertIcon"
   | "alertInfo"
   | "alertSuccess"
   | "alertWarning"
@@ -48,6 +49,7 @@ type StyleKey =
   | "colorSwatch"
   | "container"
   | "containerBody"
+  | "containerChevron"
   | "containerHeader"
   | "containerHeaderDivider"
   | "context"
@@ -58,6 +60,7 @@ type StyleKey =
   | "dataTableBand"
   | "dataTableBandUnpaginated"
   | "dataTableFilter"
+  | "dataTableFilterIcon"
   | "dataTableFilterInput"
   | "dataTableHeaderBar"
   | "dataTableIconButton"
@@ -82,7 +85,9 @@ type StyleKey =
   | "heading3"
   | "heading4"
   | "iconButton"
+  | "iconSlot"
   | "image"
+  | "imagePlaceholder"
   | "inlineCode"
   | "input"
   | "inputBlock"
@@ -119,6 +124,9 @@ type StyleKey =
   | "section"
   | "sectionContent"
   | "select"
+  | "selectChevron"
+  | "selectWithChevron"
+  | "selectWrap"
   | "smallText"
   | "strike"
   | "table"
@@ -133,6 +141,8 @@ type StyleKey =
   | "text"
   | "unhandled"
   | "underline"
+  | "videoPlayBadge"
+  | "videoThumbnail"
   | "visuallyHidden";
 
 export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.create({
@@ -402,6 +412,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     maxWidth: "100%",
     objectFit: "contain",
   },
+  // Sourceless images (e.g. slack_file by id) render a placeholder frame;
+  // unmeasured chrome (inferred), sized to stay visible at every variant.
+  imagePlaceholder: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceSunken,
+    color: tokens.textSecondary,
+    display: "flex",
+    justifyContent: "center",
+    minHeight: "48px",
+  },
   accessoryImage: {
     borderRadius: tokens.radiusMedium,
     height: "88px",
@@ -513,21 +533,34 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "relative",
     width: "195px",
   },
+  // Datepicker glyph offsets measured from the Builder capture (calendar ink
+  // 8px from the left border, chevron ink 5px from the right border).
   pickerIcon: {
     color: tokens.contextText,
-    fontSize: "12px",
-    insetInlineStart: tokens.space2,
+    display: "flex",
+    insetBlockStart: "50%",
+    insetInlineStart: "6px",
     position: "absolute",
+    transform: "translateY(-50%)",
   },
   pickerChevron: {
     color: tokens.contextText,
-    insetInlineEnd: tokens.space2,
+    display: "flex",
+    insetBlockStart: "50%",
+    insetInlineEnd: tokens.space1,
     position: "absolute",
+    transform: "translateY(-50%)",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,
     height: "32px",
     paddingInline: tokens.space2,
+  },
+  // Flex slot that keeps a decorative icon glyph centered and unsquished.
+  iconSlot: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
   },
   select: {
     appearance: "none",
@@ -543,6 +576,26 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     maxWidth: "100%",
     minWidth: "160px",
     paddingInline: tokens.space3,
+  },
+  // Single selects draw their own chevron-down (appearance: none removes the
+  // native arrow); the wrapper hosts the absolutely positioned glyph.
+  selectWrap: {
+    display: "inline-flex",
+    maxWidth: "100%",
+    position: "relative",
+  },
+  selectWithChevron: {
+    paddingInlineEnd: "28px",
+    width: "100%",
+  },
+  selectChevron: {
+    color: tokens.text,
+    display: "flex",
+    insetBlockStart: "50%",
+    insetInlineEnd: tokens.space2,
+    pointerEvents: "none",
+    position: "absolute",
+    transform: "translateY(-50%)",
   },
   choiceGroup: {
     borderStyle: "none",
@@ -696,6 +749,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexShrink: 0,
     scrollSnapAlign: "start",
   },
+  // Centers the level glyph on the first 22px text line (the alert row
+  // itself is top-aligned so multi-line text keeps the glyph at the top).
+  alertIcon: {
+    height: tokens.lineHeight,
+  },
   alert: {
     alignItems: "flex-start",
     backgroundColor: tokens.surfaceSunken,
@@ -738,6 +796,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space2,
     paddingBlock: tokens.space3,
     paddingInline: tokens.space4,
+  },
+  // Collapsible marker; base.css hides the native <summary> triangle and
+  // rotates this chevron when the <details> host is open.
+  containerChevron: {
+    alignItems: "center",
+    color: tokens.textSecondary,
+    display: "flex",
+    flexShrink: 0,
   },
   containerHeaderDivider: {
     borderBlockEndColor: tokens.border,
@@ -953,6 +1019,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space1,
     width: "188px",
   },
+  // Slack draws the filter magnifier in body ink (#1d1c1d measured), not the
+  // secondary tone the surrounding icon buttons use.
+  dataTableFilterIcon: {
+    color: tokens.text,
+    paddingInlineStart: tokens.space1,
+  },
   dataTableFilterInput: {
     backgroundColor: "transparent",
     borderStyle: "none",
@@ -1104,6 +1176,28 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     paddingBlock: tokens.space2,
     paddingInline: tokens.space3,
+  },
+  // Video thumbnails carry a centered play badge. The Builder cannot mount
+  // video payloads (baseline open questions), so the 48px scrim + 20px glyph
+  // is inferred from the Slack client's player affordance.
+  videoThumbnail: {
+    display: "block",
+    position: "relative",
+  },
+  videoPlayBadge: {
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.7)",
+    borderRadius: "9999px",
+    color: "#ffffff",
+    display: "flex",
+    height: "48px",
+    insetBlockStart: "50%",
+    insetInlineStart: "50%",
+    justifyContent: "center",
+    pointerEvents: "none",
+    position: "absolute",
+    transform: "translate(-50%, -50%)",
+    width: "48px",
   },
   visuallyHidden: {
     clip: "rect(0 0 0 0)",

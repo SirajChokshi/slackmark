@@ -26,6 +26,7 @@ import {
 import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
 import { BLOCK_TYPES } from "./constants.js";
 import { ImageElement } from "./elements/Elements.js";
+import { ChevronRightIcon } from "./icons.js";
 import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { RichText } from "./text/RichText.js";
@@ -230,6 +231,17 @@ export function ContainerBlock({
               block.has_header_divider === true && styles.containerHeaderDivider,
             )}
           >
+            {/* Replaces the browser's <summary> triangle; base.css rotates it
+                90° while the host <details> is open. The Builder cannot mount
+                container payloads (baseline open questions), so the chevron
+                follows the Slack client's collapsible-header affordance. */}
+            <span
+              {...stylex.props(styles.containerChevron)}
+              aria-hidden="true"
+              data-container-chevron
+            >
+              <ChevronRightIcon size={16} />
+            </span>
             <ContainerHeaderContents block={block} path={path} />
           </summary>
           <ContainerBody block={block} path={path} />

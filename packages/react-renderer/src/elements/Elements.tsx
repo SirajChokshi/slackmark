@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useId, type ChangeEvent, type ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
+import { CalendarDaysIcon, ChevronDownIcon, EllipsisIcon, ImageIcon } from "../icons.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
@@ -237,13 +238,23 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
       : fallbackLabel(value, "image");
   const source = imageSource(element);
   if (source === undefined) {
+    const placeholderSx = stylex.props(
+      styles.image,
+      styles.imagePlaceholder,
+      variant === "accessory" && styles.accessoryImage,
+      variant === "cardHero" && styles.cardHero,
+      variant === "cardIcon" && styles.cardIcon,
+      variant === "context" && styles.contextImage,
+    );
     return (
       <div
-        {...sx}
+        {...placeholderSx}
         aria-label={altText}
-        className={joinClassNames(sx.className, className)}
+        className={joinClassNames(placeholderSx.className, className)}
         role="img"
-      />
+      >
+        <ImageIcon size={variant === "context" ? 14 : 28} />
+      </div>
     );
   }
   return (
@@ -341,7 +352,9 @@ export function OverflowElement({
       }}
       type="button"
     >
-      ⋯
+      {/* Overflow dots measured 3px wide on a 12px span (Builder capture) —
+          the 16px ellipsis glyph reproduces both. */}
+      <EllipsisIcon size={16} />
     </button>
   );
 }
@@ -592,15 +605,8 @@ export function SelectElement({ blockId, className, element }: SelectElementProp
     }
   };
 
-  return (
-    <select
-      {...sx}
-      aria-label={selectLabel(element)}
-      className={joinClassNames(sx.className, className)}
-      defaultValue={isMulti ? initialValues : (initialValues[0] ?? "")}
-      multiple={isMulti}
-      onChange={onChange}
-    >
+  const options = (
+    <>
       <option disabled value="">
         {selectLabel(element)}
       </option>
@@ -613,7 +619,40 @@ export function SelectElement({ blockId, className, element }: SelectElementProp
           </option>
         ))
       )}
-    </select>
+    </>
+  );
+  if (isMulti) {
+    // Multi selects render as a native listbox, which has no dropdown arrow.
+    return (
+      <select
+        {...sx}
+        aria-label={selectLabel(element)}
+        className={joinClassNames(sx.className, className)}
+        defaultValue={initialValues}
+        multiple
+        onChange={onChange}
+      >
+        {options}
+      </select>
+    );
+  }
+  // appearance: none strips the native arrow, so single selects draw the
+  // chevron Slack shows (Builder capture: 10×6px ink at the inline end).
+  const wrapSx = stylex.props(styles.selectWrap);
+  return (
+    <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
+      <select
+        {...stylex.props(styles.select, styles.selectWithChevron)}
+        aria-label={selectLabel(element)}
+        defaultValue={initialValues[0] ?? ""}
+        onChange={onChange}
+      >
+        {options}
+      </select>
+      <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
+        <ChevronDownIcon size={16} />
+      </span>
+    </span>
   );
 }
 
@@ -775,12 +814,13 @@ export function InputElement({
           }}
           type="button"
         >
+          {/* Builder capture: calendar ink 12×12, chevron ink 9×6. */}
           <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            ▦
+            <CalendarDaysIcon size={16} />
           </span>
           {datePickerLabel(element.initial_date)}
           <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
-            ⌄
+            <ChevronDownIcon size={16} />
           </span>
         </button>
       );

@@ -1,0 +1,296 @@
+/**
+ * Inline Slack-UI icon glyphs, vendored from Lucide (https://lucide.dev),
+ * lucide-static v1.25.0 — copied as inline SVG so the package adds no
+ * dependency. Geometry (viewBox 0 0 24 24, stroke-width 2, round caps and
+ * joins) is preserved verbatim; color always flows through `currentColor`
+ * so theme tokens color the glyphs in both themes. Every icon is decorative
+ * (`aria-hidden`): the hosting control carries the accessible name.
+ *
+ * Default size is 16px; call sites pass measured sizes where the Builder
+ * captures establish one (docs/slack-style-baseline.md, "Control icon
+ * glyphs").
+ *
+ * ISC License
+ *
+ * Copyright (c) 2026, Lucide Contributors
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+import * as stylex from "@stylexjs/stylex";
+import type { ReactElement, ReactNode } from "react";
+
+export interface IconProps {
+  readonly size?: number | undefined;
+}
+
+const iconStyles = stylex.create({
+  icon: {
+    display: "block",
+    flexShrink: 0,
+  },
+});
+
+interface IconSvgProps {
+  readonly children: ReactNode;
+  /** "none" for stroked glyphs; "currentColor" for solid ones (play). */
+  readonly fill?: "currentColor" | "none" | undefined;
+  /** Lucide source icon name, exposed as data-icon for tests and debugging. */
+  readonly name: string;
+  readonly size: number;
+}
+
+function IconSvg({ children, fill = "none", name, size }: IconSvgProps): ReactElement {
+  return (
+    <svg
+      {...stylex.props(iconStyles.icon)}
+      aria-hidden="true"
+      data-icon={name}
+      fill={fill}
+      focusable="false"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+      width={size}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function CalendarDaysIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="calendar-days" size={size}>
+      <path d="M8 2v4" />
+      <path d="M16 2v4" />
+      <rect width="18" height="18" x="3" y="4" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M8 14h.01" />
+      <path d="M12 14h.01" />
+      <path d="M16 14h.01" />
+      <path d="M8 18h.01" />
+      <path d="M12 18h.01" />
+      <path d="M16 18h.01" />
+    </IconSvg>
+  );
+}
+
+export function ChevronDownIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="chevron-down" size={size}>
+      <path d="m6 9 6 6 6-6" />
+    </IconSvg>
+  );
+}
+
+export function ChevronLeftIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="chevron-left" size={size}>
+      <path d="m15 18-6-6 6-6" />
+    </IconSvg>
+  );
+}
+
+export function ChevronRightIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="chevron-right" size={size}>
+      <path d="m9 18 6-6-6-6" />
+    </IconSvg>
+  );
+}
+
+export function CircleIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="circle" size={size}>
+      <circle cx="12" cy="12" r="10" />
+    </IconSvg>
+  );
+}
+
+export function CircleAlertIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="circle-alert" size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" x2="12" y1="8" y2="12" />
+      <line x1="12" x2="12.01" y1="16" y2="16" />
+    </IconSvg>
+  );
+}
+
+export function CircleCheckIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="circle-check" size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m9 12 2 2 4-4" />
+    </IconSvg>
+  );
+}
+
+export function EllipsisIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="ellipsis" size={size}>
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </IconSvg>
+  );
+}
+
+export function EllipsisVerticalIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="ellipsis-vertical" size={size}>
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="12" cy="5" r="1" />
+      <circle cx="12" cy="19" r="1" />
+    </IconSvg>
+  );
+}
+
+export function ExpandIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="expand" size={size}>
+      <path d="m15 15 6 6" />
+      <path d="m15 9 6-6" />
+      <path d="M21 16v5h-5" />
+      <path d="M21 8V3h-5" />
+      <path d="M3 16v5h5" />
+      <path d="m3 21 6-6" />
+      <path d="M3 8V3h5" />
+      <path d="M9 9 3 3" />
+    </IconSvg>
+  );
+}
+
+export function ImageIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="image" size={size}>
+      <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+      <circle cx="9" cy="9" r="2" />
+      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+    </IconSvg>
+  );
+}
+
+export function InfoIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="info" size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </IconSvg>
+  );
+}
+
+export function LoaderCircleIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="loader-circle" size={size}>
+      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </IconSvg>
+  );
+}
+
+export function PaperclipIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="paperclip" size={size}>
+      <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
+    </IconSvg>
+  );
+}
+
+export function PlayIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="play" size={size}>
+      <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
+    </IconSvg>
+  );
+}
+
+function RocketIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="rocket" size={size}>
+      <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+      <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" />
+      <path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" />
+      <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" />
+    </IconSvg>
+  );
+}
+
+export function SearchIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="search" size={size}>
+      <path d="m21 21-4.34-4.34" />
+      <circle cx="11" cy="11" r="8" />
+    </IconSvg>
+  );
+}
+
+export function ThumbsDownIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="thumbs-down" size={size}>
+      <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+      <path d="M17 14V2" />
+    </IconSvg>
+  );
+}
+
+export function ThumbsUpIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="thumbs-up" size={size}>
+      <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+      <path d="M7 10v12" />
+    </IconSvg>
+  );
+}
+
+function TrashIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="trash-2" size={size}>
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+      <path d="M3 6h18" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </IconSvg>
+  );
+}
+
+export function TriangleAlertIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="triangle-alert" size={size}>
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </IconSvg>
+  );
+}
+
+/**
+ * Slack icon names → glyph components, shared by `icon_button` elements and
+ * card `slack_icon` fields (both reference Slack's internal icon set).
+ * Slack documents only "trash" for icon_button
+ * (docs.slack.dev/reference/block-kit/block-elements/icon-button-element);
+ * the other single-word names are self-describing aliases onto glyphs this
+ * module already ships. Unknown names keep each host's existing fallback.
+ */
+export const SLACK_ICON_COMPONENTS: Readonly<Record<string, (props: IconProps) => ReactElement>> = {
+  calendar: CalendarDaysIcon,
+  ellipsis: EllipsisIcon,
+  play: PlayIcon,
+  rocket: RocketIcon,
+  search: SearchIcon,
+  trash: TrashIcon,
+};

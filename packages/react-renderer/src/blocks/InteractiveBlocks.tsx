@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement } from "../elements/Elements.js";
+import { SLACK_ICON_COMPONENTS, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -139,6 +140,9 @@ export function ContextActionsBlock({
         elements.map((element, index) => {
           if (isIconButton(element)) {
             const buttonSx = stylex.props(styles.button, styles.iconButton);
+            // Known Slack icon names render a glyph; unknown names keep the
+            // pre-existing readable fallback (the raw icon name).
+            const IconGlyph = SLACK_ICON_COMPONENTS[element.icon];
             return (
               <button
                 {...buttonSx}
@@ -157,7 +161,7 @@ export function ContextActionsBlock({
                 title={element.text.text}
                 type="button"
               >
-                {element.icon === "trash" ? "⌫" : element.icon}
+                {IconGlyph === undefined ? element.icon : <IconGlyph size={16} />}
               </button>
             );
           }
@@ -193,7 +197,7 @@ export function ContextActionsBlock({
                 }}
                 type="button"
               >
-                👍
+                <ThumbsUpIcon size={16} />
               </button>
               <button
                 {...stylex.props(styles.button, styles.iconButton)}
@@ -210,7 +214,7 @@ export function ContextActionsBlock({
                 }}
                 type="button"
               >
-                👎
+                <ThumbsDownIcon size={16} />
               </button>
             </div>
           );
