@@ -61,6 +61,85 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.to.includes("unicode"))).toBe(true);
   });
 
+  it("interleaves nested bullet lists at their parent item position", async () => {
+    const result = await convert(`- a
+  - a1
+- b`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
+    const shape = lists.map((l) => ({
+      indent: l.indent,
+      items: l.elements.map((s) =>
+        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+      ),
+    }));
+    expect(shape).toEqual([
+      { indent: 0, items: ["a"] },
+      { indent: 1, items: ["a1"] },
+      { indent: 0, items: ["b"] },
+    ]);
+  });
+
+  it("continues ordered numbering after a nested list via offset", async () => {
+    const result = await convert(`1. a
+   1. a1
+2. b
+3. c`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
+    const shape = lists.map((l) => ({
+      indent: l.indent,
+      offset: l.offset,
+      items: l.elements.map((s) =>
+        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+      ),
+    }));
+    expect(shape).toEqual([
+      { indent: 0, offset: undefined, items: ["a"] },
+      { indent: 1, offset: undefined, items: ["a1"] },
+      { indent: 0, offset: 1, items: ["b", "c"] },
+    ]);
+  });
+
+  it("keeps explicit ordered start when continuing after a nested list", async () => {
+    const result = await convert(`3. a
+   - x
+4. b`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
+    expect(lists.map((l) => l.offset)).toEqual([2, undefined, 3]);
+  });
+
+  it("interleaves nested unicode task lists at their parent item position", async () => {
+    const result = await convert(
+      `- [ ] parent
+  - [x] child
+- [ ] tail`,
+      { capabilities: "conservative" },
+    );
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
+    const shape = lists.map((l) => ({
+      indent: l.indent,
+      items: l.elements.map((s) =>
+        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+      ),
+    }));
+    expect(shape).toEqual([
+      { indent: 0, items: ["☐ parent"] },
+      { indent: 1, items: ["☑ child"] },
+      { indent: 0, items: ["☐ tail"] },
+    ]);
+  });
+
   it("admonitions get styled first line", async () => {
     const result = await convert(`> [!NOTE]
 > Be careful`);

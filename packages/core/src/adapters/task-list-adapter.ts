@@ -104,31 +104,49 @@ function emitUnicodeTaskTree(
     effectiveIndent = RICH_TEXT_LIST_INDENT_MAX;
   }
 
-  const sections: RichTextSection[] = [];
-  const nested: RichTextList[] = [];
+  // Same document-order interleaving as the list adapter: a nested list is
+  // emitted right after its parent item, splitting the parent into chunks.
+  const out: RichTextList[] = [];
+  let pendingSections: RichTextSection[] = [];
+
+  const flush = (): void => {
+    if (pendingSections.length === 0) {
+      return;
+    }
+    out.push({
+      type: "rich_text_list",
+      style: "bullet",
+      elements: pendingSections,
+      indent: effectiveIndent,
+    });
+    pendingSections = [];
+  };
 
   for (const item of list.children) {
     const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
-    sections.push({
+    pendingSections.push({
       type: "rich_text_section",
       elements: [{ type: "text", text: `${prefix}${itemText(item)}` }],
     });
-    for (const child of item.children) {
-      if (child.type === "list") {
-        nested.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
-      }
+    const childLists = item.children.filter((child) => child.type === "list");
+    if (childLists.length === 0) {
+      continue;
+    }
+    flush();
+    for (const child of childLists) {
+      out.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
     }
   }
+  flush();
 
-  const primary: RichTextList = {
-    type: "rich_text_list",
-    style: "bullet",
-    elements:
-      sections.length > 0
-        ? sections
-        : [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
-    indent: effectiveIndent,
-  };
+  if (out.length === 0) {
+    out.push({
+      type: "rich_text_list",
+      style: "bullet",
+      elements: [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
+      indent: effectiveIndent,
+    });
+  }
 
-  return [primary, ...nested];
+  return out;
 }
