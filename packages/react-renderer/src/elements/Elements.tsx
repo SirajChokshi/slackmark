@@ -2,7 +2,6 @@ import * as stylex from "@stylexjs/stylex";
 import type { ChangeEvent, ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
-import { BlockKitInvariantError } from "../errors.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -12,7 +11,6 @@ import type {
   InteractiveElementData,
   OptionData,
 } from "../types.js";
-import { assertInteractiveElementData } from "../validation.js";
 import { RichText } from "../text/RichText.js";
 
 const INTERACTIVE_ELEMENT_TYPES = {
@@ -62,19 +60,110 @@ function imageSource(element: ImageElementData): string | undefined {
   return undefined;
 }
 
-function isValidInteractiveElement(
-  element: unknown,
-  path: string,
-): element is InteractiveElementData {
-  try {
-    assertInteractiveElementData(element, path);
-    return true;
-  } catch (error) {
-    if (error instanceof BlockKitInvariantError) {
-      return false;
-    }
-    throw error;
+/**
+ * Render-path guards. Strict Slack-limit validation lives in validation.ts
+ * as a standalone API and no longer runs during render (matching every
+ * other component): each leaf gates only the fields it dereferences so
+ * malformed runtime payloads degrade to <UnhandledElement /> instead of
+ * crashing, while merely over-limit payloads still render.
+ */
+function isPlainTextObject(value: unknown): boolean {
+  return isRecord(value) && typeof value["text"] === "string";
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isRenderableOption(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isPlainTextObject(value["text"]) &&
+    isOptionalString(value["value"]) &&
+    (value["description"] === undefined || isPlainTextObject(value["description"]))
+  );
+}
+
+function isOptionList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(isRenderableOption);
+}
+
+function isStringList(value: unknown): boolean {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+/** Buttons (and workflow buttons) render element.text.text as a text node. */
+function isRenderableButton(element: unknown): boolean {
+  return isRecord(element) && isPlainTextObject(element["text"]);
+}
+
+function isRenderableChoiceGroup(element: unknown): boolean {
+  return (
+    isRecord(element) &&
+    isOptionList(element["options"]) &&
+    (element["initial_option"] === undefined || isRenderableOption(element["initial_option"])) &&
+    (element["initial_options"] === undefined || isOptionList(element["initial_options"]))
+  );
+}
+
+const SELECT_ELEMENT_TYPES = {
+  channels_select: true,
+  conversations_select: true,
+  external_select: true,
+  multi_channels_select: true,
+  multi_conversations_select: true,
+  multi_external_select: true,
+  multi_static_select: true,
+  multi_users_select: true,
+  static_select: true,
+  users_select: true,
+} as const satisfies Readonly<Record<SelectElementData["type"], true>>;
+
+/** The type pin keeps the exhaustive select switches unreachable for junk. */
+function isRenderableSelect(element: unknown): boolean {
+  if (!isRecord(element) || !((discriminator(element) ?? "") in SELECT_ELEMENT_TYPES)) {
+    return false;
   }
+  const optionGroups = element["option_groups"];
+  return (
+    (element["placeholder"] === undefined || isPlainTextObject(element["placeholder"])) &&
+    (element["options"] === undefined || isOptionList(element["options"])) &&
+    (optionGroups === undefined ||
+      (Array.isArray(optionGroups) &&
+        optionGroups.every((group) => isRecord(group) && isOptionList(group["options"])))) &&
+    (element["initial_option"] === undefined || isRenderableOption(element["initial_option"])) &&
+    (element["initial_options"] === undefined || isOptionList(element["initial_options"])) &&
+    isOptionalString(element["initial_user"]) &&
+    isOptionalString(element["initial_channel"]) &&
+    isOptionalString(element["initial_conversation"]) &&
+    (element["initial_users"] === undefined || isStringList(element["initial_users"])) &&
+    (element["initial_channels"] === undefined || isStringList(element["initial_channels"])) &&
+    (element["initial_conversations"] === undefined ||
+      isStringList(element["initial_conversations"]))
+  );
+}
+
+const INPUT_ELEMENT_TYPES = {
+  datepicker: true,
+  datetimepicker: true,
+  email_text_input: true,
+  file_input: true,
+  number_input: true,
+  plain_text_input: true,
+  rich_text_input: true,
+  timepicker: true,
+  url_text_input: true,
+} as const satisfies Readonly<Record<InputElementData["type"], true>>;
+
+/** The type pin keeps the exhaustive input switch unreachable for junk. */
+function isRenderableInput(element: unknown): boolean {
+  return (
+    isRecord(element) &&
+    (discriminator(element) ?? "") in INPUT_ELEMENT_TYPES &&
+    (element["placeholder"] === undefined || isPlainTextObject(element["placeholder"])) &&
+    isOptionalString(element["initial_date"]) &&
+    (element["filetypes"] === undefined || Array.isArray(element["filetypes"]))
+  );
 }
 
 function UnhandledElement({
@@ -142,14 +231,9 @@ export interface ButtonElementProps extends ActionElementProps {
   readonly element: ButtonElementData;
 }
 
-export function ButtonElement({
-  blockId,
-  className,
-  element,
-  path = "element",
-}: ButtonElementProps): ReactElement {
+export function ButtonElement({ blockId, className, element }: ButtonElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  if (!isValidInteractiveElement(element, path)) {
+  if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(
@@ -205,10 +289,10 @@ export function OverflowElement({
   blockId,
   className,
   element,
-  path = "element",
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  if (!isValidInteractiveElement(element, path)) {
+  // Render dereferences nothing beyond action_id; a record is enough.
+  if (!isRecord(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.button, styles.overflowButton);
@@ -252,14 +336,9 @@ interface ChoiceGroupProps extends ActionElementProps {
   >;
 }
 
-export function ChoiceGroup({
-  blockId,
-  className,
-  element,
-  path = "element",
-}: ChoiceGroupProps): ReactElement {
+export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  if (!isValidInteractiveElement(element, path)) {
+  if (!isRenderableChoiceGroup(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.choiceGroup);
@@ -458,14 +537,9 @@ export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
 }
 
-export function SelectElement({
-  blockId,
-  className,
-  element,
-  path = "element",
-}: SelectElementProps): ReactElement {
+export function SelectElement({ blockId, className, element }: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  if (!isValidInteractiveElement(element, path)) {
+  if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.select);
@@ -575,7 +649,7 @@ export function InputElement({
   path = "element",
 }: InputElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  if (!isValidInteractiveElement(element, path)) {
+  if (!isRenderableInput(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.input);
@@ -782,7 +856,7 @@ export function InteractiveElement({
     case "url_text_input":
       return <InputElement blockId={blockId} className={className} element={element} path={path} />;
     case "workflow_button": {
-      if (!isValidInteractiveElement(element, path)) {
+      if (!isRenderableButton(element)) {
         return <UnhandledElement className={className} element={element} />;
       }
       const sx = stylex.props(styles.button);

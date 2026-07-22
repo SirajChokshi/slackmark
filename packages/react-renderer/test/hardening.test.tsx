@@ -438,6 +438,35 @@ describe("renderer hardening", () => {
     expect(screen.getByText("Known context")).toBeTruthy();
   });
 
+  it("degrades malformed interactive leaves but renders over-limit ones", () => {
+    // 100 chars exceeds Slack's 75-char button label limit; render-path
+    // guards are structural only, so the button must still render. Strict
+    // limits stay in the standalone validation API.
+    const longLabel = "x".repeat(100);
+    const data = {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            { type: "button" },
+            { type: "button", text: { type: "plain_text", text: longLabel } },
+            { type: "checkboxes", options: [{ value: "missing-text" }] },
+            { type: "static_select", options: [null] },
+            { type: "datepicker", initial_date: 20260721 },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    expect(screen.getByRole("button", { name: longLabel })).toBeTruthy();
+    expect(container.querySelectorAll('[data-unhandled-element="button"]')).toHaveLength(1);
+    expect(container.querySelector('[data-unhandled-element="checkboxes"]')).toBeTruthy();
+    expect(container.querySelector('[data-unhandled-element="static_select"]')).toBeTruthy();
+    expect(container.querySelector('[data-unhandled-element="datepicker"]')).toBeTruthy();
+  });
+
   it("shows a neutral fallback for unknown chart types instead of throwing", () => {
     const data = {
       blocks: [
