@@ -60,32 +60,6 @@ export class ConversionContext {
     this.path = deps.path;
   }
 
-  withPath(segment: string): ConversionContext {
-    return new ConversionContext({
-      config: this.config,
-      budget: this.budget,
-      degradations: this.degradations,
-      definitions: this.definitions,
-      footnotes: this.footnotes,
-      footnoteOrder: this.footnoteOrder,
-      precedingHeading: this.precedingHeading,
-      path: this.path.length === 0 ? segment : `${this.path}/${segment}`,
-    });
-  }
-
-  withPrecedingHeading(heading: string | undefined): ConversionContext {
-    return new ConversionContext({
-      config: this.config,
-      budget: this.budget,
-      degradations: this.degradations,
-      definitions: this.definitions,
-      footnotes: this.footnotes,
-      footnoteOrder: this.footnoteOrder,
-      precedingHeading: heading,
-      path: this.path,
-    });
-  }
-
   withDegradations(degradations: DegradationCollector): ConversionContext {
     return new ConversionContext({
       config: this.config,

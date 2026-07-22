@@ -7,8 +7,6 @@ import { Mrkdwn } from "./Mrkdwn.js";
 
 export interface TextProps {
   readonly className?: string | undefined;
-  readonly maxLength?: number | undefined;
-  readonly path?: string | undefined;
   readonly text: TextObjectData;
 }
 

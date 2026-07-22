@@ -219,7 +219,6 @@ function UnhandledElement({
 export interface ImageElementProps {
   readonly className?: string | undefined;
   readonly element: ImageElementData;
-  readonly path?: string | undefined;
   readonly variant?: "accessory" | "cardHero" | "cardIcon" | "context" | undefined;
 }
 
@@ -255,7 +254,6 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
 interface ActionElementProps {
   readonly blockId?: string | undefined;
   readonly className?: string | undefined;
-  readonly path?: string | undefined;
 }
 
 export interface ButtonElementProps extends ActionElementProps {
@@ -632,6 +630,7 @@ type InputElementData = Extract<
 
 export interface InputElementProps extends ActionElementProps {
   readonly element: InputElementData;
+  readonly path?: string | undefined;
 }
 
 function padDateTimePart(value: number): string {
@@ -837,6 +836,7 @@ export function InputElement({
 
 export interface InteractiveElementProps extends ActionElementProps {
   readonly element: unknown;
+  readonly path?: string | undefined;
 }
 
 export function InteractiveElement({
@@ -849,20 +849,16 @@ export function InteractiveElement({
     return <UnhandledElement className={className} element={element} />;
   }
   if (element.type === "image") {
-    return <ImageElement className={className} element={element} path={path} />;
+    return <ImageElement className={className} element={element} />;
   }
   switch (element.type) {
     case "button":
-      return (
-        <ButtonElement blockId={blockId} className={className} element={element} path={path} />
-      );
+      return <ButtonElement blockId={blockId} className={className} element={element} />;
     case "checkboxes":
     case "radio_buttons":
-      return <ChoiceGroup blockId={blockId} className={className} element={element} path={path} />;
+      return <ChoiceGroup blockId={blockId} className={className} element={element} />;
     case "overflow":
-      return (
-        <OverflowElement blockId={blockId} className={className} element={element} path={path} />
-      );
+      return <OverflowElement blockId={blockId} className={className} element={element} />;
     case "channels_select":
     case "conversations_select":
     case "external_select":
@@ -873,9 +869,7 @@ export function InteractiveElement({
     case "multi_users_select":
     case "static_select":
     case "users_select":
-      return (
-        <SelectElement blockId={blockId} className={className} element={element} path={path} />
-      );
+      return <SelectElement blockId={blockId} className={className} element={element} />;
     case "datepicker":
     case "datetimepicker":
     case "email_text_input":

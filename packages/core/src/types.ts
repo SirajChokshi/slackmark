@@ -188,7 +188,6 @@ export interface ParserOptions {
  * Mermaid chart grammar parser (pie / xychart).
  */
 export interface MermaidChartParser {
-  readonly diagramType: "pie" | "xychart-beta";
   parse(source: string): MermaidParseResult;
 }
 
@@ -199,7 +198,6 @@ export type MermaidParseResult =
 export interface MermaidPieAst {
   readonly kind: "pie";
   readonly title: string | undefined;
-  readonly showData: boolean;
   readonly segments: ReadonlyArray<{ readonly label: string; readonly value: number }>;
 }
 
@@ -209,8 +207,6 @@ export interface MermaidXyChartAst {
   readonly categories: ReadonlyArray<string>;
   readonly xLabel: string | undefined;
   readonly yLabel: string | undefined;
-  readonly yMin: number | undefined;
-  readonly yMax: number | undefined;
   readonly bars: ReadonlyArray<ReadonlyArray<number>>;
   readonly lines: ReadonlyArray<ReadonlyArray<number>>;
 }

@@ -359,17 +359,13 @@ export function DataTableBlock({
   );
 }
 
-export function CardBlock({
-  block,
-  className,
-  path = "block",
-}: BlockComponentProps<CardBlockData>): ReactElement {
+export function CardBlock({ block, className }: BlockComponentProps<CardBlockData>): ReactElement {
   const actions = Array.isArray(block.actions) ? block.actions : undefined;
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.card)}>
         {block.hero_image === undefined ? null : (
-          <ImageElement element={block.hero_image} path={`${path}.hero_image`} variant="cardHero" />
+          <ImageElement element={block.hero_image} variant="cardHero" />
         )}
         <div {...stylex.props(styles.cardContent)}>
           {block.icon === undefined &&
@@ -382,33 +378,24 @@ export function CardBlock({
                   <span aria-hidden="true">◆</span>
                 )
               ) : (
-                <ImageElement element={block.icon} path={`${path}.icon`} variant="cardIcon" />
+                <ImageElement element={block.icon} variant="cardIcon" />
               )}
               <div>
                 {block.title === undefined ? null : (
-                  <Text
-                    className={stylex.props(styles.cardTitle).className}
-                    path={`${path}.title`}
-                    text={block.title}
-                  />
+                  <Text className={stylex.props(styles.cardTitle).className} text={block.title} />
                 )}
                 {block.subtitle === undefined ? null : (
                   <Text
                     className={stylex.props(styles.smallText).className}
-                    path={`${path}.subtitle`}
                     text={block.subtitle}
                   />
                 )}
               </div>
             </div>
           )}
-          {block.body === undefined ? null : <Text path={`${path}.body`} text={block.body} />}
+          {block.body === undefined ? null : <Text text={block.body} />}
           {block.subtext === undefined ? null : (
-            <Text
-              className={stylex.props(styles.smallText).className}
-              path={`${path}.subtext`}
-              text={block.subtext}
-            />
+            <Text className={stylex.props(styles.smallText).className} text={block.subtext} />
           )}
         </div>
         {actions === undefined ? null : (
@@ -422,7 +409,6 @@ export function CardBlock({
                     ? action["action_id"]
                     : "button"
                 }-${String(index)}`}
-                path={`${path}.actions[${String(index)}]`}
               />
             ))}
           </div>
@@ -473,7 +459,6 @@ export function CarouselBlock({
 export function AlertBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<AlertBlockData>): ReactElement {
   const level = block.level ?? "default";
   return (
@@ -490,7 +475,7 @@ export function AlertBlock({
         <span aria-hidden="true">
           {level === "warning" ? "⚠" : level === "error" ? "!" : level === "success" ? "✓" : "i"}
         </span>
-        <Text path={`${path}.text`} text={block.text} />
+        <Text text={block.text} />
       </div>
     </Frame>
   );
