@@ -95,6 +95,9 @@ export function MarkdownPlayground(): ReactElement {
                     const template = requireMarkdownTemplate(next);
                     setSelectedTemplateId(template.id);
                     setSource(template.markdown);
+                    // Drop stale blocks immediately — debounce would otherwise keep the
+                    // previous template's preview visible for ~CONVERT_DEBOUNCE_MS.
+                    setConverted(undefined);
                   }}
                   options={templateOptions}
                   value={selectedTemplateId}
