@@ -3,6 +3,7 @@ import type { Html, RootContent } from "mdast";
 import type { Block, ContainerBlock, SectionBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { CONTAINER_CHILDREN_MAX, CONTAINER_TITLE_MAX_CHARS } from "../constants.js";
+import { sliceSurrogateSafe } from "../utf16.js";
 
 import { clampSectionText, slackEntityRichTextInlines } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
@@ -133,5 +134,5 @@ function clampContainerTitle(text: string, ctx: ConversionContext): string {
     reason: `Container title truncated to ${String(CONTAINER_TITLE_MAX_CHARS)} chars`,
     path: ctx.path,
   });
-  return text.slice(0, CONTAINER_TITLE_MAX_CHARS);
+  return sliceSurrogateSafe(text, CONTAINER_TITLE_MAX_CHARS);
 }

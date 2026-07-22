@@ -43,6 +43,7 @@ function layerOf(file) {
     rel === "constants.ts" ||
     rel === "errors.ts" ||
     rel === "assert-never.ts" ||
+    rel === "utf16.ts" ||
     rel === "web-globals.d.ts"
   ) {
     return LAYER.foundation;
