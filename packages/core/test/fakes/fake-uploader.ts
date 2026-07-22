@@ -6,14 +6,19 @@ import type { BytesImage, SlackUploader } from "../../src/types.js";
 export class FakeUploader implements SlackUploader {
   readonly uploads: BytesImage[];
   readonly fileId: string;
+  readonly error: Error | undefined;
 
-  constructor(fileId = "F123FAKE") {
+  constructor(fileId = "F123FAKE", error?: Error) {
     this.uploads = [];
     this.fileId = fileId;
+    this.error = error;
   }
 
   async upload(img: BytesImage): Promise<{ readonly fileId: string }> {
     this.uploads.push(img);
+    if (this.error !== undefined) {
+      throw this.error;
+    }
     return { fileId: this.fileId };
   }
 }
