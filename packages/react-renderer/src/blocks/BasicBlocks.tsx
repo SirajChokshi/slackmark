@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
+import { PaperclipIcon, PlayIcon } from "../icons.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -245,7 +246,11 @@ export function FileBlock({ block, className }: BlockComponentProps<FileBlockDat
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.file)}>
-        <span aria-hidden="true">📎</span>
+        {/* File media never mounts in the Builder (baseline open questions);
+            20px sits between the two text lines it fronts (inferred). */}
+        <span {...stylex.props(styles.iconSlot)} aria-hidden="true">
+          <PaperclipIcon size={20} />
+        </span>
         <div>
           <strong>Remote file</strong>
           <div {...stylex.props(styles.smallText)}>{block.external_id}</div>
@@ -282,7 +287,12 @@ export function VideoBlock({
   const content: ReactNode = (
     <>
       {thumbnailUrl === undefined ? null : (
-        <img {...stylex.props(styles.image, styles.cardHero)} alt={altText} src={thumbnailUrl} />
+        <span {...stylex.props(styles.videoThumbnail)}>
+          <img {...stylex.props(styles.image, styles.cardHero)} alt={altText} src={thumbnailUrl} />
+          <span {...stylex.props(styles.videoPlayBadge)} aria-hidden="true">
+            <PlayIcon size={20} />
+          </span>
+        </span>
       )}
       <div {...stylex.props(styles.cardContent)}>
         <strong>{titleText}</strong>

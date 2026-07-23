@@ -210,6 +210,45 @@ carries its own margins:
 | Preformatted | `padding: 8px`, radius `4px`, border `1px solid rgba(29, 28, 29, 0.13)`, background `rgba(29, 28, 29, 0.04)`, `12px/18px` mono, margin `4px 0`, `tab-size: 4` | border `rgba(232, 232, 232, 0.13)`, bg `rgba(232, 232, 232, 0.04)` |
 | Context text | `13px/18px`, `rgb(97, 96, 97)`; element row is a `22px` line box; `16px` spacer between elements | `rgb(209, 210, 211)` wrapper color (text tone unchanged) |
 
+### Control icon glyphs (measured 2026-07-22 from the 2026-07-21 Builder captures)
+
+Glyph geometry was measured offline from the Builder golden captures stored
+in `apps/demo/test/visual/goldens` (deviceScaleFactor 1, so pixels are CSS
+px). "Ink" is the bounding box of non-background pixels. The renderer vendors
+Lucide glyphs (see `src/icons.tsx`) sized so their ink matches the measured
+ink.
+
+| Surface | Slack glyph (observed) | Ink (w×h) | Color | Lucide glyph @ size |
+| --- | --- | --- | --- | --- |
+| Overflow button | three round dots | 12×3 | `#1d1c1d` | `ellipsis` @ 16 (ink 12×2.7) |
+| Datepicker calendar | calendar with day dots | 12×12 | `#797879` | `calendar-days` @ 16 (ink 12×12) |
+| Datepicker chevron | chevron-down | 9×6 | `#616061` | `chevron-down` @ 16 (ink 9.3×5.3) |
+| Single-select chevron | chevron-down | 10×6 | `#1d1c1d` | `chevron-down` @ 16 |
+| data_table filter magnifier | search | 10×10 | `#1d1c1d` (body ink, not secondary) | `search` @ 13 (ink 10×10) |
+| data_table expand button | four-corner out arrows | 13×14 | `#454447` | `expand` @ 18 (ink 13.5×13.5) |
+| data_table kebab button | three vertical dots | 2×12 | `#454447` | `ellipsis-vertical` @ 16 (ink 2.7×12) |
+| data_table pagination chevrons | thin chevron | ~6×8 | `#9b9b9c` | `chevron-left`/`chevron-right` @ 14 (ink 4.7×8.2) |
+| Alert level glyphs | info circle / alert triangle (warning *and* error) / check circle | 18×18 | level-tinted | `info` / `triangle-alert` / `circle-check` @ 20 |
+| Card `slack_icon` ("rocket") | rocket | 20×20 | `#1d1c1d` | `rocket` @ 24 (ink 20×20) |
+
+Additional observations from the same captures:
+
+- The Builder's *error* alert shows the same triangle glyph as *warning*
+  (tinted red), not a circled exclamation; the *default* alert shows the
+  Slack logo, which is not vendorable — the renderer keeps the info glyph
+  there.
+- Alert glyph tints: info `#1264a3`, warning `#6b5000`, error `#c01343`,
+  success `#007a5a`. The renderer has not adopted these yet because the
+  surrounding alert chip chrome is still unharvested (see the alert
+  fixture's pendingParity note); recolor both together.
+- Timepicker/datetimepicker glyphs (clock at 14×14) were observed but the
+  renderer keeps native `<input type="time|datetime-local">` controls whose
+  pickers draw their own indicators.
+- Task-card, feedback, icon-button, file, video-play, image-placeholder,
+  and container-chevron glyph sizes are inferred (16–28px against adjacent
+  15px/22px text): those payloads never mount in the Builder (see open
+  questions).
+
 ### Builder-vs-client divergences (observed; renderer keeps documented Slack semantics)
 
 - `table` block `raw_number` cells render blank in the Builder (its table
