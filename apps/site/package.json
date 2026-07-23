@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm run prepare:packages && waku dev",
-    "build": "pnpm run prepare:packages && waku build",
+    "build": "waku build",
     "start": "waku start",
-    "typecheck": "pnpm run prepare:packages && tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepare:packages": "pnpm --filter slackmark --filter react-blockkit build"
   },
   "dependencies": {

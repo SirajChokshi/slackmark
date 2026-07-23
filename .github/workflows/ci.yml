@@ -31,8 +31,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Cross-package imports (react-blockkit -> slackmark) resolve types
-      # from core's dist/, which only exists after a build.
+      # Build shared packages once (topo order). App build/typecheck scripts must
+      # not re-run prepare:packages — parallel fans-out race on packages/*/dist.
       - name: Build
         run: pnpm -r run --if-present build
 

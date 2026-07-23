@@ -44,7 +44,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && tsc -p tsconfig.build.json",
+    "build": "tsdown && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -61,7 +61,8 @@
   "devDependencies": {
     "@types/mdast": "^4.0.4",
     "@types/node": "^22.15.30",
-    "tsup": "^8.5.1",
+    "tsdown": "^0.22.13",
+    "unrun": "^0.3.1",
     "vitest": "^4.1.7"
   },
   "engines": {
