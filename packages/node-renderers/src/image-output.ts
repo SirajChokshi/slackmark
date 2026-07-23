@@ -1,0 +1,79 @@
+import { createHash } from "node:crypto";
+
+import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
+
+const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+const PNG_WIDTH_OFFSET = 16;
+const PNG_HEIGHT_OFFSET = 20;
+const PNG_HEADER_BYTES = 24;
+
+export interface ImageLimits {
+  readonly maxOutputBytes: number;
+  readonly maxWidth: number;
+  readonly maxHeight: number;
+}
+
+export function deterministicPngFilename(
+  prefix: string,
+  source: string,
+  optionsFingerprint: string,
+): string {
+  const digest = createHash("sha256")
+    .update(prefix)
+    .update("\0")
+    .update(optionsFingerprint)
+    .update("\0")
+    .update(source)
+    .digest("hex")
+    .slice(0, 16);
+  return `${prefix}-${digest}.png`;
+}
+
+export function assertSourceLimit(source: string, maxSourceChars: number): void {
+  if (source.length > maxSourceChars) {
+    throw new NodeRenderError(
+      NodeRenderErrorCode.SourceLimit,
+      `Render source exceeds ${String(maxSourceChars)} characters`,
+    );
+  }
+}
+
+export function assertPngLimits(data: Uint8Array, limits: ImageLimits): void {
+  if (data.byteLength > limits.maxOutputBytes) {
+    throw new NodeRenderError(
+      NodeRenderErrorCode.OutputLimit,
+      `Rendered image exceeds ${String(limits.maxOutputBytes)} bytes`,
+    );
+  }
+  const dimensions = readPngDimensions(data);
+  if (dimensions === undefined) {
+    throw new NodeRenderError(
+      NodeRenderErrorCode.RenderFailed,
+      "Renderer returned invalid PNG data",
+    );
+  }
+  if (dimensions.width > limits.maxWidth || dimensions.height > limits.maxHeight) {
+    throw new NodeRenderError(
+      NodeRenderErrorCode.DimensionLimit,
+      `Rendered image exceeds ${String(limits.maxWidth)}x${String(limits.maxHeight)} pixels`,
+    );
+  }
+}
+
+function readPngDimensions(
+  data: Uint8Array,
+): { readonly width: number; readonly height: number } | undefined {
+  if (data.byteLength < PNG_HEADER_BYTES) {
+    return undefined;
+  }
+  for (const [index, byte] of PNG_SIGNATURE.entries()) {
+    if (data[index] !== byte) {
+      return undefined;
+    }
+  }
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return {
+    width: view.getUint32(PNG_WIDTH_OFFSET),
+    height: view.getUint32(PNG_HEIGHT_OFFSET),
+  };
+}

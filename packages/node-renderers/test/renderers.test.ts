@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+
+import type { RenderRequest } from "slackmark";
+
+import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
+import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
+import type { KatexAssetLoader } from "../src/katex-assets.js";
+import { KatexRenderer } from "../src/katex-renderer.js";
+import { LocalKatexAssetLoader } from "../src/katex-assets.js";
+import { MermaidCliRenderer } from "../src/mermaid-cli-renderer.js";
+import type { BrowserRenderJob, RenderRuntime } from "../src/puppeteer-render-runtime.js";
+
+describe("MermaidCliRenderer", () => {
+  it("accepts only normalized Mermaid requests without starting the runtime", async () => {
+    const runtime = new RejectingRuntime();
+    const renderer = new MermaidCliRenderer({ runtime });
+
+    expect(renderer.canRender(request(" MERMAID ", "flowchart LR"))).toBe(true);
+    expect(renderer.canRender(request("dot", "digraph {}"))).toBe(false);
+    await expect(renderer.render(request("dot", "digraph {}"))).resolves.toBeNull();
+    expect(runtime.calls).toBe(0);
+  });
+
+  it("rejects oversized source before starting Chromium", async () => {
+    const runtime = new RejectingRuntime();
+    const renderer = new MermaidCliRenderer({ runtime, maxSourceChars: 4 });
+
+    await expect(renderer.render(request("mermaid", "12345"))).rejects.toMatchObject({
+      name: "NodeRenderError",
+      code: NodeRenderErrorCode.SourceLimit,
+    });
+    expect(runtime.calls).toBe(0);
+  });
+
+  it("validates resource limits at construction", () => {
+    const runtime = new RejectingRuntime();
+    expect(() => new MermaidCliRenderer({ runtime, maxOutputBytes: 0 })).toThrow(
+      "maxOutputBytes must be a positive integer",
+    );
+  });
+});
+
+describe("KatexRenderer", () => {
+  it("accepts display-math aliases without starting the runtime", async () => {
+    const runtime = new RejectingRuntime();
+    const renderer = new KatexRenderer({
+      runtime,
+      assets: new FakeKatexAssets(),
+    });
+
+    for (const language of ["katex", "latex", "math", "tex", " TEX "]) {
+      expect(renderer.canRender(request(language, "x"))).toBe(true);
+    }
+    await expect(renderer.render(request("mermaid", "x"))).resolves.toBeNull();
+    expect(runtime.calls).toBe(0);
+  });
+
+  it("sanitizes KaTeX parse errors before starting Chromium", async () => {
+    const runtime = new RejectingRuntime();
+    const renderer = new KatexRenderer({
+      runtime,
+      assets: new FakeKatexAssets(),
+    });
+
+    await expect(renderer.render(request("math", "\\notacommand{"))).rejects.toEqual(
+      expect.objectContaining({
+        name: "NodeRenderError",
+        code: NodeRenderErrorCode.RenderFailed,
+        message: "KaTeX rejected render source",
+      }),
+    );
+    expect(runtime.calls).toBe(0);
+  });
+
+  it("rejects oversized source before KaTeX or Chromium work", async () => {
+    const runtime = new RejectingRuntime();
+    const renderer = new KatexRenderer({
+      runtime,
+      assets: new FakeKatexAssets(),
+      maxSourceChars: 3,
+    });
+
+    await expect(renderer.render(request("math", "1234"))).rejects.toMatchObject({
+      code: NodeRenderErrorCode.SourceLimit,
+    });
+    expect(runtime.calls).toBe(0);
+  });
+});
+
+describe("LocalKatexAssetLoader", () => {
+  it("embeds local WOFF2 fonts once without network URLs", async () => {
+    const loader = new LocalKatexAssetLoader();
+    const first = await loader.loadCss();
+    const second = await loader.loadCss();
+
+    expect(first).toBe(second);
+    expect(first).toContain("data:font/woff2;base64,");
+    expect(first).not.toContain("url(fonts/");
+    expect(first).not.toContain("https://");
+  });
+});
+
+describe("PNG output policy", () => {
+  it("uses deterministic content-derived filenames", () => {
+    expect(deterministicPngFilename("math", "x^2", "v1")).toBe(
+      deterministicPngFilename("math", "x^2", "v1"),
+    );
+    expect(deterministicPngFilename("math", "x^2", "v1")).not.toBe(
+      deterministicPngFilename("math", "x^3", "v1"),
+    );
+  });
+
+  it("checks encoded byte and pixel limits", () => {
+    const png = pngHeader(640, 320);
+    expect(() =>
+      assertPngLimits(png, {
+        maxOutputBytes: 24,
+        maxWidth: 640,
+        maxHeight: 320,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertPngLimits(png, {
+        maxOutputBytes: 23,
+        maxWidth: 640,
+        maxHeight: 320,
+      }),
+    ).toThrow(expect.objectContaining({ code: NodeRenderErrorCode.OutputLimit }));
+    expect(() =>
+      assertPngLimits(png, {
+        maxOutputBytes: 24,
+        maxWidth: 639,
+        maxHeight: 320,
+      }),
+    ).toThrow(expect.objectContaining({ code: NodeRenderErrorCode.DimensionLimit }));
+  });
+
+  it("rejects non-PNG bytes", () => {
+    expect(() =>
+      assertPngLimits(new Uint8Array(24), {
+        maxOutputBytes: 24,
+        maxWidth: 100,
+        maxHeight: 100,
+      }),
+    ).toThrow(expect.objectContaining({ code: NodeRenderErrorCode.RenderFailed }));
+  });
+});
+
+class RejectingRuntime implements RenderRuntime {
+  calls: number;
+
+  constructor() {
+    this.calls = 0;
+  }
+
+  run<T>(_job: BrowserRenderJob<T>): Promise<T> {
+    this.calls += 1;
+    return Promise.reject(
+      new NodeRenderError(NodeRenderErrorCode.RenderFailed, "unexpected runtime call"),
+    );
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+class FakeKatexAssets implements KatexAssetLoader {
+  loadCss(): Promise<string> {
+    return Promise.resolve("");
+  }
+}
+
+function request(lang: string, source: string): RenderRequest {
+  return { lang, source, altText: `${lang} image` };
+}
+
+function pngHeader(width: number, height: number): Uint8Array {
+  const data = new Uint8Array(24);
+  data.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  const view = new DataView(data.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return data;
+}

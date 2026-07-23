@@ -55,4 +55,4 @@ jobs:
       # pkg.pr.new is a preview registry (not npmjs); trusted-publishing N/A.
       - name: Publish preview packages
         if: steps.pkg.outputs.present == 'true'
-        run: pnpm dlx pkg-pr-new@0.0.78 publish './packages/core' --pnpm --compact # zizmor: ignore[use-trusted-publishing]
+        run: pnpm dlx pkg-pr-new@0.0.78 publish './packages/core' './packages/node-renderers' --pnpm --compact # zizmor: ignore[use-trusted-publishing]
