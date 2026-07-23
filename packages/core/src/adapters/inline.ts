@@ -4,6 +4,7 @@ import { toString } from "mdast-util-to-string";
 import type {
   ImageBlock,
   RichTextBlock,
+  RichTextEmoji,
   RichTextInline,
   RichTextLink,
   RichTextStyle,
@@ -595,7 +596,8 @@ function scanTextRun(
       EMOJI_AT_RE.lastIndex = i;
       const match = EMOJI_AT_RE.exec(value);
       if (match !== null) {
-        element = { type: "emoji", name: match[1] ?? "" };
+        const emoji: RichTextEmoji = { type: "emoji", name: match[1] ?? "" };
+        element = emoji;
         tokenEnd = EMOJI_AT_RE.lastIndex;
       }
     }
