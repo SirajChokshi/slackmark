@@ -11,20 +11,17 @@ imports are unsupported.
 
 ## Primary components
 
-| Export | Role |
-| --- | --- |
-| `BlockKit` | Render a full Block Kit payload (`blocks` or JSON string) |
-| `BlockKitProvider` | Shared theme/surface context for composed blocks |
-| `SectionBlock`, `ActionsBlock`, … | Individual layout blocks |
-| `ButtonElement`, … | Interactive elements |
+| Export                            | Role                                                      |
+| --------------------------------- | --------------------------------------------------------- |
+| `BlockKit`                        | Render a full Block Kit payload (`blocks` or JSON string) |
+| `BlockKitProvider`                | Shared theme/surface context for composed blocks          |
+| `SectionBlock`, `ActionsBlock`, … | Individual layout blocks                                  |
+| `ButtonElement`, …                | Interactive elements                                      |
 
 ## Validation
 
 ```ts
-import {
-  assertBlockKitData,
-  parseBlockKitData,
-} from "react-blockkit";
+import { assertBlockKitData, parseBlockKitData } from "react-blockkit";
 
 assertBlockKitData(unknownPayload, "message");
 const typed = parseBlockKitData(json, "message");

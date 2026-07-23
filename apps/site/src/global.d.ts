@@ -4,6 +4,17 @@ declare module "*.css?inline" {
   export default css;
 }
 
+interface ImportMeta {
+  readonly glob: <T = unknown>(
+    pattern: string,
+    options?: {
+      readonly eager?: boolean;
+      readonly query?: string;
+      readonly import?: string;
+    },
+  ) => Record<string, T>;
+}
+
 declare module "*.mdx" {
   import type { ComponentType, ReactNode } from "react";
 

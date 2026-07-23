@@ -81,9 +81,7 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
   th: ({ children }) => (
     <th className="px-3 py-2 font-semibold whitespace-nowrap first:pl-0 last:pr-0">{children}</th>
   ),
-  td: ({ children }) => (
-    <td className="px-3 py-2 text-muted first:pl-0 last:pr-0">{children}</td>
-  ),
+  td: ({ children }) => <td className="px-3 py-2 text-muted first:pl-0 last:pr-0">{children}</td>,
   pre: ({ children }) => (
     <pre className="mt-4 mb-0 overflow-x-auto rounded-lg border border-soft bg-panel px-4 py-3 font-mono text-[13px] leading-relaxed text-ink">
       {children}

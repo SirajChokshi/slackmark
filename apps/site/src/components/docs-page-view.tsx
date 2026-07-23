@@ -21,9 +21,7 @@ export function DocsPageView({ packageId, slugSegments }: DocsPageViewProps): Re
 
   return (
     <>
-      <title>
-        {page.title} · {packageId}
-      </title>
+      <title>{`${page.title} · ${packageId}`}</title>
       {page.description !== undefined ? (
         <meta content={page.description} name="description" />
       ) : null}

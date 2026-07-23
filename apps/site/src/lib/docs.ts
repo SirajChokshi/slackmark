@@ -40,9 +40,9 @@ interface MdxModule {
   readonly frontmatter?: DocsFrontmatter;
 }
 
-const DOC_MODULES = import.meta.glob("../docs/**/*.mdx", {
+const DOC_MODULES = import.meta.glob<MdxModule>("../docs/**/*.mdx", {
   eager: true,
-}) as Record<string, MdxModule>;
+});
 
 const PACKAGE_IDS = new Set<SitePackageId>(["react-blockkit", "slackmark"]);
 
@@ -103,8 +103,7 @@ function loadDocsPages(): readonly DocsPage[] {
       throw new Error(`Docs page missing required frontmatter.title: ${filePath}`);
     }
     const slug = parsed.segments.join("/");
-    const section =
-      parsed.segments.length > 1 ? (parsed.segments[0] as string) : undefined;
+    const section = parsed.segments.length > 1 ? (parsed.segments[0] as string) : undefined;
     pages.push({
       packageId: parsed.packageId,
       slug,
@@ -117,7 +116,7 @@ function loadDocsPages(): readonly DocsPage[] {
     });
   }
 
-  return pages.sort(comparePages);
+  return pages.toSorted(comparePages);
 }
 
 const ALL_DOCS_PAGES = loadDocsPages();
@@ -160,7 +159,7 @@ export function getDocsNav(packageId: SitePackageId): readonly DocsNavSection[] 
     }
   }
 
-  const keys = [...grouped.keys()].sort((a, b) => {
+  const keys = [...grouped.keys()].toSorted((a, b) => {
     const orderA = sectionOrder.get(a) ?? 100;
     const orderB = sectionOrder.get(b) ?? 100;
     if (orderA !== orderB) {
@@ -170,7 +169,7 @@ export function getDocsNav(packageId: SitePackageId): readonly DocsNavSection[] 
   });
 
   return keys.map((key) => {
-    const sectionPages = (grouped.get(key) ?? []).slice().sort(comparePages);
+    const sectionPages = (grouped.get(key) ?? []).toSorted(comparePages);
     return {
       id: key === "" ? "root" : key,
       title: key === "" ? undefined : kebabToTitleCase(key),

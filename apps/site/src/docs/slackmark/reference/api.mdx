@@ -11,22 +11,22 @@ imports are unsupported.
 
 ## Core
 
-| Export | Role |
-| --- | --- |
-| `convert` / `convertToMessages` | Convenience functions (default wiring per call) |
-| `createConverter` | Composition root |
-| `SlackMarkConverter` | Stateless converter class |
-| `NodeAdapter` / `Candidate` | Extension seams |
-| `ImageRenderer` / `SlackUploader` | Renderer and upload seams |
-| `validateBlocks` | Limit validator |
-| `ConfigurationError` | Fail-fast config errors at the composition root |
+| Export                            | Role                                            |
+| --------------------------------- | ----------------------------------------------- |
+| `convert` / `convertToMessages`   | Convenience functions (default wiring per call) |
+| `createConverter`                 | Composition root                                |
+| `SlackMarkConverter`              | Stateless converter class                       |
+| `NodeAdapter` / `Candidate`       | Extension seams                                 |
+| `ImageRenderer` / `SlackUploader` | Renderer and upload seams                       |
+| `validateBlocks`                  | Limit validator                                 |
+| `ConfigurationError`              | Fail-fast config errors at the composition root |
 
 ## Subpaths
 
-| Subpath | Contents |
-| --- | --- |
+| Subpath               | Contents                                                                        |
+| --------------------- | ------------------------------------------------------------------------------- |
 | `slackmark/renderers` | `KrokiRenderer`, `MermaidInkRenderer`, `CodeCogsRenderer`, `QuickChartRenderer` |
-| `slackmark/slack` | `FetchSlackUploader` |
+| `slackmark/slack`     | `FetchSlackUploader`                                                            |
 
 Fuller detail lives in the package
 [README on GitHub](https://github.com/SirajChokshi/slackmark/tree/main/packages/core).
