@@ -1,0 +1,236 @@
+import { describe, expect, it } from "vitest";
+
+import type { Block, DataVisualizationBlock, RichTextBlock } from "../../src/blocks/types.js";
+import { validateBlocks } from "../../src/validate/validate-blocks.js";
+
+function textSection(text: string): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "text", text }],
+      },
+    ],
+  };
+}
+
+function linkSection(url: string, text = "link"): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "link", url, text }],
+      },
+    ],
+  };
+}
+
+function pieChart(title: string): DataVisualizationBlock {
+  return {
+    type: "data_visualization",
+    title,
+    chart: {
+      type: "pie",
+      segments: [{ label: "A", value: 1 }],
+    },
+  };
+}
+
+describe("validateBlocks — rich text link URL schemes", () => {
+  it("rejects relative and non-http(s)/mailto link URLs", () => {
+    expect(() => validateBlocks([linkSection("/path")])).toThrow(/invalid rich text link URL/);
+    expect(() => validateBlocks([linkSection("#frag")])).toThrow(/invalid rich text link URL/);
+    expect(() => validateBlocks([linkSection("ftp://example.com/x")])).toThrow(
+      /invalid rich text link URL/,
+    );
+  });
+
+  it("accepts absolute http(s) and mailto link URLs", () => {
+    expect(() => validateBlocks([linkSection("https://example.com/x")])).not.toThrow();
+    expect(() => validateBlocks([linkSection("http://example.com/x")])).not.toThrow();
+    expect(() => validateBlocks([linkSection("mailto:a@example.com")])).not.toThrow();
+  });
+
+  it("walks quote, list, and preformatted trees for invalid links", () => {
+    const quote: RichTextBlock = {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_quote",
+          elements: [{ type: "link", url: "/relative", text: "x" }],
+        },
+      ],
+    };
+    const list: RichTextBlock = {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_list",
+          style: "bullet",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [{ type: "link", url: "#frag", text: "x" }],
+            },
+          ],
+        },
+      ],
+    };
+    const pre: RichTextBlock = {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_preformatted",
+          elements: [{ type: "link", url: "javascript:alert(1)", text: "x" }],
+        },
+      ],
+    };
+    expect(() => validateBlocks([quote])).toThrow(/invalid rich text link URL/);
+    expect(() => validateBlocks([list])).toThrow(/invalid rich text link URL/);
+    expect(() => validateBlocks([pre])).toThrow(/invalid rich text link URL/);
+  });
+});
+
+describe("validateBlocks — empty elements arrays", () => {
+  it("rejects empty rich_text.elements", () => {
+    const empty: RichTextBlock = { type: "rich_text", elements: [] };
+    expect(() => validateBlocks([empty])).toThrow(/rich_text elements empty/);
+  });
+
+  it("rejects empty section/list/quote/preformatted elements", () => {
+    expect(() =>
+      validateBlocks([
+        {
+          type: "rich_text",
+          elements: [{ type: "rich_text_section", elements: [] }],
+        },
+      ]),
+    ).toThrow(/rich_text_section elements empty/);
+
+    expect(() =>
+      validateBlocks([
+        {
+          type: "rich_text",
+          elements: [{ type: "rich_text_list", style: "bullet", elements: [] }],
+        },
+      ]),
+    ).toThrow(/rich_text_list elements empty/);
+
+    expect(() =>
+      validateBlocks([
+        {
+          type: "rich_text",
+          elements: [{ type: "rich_text_quote", elements: [] }],
+        },
+      ]),
+    ).toThrow(/rich_text_quote elements empty/);
+
+    expect(() =>
+      validateBlocks([
+        {
+          type: "rich_text",
+          elements: [{ type: "rich_text_preformatted", elements: [] }],
+        },
+      ]),
+    ).toThrow(/rich_text_preformatted elements empty/);
+  });
+
+  it("rejects empty context.elements and accepts a single-element neighbor", () => {
+    expect(() => validateBlocks([{ type: "context", elements: [] }])).toThrow(
+      /context elements empty/,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "context",
+          elements: [{ type: "plain_text", text: "ok" }],
+        },
+      ]),
+    ).not.toThrow();
+  });
+
+  it("accepts a single-element rich_text_section neighbor", () => {
+    expect(() => validateBlocks([textSection("ok")])).not.toThrow();
+  });
+});
+
+describe("validateBlocks — container child recursion", () => {
+  it("rejects oversized headers nested inside containers", () => {
+    const blocks: Block[] = [
+      {
+        type: "container",
+        title: { type: "plain_text", text: "Wrap" },
+        child_blocks: [
+          {
+            type: "header",
+            text: { type: "plain_text", text: "x".repeat(151) },
+          },
+        ],
+      },
+    ];
+    expect(() => validateBlocks(blocks)).toThrow(/header text > 150/);
+  });
+
+  it("counts nested charts toward the per-message cap", () => {
+    // Typed ContainerChildBlock excludes data_visualization; hand-crafted
+    // payloads can still smuggle charts past the type system.
+    const two: Block[] = [
+      {
+        type: "container",
+        title: { type: "plain_text", text: "Two" },
+        child_blocks: [pieChart("one"), pieChart("two")],
+      } as unknown as Block,
+    ];
+    expect(() => validateBlocks(two)).not.toThrow();
+
+    const three: Block[] = [
+      {
+        type: "container",
+        title: { type: "plain_text", text: "Three" },
+        child_blocks: [pieChart("one"), pieChart("two"), pieChart("three")],
+      } as unknown as Block,
+    ];
+    expect(() => validateBlocks(three)).toThrow(/charts 3 > 2/);
+  });
+
+  it("recurses nested containers safely and validates deep children", () => {
+    const nested: Block[] = [
+      {
+        type: "container",
+        title: { type: "plain_text", text: "Outer" },
+        child_blocks: [
+          {
+            type: "container",
+            title: { type: "plain_text", text: "Inner" },
+            child_blocks: [
+              {
+                type: "header",
+                text: { type: "plain_text", text: "x".repeat(151) },
+              },
+            ],
+          },
+        ],
+      } as unknown as Block,
+    ];
+    expect(() => validateBlocks(nested)).toThrow(/header text > 150/);
+  });
+
+  it("includes nested table chars in the cumulative budget", () => {
+    const cell = "y".repeat(5001);
+    const nested: Block[] = [
+      {
+        type: "container",
+        title: { type: "plain_text", text: "Tables" },
+        child_blocks: [
+          {
+            type: "table",
+            rows: [[{ type: "raw_text", text: cell }], [{ type: "raw_text", text: cell }]],
+          },
+        ],
+      },
+    ];
+    expect(() => validateBlocks(nested)).toThrow(/table chars .* > 10000/);
+  });
+});

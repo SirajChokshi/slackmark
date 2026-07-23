@@ -1,4 +1,10 @@
-import type { Block, TableCell } from "../blocks/types.js";
+import type {
+  Block,
+  RichTextBlock,
+  RichTextElement,
+  RichTextInline,
+  TableCell,
+} from "../blocks/types.js";
 import {
   CHART_LABEL_MAX_CHARS,
   CHART_POINTS_MAX,
@@ -36,6 +42,13 @@ export type ValidatedBlocks = ReadonlyArray<Block> & {
   readonly [validatedBlocksBrand]: true;
 };
 
+interface CumulativeCounters {
+  markdownChars: number;
+  tableChars: number;
+  dataTableChars: number;
+  charts: number;
+}
+
 /**
  * Assert every documented Block Kit limit from the research doc.
  */
@@ -48,119 +61,39 @@ export function validateBlocks(blocks: ReadonlyArray<Block>): ValidatedBlocks {
     });
   }
 
-  let markdownChars = 0;
-  let tableChars = 0;
-  let dataTableChars = 0;
-  let charts = 0;
+  const counters: CumulativeCounters = {
+    markdownChars: 0,
+    tableChars: 0,
+    dataTableChars: 0,
+    charts: 0,
+  };
 
   blocks.forEach((block, i) => {
-    const path = `blocks[${String(i)}]`;
-    switch (block.type) {
-      case "header":
-        if (block.text.text.length > HEADER_TEXT_MAX_CHARS) {
-          issues.push({ path, message: "header text > 150" });
-        }
-        if (block.level !== undefined && (block.level < 1 || block.level > 4)) {
-          issues.push({ path, message: "header level out of 1–4" });
-        }
-        break;
-      case "section":
-        if (block.text !== undefined && block.text.text.length > SECTION_TEXT_MAX_CHARS) {
-          issues.push({ path, message: "section text > 3000" });
-        }
-        break;
-      case "image":
-        if (block.alt_text.length > IMAGE_ALT_MAX_CHARS) {
-          issues.push({ path, message: "image alt > 2000" });
-        }
-        if (block.image_url !== undefined && block.image_url.length > IMAGE_URL_MAX_CHARS) {
-          issues.push({ path, message: "image_url > 3000" });
-        }
-        break;
-      case "context":
-        if (block.elements.length > CONTEXT_ELEMENTS_MAX) {
-          issues.push({ path, message: "context elements > 10" });
-        }
-        break;
-      case "markdown":
-        markdownChars += block.text.length;
-        break;
-      case "table": {
-        if (block.rows.length > TABLE_MAX_ROWS) {
-          issues.push({ path, message: "table rows > 100" });
-        }
-        for (const row of block.rows) {
-          if (row.length > TABLE_MAX_COLS) {
-            issues.push({ path, message: "table cols > 20" });
-          }
-          for (const cell of row) {
-            tableChars += cellCharCount(cell);
-          }
-        }
-        break;
-      }
-      case "data_table": {
-        if (block.rows.length > DATA_TABLE_MAX_DATA_ROWS + 1) {
-          issues.push({ path, message: "data_table rows > 201" });
-        }
-        for (const row of block.rows) {
-          if (row.length > TABLE_MAX_COLS) {
-            issues.push({ path, message: "data_table cols > 20" });
-          }
-          for (const cell of row) {
-            dataTableChars += cellCharCount(cell);
-          }
-        }
-        break;
-      }
-      case "data_visualization":
-        charts += 1;
-        if (block.title.length > CHART_TITLE_MAX_CHARS) {
-          issues.push({ path, message: "chart title > 50" });
-        }
-        validateChart(block, path, issues);
-        break;
-      case "container":
-        if (block.child_blocks.length > CONTAINER_CHILDREN_MAX) {
-          issues.push({ path, message: "container children > 10" });
-        }
-        if (block.title !== undefined && block.title.text.length > CONTAINER_TITLE_MAX_CHARS) {
-          issues.push({ path, message: "container title > 150" });
-        }
-        break;
-      case "divider":
-      case "rich_text":
-        break;
-      default: {
-        const exhaustive: never = block;
-        void exhaustive;
-        break;
-      }
-    }
+    validateBlock(block, `blocks[${String(i)}]`, issues, counters, 0);
   });
 
-  if (markdownChars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
+  if (counters.markdownChars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
     issues.push({
       path: "$",
-      message: `markdown cumulative ${String(markdownChars)} > 12000`,
+      message: `markdown cumulative ${String(counters.markdownChars)} > 12000`,
     });
   }
-  if (tableChars > TABLE_CELL_CHARS_MAX) {
+  if (counters.tableChars > TABLE_CELL_CHARS_MAX) {
     issues.push({
       path: "$",
-      message: `table chars ${String(tableChars)} > 10000`,
+      message: `table chars ${String(counters.tableChars)} > 10000`,
     });
   }
-  if (dataTableChars > DATA_TABLE_CELL_CHARS_MAX) {
+  if (counters.dataTableChars > DATA_TABLE_CELL_CHARS_MAX) {
     issues.push({
       path: "$",
-      message: `data_table chars ${String(dataTableChars)} > 20000`,
+      message: `data_table chars ${String(counters.dataTableChars)} > 20000`,
     });
   }
-  if (charts > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
+  if (counters.charts > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
     issues.push({
       path: "$",
-      message: `charts ${String(charts)} > ${String(DATA_VISUALIZATION_MAX_PER_MESSAGE)}`,
+      message: `charts ${String(counters.charts)} > ${String(DATA_VISUALIZATION_MAX_PER_MESSAGE)}`,
     });
   }
 
@@ -170,6 +103,226 @@ export function validateBlocks(blocks: ReadonlyArray<Block>): ValidatedBlocks {
   }
 
   return blocks as ValidatedBlocks;
+}
+
+function validateBlock(
+  block: Block,
+  path: string,
+  issues: ValidationIssue[],
+  counters: CumulativeCounters,
+  depth: number,
+): void {
+  // Containers can nest in hand-crafted payloads; bound recursion so cycles cannot
+  // stack-overflow. Message-depth beyond the block budget is already illegal.
+  if (depth > MAX_BLOCKS_PER_MESSAGE) {
+    issues.push({ path, message: "container nesting too deep" });
+    return;
+  }
+
+  switch (block.type) {
+    case "header":
+      if (block.text.text.length > HEADER_TEXT_MAX_CHARS) {
+        issues.push({ path, message: "header text > 150" });
+      }
+      if (block.level !== undefined && (block.level < 1 || block.level > 4)) {
+        issues.push({ path, message: "header level out of 1–4" });
+      }
+      break;
+    case "section":
+      if (block.text !== undefined && block.text.text.length > SECTION_TEXT_MAX_CHARS) {
+        issues.push({ path, message: "section text > 3000" });
+      }
+      break;
+    case "image":
+      if (block.alt_text.length > IMAGE_ALT_MAX_CHARS) {
+        issues.push({ path, message: "image alt > 2000" });
+      }
+      if (block.image_url !== undefined && block.image_url.length > IMAGE_URL_MAX_CHARS) {
+        issues.push({ path, message: "image_url > 3000" });
+      }
+      break;
+    case "context":
+      // Slack context blocks require 1–CONTEXT_ELEMENTS_MAX elements
+      // (https://docs.slack.dev/reference/block-kit/blocks/context-block).
+      if (block.elements.length === 0) {
+        issues.push({ path, message: "context elements empty" });
+      } else if (block.elements.length > CONTEXT_ELEMENTS_MAX) {
+        issues.push({ path, message: "context elements > 10" });
+      }
+      break;
+    case "markdown":
+      counters.markdownChars += block.text.length;
+      break;
+    case "table": {
+      if (block.rows.length > TABLE_MAX_ROWS) {
+        issues.push({ path, message: "table rows > 100" });
+      }
+      for (let r = 0; r < block.rows.length; r += 1) {
+        const row = block.rows[r];
+        if (row === undefined) continue;
+        if (row.length > TABLE_MAX_COLS) {
+          issues.push({ path, message: "table cols > 20" });
+        }
+        for (let c = 0; c < row.length; c += 1) {
+          const cell = row[c];
+          if (cell === undefined) continue;
+          counters.tableChars += cellCharCount(cell);
+          if (cell.type === "rich_text") {
+            validateRichTextBlock(cell, `${path}.rows[${String(r)}][${String(c)}]`, issues);
+          }
+        }
+      }
+      break;
+    }
+    case "data_table": {
+      if (block.rows.length > DATA_TABLE_MAX_DATA_ROWS + 1) {
+        issues.push({ path, message: "data_table rows > 201" });
+      }
+      for (let r = 0; r < block.rows.length; r += 1) {
+        const row = block.rows[r];
+        if (row === undefined) continue;
+        if (row.length > TABLE_MAX_COLS) {
+          issues.push({ path, message: "data_table cols > 20" });
+        }
+        for (let c = 0; c < row.length; c += 1) {
+          const cell = row[c];
+          if (cell === undefined) continue;
+          counters.dataTableChars += cellCharCount(cell);
+          if (cell.type === "rich_text") {
+            validateRichTextBlock(cell, `${path}.rows[${String(r)}][${String(c)}]`, issues);
+          }
+        }
+      }
+      break;
+    }
+    case "data_visualization":
+      counters.charts += 1;
+      if (block.title.length > CHART_TITLE_MAX_CHARS) {
+        issues.push({ path, message: "chart title > 50" });
+      }
+      validateChart(block, path, issues);
+      break;
+    case "container":
+      if (block.child_blocks.length > CONTAINER_CHILDREN_MAX) {
+        issues.push({ path, message: "container children > 10" });
+      }
+      if (block.title !== undefined && block.title.text.length > CONTAINER_TITLE_MAX_CHARS) {
+        issues.push({ path, message: "container title > 150" });
+      }
+      if (block.rich_text_title !== undefined) {
+        validateRichTextBlock(block.rich_text_title, `${path}.rich_text_title`, issues);
+      }
+      // Recurse children through full per-block validation and cumulative counters.
+      // Typed ContainerChildBlock excludes charts/nested containers, but hand-crafted
+      // payloads can still smuggle them past the type system — validate at runtime.
+      block.child_blocks.forEach((child, i) => {
+        validateBlock(
+          child as Block,
+          `${path}.child_blocks[${String(i)}]`,
+          issues,
+          counters,
+          depth + 1,
+        );
+      });
+      break;
+    case "divider":
+      break;
+    case "rich_text":
+      validateRichTextBlock(block, path, issues);
+      break;
+    default: {
+      const exhaustive: never = block;
+      void exhaustive;
+      break;
+    }
+  }
+}
+
+function validateRichTextBlock(
+  block: RichTextBlock,
+  path: string,
+  issues: ValidationIssue[],
+): void {
+  // Slack rejects empty rich_text.elements with invalid_blocks.
+  if (block.elements.length === 0) {
+    issues.push({ path, message: "rich_text elements empty" });
+    return;
+  }
+  block.elements.forEach((element, i) => {
+    validateRichTextElement(element, `${path}.elements[${String(i)}]`, issues);
+  });
+}
+
+function validateRichTextElement(
+  element: RichTextElement,
+  path: string,
+  issues: ValidationIssue[],
+): void {
+  switch (element.type) {
+    case "rich_text_section":
+    case "rich_text_quote":
+    case "rich_text_preformatted":
+      if (element.elements.length === 0) {
+        issues.push({ path, message: `${element.type} elements empty` });
+        return;
+      }
+      validateRichTextInlines(element.elements, path, issues);
+      break;
+    case "rich_text_list":
+      if (element.elements.length === 0) {
+        issues.push({ path, message: "rich_text_list elements empty" });
+        return;
+      }
+      element.elements.forEach((section, i) => {
+        const sectionPath = `${path}.elements[${String(i)}]`;
+        if (section.elements.length === 0) {
+          issues.push({ path: sectionPath, message: "rich_text_section elements empty" });
+          return;
+        }
+        validateRichTextInlines(section.elements, sectionPath, issues);
+      });
+      break;
+    default: {
+      const exhaustive: never = element;
+      void exhaustive;
+      break;
+    }
+  }
+}
+
+function validateRichTextInlines(
+  elements: ReadonlyArray<RichTextInline>,
+  path: string,
+  issues: ValidationIssue[],
+): void {
+  elements.forEach((inline, i) => {
+    if (inline.type !== "link") {
+      return;
+    }
+    if (!isValidRichTextLinkUrl(inline.url)) {
+      issues.push({
+        path: `${path}.elements[${String(i)}]`,
+        message: "invalid rich text link URL",
+      });
+    }
+  });
+}
+
+/**
+ * Slack rich text `link` elements require absolute http(s)/mailto URLs; relative
+ * URLs (`/path`, `#fragment`) or other schemes are rejected with invalid_blocks.
+ * https://docs.slack.dev/reference/block-kit/block-elements/rich-text-elements
+ *
+ * Honest local duplicate of `isValidLinkUrl` in adapters/inline.ts — validate must
+ * not import adapters (layering: adapters → … → validate).
+ */
+const HTTP_OR_MAILTO_URL_RE = /^(https?:|mailto:)/i;
+
+function isValidRichTextLinkUrl(url: string): boolean {
+  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
+    return false;
+  }
+  return HTTP_OR_MAILTO_URL_RE.test(url);
 }
 
 function cellCharCount(cell: TableCell): number {
