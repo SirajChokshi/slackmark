@@ -4,26 +4,32 @@ order: 1
 description: Install react-blockkit and render Slack Block Kit JSON in React.
 ---
 
+import { BlockKitExample } from "../../components/block-kit-example.js";
+
 # Getting started
 
-React components that render Slack Block Kit JSON as Slack does. The package
-accepts any Block Kit payload — it is not coupled to a Markdown source.
+`react-blockkit` renders Slack Block Kit JSON as React components, styled to
+match Slack. Pass it a payload object, a block array, or a JSON string.
 
 ## Install
 
 ```bash
-pnpm add react-blockkit react react-dom
+pnpm add react-blockkit
 ```
 
-Import the precompiled stylesheet once in your application:
+React 18.2+ and 19 are supported as peer dependencies. Import the precompiled
+stylesheet once, near the root of your application:
 
 ```tsx
 import "react-blockkit/styles.css";
 ```
 
-Consumers do not need a StyleX plugin.
+The stylesheet ships compiled — no StyleX plugin or build configuration is
+required. If your app loads a global CSS reset (Tailwind preflight, normalize),
+import `react-blockkit/styles.css` after it so the renderer's rules win the
+cascade.
 
-## Render a message
+## First render
 
 ```tsx
 import { BlockKit, type BlockKitData } from "react-blockkit";
@@ -45,12 +51,36 @@ export function Preview() {
 }
 ```
 
-`data` may also be a JSON string — it is parsed before blocks render.
+<BlockKitExample
+  data={{
+    blocks: [
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: "A message with *bold text* and <https://slack.com|a link>.",
+        },
+      },
+    ],
+  }}
+/>
+
+## Server rendering
+
+Server-side rendering and static generation need no browser globals; the few
+browser-only behaviors (chart width measurement, reading checkbox state) are
+guarded and run after hydration. In a React Server Components framework, mount
+`<BlockKit />` from a module marked `"use client"` — the renderer uses React
+context for resolvers and action handling.
 
 ## Next
 
-- Open the [playground](/react-blockkit) to try live examples.
-- Read [Rendering messages](/react-blockkit/docs/guides/rendering-messages) for
-  themes, surfaces, and composition.
-- See the [API reference](/react-blockkit/docs/reference/api) for validators and
-  exports.
+- Try payloads live in the [playground](/react-blockkit).
+- [Rendering messages](/react-blockkit/docs/guides/rendering-messages) — input
+  shapes, surfaces, and composing individual blocks.
+- [Handling actions](/react-blockkit/docs/guides/handling-actions) — wire up
+  buttons, selects, and inputs.
+- [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit) — the
+  full props table.
+- Compiling Markdown to Block Kit? [slackmark](/slackmark/docs) produces
+  payloads this renderer accepts.
