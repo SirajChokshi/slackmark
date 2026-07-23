@@ -7,7 +7,6 @@ export type {
 } from "./create-node-converter.js";
 
 export { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
-export type { NodeRenderErrorCode } from "./errors.js";
 
 export { KatexRenderer } from "./katex-renderer.js";
 export type { KatexRendererOptions } from "./katex-renderer.js";
@@ -25,7 +24,6 @@ export {
 export type {
   BrowserLauncher,
   BrowserRenderJob,
-  NetworkPolicy,
   PuppeteerRenderRuntimeOptions,
   RenderRuntime,
 } from "./puppeteer-render-runtime.js";

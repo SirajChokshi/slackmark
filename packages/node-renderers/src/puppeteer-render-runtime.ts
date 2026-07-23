@@ -34,11 +34,11 @@ export interface RenderRuntime {
 
 export interface PuppeteerRenderRuntimeOptions {
   readonly launcher: BrowserLauncher;
-  readonly launchOptions?: LaunchOptions;
-  readonly concurrency?: number;
-  readonly maxQueueSize?: number;
-  readonly timeoutMs?: number;
-  readonly networkPolicy?: NetworkPolicy;
+  readonly launchOptions?: LaunchOptions | undefined;
+  readonly concurrency?: number | undefined;
+  readonly maxQueueSize?: number | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly networkPolicy?: NetworkPolicy | undefined;
 }
 
 interface PendingJob {

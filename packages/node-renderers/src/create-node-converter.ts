@@ -25,20 +25,20 @@ export type NodeConverterDefaults = Omit<CreateConverterOptions, "renderers" | "
 export type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader">;
 
 export interface NodeRenderingOptions {
-  readonly concurrency?: number;
-  readonly maxQueueSize?: number;
-  readonly timeoutMs?: number;
-  readonly networkPolicy?: NetworkPolicyName;
-  readonly launchOptions?: LaunchOptions;
-  readonly mermaid?: Omit<MermaidCliRendererOptions, "runtime">;
-  readonly math?: Omit<KatexRendererOptions, "runtime" | "assets">;
+  readonly concurrency?: number | undefined;
+  readonly maxQueueSize?: number | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly networkPolicy?: NetworkPolicyName | undefined;
+  readonly launchOptions?: LaunchOptions | undefined;
+  readonly mermaid?: Omit<MermaidCliRendererOptions, "runtime"> | undefined;
+  readonly math?: Omit<KatexRendererOptions, "runtime" | "assets"> | undefined;
 }
 
 export interface CreateNodeConverterOptions {
   readonly slackToken: string;
-  readonly upload?: Omit<FetchSlackUploaderOptions, "token">;
-  readonly render?: NodeRenderingOptions;
-  readonly convert?: NodeConverterDefaults;
+  readonly upload?: Omit<FetchSlackUploaderOptions, "token"> | undefined;
+  readonly render?: NodeRenderingOptions | undefined;
+  readonly convert?: NodeConverterDefaults | undefined;
 }
 
 /**

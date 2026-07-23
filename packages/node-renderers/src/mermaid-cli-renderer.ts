@@ -27,13 +27,13 @@ export type MermaidTheme = "base" | "dark" | "default" | "forest" | "neutral";
 
 export interface MermaidCliRendererOptions {
   readonly runtime: RenderRuntime;
-  readonly theme?: MermaidTheme;
-  readonly backgroundColor?: string;
-  readonly deviceScaleFactor?: number;
-  readonly maxSourceChars?: number;
-  readonly maxOutputBytes?: number;
-  readonly maxWidth?: number;
-  readonly maxHeight?: number;
+  readonly theme?: MermaidTheme | undefined;
+  readonly backgroundColor?: string | undefined;
+  readonly deviceScaleFactor?: number | undefined;
+  readonly maxSourceChars?: number | undefined;
+  readonly maxOutputBytes?: number | undefined;
+  readonly maxWidth?: number | undefined;
+  readonly maxHeight?: number | undefined;
 }
 
 /**
@@ -69,7 +69,12 @@ export class MermaidCliRenderer implements ImageRenderer {
       String(this.imageLimits.maxHeight),
     ].join(":");
 
-    validateOptions(this);
+    validateOptions({
+      backgroundColor: this.backgroundColor,
+      deviceScaleFactor: this.deviceScaleFactor,
+      maxSourceChars: this.maxSourceChars,
+      imageLimits: this.imageLimits,
+    });
   }
 
   canRender(request: RenderRequest): boolean {

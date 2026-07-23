@@ -28,16 +28,16 @@ const KATEX_LAYOUT_CSS =
 export interface KatexRendererOptions {
   readonly runtime: RenderRuntime;
   readonly assets: KatexAssetLoader;
-  readonly backgroundColor?: string;
-  readonly deviceScaleFactor?: number;
-  readonly fontSizePx?: number;
-  readonly paddingPx?: number;
-  readonly maxExpand?: number;
-  readonly maxSize?: number;
-  readonly maxSourceChars?: number;
-  readonly maxOutputBytes?: number;
-  readonly maxWidth?: number;
-  readonly maxHeight?: number;
+  readonly backgroundColor?: string | undefined;
+  readonly deviceScaleFactor?: number | undefined;
+  readonly fontSizePx?: number | undefined;
+  readonly paddingPx?: number | undefined;
+  readonly maxExpand?: number | undefined;
+  readonly maxSize?: number | undefined;
+  readonly maxSourceChars?: number | undefined;
+  readonly maxOutputBytes?: number | undefined;
+  readonly maxWidth?: number | undefined;
+  readonly maxHeight?: number | undefined;
 }
 
 /**
@@ -84,7 +84,16 @@ export class KatexRenderer implements ImageRenderer {
       String(this.imageLimits.maxHeight),
     ].join(":");
 
-    validateOptions(this);
+    validateOptions({
+      backgroundColor: this.backgroundColor,
+      deviceScaleFactor: this.deviceScaleFactor,
+      fontSizePx: this.fontSizePx,
+      paddingPx: this.paddingPx,
+      maxExpand: this.maxExpand,
+      maxSize: this.maxSize,
+      maxSourceChars: this.maxSourceChars,
+      imageLimits: this.imageLimits,
+    });
   }
 
   canRender(request: RenderRequest): boolean {
@@ -140,8 +149,10 @@ export class KatexRenderer implements ImageRenderer {
         "#math",
         (container, values) => {
           container.innerHTML = values.markup;
-          container.style.fontSize = `${String(values.fontSizePx)}px`;
-          container.style.padding = `${String(values.paddingPx)}px`;
+          container.setAttribute(
+            "style",
+            `font-size:${String(values.fontSizePx)}px;padding:${String(values.paddingPx)}px`,
+          );
         },
         {
           markup,
