@@ -18,6 +18,9 @@ import {
 it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
+    // GitHub-hosted Ubuntu disables the user namespaces Chrome's sandbox needs.
+    // Production defaults remain sandboxed; this exception is test-runner only.
+    launchOptions: { args: ["--no-sandbox", "--disable-setuid-sandbox"] },
     concurrency: 2,
     maxQueueSize: 4,
     timeoutMs: 30_000,
