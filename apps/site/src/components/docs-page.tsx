@@ -9,7 +9,7 @@ export function DocsPage({ packageName }: DocsPageProps): ReactElement {
   const meta = requireSitePackage(packageName);
 
   return (
-    <article className="mx-auto w-full max-w-2xl px-5 py-10">
+    <article className="w-full max-w-2xl py-10">
       <h1 className="font-display m-0 text-[clamp(1.8rem,3.5vw,2.4rem)] font-[650] tracking-tight text-ink">
         Docs
       </h1>
