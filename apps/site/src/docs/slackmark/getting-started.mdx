@@ -10,7 +10,7 @@ import { ConvertExample } from "../../components/convert-example.js";
 
 Your agent writes markdown; slackmark converts it into Slack Block Kit JSON
 that renders natively — mentions, tables, code blocks, charts. Pass the result
-to `chat.postMessage`; fallbacks and truncations are reported in
+to `chat.postMessage`; recorded fallbacks and truncations appear in
 `degradations`.
 
 ## Install
@@ -32,8 +32,7 @@ const { blocks, text, degradations } = await convert(
 );
 ```
 
-`convert()` never throws on markdown input, no matter how malformed. The result
-has three parts:
+`convert()` never throws on markdown input. The result has three parts:
 
 | Field          | Type            | What it is                                                         |
 | -------------- | --------------- | ------------------------------------------------------------------ |
@@ -48,11 +47,10 @@ has three parts:
 
 ## Check degradations
 
-Inspect `degradations` before posting: it tells you whether the message
-converted cleanly or something fell back (a level-5 heading, an oversized
-table). Log the records at minimum; see
-[Validating output](/slackmark/docs/guides/validating-output) for the record
-shape and offline validation.
+Inspect `degradations` before posting: it tells you whether a fallback was
+recorded (a level-5 heading, an oversized table). Log the records at minimum;
+see [Validating output](/slackmark/docs/guides/validating-output) for the
+record shape, offline validation, and known reporting gaps.
 
 ## Post to Slack
 
@@ -65,35 +63,36 @@ never in code.
 ```ts
 import { convert } from "slackmark";
 
-// Values you supply:
-const botToken = process.env.SLACK_BOT_TOKEN!; // xoxb-… (on Workers, use an env binding)
-const channel = "C0123456789"; // a channel the bot has joined
-const modelOutput = "# Deploy finished\n\nAll **32** checks passed."; // markdown from your LLM
+// botToken: xoxb-… with chat:write — pass it in from wherever your runtime
+// provides secrets (process.env on Node/Bun, an env binding on Workers).
+// channel: a channel the bot has joined, e.g. "C0123456789".
+export async function postMarkdown(markdown: string, botToken: string, channel: string) {
+  const { blocks, text, degradations } = await convert(markdown);
 
-const { blocks, text, degradations } = await convert(modelOutput);
+  if (degradations.length > 0) {
+    console.warn("conversion degraded:", degradations);
+  }
 
-if (degradations.length > 0) {
-  console.warn("conversion degraded:", degradations);
-}
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      authorization: `Bearer ${botToken}`,
+    },
+    body: JSON.stringify({ channel, blocks, text }),
+  });
 
-const response = await fetch("https://slack.com/api/chat.postMessage", {
-  method: "POST",
-  headers: {
-    "content-type": "application/json; charset=utf-8",
-    authorization: `Bearer ${botToken}`,
-  },
-  body: JSON.stringify({ channel, blocks, text }),
-});
-
-const payload = await response.json();
-if (!payload.ok) {
-  console.error("chat.postMessage failed:", payload.error);
+  const payload = await response.json();
+  if (!payload.ok) {
+    throw new Error(`chat.postMessage failed: ${payload.error}`);
+  }
+  return payload;
 }
 ```
 
 Always send `text` alongside `blocks` — Slack uses it for push notifications.
-The same code runs unchanged on a Worker, Bun, Deno, or Node; only `fetch` is
-required.
+The posting flow itself is portable across Workers, Bun, Deno, and Node; how
+you inject the token is the only runtime-specific part.
 
 ## Next
 

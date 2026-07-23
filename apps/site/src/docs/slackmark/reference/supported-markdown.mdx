@@ -8,37 +8,38 @@ description: Complete matrix of markdown constructs, the Slack blocks they becom
 
 slackmark accepts CommonMark, the GFM extensions (tables, task lists,
 strikethrough, autolinks, footnotes), Slack entity tokens, mermaid charts,
-GitHub admonitions, and optional math and frontmatter.
-
-Each construct maps to the most native Slack block available; when a
-capability is off or a Slack limit is hit, it falls down an ordered chain, and
-each step down records a [degradation](/slackmark/docs/reference/conversion-result).
+GitHub admonitions, and optional math and frontmatter. Each construct maps to
+the most native Slack block available; when a capability is off or a limit is
+hit, it falls down an ordered chain and records a
+[degradation](/slackmark/docs/reference/conversion-result).
 
 ## Block-level constructs
 
-| Markdown                                        | Native output                                                             | Fallback chain                                                                                                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Heading 1–4                                     | `header` with `level`                                                     | `header` without level (needs `headerLevel`)                                                                                                           |
-| Heading 5–6                                     | Bold `rich_text` section                                                  | — (Slack headers stop at level 4)                                                                                                                      |
-| Heading > 150 chars or with links/styles/images | Bold `rich_text` section                                                  | —                                                                                                                                                      |
-| Paragraph                                       | `rich_text` section                                                       | — (adjacent sections coalesce into one block)                                                                                                          |
-| Bullet / numbered list                          | `rich_text_list` (nested via `indent`, ordered `offset` respects `start`) | Indent clamped at 6 levels                                                                                                                             |
-| Task list (`- [x]`)                             | `markdown` block with checkboxes (needs `markdownBlock`)                  | `rich_text_list` with ☑ / ☐ characters                                                                                                                 |
-| GFM table ≤ 50 rows                             | `table` (needs `tableBlock`)                                              | `markdown` pipe table → preformatted text                                                                                                              |
-| GFM table ≤ 200 data rows                       | `data_table` (needs `dataTable`)                                          | Truncated `table` → `markdown` → preformatted                                                                                                          |
-| GFM table > 20 columns                          | `markdown` pipe table                                                     | Preformatted text                                                                                                                                      |
-| Code fence                                      | `rich_text_preformatted` with `language` (needs `preformattedLanguage`)   | Same without language                                                                                                                                  |
-| `mermaid` fence, `pie` / `xychart-beta`         | `data_visualization` (needs `dataVisualization`)                          | Image via configured renderer → preformatted mermaid source                                                                                            |
-| `mermaid` fence, other diagrams                 | Image via configured renderer                                             | Preformatted mermaid source                                                                                                                            |
-| Math block `$$…$$` (`enableMath`)               | `rich_text_preformatted` (`latex` language)                               | Always a degradation — math is never rendered as an image by core                                                                                      |
-| Blockquote                                      | `rich_text_quote`                                                         | Nested lists / code inside quotes flatten to text lines                                                                                                |
-| Admonition (`> [!NOTE]` etc.)                   | `rich_text_quote` with emoji + bold title line                            | NOTE 📝, TIP 💡, IMPORTANT ❗, WARNING ⚠️, CAUTION 🚫                                                                                                  |
-| Image on its own line                           | `image` block                                                             | Link or text when the URL is not a public http(s) png/jpg/gif ≤ 3000 chars                                                                             |
-| Thematic break `---`                            | `divider`                                                                 | —                                                                                                                                                      |
-| Footnotes `[^1]`                                | `[n]` markers + trailing `divider` + `context` blocks                     | Duplicate definitions: first wins                                                                                                                      |
-| `<details><summary>` HTML                       | Collapsible `container` (needs `containerBlock`)                          | Bold title + body `section`. Summary/body are reduced to plain text: inline tags and Slack tokens inside are stripped, currently without a degradation |
-| Other block HTML                                | Tags stripped, text kept as `section` (with a degradation)                | When the HTML contains Slack entity tokens, tokens convert but surrounding tags remain literal text, without a degradation                             |
-| Frontmatter (`enableFrontmatter`)               | Skipped                                                                   | Always a degradation record                                                                                                                            |
+| Markdown                                        | Native output                                                           | Fallback chain                                                     |
+| ----------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Heading 1–4                                     | `header` with `level`                                                   | `header` without level (needs `headerLevel`)                       |
+| Heading 5–6, > 150 chars, or with inline markup | Bold `rich_text` section                                                | — (Slack headers stop at level 4 / plain text)                     |
+| Paragraph                                       | `rich_text` section                                                     | — (adjacent sections coalesce into one block)                      |
+| Bullet / numbered list                          | `rich_text_list` (nested, ordered `start` kept)                         | Indent clamped at 6 levels                                         |
+| Task list (`- [x]`)                             | `markdown` block with checkboxes (needs `markdownBlock`)                | `rich_text_list` with ☑ / ☐ characters                             |
+| GFM table ≤ 50 rows                             | `table` (needs `tableBlock`)                                            | `markdown` pipe table → preformatted text                          |
+| GFM table ≤ 200 data rows                       | `data_table` (needs `dataTable`)                                        | Truncated `table` → `markdown` → preformatted                      |
+| GFM table > 20 columns                          | `markdown` pipe table                                                   | Preformatted text                                                  |
+| Code fence                                      | `rich_text_preformatted` with `language` (needs `preformattedLanguage`) | Same without language                                              |
+| `mermaid` fence, `pie` / `xychart-beta`         | `data_visualization` (needs `dataVisualization`)                        | Image via configured renderer → preformatted mermaid source        |
+| `mermaid` fence, other diagrams                 | Image via configured renderer                                           | Preformatted mermaid source                                        |
+| Math block `$$…$$` (`enableMath`)               | `rich_text_preformatted` (`latex` language)                             | Always a degradation; never image-rendered                         |
+| Blockquote                                      | `rich_text_quote`                                                       | Nested lists / code inside quotes flatten to text lines            |
+| Admonition (`> [!NOTE]` etc.)                   | `rich_text_quote` with emoji + bold title line                          | NOTE 📝, TIP 💡, IMPORTANT ❗, WARNING ⚠️, CAUTION 🚫              |
+| Image on its own line                           | `image` block                                                           | Link or text unless a public http(s) png/jpg/gif ≤ 3000 chars      |
+| Thematic break `---`                            | `divider`                                                               | —                                                                  |
+| Footnotes `[^1]`                                | `[n]` markers + trailing `divider` + `context` blocks                   | Duplicate definitions: first wins                                  |
+| `<details><summary>` HTML                       | Collapsible `container` (needs `containerBlock`)                        | Bold title + body `section`; inline content becomes plain text     |
+| Other block HTML                                | Tags stripped; text kept as a `section`                                 | Slack tokens convert but may keep surrounding tags as literal text |
+| Frontmatter (`enableFrontmatter`)               | Skipped                                                                 | Always a degradation record                                        |
+
+HTML degradation reporting is incomplete; see
+[Validating output](/slackmark/docs/guides/validating-output).
 
 ## Inline constructs
 
@@ -46,13 +47,13 @@ each step down records a [degradation](/slackmark/docs/reference/conversion-resu
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `**bold**`, `*italic*`, `~~strike~~`                     | Rich text styles (combinable)                                                                            |
 | `` `code` ``                                             | Code-styled text; never scanned for mentions or emoji                                                    |
-| `[label](https://…)`, autolinks                          | `link` element; `http(s)` and `mailto` only — other schemes degrade to text with the URL as a suffix     |
-| Reference links `[label][ref]`                           | Resolved against definitions; unresolved references stay text                                            |
-| Inline image                                             | Hoisted to a standalone `image` block, with a link left in place                                         |
+| `[label](https://…)`, autolinks                          | `link` element; `http(s)` and `mailto` only — other schemes become text + URL                            |
+| Reference links `[label][ref]`                           | Resolved against definitions; unresolved stay text                                                       |
+| Inline image                                             | Hoisted to an `image` block; link left in place                                                          |
 | `<@U…>`, `<#C…>`, `<!here>`, `<!subteam^…>`, `<!date^…>` | Native mention / broadcast / date elements ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
 | `<https://…\|label>`                                     | `link` element with the label                                                                            |
 | `:emoji:`                                                | `emoji` element, including custom workspace emoji                                                        |
-| `@handle`, `#channel`                                    | Mentions when `mentionResolvers` resolve them; otherwise literal text                                    |
+| `@handle`, `#channel`                                    | Mentions via `mentionResolvers`; else literal text                                                       |
 | Inline HTML `<b>`, `<i>`, `<s>`, `<code>`, `<a>`, `<br>` | Corresponding styles, links, and line breaks                                                             |
 | Other inline HTML                                        | Stripped to text with a degradation                                                                      |
 | Inline math `$x$` (`enableMath`)                         | Code-styled text with a degradation                                                                      |
@@ -60,8 +61,8 @@ each step down records a [degradation](/slackmark/docs/reference/conversion-resu
 
 ## Limits enforced during conversion
 
-All of Slack's documented Block Kit limits are enforced with truncation +
-degradation rather than API errors:
+Slack's documented Block Kit limits are enforced with truncation + degradation
+rather than API errors:
 
 | Limit                            | Value                             |
 | -------------------------------- | --------------------------------- |

@@ -49,11 +49,13 @@ Every option is optional. Each of these values can be set once as a
 | `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
 | `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
 
-Three option values fail fast with `ConfigurationError` (TypeScript rejects
-them statically; the runtime guards protect JavaScript callers): an unknown
-`capabilities` preset name, an `overflow` value other than `"degrade"` /
-`"split"`, and a `strategy` value other than `"rich-text-first"` /
-`"markdown-block"`.
+Three option values throw `ConfigurationError` (TypeScript rejects them
+statically; the runtime guards protect JavaScript callers). Options are
+resolved when a conversion method runs, not by `createConverter` itself: an
+unknown `capabilities` preset name or an invalid `strategy` throws from
+`convert()` / `convertToMessages()`; an invalid `overflow` throws only from
+`convertToMessages()`, since `convert()` always replaces `overflow` with
+`"degrade"`.
 
 ## CreateConverterOptions
 
@@ -66,19 +68,18 @@ only at construction — they cannot be passed per call:
 | `parser`    | `MarkdownParser`    | Replace the default remark-based markdown parser     |
 | `plainText` | `PlainTextRenderer` | Replace the notification-text renderer               |
 
-These exist for extension and testing (inject fakes through the constructor
-seams). Typical use never needs them.
+These are extension and testing seams; typical use never needs them.
 
 ## Subpath exports
 
 The package entry exports the conversion API; two optional subpaths carry
 network-facing implementations:
 
-| Import path           | Exports                                                                                                                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slackmark`           | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types                                                            |
-| `slackmark/renderers` | `MermaidInkRenderer`, `KrokiRenderer` (hosted-URL mermaid renderers); `CodeCogsRenderer`, `QuickChartRenderer` (exported `ImageRenderer` implementations that conversion does not call today) |
-| `slackmark/slack`     | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                                                                               |
+| Import path           | Exports                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `slackmark`           | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types                           |
+| `slackmark/renderers` | `MermaidInkRenderer`, `KrokiRenderer` (hosted-URL mermaid renderers); `CodeCogsRenderer`, `QuickChartRenderer` (exported but not called by conversion today) |
+| `slackmark/slack`     | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                                              |
 
 Deep imports (`slackmark/dist/...`) are unsupported.
 

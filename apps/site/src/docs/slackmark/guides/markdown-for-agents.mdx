@@ -30,10 +30,11 @@ matrix.
 
 Everything above is stock GFM plus one Slack token (`<!here>`), and every part
 renders natively: a header block, a table block, a checkbox list, a styled
-warning quote, and an `@here` that notifies the channel. Anything that cannot
-render natively falls back to the closest supported form and is recorded in
+warning quote, and an `@here` that notifies the channel. Content that cannot
+render natively falls back to the closest supported form, reported in
 `result.degradations` — see
-[Validating output](/slackmark/docs/guides/validating-output).
+[Validating output](/slackmark/docs/guides/validating-output) for the pattern
+and known gaps.
 
 ## What each construct becomes
 
@@ -66,12 +67,10 @@ to GFM. Two additions pay off:
   `<!here>`." IDs must come from your own context (e.g. the incoming event),
   since slackmark passes them through without lookup.
 - **Charts.** Mention that `mermaid` `pie` and `xychart-beta` fences render as
-  native charts. Models reliably produce both grammars.
+  native charts.
 
-There is little to suppress: constructs Slack cannot render (math, other
-diagram types) degrade to readable text rather than breaking the message. The
-exception is raw block HTML, where tags can be stripped — keep models on
-markdown constructs.
+Ask models to avoid raw block HTML: tags may be stripped. Unsupported math and
+diagram types degrade to readable text.
 
 ## Long answers
 

@@ -10,7 +10,7 @@ import { ConvertExample } from "../../../components/convert-example.js";
 
 Fences tagged `mermaid` whose diagram is `pie` or `xychart-beta` become native
 `data_visualization` blocks — Slack renders the chart itself, no image service
-involved. Mermaid is a grammar every mainstream model already writes.
+involved.
 
 <ConvertExample
   previewHeight={420}
@@ -31,13 +31,13 @@ xychart-beta
 ```
 ````
 
-Slack's chart block has hard limits, enforced with degradations: at most 12 pie
-segments, 12 series, 20 data points, 20-character labels, and a 50-character
-title. A chart that exceeds them falls back down the chain below. Mixed
-bar-and-line charts render as bar (Slack charts are single-type), and a missing
-chart title falls back to the nearest preceding heading. slackmark also
-enforces a defensive cap of 2 native charts per message (a community-reported
-Slack limit).
+Slack's chart block caps counts at 12 pie segments, 12 series, and 20 data
+points; a chart that exceeds them falls back down the chain below. Overlong
+text does not cause fallback: titles are truncated to 50 characters and labels
+to 20 in the native block, each with a degradation. Mixed bar-and-line charts
+render as bar (Slack charts are single-type), and a missing chart title falls
+back to the nearest preceding heading. slackmark also enforces a defensive cap
+of 2 native charts per message (a community-reported Slack limit).
 
 ## Other mermaid diagrams
 
@@ -74,5 +74,4 @@ uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
 external upload flow (token scopes `files:write` + `files:read`).
 
 Math and non-mermaid diagram fences (PlantUML, D2, …) never consult renderers —
-they always degrade to code text. Image rendering for those is planned as
-separate Node-only packages.
+they always degrade to code text.

@@ -64,8 +64,7 @@ not a formatting detail:
 LLMs and upstream sanitizers often HTML-escape angle brackets, producing
 `&lt;@U0123456789&gt;`. These convert exactly like the raw form: the markdown
 parser decodes character references before slackmark sees the text, so both
-spellings produce a real mention. This is documented, expected behavior — not
-an accident to guard against.
+spellings produce a real mention.
 
 To keep a token literal (for example, docs _about_ mentions), wrap it in a code
 span. Inline code is never scanned for tokens:
