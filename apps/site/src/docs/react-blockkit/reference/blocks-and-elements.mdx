@@ -14,29 +14,29 @@ labeled fallback (see
 
 ## Blocks
 
-| Block type | Notes |
-| --- | --- |
-| `section` | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly |
-| `rich_text` | Full container and inline inventory — see below |
-| `header` | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp |
-| `context` | Text and image elements |
-| `divider` | — |
-| `image` | URL images render; `slack_file` IDs render an alt-labeled placeholder (a file ID has no fetchable URL) |
-| `actions` | All interactive elements below |
-| `input` | Labels, hints, and all input elements below |
-| `markdown` | Minimal Markdown subset: headings, paragraphs, quotes, lists (including task lists), fenced code, tables, dividers, inline emphasis |
-| `table` | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics |
-| `data_table` | Caption, header/row semantics, pagination; empty rows render a safe empty state |
-| `data_visualization` | `pie`, `bar`, `line`, and `area` charts with legends; empty data renders a labeled no-data state |
-| `container` | Legal Slack child blocks, collapsible state, header/subtitle/icon |
-| `card` | Title, subtitle, body, hero image, icon, actions |
-| `carousel` | Card elements |
-| `alert` | Info/warning/error/success levels (modal surface in Slack) |
-| `context_actions` | — |
-| `file` | — |
-| `plan` | Title and task cards |
-| `task_card` | — |
-| `video` | — |
+| Block type           | Notes                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                                   |
+| `rich_text`          | Full container and inline inventory — see below                                                                                     |
+| `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                                 |
+| `context`            | Text and image elements                                                                                                             |
+| `divider`            | —                                                                                                                                   |
+| `image`              | URL images render; `slack_file` IDs render an alt-labeled placeholder (a file ID has no fetchable URL)                              |
+| `actions`            | All interactive elements below                                                                                                      |
+| `input`              | Labels, hints, and all input elements below                                                                                         |
+| `markdown`           | Minimal Markdown subset: headings, paragraphs, quotes, lists (including task lists), fenced code, tables, dividers, inline emphasis |
+| `table`              | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics      |
+| `data_table`         | Caption, header/row semantics, pagination; empty rows render a safe empty state                                                     |
+| `data_visualization` | `pie`, `bar`, `line`, and `area` charts with legends; empty data renders a labeled no-data state                                    |
+| `container`          | Legal Slack child blocks, collapsible state, header/subtitle/icon                                                                   |
+| `card`               | Title, subtitle, body, hero image, icon, actions                                                                                    |
+| `carousel`           | Card elements                                                                                                                       |
+| `alert`              | Info/warning/error/success levels (modal surface in Slack)                                                                          |
+| `context_actions`    | —                                                                                                                                   |
+| `file`               | —                                                                                                                                   |
+| `plan`               | Title and task cards                                                                                                                |
+| `task_card`          | —                                                                                                                                   |
+| `video`              | —                                                                                                                                   |
 
 ## Rich text
 
@@ -54,14 +54,14 @@ types render a visible fallback.
 
 ## Interactive elements
 
-| Group | Types |
-| --- | --- |
-| Buttons | `button` (default, `primary`, `danger`; URL buttons render as links) |
-| Selects | `static_select`, `external_select`, `users_select`, `channels_select`, `conversations_select`, and their `multi_*` variants |
-| Menus | `overflow` |
-| Choices | `checkboxes`, `radio_buttons` |
-| Inputs | `plain_text_input`, `email_text_input`, `url_text_input`, `number_input`, `datepicker`, `timepicker`, `datetimepicker`, `file_input`, `rich_text_input` |
-| Images | `image` (element and accessory) |
+| Group   | Types                                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buttons | `button` (default, `primary`, `danger`; URL buttons render as links)                                                                                    |
+| Selects | `static_select`, `external_select`, `users_select`, `channels_select`, `conversations_select`, and their `multi_*` variants                             |
+| Menus   | `overflow`                                                                                                                                              |
+| Choices | `checkboxes`, `radio_buttons`                                                                                                                           |
+| Inputs  | `plain_text_input`, `email_text_input`, `url_text_input`, `number_input`, `datepicker`, `timepicker`, `datetimepicker`, `file_input`, `rich_text_input` |
+| Images  | `image` (element and accessory)                                                                                                                         |
 
 All of these report through `onAction` when they carry an `action_id` — see
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
@@ -70,16 +70,16 @@ All of these report through `onAction` when they carry an `action_id` — see
 
 Mrkdwn text (`section` text, `fields`, `context` elements) supports:
 
-| Syntax | Rendering |
-| --- | --- |
-| `*bold*`, `_italic_`, `~strike~` | Semantic `strong`/`em`/`s`, nesting allowed |
-| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks |
-| `<https://…\|label>` | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link |
-| `<@U…>`, `<#C…>`, `<!subteam^S…>` | Mentions, with resolver and payload-label fallbacks |
-| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions |
-| `<!date^ts^{token}\|fallback>` | Deterministic UTC date formatting; fallback for relative tokens |
-| `:shortcode:` | Emoji — built-in glyphs for common names, literal `:name:` for unknown ones |
-| `&amp;` `&lt;` `&gt;` | Decoded everywhere, including links, labels, and code |
+| Syntax                                 | Rendering                                                                   |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                                 |
+| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                         |
+| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link              |
+| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                         |
+| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                          |
+| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens             |
+| `:shortcode:`                          | Emoji — built-in glyphs for common names, literal `:name:` for unknown ones |
+| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                       |
 
 Emoji shortcodes require token boundaries, so times and ratios like
 `12:30:45` stay literal text.

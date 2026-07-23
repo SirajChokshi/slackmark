@@ -30,28 +30,28 @@ your own backend.
 
 ## The `BlockKitAction` shape
 
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `actionId` | `string` | The element's `action_id` |
-| `type` | `string` | The element's `type` (`"button"`, `"static_select"`, …) |
-| `blockId` | `string \| undefined` | The enclosing block's `block_id`, when set |
-| `value` | `string \| undefined` | Single value (button `value`, selected option, input text) |
-| `values` | `readonly string[] \| undefined` | Multiple values (multi-selects, checked checkboxes) |
+| Field      | Type                             | Meaning                                                    |
+| ---------- | -------------------------------- | ---------------------------------------------------------- |
+| `actionId` | `string`                         | The element's `action_id`                                  |
+| `type`     | `string`                         | The element's `type` (`"button"`, `"static_select"`, …)    |
+| `blockId`  | `string \| undefined`            | The enclosing block's `block_id`, when set                 |
+| `value`    | `string \| undefined`            | Single value (button `value`, selected option, input text) |
+| `values`   | `readonly string[] \| undefined` | Multiple values (multi-selects, checked checkboxes)        |
 
 Elements without an `action_id` never emit — the callback fires only when
 there is an ID to report.
 
 ## What each element emits
 
-| Element | Fires on | Payload |
-| --- | --- | --- |
-| Button | Click | `value` when the button declares one; URL buttons render as links and still emit |
-| Overflow menu | Click | `actionId` and `type` only |
-| Select (all variants) | Selection change | `value`, or `values` for `multi_*` variants |
-| Checkboxes | Toggle | `values` — every currently checked option |
-| Radio buttons | Selection | `value` of the chosen option |
-| Text/email/URL/number inputs | Each change | `value` — the current text |
-| Date, time, and datetime pickers | Each change | `value` — the control's current value |
+| Element                          | Fires on         | Payload                                                                          |
+| -------------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| Button                           | Click            | `value` when the button declares one; URL buttons render as links and still emit |
+| Overflow menu                    | Click            | `actionId` and `type` only                                                       |
+| Select (all variants)            | Selection change | `value`, or `values` for `multi_*` variants                                      |
+| Checkboxes                       | Toggle           | `values` — every currently checked option                                        |
+| Radio buttons                    | Selection        | `value` of the chosen option                                                     |
+| Text/email/URL/number inputs     | Each change      | `value` — the current text                                                       |
+| Date, time, and datetime pickers | Each change      | `value` — the control's current value                                            |
 
 ## Try it
 

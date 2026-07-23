@@ -24,17 +24,17 @@ const typed = parseBlockKitData(json, "message");
 
 ## Functions
 
-| Function | Signature | Use |
-| --- | --- | --- |
-| `parseBlockKitData` | `(input: BlockKitInput, surface?: BlockKitSurface) => BlockKitData` | Parse (if a string) and validate; returns the typed payload |
-| `assertBlockKitData` | `(value: unknown, surface?, path?) => asserts value is BlockKitData` | Validate a full payload in place |
-| `assertRenderableBlock` | `(value: unknown, surface?, path?) => asserts value is RenderableBlock` | Validate a single block of any type |
-| `assertBlockType` | `(value: unknown, expected: RenderableBlock["type"], surface?, path?) => void` | Validate a block and require a specific `type` |
-| `assertRichTextBlockData` | `(value: unknown, path?) => void` | Validate one `rich_text` block |
-| `assertTextObjectData` | `(value: unknown, path?, max?) => void` | Validate a `TextObject` with an optional length limit |
-| `assertImageElementData` | `(value: unknown, path?) => void` | Validate an `image` element |
-| `assertInteractiveElementData` | `(value: unknown, path?) => void` | Validate an interactive element |
-| `blocksOf` | `(data: BlockKitData) => readonly RenderableBlock[]` | Normalize `{ blocks }` or a bare array to the block list |
+| Function                       | Signature                                                                      | Use                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `parseBlockKitData`            | `(input: BlockKitInput, surface?: BlockKitSurface) => BlockKitData`            | Parse (if a string) and validate; returns the typed payload |
+| `assertBlockKitData`           | `(value: unknown, surface?, path?) => asserts value is BlockKitData`           | Validate a full payload in place                            |
+| `assertRenderableBlock`        | `(value: unknown, surface?, path?) => asserts value is RenderableBlock`        | Validate a single block of any type                         |
+| `assertBlockType`              | `(value: unknown, expected: RenderableBlock["type"], surface?, path?) => void` | Validate a block and require a specific `type`              |
+| `assertRichTextBlockData`      | `(value: unknown, path?) => void`                                              | Validate one `rich_text` block                              |
+| `assertTextObjectData`         | `(value: unknown, path?, max?) => void`                                        | Validate a `TextObject` with an optional length limit       |
+| `assertImageElementData`       | `(value: unknown, path?) => void`                                              | Validate an `image` element                                 |
+| `assertInteractiveElementData` | `(value: unknown, path?) => void`                                              | Validate an interactive element                             |
+| `blocksOf`                     | `(data: BlockKitData) => readonly RenderableBlock[]`                           | Normalize `{ blocks }` or a bare array to the block list    |
 
 `surface` defaults to `"message"` and `path` to a sensible root (`"data"`,
 `"block"`, `"element"`, `"text"`). The path parameter only affects error
@@ -74,22 +74,22 @@ try {
 }
 ```
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `code` | `BlockKitInvariantCode` | Stable machine-readable failure category |
-| `path` | `string` | JSON path to the offending value, in Slack payload notation |
-| `message` | `string` | `"<path>: <description>"` |
+| Property  | Type                    | Meaning                                                     |
+| --------- | ----------------------- | ----------------------------------------------------------- |
+| `code`    | `BlockKitInvariantCode` | Stable machine-readable failure category                    |
+| `path`    | `string`                | JSON path to the offending value, in Slack payload notation |
+| `message` | `string`                | `"<path>: <description>"`                                   |
 
 ### Error codes
 
-| Code | Raised when |
-| --- | --- |
-| `invalid_json` | String input fails `JSON.parse` |
-| `invalid_type` | A value has the wrong JavaScript type |
-| `missing_field` | A required field is absent |
-| `invalid_value` | A value is present but illegal (empty string, bad discriminator, out-of-range number) |
-| `limit_exceeded` | A Slack length, count, or size limit is exceeded |
-| `surface_mismatch` | A block is not allowed on the validated surface |
-| `duplicate_id` | Two blocks share a `block_id` |
-| `unsupported_block` | A block `type` is not in the supported inventory |
-| `unsupported_element` | An element `type` is not legal in its position |
+| Code                  | Raised when                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `invalid_json`        | String input fails `JSON.parse`                                                       |
+| `invalid_type`        | A value has the wrong JavaScript type                                                 |
+| `missing_field`       | A required field is absent                                                            |
+| `invalid_value`       | A value is present but illegal (empty string, bad discriminator, out-of-range number) |
+| `limit_exceeded`      | A Slack length, count, or size limit is exceeded                                      |
+| `surface_mismatch`    | A block is not allowed on the validated surface                                       |
+| `duplicate_id`        | Two blocks share a `block_id`                                                         |
+| `unsupported_block`   | A block `type` is not in the supported inventory                                      |
+| `unsupported_element` | An element `type` is not legal in its position                                        |

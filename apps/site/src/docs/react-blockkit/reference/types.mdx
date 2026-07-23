@@ -12,14 +12,14 @@ against the renderer without conversion.
 
 ## Payloads
 
-| Type | Shape |
-| --- | --- |
-| `BlockKitInput` | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, or unvalidated arrays/objects |
-| `BlockKitData` | `readonly RenderableBlock[] \| BlockKitPayload` — the validated form returned by `parseBlockKitData` |
-| `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }` |
-| `RenderableBlock` | Union of every supported block type |
-| `BlockKitSurface` | `"message" \| "modal" \| "home"` |
-| `BlockKitTheme` | `"light" \| "dark"` |
+| Type              | Shape                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `BlockKitInput`   | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, or unvalidated arrays/objects      |
+| `BlockKitData`    | `readonly RenderableBlock[] \| BlockKitPayload` — the validated form returned by `parseBlockKitData` |
+| `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }`                                                    |
+| `RenderableBlock` | Union of every supported block type                                                                  |
+| `BlockKitSurface` | `"message" \| "modal" \| "home"`                                                                     |
+| `BlockKitTheme`   | `"light" \| "dark"`                                                                                  |
 
 Use `satisfies` to keep literal payloads checked while preserving their
 inferred shape:
@@ -28,9 +28,7 @@ inferred shape:
 import type { BlockKitData } from "react-blockkit";
 
 const payload = {
-  blocks: [
-    { type: "section", text: { type: "mrkdwn", text: "Typed end to end." } },
-  ],
+  blocks: [{ type: "section", text: { type: "mrkdwn", text: "Typed end to end." } }],
 } satisfies BlockKitData;
 ```
 
@@ -51,18 +49,18 @@ Element and text-object shapes follow the same pattern:
 
 ## Interactions and resolvers
 
-| Type | Shape |
-| --- | --- |
-| `BlockKitAction` | `{ actionId, type, blockId?, value?, values? }` — see [Handling actions](/react-blockkit/docs/guides/handling-actions) |
+| Type                | Shape                                                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BlockKitAction`    | `{ actionId, type, blockId?, value?, values? }` — see [Handling actions](/react-blockkit/docs/guides/handling-actions)                                            |
 | `BlockKitResolvers` | Optional `user`, `channel`, `usergroup`, `team`, `emoji`, and `date` functions — see [Resolvers and mentions](/react-blockkit/docs/guides/resolvers-and-mentions) |
 
 ## Errors and tokens
 
-| Type | Shape |
-| --- | --- |
-| `BlockKitInvariantCode` | Union of the stable [error codes](/react-blockkit/docs/reference/validation#error-codes) |
-| `BlockKitInvariantDetails` | `{ code, path }` — the constructor details for `BlockKitInvariantError` |
-| `MrkdwnToken` | Discriminated union produced by `tokenizeMrkdwn` |
+| Type                       | Shape                                                                                                           |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `BlockKitInvariantCode`    | Union of the stable error codes listed in the [validation reference](/react-blockkit/docs/reference/validation) |
+| `BlockKitInvariantDetails` | `{ code, path }` — the constructor details for `BlockKitInvariantError`                                         |
+| `MrkdwnToken`              | Discriminated union produced by `tokenizeMrkdwn`                                                                |
 
 ## Component props
 

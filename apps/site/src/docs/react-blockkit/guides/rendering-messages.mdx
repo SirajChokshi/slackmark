@@ -14,11 +14,11 @@ individual blocks when you don't want the all-in-one component.
 
 ## Accepted input shapes
 
-| Shape | Example |
-| --- | --- |
-| Payload object | `{ blocks: [ … ] }` |
-| Block array | `[ { type: "section", … } ]` |
-| JSON string | `'{"blocks":[…]}'` or `'[…]'` |
+| Shape          | Example                       |
+| -------------- | ----------------------------- |
+| Payload object | `{ blocks: [ … ] }`           |
+| Block array    | `[ { type: "section", … } ]`  |
+| JSON string    | `'{"blocks":[…]}'` or `'[…]'` |
 
 A JSON string is parsed before rendering; malformed JSON throws
 `BlockKitInvariantError` with `code: "invalid_json"`. This makes `<BlockKit />`
@@ -58,9 +58,7 @@ Blocks render in payload order with Slack's spacing rhythm:
       { type: "divider" },
       {
         type: "context",
-        elements: [
-          { type: "mrkdwn", text: "Triggered from `main` · 3 checks passed" },
-        ],
+        elements: [{ type: "mrkdwn", text: "Triggered from `main` · 3 checks passed" }],
       },
     ],
   }}

@@ -22,15 +22,15 @@ import { BlockKit } from "react-blockkit";
 <BlockKit data={payload} theme="dark" onAction={handleAction} />;
 ```
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `data` | `BlockKitInput` | required | Payload object, block array, or JSON string |
-| `theme` | `"light" \| "dark"` | `"light"` | Color theme; also sets `color-scheme` for native controls |
-| `surface` | `"message" \| "modal" \| "home"` | `"message"` | Surface passed to context; never rejects a payload |
-| `onAction` | `(action: BlockKitAction) => void` | — | Receives interactions from elements with an `action_id` |
-| `resolvers` | `BlockKitResolvers` | — | Maps user/channel/usergroup/team IDs, emoji, and dates to display values |
-| `className` | `string` | — | Appended to the root element's class list |
-| `aria-label` | `string` | `"Slack Block Kit preview"` | Accessible name for the root `role="article"` element |
+| Prop         | Type                               | Default                     | Description                                                              |
+| ------------ | ---------------------------------- | --------------------------- | ------------------------------------------------------------------------ |
+| `data`       | `BlockKitInput`                    | required                    | Payload object, block array, or JSON string                              |
+| `theme`      | `"light" \| "dark"`                | `"light"`                   | Color theme; also sets `color-scheme` for native controls                |
+| `surface`    | `"message" \| "modal" \| "home"`   | `"message"`                 | Surface passed to context; never rejects a payload                       |
+| `onAction`   | `(action: BlockKitAction) => void` | —                           | Receives interactions from elements with an `action_id`                  |
+| `resolvers`  | `BlockKitResolvers`                | —                           | Maps user/channel/usergroup/team IDs, emoji, and dates to display values |
+| `className`  | `string`                           | —                           | Appended to the root element's class list                                |
+| `aria-label` | `string`                           | `"Slack Block Kit preview"` | Accessible name for the root `role="article"` element                    |
 
 A string `data` that fails `JSON.parse` throws `BlockKitInvariantError` with
 `code: "invalid_json"`. Everything block-shaped renders — see
@@ -42,12 +42,12 @@ Supplies surface, resolvers, and the action handler to composed blocks.
 `<BlockKit />` uses it internally; you only need it when rendering block or
 element components directly.
 
-| Prop | Type | Default |
-| --- | --- | --- |
-| `children` | `ReactNode` | required |
-| `surface` | `BlockKitSurface` | `"message"` |
-| `onAction` | `(action: BlockKitAction) => void` | — |
-| `resolvers` | `BlockKitResolvers` | — |
+| Prop        | Type                               | Default     |
+| ----------- | ---------------------------------- | ----------- |
+| `children`  | `ReactNode`                        | required    |
+| `surface`   | `BlockKitSurface`                  | `"message"` |
+| `onAction`  | `(action: BlockKitAction) => void` | —           |
+| `resolvers` | `BlockKitResolvers`                | —           |
 
 There is no `theme` prop here — theming belongs to the `<BlockKit />` root.
 The `useBlockKitContext()` hook exposes the current context value to custom
@@ -66,56 +66,56 @@ interface BlockComponentProps<TBlock> {
 }
 ```
 
-| Component | Renders |
-| --- | --- |
-| `Block` | Any `RenderableBlock` — dispatches on `block.type`, falls back on unknown types |
-| `ActionsBlock` | `actions` |
-| `AlertBlock` | `alert` |
-| `CardBlock` | `card` |
-| `CarouselBlock` | `carousel` |
-| `ContainerBlock` | `container` (including collapsible state) |
-| `ContextBlock` | `context` |
-| `ContextActionsBlock` | `context_actions` |
-| `DataTableBlock` | `data_table` |
-| `DataVisualizationBlock` | `data_visualization` (pie, bar, line, area) |
-| `DividerBlock` | `divider` |
-| `FileBlock` | `file` |
-| `HeaderBlock` | `header` (semantic `h1`–`h4` via `level`) |
-| `ImageBlock` | `image` |
-| `InputBlock` | `input` |
-| `MarkdownBlock` | `markdown` |
-| `PlanBlock` | `plan` |
-| `RichTextBlock` | `rich_text` |
-| `SectionBlock` | `section` (text, fields, accessory) |
-| `TableBlock` | `table` (plus `TableCell` for individual cells) |
-| `TaskCardBlock` | `task_card` |
-| `VideoBlock` | `video` |
+| Component                | Renders                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `Block`                  | Any `RenderableBlock` — dispatches on `block.type`, falls back on unknown types |
+| `ActionsBlock`           | `actions`                                                                       |
+| `AlertBlock`             | `alert`                                                                         |
+| `CardBlock`              | `card`                                                                          |
+| `CarouselBlock`          | `carousel`                                                                      |
+| `ContainerBlock`         | `container` (including collapsible state)                                       |
+| `ContextBlock`           | `context`                                                                       |
+| `ContextActionsBlock`    | `context_actions`                                                               |
+| `DataTableBlock`         | `data_table`                                                                    |
+| `DataVisualizationBlock` | `data_visualization` (pie, bar, line, area)                                     |
+| `DividerBlock`           | `divider`                                                                       |
+| `FileBlock`              | `file`                                                                          |
+| `HeaderBlock`            | `header` (semantic `h1`–`h4` via `level`)                                       |
+| `ImageBlock`             | `image`                                                                         |
+| `InputBlock`             | `input`                                                                         |
+| `MarkdownBlock`          | `markdown`                                                                      |
+| `PlanBlock`              | `plan`                                                                          |
+| `RichTextBlock`          | `rich_text`                                                                     |
+| `SectionBlock`           | `section` (text, fields, accessory)                                             |
+| `TableBlock`             | `table` (plus `TableCell` for individual cells)                                 |
+| `TaskCardBlock`          | `task_card`                                                                     |
+| `VideoBlock`             | `video`                                                                         |
 
 ## Element components
 
 Elements take the Slack object as `element`, plus optional `className` and
 the enclosing `blockId` (included in emitted actions):
 
-| Component | Renders |
-| --- | --- |
-| `InteractiveElement` | Any interactive element — dispatches on `element.type` |
-| `ButtonElement` | `button` |
-| `SelectElement` | All `static`/`external`/`users`/`channels`/`conversations` selects and their `multi_*` variants |
-| `OverflowElement` | `overflow` |
-| `ChoiceGroup` | `checkboxes` and `radio_buttons` |
-| `InputElement` | Text, email, URL, and number inputs; date/time/datetime pickers; file and rich-text inputs |
-| `ImageElement` | `image` elements and accessories |
+| Component            | Renders                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `InteractiveElement` | Any interactive element — dispatches on `element.type`                                          |
+| `ButtonElement`      | `button`                                                                                        |
+| `SelectElement`      | All `static`/`external`/`users`/`channels`/`conversations` selects and their `multi_*` variants |
+| `OverflowElement`    | `overflow`                                                                                      |
+| `ChoiceGroup`        | `checkboxes` and `radio_buttons`                                                                |
+| `InputElement`       | Text, email, URL, and number inputs; date/time/datetime pickers; file and rich-text inputs      |
+| `ImageElement`       | `image` elements and accessories                                                                |
 
 ## Text primitives
 
-| Export | Role |
-| --- | --- |
-| `Text` | Renders a `TextObject` — mrkdwn or plain text |
-| `Mrkdwn` | Renders a mrkdwn string (formatting, links, mentions, emoji, dates) |
-| `RichText` | Renders `rich_text` block elements |
-| `Markdown` | Renders the `markdown` block's Markdown subset |
-| `tokenizeMrkdwn` | `(text: string) => readonly MrkdwnToken[]` — the mrkdwn tokenizer, usable without React |
-| `tokenizeMarkdown` | The `markdown`-block tokenizer, usable without React |
+| Export             | Role                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| `Text`             | Renders a `TextObject` — mrkdwn or plain text                                           |
+| `Mrkdwn`           | Renders a mrkdwn string (formatting, links, mentions, emoji, dates)                     |
+| `RichText`         | Renders `rich_text` block elements                                                      |
+| `Markdown`         | Renders the `markdown` block's Markdown subset                                          |
+| `tokenizeMrkdwn`   | `(text: string) => readonly MrkdwnToken[]` — the mrkdwn tokenizer, usable without React |
+| `tokenizeMarkdown` | The `markdown`-block tokenizer, usable without React                                    |
 
 ## StyleX themes
 

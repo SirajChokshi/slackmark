@@ -41,15 +41,15 @@ document.querySelectorAll("[data-unhandled-block]");
 
 ## What degrades, and how
 
-| Input | Behavior |
-| --- | --- |
-| Unknown block `type` | Labeled fallback node with `data-block-type` |
-| Unknown element or accessory inside a known block | The block renders; the element becomes a labeled fallback |
-| Unknown rich-text container or inline element | Visible text/reference fallback inside the rich text |
-| Out-of-range presentation values (e.g. `header.level: 9`) | Clamped to the legal range |
-| `image` with a `slack_file` ID | Alt-labeled placeholder — a file ID has no renderable URL |
-| Unresolved mentions and custom emoji | ID or `:shortcode:` stays visible (see [Resolvers](/react-blockkit/docs/guides/resolvers-and-mentions)) |
-| Empty collections (no rows, zero-total pie chart) | Safe labeled empty state |
+| Input                                                     | Behavior                                                                                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Unknown block `type`                                      | Labeled fallback node with `data-block-type`                                                            |
+| Unknown element or accessory inside a known block         | The block renders; the element becomes a labeled fallback                                               |
+| Unknown rich-text container or inline element             | Visible text/reference fallback inside the rich text                                                    |
+| Out-of-range presentation values (e.g. `header.level: 9`) | Clamped to the legal range                                                                              |
+| `image` with a `slack_file` ID                            | Alt-labeled placeholder — a file ID has no renderable URL                                               |
+| Unresolved mentions and custom emoji                      | ID or `:shortcode:` stays visible (see [Resolvers](/react-blockkit/docs/guides/resolvers-and-mentions)) |
+| Empty collections (no rows, zero-total pie chart)         | Safe labeled empty state                                                                                |
 
 ## What throws
 

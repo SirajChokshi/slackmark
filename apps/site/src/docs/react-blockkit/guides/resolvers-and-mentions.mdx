@@ -31,14 +31,14 @@ Returning `undefined` falls through to the default rendering for that mention.
 
 ## Available resolvers
 
-| Resolver | Signature | Resolves |
-| --- | --- | --- |
-| `user` | `(id: string) => ReactNode \| undefined` | `<@U…>` and rich-text `user` elements |
-| `channel` | `(id: string) => ReactNode \| undefined` | `<#C…>` and rich-text `channel` elements |
-| `usergroup` | `(id: string) => ReactNode \| undefined` | `<!subteam^S…>` and rich-text `usergroup` elements |
-| `team` | `(id: string) => ReactNode \| undefined` | Rich-text `team` elements |
-| `emoji` | `(name: string, unicode?: string) => ReactNode \| undefined` | `:shortcode:` tokens and rich-text `emoji` elements |
-| `date` | `(timestamp: number, format: string) => ReactNode \| undefined` | `<!date^…>` tokens and rich-text `date` elements |
+| Resolver    | Signature                                                       | Resolves                                            |
+| ----------- | --------------------------------------------------------------- | --------------------------------------------------- |
+| `user`      | `(id: string) => ReactNode \| undefined`                        | `<@U…>` and rich-text `user` elements               |
+| `channel`   | `(id: string) => ReactNode \| undefined`                        | `<#C…>` and rich-text `channel` elements            |
+| `usergroup` | `(id: string) => ReactNode \| undefined`                        | `<!subteam^S…>` and rich-text `usergroup` elements  |
+| `team`      | `(id: string) => ReactNode \| undefined`                        | Rich-text `team` elements                           |
+| `emoji`     | `(name: string, unicode?: string) => ReactNode \| undefined`    | `:shortcode:` tokens and rich-text `emoji` elements |
+| `date`      | `(timestamp: number, format: string) => ReactNode \| undefined` | `<!date^…>` tokens and rich-text `date` elements    |
 
 The renderer always supplies the mention sigil itself (`@` for users and
 groups, `#` for channels) — return just the name.
