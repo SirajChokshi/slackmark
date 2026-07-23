@@ -4,7 +4,7 @@ import { Copy01Icon, GithubIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { requireSitePackage, type SitePackageId } from "../lib/site-packages.js";
-import { siteContainerClass } from "./chrome.js";
+import { siteContainerClass, siteHeaderClass, siteHeaderFadeClass } from "./chrome.js";
 import { PackageSwitcher } from "./package-switcher.js";
 
 type SiteSection = "docs" | "playground";
@@ -43,7 +43,7 @@ export function SiteShell({
 
   return (
     <div className="min-h-screen bg-white text-ink">
-      <header className="py-3.5">
+      <header className={`relative ${siteHeaderClass}`}>
         <div className={`${siteContainerClass} flex items-center justify-between gap-4`}>
           <div className="flex min-w-0 items-center gap-5">
             <PackageSwitcher packageId={packageName} />
@@ -90,6 +90,7 @@ export function SiteShell({
             </a>
           </div>
         </div>
+        <div aria-hidden="true" className={siteHeaderFadeClass} />
       </header>
 
       {section === "playground" ? (

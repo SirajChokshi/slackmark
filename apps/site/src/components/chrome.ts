@@ -3,6 +3,21 @@
 /** Centered page gutters — header inner row and main content share this recipe. */
 export const siteContainerClass = "mx-auto w-full max-w-7xl px-5";
 
+/**
+ * Sticky site header shell: stays in document flow, pins to the viewport top,
+ * and keeps an opaque white row so scrolling content never bleeds through.
+ * z-40 sits above page content; package-switcher / select portals use z-[100].
+ */
+export const siteHeaderClass = "sticky top-0 z-40 bg-white py-3.5";
+
+/**
+ * Short white fade curtain below the header row (~36px). pointer-events-none so
+ * it never blocks clicks, focus, selection, or sidebar/anchor targets.
+ * Solid near the row → transparent — a mask, not a shadow or fog bank.
+ */
+export const siteHeaderFadeClass =
+  "pointer-events-none absolute inset-x-0 top-full h-9 bg-gradient-to-b from-white from-[12%] via-white/55 via-[55%] to-transparent";
+
 export const playgroundSectionClass =
   "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white pb-4 max-sm:pb-2";
 
