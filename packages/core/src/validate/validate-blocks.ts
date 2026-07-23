@@ -1,10 +1,4 @@
-import type {
-  Block,
-  RichTextBlock,
-  RichTextElement,
-  RichTextInline,
-  TableCell,
-} from "../blocks/types.js";
+import type { Block, RichTextBlock, RichTextElement, TableCell } from "../blocks/types.js";
 import {
   CHART_LABEL_MAX_CHARS,
   CHART_POINTS_MAX,
@@ -153,48 +147,23 @@ function validateBlock(
     case "markdown":
       counters.markdownChars += block.text.length;
       break;
-    case "table": {
+    case "table":
       if (block.rows.length > TABLE_MAX_ROWS) {
         issues.push({ path, message: "table rows > 100" });
       }
-      for (let r = 0; r < block.rows.length; r += 1) {
-        const row = block.rows[r];
-        if (row === undefined) continue;
-        if (row.length > TABLE_MAX_COLS) {
-          issues.push({ path, message: "table cols > 20" });
-        }
-        for (let c = 0; c < row.length; c += 1) {
-          const cell = row[c];
-          if (cell === undefined) continue;
-          counters.tableChars += cellCharCount(cell);
-          if (cell.type === "rich_text") {
-            validateRichTextBlock(cell, `${path}.rows[${String(r)}][${String(c)}]`, issues);
-          }
-        }
-      }
+      counters.tableChars += validateTableCells(block.rows, path, "table cols > 20", issues);
       break;
-    }
-    case "data_table": {
+    case "data_table":
       if (block.rows.length > DATA_TABLE_MAX_DATA_ROWS + 1) {
         issues.push({ path, message: "data_table rows > 201" });
       }
-      for (let r = 0; r < block.rows.length; r += 1) {
-        const row = block.rows[r];
-        if (row === undefined) continue;
-        if (row.length > TABLE_MAX_COLS) {
-          issues.push({ path, message: "data_table cols > 20" });
-        }
-        for (let c = 0; c < row.length; c += 1) {
-          const cell = row[c];
-          if (cell === undefined) continue;
-          counters.dataTableChars += cellCharCount(cell);
-          if (cell.type === "rich_text") {
-            validateRichTextBlock(cell, `${path}.rows[${String(r)}][${String(c)}]`, issues);
-          }
-        }
-      }
+      counters.dataTableChars += validateTableCells(
+        block.rows,
+        path,
+        "data_table cols > 20",
+        issues,
+      );
       break;
-    }
     case "data_visualization":
       counters.charts += 1;
       if (block.title.length > CHART_TITLE_MAX_CHARS) {
@@ -212,18 +181,11 @@ function validateBlock(
       if (block.rich_text_title !== undefined) {
         validateRichTextBlock(block.rich_text_title, `${path}.rich_text_title`, issues);
       }
-      // Recurse children through full per-block validation and cumulative counters.
-      // Typed ContainerChildBlock excludes charts/nested containers, but hand-crafted
-      // payloads can still smuggle them past the type system — validate at runtime.
-      block.child_blocks.forEach((child, i) => {
-        validateBlock(
-          child as Block,
-          `${path}.child_blocks[${String(i)}]`,
-          issues,
-          counters,
-          depth + 1,
-        );
-      });
+      // Typed ContainerChildBlock excludes charts/nested containers; hand-crafted
+      // payloads can still smuggle them — recurse so counters and per-block checks apply.
+      for (const [i, child] of block.child_blocks.entries()) {
+        validateBlock(child, `${path}.child_blocks[${String(i)}]`, issues, counters, depth + 1);
+      }
       break;
     case "divider":
       break;
@@ -243,14 +205,13 @@ function validateRichTextBlock(
   path: string,
   issues: ValidationIssue[],
 ): void {
-  // Slack rejects empty rich_text.elements with invalid_blocks.
   if (block.elements.length === 0) {
     issues.push({ path, message: "rich_text elements empty" });
     return;
   }
-  block.elements.forEach((element, i) => {
+  for (const [i, element] of block.elements.entries()) {
     validateRichTextElement(element, `${path}.elements[${String(i)}]`, issues);
-  });
+  }
 }
 
 function validateRichTextElement(
@@ -266,21 +227,23 @@ function validateRichTextElement(
         issues.push({ path, message: `${element.type} elements empty` });
         return;
       }
-      validateRichTextInlines(element.elements, path, issues);
+      for (const [i, inline] of element.elements.entries()) {
+        if (inline.type === "link" && !isValidRichTextLinkUrl(inline.url)) {
+          issues.push({
+            path: `${path}.elements[${String(i)}]`,
+            message: "invalid rich text link URL",
+          });
+        }
+      }
       break;
     case "rich_text_list":
       if (element.elements.length === 0) {
         issues.push({ path, message: "rich_text_list elements empty" });
         return;
       }
-      element.elements.forEach((section, i) => {
-        const sectionPath = `${path}.elements[${String(i)}]`;
-        if (section.elements.length === 0) {
-          issues.push({ path: sectionPath, message: "rich_text_section elements empty" });
-          return;
-        }
-        validateRichTextInlines(section.elements, sectionPath, issues);
-      });
+      for (const [i, section] of element.elements.entries()) {
+        validateRichTextElement(section, `${path}.elements[${String(i)}]`, issues);
+      }
       break;
     default: {
       const exhaustive: never = element;
@@ -290,22 +253,26 @@ function validateRichTextElement(
   }
 }
 
-function validateRichTextInlines(
-  elements: ReadonlyArray<RichTextInline>,
+/** Count cell chars and validate any rich_text cells (links / empty elements). */
+function validateTableCells(
+  rows: ReadonlyArray<ReadonlyArray<TableCell>>,
   path: string,
+  colsMessage: string,
   issues: ValidationIssue[],
-): void {
-  elements.forEach((inline, i) => {
-    if (inline.type !== "link") {
-      return;
+): number {
+  let chars = 0;
+  for (const [r, row] of rows.entries()) {
+    if (row.length > TABLE_MAX_COLS) {
+      issues.push({ path, message: colsMessage });
     }
-    if (!isValidRichTextLinkUrl(inline.url)) {
-      issues.push({
-        path: `${path}.elements[${String(i)}]`,
-        message: "invalid rich text link URL",
-      });
+    for (const [c, cell] of row.entries()) {
+      chars += cellCharCount(cell);
+      if (cell.type === "rich_text") {
+        validateRichTextBlock(cell, `${path}.rows[${String(r)}][${String(c)}]`, issues);
+      }
     }
-  });
+  }
+  return chars;
 }
 
 /**
