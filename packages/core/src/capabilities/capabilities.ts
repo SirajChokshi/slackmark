@@ -5,7 +5,6 @@
 import { ConfigurationError } from "../errors.js";
 
 export interface CapabilityFlags {
-  readonly richText: boolean;
   readonly markdownBlock: boolean;
   readonly tableBlock: boolean;
   readonly preformattedLanguage: boolean;
@@ -30,7 +29,6 @@ export const CapabilityPresetName = {
 export type CapabilityPresetName = (typeof CapabilityPresetName)[keyof typeof CapabilityPresetName];
 
 const ALL_OFF: CapabilityFlags = {
-  richText: false,
   markdownBlock: false,
   tableBlock: false,
   preformattedLanguage: false,
@@ -40,10 +38,8 @@ const ALL_OFF: CapabilityFlags = {
   containerBlock: false,
 };
 
-const CONSERVATIVE: CapabilityFlags = {
-  ...ALL_OFF,
-  richText: true,
-};
+/** Baseline rich_text path only — every optional Slack capability off. */
+const CONSERVATIVE: CapabilityFlags = { ...ALL_OFF };
 
 const P_2025_02: CapabilityFlags = {
   ...CONSERVATIVE,
@@ -135,7 +131,6 @@ function isPresetName(value: string): value is CapabilityPresetName {
 
 function isFullFlags(value: CapabilityFlags | CapabilityFlagsPartial): value is CapabilityFlags {
   return (
-    typeof value.richText === "boolean" &&
     typeof value.markdownBlock === "boolean" &&
     typeof value.tableBlock === "boolean" &&
     typeof value.preformattedLanguage === "boolean" &&

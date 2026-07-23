@@ -28,5 +28,8 @@ imports are unsupported.
 | `slackmark/renderers` | `KrokiRenderer`, `MermaidInkRenderer`, `CodeCogsRenderer`, `QuickChartRenderer` |
 | `slackmark/slack`     | `FetchSlackUploader`                                                            |
 
+Conversion consults `config.renderers` only for mermaid fences that do not
+become native charts. Math and non-mermaid diagram fences never call this seam.
+
 Fuller detail lives in the package
 [README on GitHub](https://github.com/SirajChokshi/slackmark/tree/main/packages/core).
