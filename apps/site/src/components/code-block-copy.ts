@@ -31,8 +31,8 @@ export function copyButtonLabel(feedback: CopyFeedback): string {
     case "failed":
       return "Copy failed";
     default: {
-      const _exhaustive: never = feedback;
-      return _exhaustive;
+      const exhaustive: never = feedback;
+      return exhaustive;
     }
   }
 }

@@ -37,8 +37,8 @@ function buttonClass(feedback: CopyFeedback): string {
     case "idle":
       return buttonIdleClass;
     default: {
-      const _exhaustive: never = feedback;
-      return _exhaustive;
+      const exhaustive: never = feedback;
+      return exhaustive;
     }
   }
 }
