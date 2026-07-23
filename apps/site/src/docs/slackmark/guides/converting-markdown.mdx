@@ -1,0 +1,54 @@
+---
+title: Converting markdown
+order: 10
+description: Capability profiles, renderers, and degradations in slackmark.
+---
+
+# Converting markdown
+
+## Capability profiles
+
+| Preset             | Flags                                   |
+| ------------------ | --------------------------------------- |
+| `latest` (default) | all                                     |
+| `conservative`     | `richText` only                         |
+| `2025-02`          | + `markdownBlock`                       |
+| `2025-08`          | + `tableBlock`                          |
+| `2026-03`          | + `preformattedLanguage`, `headerLevel` |
+| `2026-05`          | + `dataTable`                           |
+| `2026-06`          | + `dataVisualization`, `containerBlock` |
+
+Pass a preset name, a flags object, and/or `capabilityOverrides`.
+
+## Renderers
+
+No renderer or uploader is enabled by default, so default conversion performs no
+network I/O. Import first-party URL adapters from the dedicated subpath:
+
+```ts
+import { createConverter } from "slackmark";
+import {
+  CodeCogsRenderer,
+  KrokiRenderer,
+  MermaidInkRenderer,
+  QuickChartRenderer,
+} from "slackmark/renderers";
+
+const converter = createConverter({
+  renderers: [new KrokiRenderer()],
+});
+```
+
+Bytes-producing renderers need a `SlackUploader` (for example
+`FetchSlackUploader` from `slackmark/slack`).
+
+## Degradations
+
+Fallbacks are never silent. Every truncation, omission, or substitution emits a
+structured `Degradation` on the result. Message budgets (50 blocks, plus
+table/markdown/chart caps) are enforced during assembly.
+
+## Optional remark plugins
+
+`remark-math` and `remark-frontmatter` are dependencies; enable with
+`enableMath` / `enableFrontmatter`.

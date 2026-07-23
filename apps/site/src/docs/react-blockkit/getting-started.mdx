@@ -1,0 +1,56 @@
+---
+title: Getting started
+order: 1
+description: Install react-blockkit and render Slack Block Kit JSON in React.
+---
+
+# Getting started
+
+React components that render Slack Block Kit JSON as Slack does. The package
+accepts any Block Kit payload — it is not coupled to a Markdown source.
+
+## Install
+
+```bash
+pnpm add react-blockkit react react-dom
+```
+
+Import the precompiled stylesheet once in your application:
+
+```tsx
+import "react-blockkit/styles.css";
+```
+
+Consumers do not need a StyleX plugin.
+
+## Render a message
+
+```tsx
+import { BlockKit, type BlockKitData } from "react-blockkit";
+
+const data = {
+  blocks: [
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: "A message with *bold text* and <https://slack.com|a link>.",
+      },
+    },
+  ],
+} satisfies BlockKitData;
+
+export function Preview() {
+  return <BlockKit data={data} />;
+}
+```
+
+`data` may also be a JSON string — it is parsed before blocks render.
+
+## Next
+
+- Open the [playground](/react-blockkit) to try live examples.
+- Read [Rendering messages](/react-blockkit/docs/guides/rendering-messages) for
+  themes, surfaces, and composition.
+- See the [API reference](/react-blockkit/docs/reference/api) for validators and
+  exports.

@@ -1,14 +1,15 @@
 import type { ReactElement } from "react";
-import { DocsPage } from "../../components/docs-page.js";
-import { SiteShell } from "../../components/site-shell.js";
+import { Redirect } from "../../components/redirect.js";
+import { getFirstDocsPage } from "../../lib/docs.js";
 
-export default async function ReactBlockkitDocsPage(): Promise<ReactElement> {
+export default async function ReactBlockkitDocsIndexPage(): Promise<ReactElement> {
+  const first = getFirstDocsPage("react-blockkit");
+  const href = `/react-blockkit/docs/${first.slug}`;
+
   return (
     <>
       <title>Docs · react-blockkit</title>
-      <SiteShell packageName="react-blockkit" section="docs">
-        <DocsPage packageName="react-blockkit" />
-      </SiteShell>
+      <Redirect href={href} />
     </>
   );
 }

@@ -1,0 +1,50 @@
+---
+title: Getting started
+order: 1
+description: Install slackmark and convert SlackMark Markdown to Block Kit JSON.
+---
+
+# Getting started
+
+SlackMark is the Markdown dialect this compiler understands: CommonMark → GFM →
+**SlackMark**. It adds Mermaid charts, math, admonitions, task lists, and
+mentions to GFM, then compiles the result to Slack Block Kit JSON.
+
+## Install
+
+```bash
+pnpm add slackmark
+```
+
+## Convert Markdown
+
+```ts
+import { convert } from "slackmark";
+
+const { blocks, text, degradations } = await convert("# Hello **Slack**");
+```
+
+Result shape: `{ blocks, text, degradations }` — total on user markdown (never
+throws).
+
+## Advanced wiring
+
+Inject fakes or custom adapters through the composition root:
+
+```ts
+import { createConverter } from "slackmark";
+
+const converter = createConverter({
+  capabilities: "2026-03",
+  renderers: [myRenderer],
+  uploader: myUploader,
+});
+const result = await converter.convert(markdown);
+```
+
+## Next
+
+- Open the [playground](/slackmark) to try live examples.
+- Read [Converting markdown](/slackmark/docs/guides/converting-markdown) for
+  profiles, renderers, and budgets.
+- See the [API reference](/slackmark/docs/reference/api) for exports.

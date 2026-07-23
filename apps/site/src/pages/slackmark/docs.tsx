@@ -1,14 +1,15 @@
 import type { ReactElement } from "react";
-import { DocsPage } from "../../components/docs-page.js";
-import { SiteShell } from "../../components/site-shell.js";
+import { Redirect } from "../../components/redirect.js";
+import { getFirstDocsPage } from "../../lib/docs.js";
 
-export default async function SlackmarkDocsPage(): Promise<ReactElement> {
+export default async function SlackmarkDocsIndexPage(): Promise<ReactElement> {
+  const first = getFirstDocsPage("slackmark");
+  const href = `/slackmark/docs/${first.slug}`;
+
   return (
     <>
       <title>Docs · slackmark</title>
-      <SiteShell packageName="slackmark" section="docs">
-        <DocsPage packageName="slackmark" />
-      </SiteShell>
+      <Redirect href={href} />
     </>
   );
 }

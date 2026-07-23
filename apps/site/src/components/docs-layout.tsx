@@ -1,0 +1,78 @@
+import type { ReactElement, ReactNode } from "react";
+import { getDocsNav } from "../lib/docs.js";
+import type { SitePackageId } from "../lib/site-packages.js";
+
+export interface DocsLayoutProps {
+  readonly packageId: SitePackageId;
+  readonly activeSlug: string;
+  readonly children: ReactNode;
+}
+
+function navLinkClass(active: boolean): string {
+  return active
+    ? "block rounded-md bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-ink"
+    : "block rounded-md px-2.5 py-1.5 text-[13px] font-medium text-muted hover:bg-panel/70 hover:text-ink";
+}
+
+function DocsNavList({
+  packageId,
+  activeSlug,
+}: {
+  readonly packageId: SitePackageId;
+  readonly activeSlug: string;
+}): ReactElement {
+  const sections = getDocsNav(packageId);
+
+  return (
+    <nav aria-label="Documentation" className="flex flex-col gap-5">
+      {sections.map((section) => (
+        <div key={section.id}>
+          {section.title !== undefined ? (
+            <p className="m-0 mb-1.5 px-2.5 text-[12px] font-medium text-muted">{section.title}</p>
+          ) : null}
+          <ul className="m-0 grid list-none gap-0.5 p-0">
+            {section.pages.map((page) => {
+              const active = page.slug === activeSlug;
+              return (
+                <li key={page.slug} className="m-0 p-0">
+                  <a
+                    aria-current={active ? "page" : undefined}
+                    className={navLinkClass(active)}
+                    href={page.href}
+                  >
+                    {page.title}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps): ReactElement {
+  return (
+    <div className="grid gap-8 py-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-10">
+      <aside className="md:sticky md:top-6 md:self-start">
+        <details className="group md:hidden">
+          <summary className="cursor-pointer list-none text-[13px] font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-1.5">
+              On this package
+              <span className="text-muted group-open:hidden">▾</span>
+              <span className="hidden text-muted group-open:inline">▴</span>
+            </span>
+          </summary>
+          <div className="mt-3 border-t border-soft pt-3">
+            <DocsNavList activeSlug={activeSlug} packageId={packageId} />
+          </div>
+        </details>
+        <div className="hidden md:block">
+          <DocsNavList activeSlug={activeSlug} packageId={packageId} />
+        </div>
+      </aside>
+      <article className="min-w-0 max-w-2xl">{children}</article>
+    </div>
+  );
+}
