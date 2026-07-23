@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { requireSitePackage, type SitePackageId } from "../lib/site-packages.js";
 import { PackageSwitcher } from "./package-switcher.js";
 
-export type SiteSection = "docs" | "playground";
+type SiteSection = "docs" | "playground";
 
 export interface SiteShellProps {
   readonly children: ReactNode;

@@ -122,7 +122,9 @@ export function Playground(): ReactElement {
                 />
               </div>
             </Suspense>
-            {parseResult.ok ? (
+            {source !== deferredSource ? (
+              <p className={editorHelpClass}>Validating…</p>
+            ) : parseResult.ok ? (
               <p className={editorHelpClass}>
                 Strictly validated against the current Block Kit surface.
               </p>

@@ -6,7 +6,7 @@ import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import type { ReactElement } from "react";
 
-export type ViewToggleValue = "preview" | "json";
+type ViewToggleValue = "preview" | "json";
 
 export interface ViewToggleProps {
   readonly onValueChange: (value: ViewToggleValue) => void;

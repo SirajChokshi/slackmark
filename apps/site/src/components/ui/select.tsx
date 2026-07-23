@@ -5,7 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import type { ReactElement } from "react";
 
-export interface SelectOption {
+interface SelectOption {
   readonly label: string;
   readonly value: string;
 }

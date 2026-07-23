@@ -3,7 +3,7 @@
 export const playgroundSectionClass =
   "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2";
 
-export const panelClass =
+const panelClass =
   "min-w-0 overflow-hidden rounded-[20px] border border-line bg-white max-md:rounded-[14px]";
 
 /** One card wrapping editor + preview; panes split by a hairline divider. */
