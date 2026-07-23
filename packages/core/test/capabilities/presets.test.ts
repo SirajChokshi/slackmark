@@ -11,12 +11,9 @@ describe("capability presets", () => {
     expect(Object.values(flags).every(Boolean)).toBe(true);
   });
 
-  it("conservative is richText-only", () => {
+  it("conservative leaves every capability flag off", () => {
     const flags = CAPABILITY_PRESETS.conservative;
-    expect(flags.richText).toBe(true);
-    expect(flags.markdownBlock).toBe(false);
-    expect(flags.tableBlock).toBe(false);
-    expect(flags.dataVisualization).toBe(false);
+    expect(Object.values(flags).every((v) => v === false)).toBe(true);
   });
 
   it("dated presets are cumulative", () => {
@@ -30,9 +27,9 @@ describe("capability presets", () => {
 
   it("overrides work with presets", () => {
     const flags = resolveCapabilities("conservative", { markdownBlock: true });
-    expect(flags.richText).toBe(true);
     expect(flags.markdownBlock).toBe(true);
     expect(flags.tableBlock).toBe(false);
+    expect(flags.dataVisualization).toBe(false);
   });
 
   it("unknown preset names throw ConfigurationError instead of resolving to latest", () => {

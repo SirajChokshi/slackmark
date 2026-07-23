@@ -279,7 +279,7 @@ export function emitPhrasing(
           nodeType: "inlineMath",
           from: "inlineMath",
           to: "style.code",
-          reason: "Math rendering not configured; emitted as inline code",
+          reason: "Math is emitted as preformatted/code text",
           path: ctx.path,
         });
         break;
