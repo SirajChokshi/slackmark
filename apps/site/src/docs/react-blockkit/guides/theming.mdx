@@ -12,7 +12,11 @@ The renderer ships two themes, styled to match Slack's light and dark
 appearances. Switch with the `theme` prop:
 
 ```tsx
-<BlockKit data={data} theme="dark" />
+import { BlockKit, type BlockKitInput } from "react-blockkit";
+
+export function Preview({ data }: { data: BlockKitInput }) {
+  return <BlockKit data={data} theme="dark" />;
+}
 ```
 
 `theme` is `"light"` (default) or `"dark"`. The theme controls every color in
@@ -71,7 +75,11 @@ use it for sizing and placement (width, margin) rather than restyling block
 internals:
 
 ```tsx
-<BlockKit className="message-preview" data={data} />
+import { BlockKit, type BlockKitInput } from "react-blockkit";
+
+export function Preview({ data }: { data: BlockKitInput }) {
+  return <BlockKit className="message-preview" data={data} />;
+}
 ```
 
 The root also carries stable data attributes for targeting from CSS or tests:

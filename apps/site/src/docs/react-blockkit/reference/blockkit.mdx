@@ -17,11 +17,16 @@ Renders a full payload: parses string input, applies the theme, provides
 context, and dispatches every block.
 
 ```tsx
-import { BlockKit } from "react-blockkit";
+import { BlockKit, type BlockKitAction, type BlockKitInput } from "react-blockkit";
 
-<BlockKit data={payload} theme="dark" onAction={handleAction} />;
+export function handleAction(action: BlockKitAction) {
+  console.log(action);
+}
+
+export function Preview({ payload }: { payload: BlockKitInput }) {
+  return <BlockKit data={payload} theme="dark" onAction={handleAction} />;
+}
 ```
-
 | Prop         | Type                               | Default                     | Description                                                                                                          |
 | ------------ | ---------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `data`       | `BlockKitInput`                    | required                    | Payload object, block array, or JSON string                                                                          |
@@ -59,11 +64,10 @@ Every block type has a standalone component. All of them share one props
 shape:
 
 ```ts
-interface BlockComponentProps<TBlock> {
-  readonly block: TBlock;
-  readonly className?: string;
-  readonly path?: string; // JSON path used in fallback/diagnostic output
-}
+import type { BlockComponentProps, SectionBlockData } from "react-blockkit";
+
+// block, optional className, optional path (JSON path for fallback output)
+export type SectionProps = BlockComponentProps<SectionBlockData>;
 ```
 
 | Component                | Renders                                                                         |

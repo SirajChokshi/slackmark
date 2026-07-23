@@ -15,6 +15,9 @@ React, so they work in Node scripts, tests, and server code:
 ```ts
 import { assertBlockKitData, parseBlockKitData } from "react-blockkit";
 
+const unknownPayload: unknown = { blocks: [] };
+const json = '{"blocks":[]}';
+
 assertBlockKitData(unknownPayload, "message");
 const typed = parseBlockKitData(json, "message");
 ```
@@ -58,7 +61,9 @@ Every validation failure — and the renderer's own malformed-JSON case —
 throws this error class:
 
 ```ts
-import { BlockKitInvariantError } from "react-blockkit";
+import { BlockKitInvariantError, parseBlockKitData } from "react-blockkit";
+
+const payload = { blocks: [] };
 
 try {
   parseBlockKitData(payload, "modal");

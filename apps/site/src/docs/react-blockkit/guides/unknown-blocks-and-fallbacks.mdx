@@ -69,6 +69,7 @@ the validators before rendering:
 ```ts
 import { parseBlockKitData } from "react-blockkit";
 
+const json = '{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"hi"}}]}';
 const typed = parseBlockKitData(json, "message");
 ```
 

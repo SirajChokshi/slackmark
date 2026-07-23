@@ -25,7 +25,13 @@ A JSON string is parsed before rendering; malformed JSON throws
 safe to point directly at editor output:
 
 ```tsx
-<BlockKit data={jsonFromEditor} />
+import { BlockKit } from "react-blockkit";
+
+const jsonFromEditor = '{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"hi"}}]}';
+
+export function Preview() {
+  return <BlockKit data={jsonFromEditor} />;
+}
 ```
 
 Once the input is block-shaped, rendering is total: every entry produces
@@ -69,7 +75,11 @@ Blocks render in payload order with Slack's spacing rhythm:
 Slack renders blocks in three surfaces. Pass the one you are previewing:
 
 ```tsx
-<BlockKit data={data} surface="modal" />
+import { BlockKit, type BlockKitInput } from "react-blockkit";
+
+export function Preview({ data }: { data: BlockKitInput }) {
+  return <BlockKit data={data} surface="modal" />;
+}
 ```
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never

@@ -13,14 +13,18 @@ buttons, and inputs — report user interaction through a single `onAction`
 callback:
 
 ```tsx
-import { BlockKit, type BlockKitAction } from "react-blockkit";
+import { BlockKit, type BlockKitAction, type BlockKitInput } from "react-blockkit";
 
-<BlockKit
-  data={data}
-  onAction={(action: BlockKitAction) => {
-    console.log(action.actionId, action.value);
-  }}
-/>;
+export function Preview({ data }: { data: BlockKitInput }) {
+  return (
+    <BlockKit
+      data={data}
+      onAction={(action: BlockKitAction) => {
+        console.log(action.actionId, action.value);
+      }}
+    />
+  );
+}
 ```
 
 `BlockKitAction` is react-blockkit's own local event shape — it is not the
@@ -105,9 +109,22 @@ When rendering blocks individually, put `onAction` on `BlockKitProvider` —
 the same context `<BlockKit />` uses internally:
 
 ```tsx
-import { ActionsBlock, BlockKitProvider } from "react-blockkit";
+import {
+  ActionsBlock,
+  BlockKitProvider,
+  type ActionsBlockData,
+  type BlockKitAction,
+} from "react-blockkit";
 
-<BlockKitProvider onAction={(action) => record(action)}>
-  <ActionsBlock block={actionsBlock} />
-</BlockKitProvider>;
+export function record(action: BlockKitAction) {
+  console.log(action);
+}
+
+export function Preview({ actionsBlock }: { actionsBlock: ActionsBlockData }) {
+  return (
+    <BlockKitProvider onAction={record}>
+      <ActionsBlock block={actionsBlock} />
+    </BlockKitProvider>
+  );
+}
 ```

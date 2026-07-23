@@ -15,14 +15,24 @@ label). The `resolvers` prop maps IDs to display values without changing the
 payload:
 
 ```tsx
-<BlockKit
-  data={data}
-  resolvers={{
-    user: (id) => users[id],
-    channel: (id) => channels[id],
-    usergroup: (id) => groups[id],
-  }}
-/>
+import { BlockKit, type BlockKitInput } from "react-blockkit";
+
+const users: Record<string, string> = { U024BE7LH: "Maya Ito" };
+const channels: Record<string, string> = { C024BE91L: "release-train" };
+const groups: Record<string, string> = { S0614TZR7: "on-call" };
+
+export function Preview({ data }: { data: BlockKitInput }) {
+  return (
+    <BlockKit
+      data={data}
+      resolvers={{
+        user: (id) => users[id],
+        channel: (id) => channels[id],
+        usergroup: (id) => groups[id],
+      }}
+    />
+  );
+}
 ```
 
 Resolvers apply to mentions in both mrkdwn text and `rich_text` blocks, and
