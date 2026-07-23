@@ -36,7 +36,6 @@ style degraded content:
 
 ```tsx
 document.querySelectorAll("[data-unhandled-block]");
-// → every block that rendered as a fallback
 ```
 
 Fallbacks below the block level carry their own attributes:
@@ -64,14 +63,12 @@ guarantee starts once the input is valid JSON.
 
 ## When you want strictness
 
-Tolerant rendering answers "show me whatever this payload is". When you need
-the opposite — "would Slack accept this payload?" — run the explicit
-validators before rendering:
+Tolerant rendering shows the payload as-is. For Slack acceptance checks, run
+the validators before rendering:
 
 ```ts
 import { parseBlockKitData } from "react-blockkit";
 
-// Throws BlockKitInvariantError with a code and JSON path on any violation.
 const typed = parseBlockKitData(json, "message");
 ```
 

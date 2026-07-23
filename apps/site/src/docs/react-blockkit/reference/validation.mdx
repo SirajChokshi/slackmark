@@ -15,10 +15,7 @@ React, so they work in Node scripts, tests, and server code:
 ```ts
 import { assertBlockKitData, parseBlockKitData } from "react-blockkit";
 
-// Validate any unknown value in place (type assertion).
 assertBlockKitData(unknownPayload, "message");
-
-// Parse a JSON string (or validate a block-shaped value), returning it typed.
 const typed = parseBlockKitData(json, "message");
 ```
 

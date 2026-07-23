@@ -9,13 +9,7 @@ import {
   type BlockKitTheme,
 } from "react-blockkit";
 
-/**
- * Inline live example for the react-blockkit docs: renders a payload with the
- * real <BlockKit /> component and tucks the source JSON behind a disclosure.
- * Demo directories stand in for a workspace API on the resolvers page —
- * functions cannot cross the server/client boundary, so the lookup tables
- * live here and are switched on with `withResolvers`.
- */
+/** Docs live example — demo resolvers live here because functions cannot cross the RSC boundary. */
 
 const DEMO_USERS: Readonly<Record<string, string>> = {
   U024BE7LH: "Maya Ito",
