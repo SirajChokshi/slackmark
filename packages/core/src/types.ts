@@ -81,7 +81,9 @@ export type UrlImage = {
 export type RenderedImage = UrlImage | BytesImage;
 
 /**
- * Pluggable image renderer for mermaid/math/diagram fences (phase-2 adapters).
+ * Pluggable image renderer. Conversion consults `config.renderers` only for
+ * mermaid fences that do not become native charts; math and non-mermaid
+ * diagram fences never call this seam.
  */
 export interface ImageRenderer {
   canRender(req: RenderRequest): boolean;

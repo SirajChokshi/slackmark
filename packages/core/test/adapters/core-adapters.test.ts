@@ -471,6 +471,22 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
         (d) => d.nodeType === "math" && d.reason.includes("preformattedLanguage"),
       ),
     ).toBe(true);
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "math" && d.reason === "Math is emitted as preformatted/code text",
+      ),
+    ).toBe(true);
+  });
+
+  it("emits inline math as code text with an honest degradation reason", async () => {
+    const result = await convert("Area: $x^2$", { enableMath: true });
+    validateBlocks(result.blocks);
+    expect(
+      result.degradations.some(
+        (d) =>
+          d.nodeType === "inlineMath" && d.reason === "Math is emitted as preformatted/code text",
+      ),
+    ).toBe(true);
   });
 
   it("uses anchor label text for inline HTML links", async () => {

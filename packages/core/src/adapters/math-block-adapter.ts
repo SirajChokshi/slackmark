@@ -7,7 +7,7 @@ import { preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 /**
- * Display math → preformatted TeX (renderer path is phase 2).
+ * Display math → preformatted TeX (`config.renderers` is not consulted).
  */
 export class MathBlockAdapter implements NodeAdapter {
   match(node: RootContent, _ctx: ConversionContext): boolean {
@@ -46,7 +46,7 @@ function preformattedMath(value: string, withLang: boolean, ctx: ConversionConte
     nodeType: "math",
     from: "math",
     to: "rich_text_preformatted",
-    reason: "No math renderer configured; emitting TeX source",
+    reason: "Math is emitted as preformatted/code text",
     path: ctx.path,
   });
   return preformattedRichText(value, withLang ? "latex" : undefined);
