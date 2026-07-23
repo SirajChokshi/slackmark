@@ -25,7 +25,15 @@ const { blocks, text, degradations } = await convert("# Hello **Slack**");
 ```
 
 Result shape: `{ blocks, text, degradations }` — total on user markdown (never
-throws).
+throws). A typical success payload looks like:
+
+```json
+{
+  "blocks": [{ "type": "section", "text": { "type": "mrkdwn", "text": "*Hello*" } }],
+  "text": "Hello",
+  "degradations": []
+}
+```
 
 ## Advanced wiring
 

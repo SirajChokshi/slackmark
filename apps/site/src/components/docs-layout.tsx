@@ -72,7 +72,7 @@ export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps)
           <DocsNavList activeSlug={activeSlug} packageId={packageId} />
         </div>
       </aside>
-      <article className="min-w-0 max-w-2xl">{children}</article>
+      <article className="docs-mdx min-w-0 max-w-2xl">{children}</article>
     </div>
   );
 }

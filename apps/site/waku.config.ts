@@ -4,6 +4,7 @@ import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
 import remarkMdxFrontmatter from "remark-mdx-frontmatter";
 import { defineConfig } from "waku/config";
+import { rehypeDocsShiki } from "./mdx-rehype-shiki.js";
 
 export default defineConfig({
   vite: {
@@ -13,6 +14,7 @@ export default defineConfig({
         ...mdx({
           jsxImportSource: "react",
           remarkPlugins: [remarkGfm, remarkFrontmatter, remarkMdxFrontmatter],
+          rehypePlugins: [rehypeDocsShiki],
         }),
       },
       tailwindcss(),
