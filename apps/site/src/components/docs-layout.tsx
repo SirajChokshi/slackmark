@@ -72,7 +72,10 @@ export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps)
           <DocsNavList activeSlug={activeSlug} packageId={packageId} />
         </div>
       </aside>
-      <article className="docs-mdx min-w-0 max-w-2xl">{children}</article>
+      {/* Scroll buffer so the last block can sit near mid-viewport. */}
+      <article className="docs-mdx min-w-0 max-w-2xl pb-[max(5rem,30svh)] md:pb-[max(8rem,45svh)]">
+        {children}
+      </article>
     </div>
   );
 }
