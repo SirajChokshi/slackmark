@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
-import { Playground } from "../components/playground.js";
+import { Redirect } from "../components/redirect.js";
 
 export default async function HomePage(): Promise<ReactElement> {
   return (
     <>
-      <title>Block Kit React Playground</title>
-      <Playground />
+      <title>react-blockkit</title>
+      <Redirect href="/react-blockkit" />
     </>
   );
 }

@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: "Fredoka", "Avenir Next Rounded", "Segoe UI Rounded", sans-serif;
+  --font-mono: "SFMono-Regular", ui-monospace, Consolas, "Liberation Mono", monospace;
+  --color-ink: #1d1c1d;
+  --color-muted: #5e5d60;
+  --color-line: #d6d6db;
+  --color-soft: #e9e9ec;
+  --color-panel: #f6f6f7;
+  --color-slack-blue: #36c5f0;
+  --color-slack-green: #2eb67d;
+  --color-slack-yellow: #ecb22e;
+  --color-slack-pink: #e01e5a;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply m-0 min-h-full bg-white font-sans text-ink antialiased;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    @apply min-h-full;
+  }
+
+  button {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-slack-blue) 70%, white);
+    outline-offset: 2px;
+  }
+}
+
+/* CodeMirror internals — fill the flex editor pane, not a fixed vh/px height */
+.editor-panel .editor-host,
+.editor-panel .editor-host .cm-theme-light,
+.editor-panel .editor-host .cm-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.editor-panel .cm-editor {
+  background: white;
+  color: #242326;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.editor-panel .cm-scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  line-height: 1.62;
+}
+
+.editor-panel .cm-gutters {
+  border-right: 1px solid var(--color-soft);
+  background: #fafafa;
+  color: #99989d;
+}
+
+.editor-panel .cm-activeLine,
+.editor-panel .cm-activeLineGutter {
+  background: #f6f3f7;
+}
+
+.editor-panel .cm-focused {
+  outline: none;
+}
+
+/* Visual harness only — playground iframe mounts its own Block Kit + chrome CSS */
+.visual-suite {
+  display: grid;
+  gap: 32px;
+  justify-content: start;
+  min-height: 100vh;
+  padding: 32px;
+  background: #888b91;
+}
+
+.visual-fixture {
+  width: var(--fixture-width, 580px);
+  min-height: 1px;
+  overflow: hidden;
+}
+
+.visual-fixture > [data-block-kit-root] {
+  width: var(--fixture-width, 580px);
+}

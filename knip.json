@@ -14,8 +14,13 @@
       "entry": ["test/**/*.{ts,tsx}"],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
     },
-    "apps/demo": {
-      "entry": ["src/pages/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"],
+    "apps/site": {
+      "entry": [
+        "src/pages/**/*.{ts,tsx}",
+        "test/**/*.{ts,tsx}",
+        "waku.config.ts",
+        "src/styles.css"
+      ],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
     }
   }

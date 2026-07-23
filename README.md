@@ -13,7 +13,7 @@ Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs by 
 | --- | --- | --- | --- |
 | SlackMark | [`packages/core`](./packages/core) | `slackmark` | Compile slackmark (e.g. LLM outputs) to Slack Block Kit |
 | React Block Kit renderer | [`packages/react-renderer`](./packages/react-renderer) | `react-blockkit` | Render any Block Kit JSON in React |
-| Static demo | [`apps/demo`](./apps/demo) | private | Exercise both packages independently and together |
+| Static site | [`apps/site`](./apps/site) | private | Exercise both packages independently and together |
 
 ## Scripts
 
@@ -61,8 +61,8 @@ conversion relies on).
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion and
 [`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for
-preview rendering. The Waku demo is documented in
-[`apps/demo/README.md`](./apps/demo/README.md). Lint rule mapping:
+preview rendering. The Waku site is documented in
+[`apps/site/README.md`](./apps/site/README.md). Lint rule mapping:
 [`docs/linting.md`](./docs/linting.md).
 
 ## License
