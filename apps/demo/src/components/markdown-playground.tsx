@@ -59,11 +59,12 @@ export function MarkdownPlayground(): ReactElement {
     // Debounce keystrokes; cancelled ignores stale results after a newer edit.
     let cancelled = false;
     const timer = setTimeout(() => {
-      void converter.convert(source).then((result) => {
+      void (async () => {
+        const result = await converter.convert(source);
         if (!cancelled) {
           setConverted(result);
         }
-      });
+      })();
     }, CONVERT_DEBOUNCE_MS);
     return () => {
       cancelled = true;

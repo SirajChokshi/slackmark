@@ -117,9 +117,10 @@ export function SiteShell({
                   : "grid w-[42px] shrink-0 cursor-pointer place-items-center border-0 border-l border-soft bg-transparent text-muted hover:bg-[#eeedf0] hover:text-ink"
               }
               onClick={() => {
-                void navigator.clipboard.writeText(meta.installCommand).then(() => {
+                void (async () => {
+                  await navigator.clipboard.writeText(meta.installCommand);
                   setCopied(true);
-                });
+                })();
               }}
               type="button"
             >
