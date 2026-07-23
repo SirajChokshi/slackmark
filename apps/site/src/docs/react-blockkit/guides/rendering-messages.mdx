@@ -1,0 +1,76 @@
+---
+title: Rendering messages
+order: 10
+description: Themes, surfaces, composition, and resolvers for react-blockkit.
+---
+
+# Rendering messages
+
+## Themes and surfaces
+
+```tsx
+<BlockKit data={data} theme="dark" surface="message" />
+```
+
+- `theme`: `light` or `dark`
+- `surface`: `message`, `modal`, or `home`
+
+Rendering does not reject payloads based on the selected surface. Pass the same
+surface to `assertBlockKitData` or `parseBlockKitData` when strict compatibility
+checks are required.
+
+## Compose individual blocks
+
+Every layout block and core element is exported independently:
+
+```tsx
+import {
+  BlockKitProvider,
+  ButtonElement,
+  SectionBlock,
+} from "react-blockkit";
+
+export function ComposedPreview() {
+  return (
+    <BlockKitProvider surface="message">
+      <SectionBlock
+        block={{
+          type: "section",
+          text: { type: "plain_text", text: "Composable block" },
+        }}
+      />
+      <ButtonElement
+        element={{
+          type: "button",
+          action_id: "continue",
+          text: { type: "plain_text", text: "Continue" },
+        }}
+      />
+    </BlockKitProvider>
+  );
+}
+```
+
+## Resolve workspace references
+
+Slack IDs can be mapped to human-readable labels without changing the payload:
+
+```tsx
+<BlockKit
+  data={data}
+  resolvers={{
+    user: (id) => users[id] ?? id,
+    channel: (id) => channels[id] ?? id,
+    emoji: (name) => emoji[name] ?? `:${name}:`,
+  }}
+/>
+```
+
+Resolvers may return any React node.
+
+## Runtime guarantees
+
+Rendering is total for valid block-shaped JSON: unknown blocks and elements
+degrade to bounded, visible output instead of crashing. Use the validation API
+when strict Slack acceptance checks are required — see
+[API reference](/react-blockkit/docs/reference/api).
