@@ -1,5 +1,7 @@
 /* Tailwind first, then react-blockkit — StyleX layers must be declared after
-   Tailwind's base/utilities or preflight wins the cascade and nukes Block Kit. */
+   Tailwind's base/utilities or preflight wins the cascade and nukes Block Kit.
+   Vercel builds this app alone; packages/*/dist come from prepare:packages
+   via apps/site/vercel.json buildCommand (not the plain build script). */
 import "../styles.css";
 import "react-blockkit/styles.css";
 
