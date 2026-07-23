@@ -4,6 +4,7 @@ import { Copy01Icon, GithubIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { requireSitePackage, type SitePackageId } from "../lib/site-packages.js";
+import { siteContainerClass } from "./chrome.js";
 import { PackageSwitcher } from "./package-switcher.js";
 
 type SiteSection = "docs" | "playground";
@@ -42,57 +43,59 @@ export function SiteShell({
 
   return (
     <div className="min-h-screen bg-white text-ink">
-      <header className="flex items-center justify-between gap-4 border-b border-soft px-5 py-3.5">
-        <div className="flex min-w-0 items-center gap-5">
-          <PackageSwitcher packageId={packageName} />
-          <nav aria-label={`${meta.label} pages`} className="flex items-center gap-3.5">
+      <header className="py-3.5">
+        <div className={`${siteContainerClass} flex items-center justify-between gap-4`}>
+          <div className="flex min-w-0 items-center gap-5">
+            <PackageSwitcher packageId={packageName} />
+            <nav aria-label={`${meta.label} pages`} className="flex items-center gap-3.5">
+              <a
+                aria-current={section === "playground" ? "page" : undefined}
+                className={navLinkClass(section === "playground")}
+                href={meta.href}
+              >
+                Playground
+              </a>
+              <a
+                aria-current={section === "docs" ? "page" : undefined}
+                className={navLinkClass(section === "docs")}
+                href={meta.docsHref}
+              >
+                Docs
+              </a>
+            </nav>
+          </div>
+          <div className="flex shrink-0 items-center gap-4">
             <a
-              aria-current={section === "playground" ? "page" : undefined}
-              className={navLinkClass(section === "playground")}
-              href={meta.href}
+              className="text-[13px] font-medium text-muted hover:text-ink"
+              href={meta.changelogUrl}
+              rel="noreferrer"
+              target="_blank"
             >
-              Playground
+              Changelog
             </a>
             <a
-              aria-current={section === "docs" ? "page" : undefined}
-              className={navLinkClass(section === "docs")}
-              href={meta.docsHref}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
+              href={meta.githubUrl}
+              rel="noreferrer"
+              target="_blank"
             >
-              Docs
+              <HugeiconsIcon
+                aria-hidden="true"
+                color="currentColor"
+                icon={GithubIcon}
+                size={16}
+                strokeWidth={1.75}
+              />
+              GitHub
             </a>
-          </nav>
-        </div>
-        <div className="flex shrink-0 items-center gap-4">
-          <a
-            className="text-[13px] font-medium text-muted hover:text-ink"
-            href={meta.changelogUrl}
-            rel="noreferrer"
-            target="_blank"
-          >
-            Changelog
-          </a>
-          <a
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
-            href={meta.githubUrl}
-            rel="noreferrer"
-            target="_blank"
-          >
-            <HugeiconsIcon
-              aria-hidden="true"
-              color="currentColor"
-              icon={GithubIcon}
-              size={16}
-              strokeWidth={1.75}
-            />
-            GitHub
-          </a>
+          </div>
         </div>
       </header>
 
       {section === "playground" ? (
         <section
           aria-label={`${meta.label} overview`}
-          className="flex min-h-[30vh] flex-col justify-center gap-[18px] px-5 py-7"
+          className={`${siteContainerClass} flex min-h-[30vh] flex-col justify-center gap-[18px] py-7`}
         >
           <h1 className="font-display m-0 text-[clamp(2.4rem,5vw,3.6rem)] font-[650] leading-none tracking-tight text-ink">
             {meta.label}
@@ -137,7 +140,7 @@ export function SiteShell({
         </section>
       ) : null}
 
-      <div className="min-w-0">{children}</div>
+      <div className={`${siteContainerClass} min-w-0`}>{children}</div>
     </div>
   );
 }

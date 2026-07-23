@@ -1,7 +1,10 @@
-/** Shared Tailwind class strings for playground chrome (panels, toolbars, status). */
+/** Shared Tailwind class strings for site chrome (layout, playground panels, toolbars, status). */
+
+/** Centered page gutters — header inner row and main content share this recipe. */
+export const siteContainerClass = "mx-auto w-full max-w-7xl px-5";
 
 export const playgroundSectionClass =
-  "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white px-4 pb-4 max-sm:px-2 max-sm:pb-2";
+  "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white pb-4 max-sm:pb-2";
 
 const panelClass =
   "min-w-0 overflow-hidden rounded-[20px] border border-line bg-white max-md:rounded-[14px]";
