@@ -455,7 +455,7 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
 // These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
 // Sticky candidate form for the single-pass scanner; parsed strictly by slackEntityElement.
 const SLACK_ENTITY_AT_RE =
-  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/yi;
+  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/iy;
 const SLACK_USER_RE = /^@([UW][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_CHANNEL_RE = /^#([CDG][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_USERGROUP_RE = /^!subteam\^(S[A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
@@ -468,8 +468,7 @@ const SLACK_LINK_RE = /^((?:https?:|mailto:)[^|]{1,3000})\|([^]{1,300})$/i;
 // mentions. Handles may contain dots ("john.doe") but never start or end with
 // one — a trailing dot is sentence punctuation ("ping @sarah."), and matching
 // it made the handle unresolvable. Shared source keeps the probe and scanner aligned.
-const MENTION_PATTERN =
-  String.raw`(?<![A-Za-z0-9._-])@([a-zA-Z0-9_-](?:[a-zA-Z0-9._-]{0,62}[a-zA-Z0-9_-])?)|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})`;
+const MENTION_PATTERN = String.raw`(?<![A-Za-z0-9._-])@([a-zA-Z0-9_-](?:[a-zA-Z0-9._-]{0,62}[a-zA-Z0-9_-])?)|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})`;
 const MENTION_RE = new RegExp(MENTION_PATTERN, "g");
 const MENTION_AT_RE = new RegExp(MENTION_PATTERN, "y");
 
@@ -569,7 +568,7 @@ function scanTextRun(
     }
 
     // 2. Resolver-gated @user / #channel mentions
-    if (end < 0 && scanMentions && (ch === 64 /* @ */ || ch === 35 /* # */)) {
+    if (end < 0 && scanMentions && (ch === 64 /* @ */ || ch === 35) /* # */) {
       MENTION_AT_RE.lastIndex = i;
       const match = MENTION_AT_RE.exec(value);
       if (match !== null) {
