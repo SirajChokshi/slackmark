@@ -8,7 +8,7 @@ export const siteContainerClass = "mx-auto w-full max-w-7xl px-5";
  * and keeps an opaque white row so scrolling content never bleeds through.
  * z-40 sits above page content; package-switcher / select portals use z-[100].
  */
-export const siteHeaderClass = "sticky top-0 z-40 bg-white py-3.5";
+export const siteHeaderClass = "relative sticky top-0 z-40 bg-white py-3.5";
 
 /**
  * Short white fade curtain below the header row (~36px). pointer-events-none so

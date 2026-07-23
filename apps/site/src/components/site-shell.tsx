@@ -43,7 +43,7 @@ export function SiteShell({
 
   return (
     <div className="min-h-screen bg-white text-ink">
-      <header className={`relative ${siteHeaderClass}`}>
+      <header className={siteHeaderClass}>
         <div className={`${siteContainerClass} flex items-center justify-between gap-4`}>
           <div className="flex min-w-0 items-center gap-5">
             <PackageSwitcher packageId={packageName} />
