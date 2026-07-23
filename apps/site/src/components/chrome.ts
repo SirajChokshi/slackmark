@@ -3,6 +3,32 @@
 /** Centered page gutters — header inner row and main content share this recipe. */
 export const siteContainerClass = "mx-auto w-full max-w-7xl px-5";
 
+/**
+ * Desktop docs layout grid + sidebar vertical-anchor tokens.
+ *
+ * Single source of truth for the sidebar sticky offset:
+ *   --docs-sidebar-top = --site-header-block + --docs-pad-top
+ *
+ * Sticky `top` must equal the sidebar's initial viewport Y (in-flow header
+ * height + grid padding-top). A smaller sticky top (e.g. legacy `top-6`) lets
+ * the aside travel upward before sticking.
+ *
+ * --site-header-block tracks SiteShell header chrome (py-3.5 + switcher row;
+ * measured 61.5px). PR #67 makes that header sticky and adds a pointer-events
+ * fade — same block height — so this token still composes; do not replace with
+ * #67's `md:top-16` (header-only) or the pad-sized jump returns.
+ */
+export const docsLayoutGridClass =
+  "grid gap-8 py-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:pb-10 [--docs-pad-top:2.5rem] [--site-header-block:61.5px] [--docs-sidebar-top:calc(var(--site-header-block)+var(--docs-pad-top))] md:pt-[var(--docs-pad-top)]";
+
+/**
+ * Desktop docs sidebar: sticky at the shared anchor, height-bounded with
+ * internal scroll so short viewports can still reach lower nav entries.
+ * Mobile keeps the disclosure pattern (no sticky).
+ */
+export const docsSidebarClass =
+  "md:sticky md:top-[var(--docs-sidebar-top)] md:self-start md:max-h-[calc(100svh-var(--docs-sidebar-top))] md:overflow-y-auto";
+
 export const playgroundSectionClass =
   "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white pb-4 max-sm:pb-2";
 
