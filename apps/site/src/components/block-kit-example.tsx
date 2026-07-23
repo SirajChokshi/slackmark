@@ -31,6 +31,11 @@ const DEMO_RESOLVERS: BlockKitResolvers = {
   usergroup: (id) => DEMO_USERGROUPS[id],
 };
 
+function payloadJson(data: BlockKitInput): string {
+  const value: unknown = typeof data === "string" ? JSON.parse(data) : data;
+  return JSON.stringify(value, null, 2);
+}
+
 export interface BlockKitExampleProps {
   readonly data: BlockKitInput;
   readonly showActions?: boolean | undefined;
@@ -71,7 +76,7 @@ export function BlockKitExample({
           View payload JSON
         </summary>
         <pre className="m-0 overflow-x-auto border-t border-soft px-4 py-3 font-mono text-[12px] leading-relaxed text-ink">
-          {JSON.stringify(data, null, 2)}
+          {payloadJson(data)}
         </pre>
       </details>
     </figure>
