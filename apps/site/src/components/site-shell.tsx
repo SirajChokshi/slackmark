@@ -96,7 +96,7 @@ export function SiteShell({
       {section === "playground" ? (
         <section
           aria-label={`${meta.label} overview`}
-          className={`${siteContainerClass} flex flex-col gap-[18px] py-7`}
+          className={`${siteContainerClass} flex flex-col gap-[18px] pt-8 pb-16`}
         >
           <h1 className="font-display m-0 text-[clamp(2.4rem,5vw,3.6rem)] font-[650] leading-none tracking-tight text-ink">
             {meta.label}
