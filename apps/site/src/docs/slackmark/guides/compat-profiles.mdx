@@ -22,15 +22,15 @@ that surface supports instead of hand-filtering blocks.
 
 Presets are cumulative and keyed to Slack changelog dates:
 
-| Preset             | Adds                                    |
-| ------------------ | --------------------------------------- |
+| Preset             | Adds                                     |
+| ------------------ | ---------------------------------------- |
 | `conservative`     | Nothing — baseline `rich_text` path only |
-| `2025-02`          | `markdownBlock`                         |
-| `2025-08`          | `tableBlock`                            |
-| `2026-03`          | `preformattedLanguage`, `headerLevel`   |
-| `2026-05`          | `dataTable`                             |
-| `2026-06`          | `dataVisualization`, `containerBlock`   |
-| `latest` (default) | Everything                              |
+| `2025-02`          | `markdownBlock`                          |
+| `2025-08`          | `tableBlock`                             |
+| `2026-03`          | `preformattedLanguage`, `headerLevel`    |
+| `2026-05`          | `dataTable`                              |
+| `2026-06`          | `dataVisualization`, `containerBlock`    |
+| `latest` (default) | Everything                               |
 
 ```ts
 import { convert } from "slackmark";
@@ -44,15 +44,15 @@ surface renders.
 
 ## What each flag gates
 
-| Flag                   | On                                        | Off (fallback)                                  |
-| ---------------------- | ----------------------------------------- | ------------------------------------------------ |
-| `markdownBlock`        | Task-list checkboxes, wide-table fallback | Unicode checkboxes; preformatted table text      |
-| `tableBlock`           | Native `table` block                      | `markdown` pipe table, else preformatted text    |
-| `preformattedLanguage` | Syntax highlighting on code blocks        | Plain code block, language omitted               |
-| `headerLevel`          | `level` field on header blocks            | Header without a level                           |
-| `dataTable`            | Paginated `data_table` for big tables     | Truncated `table`, else markdown/preformatted    |
+| Flag                   | On                                        | Off (fallback)                                    |
+| ---------------------- | ----------------------------------------- | ------------------------------------------------- |
+| `markdownBlock`        | Task-list checkboxes, wide-table fallback | Unicode checkboxes; preformatted table text       |
+| `tableBlock`           | Native `table` block                      | `markdown` pipe table, else preformatted text     |
+| `preformattedLanguage` | Syntax highlighting on code blocks        | Plain code block, language omitted                |
+| `headerLevel`          | `level` field on header blocks            | Header without a level                            |
+| `dataTable`            | Paginated `data_table` for big tables     | Truncated `table`, else markdown/preformatted     |
 | `dataVisualization`    | Native charts from mermaid                | Image renderer if configured, else mermaid source |
-| `containerBlock`       | Collapsible `container` from `<details>`  | Bold title + body as a section                   |
+| `containerBlock`       | Collapsible `container` from `<details>`  | Bold title + body as a section                    |
 
 Every off-flag fallback records a degradation, so you can see exactly what a
 stricter profile cost.
@@ -60,7 +60,9 @@ stricter profile cost.
 <ConvertExample
   options={{ capabilities: "conservative" }}
   previewHeight={330}
-  source={"#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy(\"prod\");\n```"}
+  source={
+    '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
+  }
 />
 
 Open the Block Kit JSON above: with `conservative`, the header drops its

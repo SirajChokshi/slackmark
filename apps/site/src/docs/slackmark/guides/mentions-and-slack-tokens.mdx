@@ -17,19 +17,21 @@ inline.
 
 ## Supported tokens
 
-| Token                              | Becomes                              | Notes                                            |
-| ---------------------------------- | ------------------------------------ | ------------------------------------------------ |
-| `<@U0123456789>`                   | User mention (pings)                 | `U…` or `W…` user IDs                            |
-| `<#C0123456789>`                   | Channel link                         | `C…`, `D…`, or `G…` channel IDs                  |
-| `<!here>` `<!channel>` `<!everyone>` | Broadcast mention                  |                                                  |
-| `<!subteam^S0123456789>`           | User group mention                   |                                                  |
-| `<!date^1719000000^{date_short}>`  | Localized date                       | Optional `^url` and `\|fallback` parts supported |
-| `<https://example.com\|label>`     | Labeled link                         | Labels may contain spaces                        |
-| `:rocket:` `:party-parrot:`        | Emoji element                        | Any well-formed name, including custom workspace emoji |
+| Token                                | Becomes              | Notes                                                  |
+| ------------------------------------ | -------------------- | ------------------------------------------------------ |
+| `<@U0123456789>`                     | User mention (pings) | `U…` or `W…` user IDs                                  |
+| `<#C0123456789>`                     | Channel link         | `C…`, `D…`, or `G…` channel IDs                        |
+| `<!here>` `<!channel>` `<!everyone>` | Broadcast mention    |                                                        |
+| `<!subteam^S0123456789>`             | User group mention   |                                                        |
+| `<!date^1719000000^{date_short}>`    | Localized date       | Optional `^url` and `\|fallback` parts supported       |
+| `<https://example.com\|label>`       | Labeled link         | Labels may contain spaces                              |
+| `:rocket:` `:party-parrot:`          | Emoji element        | Any well-formed name, including custom workspace emoji |
 
 <ConvertExample
   previewHeight={230}
-  source={"<!here> Deploy is live :rocket:\n\n<@U0123456789> owns the rollback. Track it in <#C0123456789> or the <https://example.com/runbook|runbook page>."}
+  source={
+    "<!here> Deploy is live :rocket:\n\n<@U0123456789> owns the rollback. Track it in <#C0123456789> or the <https://example.com/runbook|runbook page>."
+  }
 />
 
 Emoji shortcodes work because Slack accepts arbitrary emoji names and renders a
@@ -45,7 +47,7 @@ parser decodes character references before slackmark sees the text, so both
 spellings produce a real mention. This is documented, expected behavior — not
 an accident to guard against.
 
-To keep a token literal (for example, docs *about* mentions), wrap it in a code
+To keep a token literal (for example, docs _about_ mentions), wrap it in a code
 span. Inline code is never scanned for tokens:
 
 ```md
@@ -71,8 +73,8 @@ import { createConverter } from "slackmark";
 
 const converter = createConverter({
   mentionResolvers: {
-    resolveUser: (handle) => userIdByHandle.get(handle),      // "sarah" → "U0123456789"
-    resolveChannel: (name) => channelIdByName.get(name),      // "deploys" → "C0123456789"
+    resolveUser: (handle) => userIdByHandle.get(handle), // "sarah" → "U0123456789"
+    resolveChannel: (name) => channelIdByName.get(name), // "deploys" → "C0123456789"
   },
 });
 ```

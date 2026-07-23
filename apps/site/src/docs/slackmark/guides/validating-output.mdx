@@ -19,10 +19,10 @@ structured record:
 ```ts
 interface Degradation {
   readonly nodeType: string; // e.g. "heading", "table", "code.mermaid"
-  readonly from: string;     // what was attempted, e.g. "header.h5"
-  readonly to: string;       // what was emitted, e.g. "rich_text.bold"
-  readonly reason: string;   // human-readable explanation
-  readonly path: string;     // document position, e.g. "root[2]"
+  readonly from: string; // what was attempted, e.g. "header.h5"
+  readonly to: string; // what was emitted, e.g. "rich_text.bold"
+  readonly reason: string; // human-readable explanation
+  readonly path: string; // document position, e.g. "root[2]"
 }
 ```
 
@@ -32,10 +32,7 @@ A useful production pattern is to log them with the message metadata:
 const { blocks, text, degradations } = await convert(modelOutput);
 
 if (degradations.length > 0) {
-  logger.info(
-    { channel, degradations },
-    `conversion degraded ${degradations.length} node(s)`,
-  );
+  logger.info({ channel, degradations }, `conversion degraded ${degradations.length} node(s)`);
 }
 
 await postMessage({ channel, blocks, text });
@@ -82,11 +79,11 @@ code can require proof of validation in its signature.
 
 ## What throws and what never does
 
-| Input                                    | Behavior                                        |
-| ---------------------------------------- | ------------------------------------------------ |
-| Any markdown, however hostile            | Never throws — degrades with records             |
-| Unknown capability preset name           | Throws `ConfigurationError` immediately          |
-| Invalid block payload in `validateBlocks` | Throws with path-annotated issues               |
+| Input                                     | Behavior                                |
+| ----------------------------------------- | --------------------------------------- |
+| Any markdown, however hostile             | Never throws — degrades with records    |
+| Unknown capability preset name            | Throws `ConfigurationError` immediately |
+| Invalid block payload in `validateBlocks` | Throws with path-annotated issues       |
 
 Configuration errors are deliberate fail-fast programmer errors; markdown
 content can never crash a conversion.

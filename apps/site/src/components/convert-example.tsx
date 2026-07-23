@@ -29,11 +29,12 @@ export function ConvertExample({
 
   useEffect(() => {
     let cancelled = false;
-    void converter.convert(source, options).then((converted) => {
+    void (async () => {
+      const converted = await converter.convert(source, options);
       if (!cancelled) {
         setResult(converted);
       }
-    });
+    })();
     return () => {
       cancelled = true;
     };

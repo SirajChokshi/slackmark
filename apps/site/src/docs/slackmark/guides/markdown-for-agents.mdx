@@ -23,7 +23,9 @@ matrix.
 
 <ConvertExample
   previewHeight={480}
-  source={"## Incident summary\n\nRoot cause was a stale cache key in `billing-api`. Paging <!here> — details below.\n\n| Service | Errors | Status |\n| --- | ---: | --- |\n| billing-api | 412 | degraded |\n| checkout | 3 | ok |\n\n- [x] Cache key rotated\n- [ ] Postmortem scheduled\n\n> [!WARNING]\n> Retries are still elevated in `us-east-1`."}
+  source={
+    "## Incident summary\n\nRoot cause was a stale cache key in `billing-api`. Paging <!here> — details below.\n\n| Service | Errors | Status |\n| --- | ---: | --- |\n| billing-api | 412 | degraded |\n| checkout | 3 | ok |\n\n- [x] Cache key rotated\n- [ ] Postmortem scheduled\n\n> [!WARNING]\n> Retries are still elevated in `us-east-1`."
+  }
 />
 
 Everything above is stock GFM plus one Slack token (`<!here>`), and every part
@@ -32,24 +34,24 @@ warning quote, and an `@here` that actually notifies the channel.
 
 ## What each construct becomes
 
-| Your model writes                       | Slack renders                                                       |
-| --------------------------------------- | ------------------------------------------------------------------- |
-| `# H1` … `#### H4`                      | Native `header` block                                               |
-| `##### H5`, `###### H6`                 | Bold rich text (Slack headers stop at level 4)                      |
-| Paragraphs, `**bold**`, `*em*`, `~~strike~~`, `` `code` `` | Rich text with native styling                    |
-| `[label](https://…)`                    | Native link                                                          |
-| `<@U…>`, `<#C…>`, `<!here>`, `:emoji:`  | Real mentions, channel links, broadcasts, emoji ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
-| Bullet / numbered lists (nested)        | Native rich text lists with indentation                              |
-| `- [x] task` lists                      | Checkbox list (`markdown` block)                                     |
-| GFM tables                              | Native `table` or `data_table` by size ([details](/slackmark/docs/guides/charts-and-tables)) |
-| Code fences with a language tag         | Native code block with syntax highlighting                           |
-| `mermaid` pie / xychart fences          | Native `data_visualization` charts                                   |
-| `> quote` and `> [!NOTE]` admonitions   | Rich text quote, admonitions with emoji + bold title                 |
-| `![alt](https://….png)`                 | Native `image` block (public http(s) png/jpg/gif)                    |
-| `---`                                   | `divider` block                                                      |
-| Footnotes `[^1]`                        | Numbered markers with a trailing context block                       |
-| `<details><summary>` HTML               | Collapsible `container` block                                        |
-| `$…$` / `$$…$$` math (opt-in)           | Code-styled text — never rendered as images by core                  |
+| Your model writes                                          | Slack renders                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `# H1` … `#### H4`                                         | Native `header` block                                                                                         |
+| `##### H5`, `###### H6`                                    | Bold rich text (Slack headers stop at level 4)                                                                |
+| Paragraphs, `**bold**`, `*em*`, `~~strike~~`, `` `code` `` | Rich text with native styling                                                                                 |
+| `[label](https://…)`                                       | Native link                                                                                                   |
+| `<@U…>`, `<#C…>`, `<!here>`, `:emoji:`                     | Real mentions, channel links, broadcasts, emoji ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
+| Bullet / numbered lists (nested)                           | Native rich text lists with indentation                                                                       |
+| `- [x] task` lists                                         | Checkbox list (`markdown` block)                                                                              |
+| GFM tables                                                 | Native `table` or `data_table` by size ([details](/slackmark/docs/guides/charts-and-tables))                  |
+| Code fences with a language tag                            | Native code block with syntax highlighting                                                                    |
+| `mermaid` pie / xychart fences                             | Native `data_visualization` charts                                                                            |
+| `> quote` and `> [!NOTE]` admonitions                      | Rich text quote, admonitions with emoji + bold title                                                          |
+| `![alt](https://….png)`                                    | Native `image` block (public http(s) png/jpg/gif)                                                             |
+| `---`                                                      | `divider` block                                                                                               |
+| Footnotes `[^1]`                                           | Numbered markers with a trailing context block                                                                |
+| `<details><summary>` HTML                                  | Collapsible `container` block                                                                                 |
+| `$…$` / `$$…$$` math (opt-in)                              | Code-styled text — never rendered as images by core                                                           |
 
 ## Nothing is silently dropped
 

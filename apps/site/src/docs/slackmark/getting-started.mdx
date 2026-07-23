@@ -31,17 +31,19 @@ pnpm add slackmark
 ```ts
 import { convert } from "slackmark";
 
-const { blocks, text, degradations } = await convert("# Deploy finished\n\nAll **32** checks passed.");
+const { blocks, text, degradations } = await convert(
+  "# Deploy finished\n\nAll **32** checks passed.",
+);
 ```
 
 `convert()` never throws on markdown input, no matter how malformed. The result
 has three parts:
 
-| Field          | Type                   | What it is                                                            |
-| -------------- | ---------------------- | --------------------------------------------------------------------- |
-| `blocks`       | `Block[]`              | Block Kit JSON, ready for the `blocks` field of `chat.postMessage`     |
-| `text`         | `string`               | Plain-text fallback for notifications and screen readers               |
-| `degradations` | `Degradation[]`        | Structured records of anything that fell back or was truncated         |
+| Field          | Type            | What it is                                                         |
+| -------------- | --------------- | ------------------------------------------------------------------ |
+| `blocks`       | `Block[]`       | Block Kit JSON, ready for the `blocks` field of `chat.postMessage` |
+| `text`         | `string`        | Plain-text fallback for notifications and screen readers           |
+| `degradations` | `Degradation[]` | Structured records of anything that fell back or was truncated     |
 
 <ConvertExample
   previewHeight={210}

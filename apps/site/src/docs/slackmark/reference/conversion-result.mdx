@@ -21,11 +21,11 @@ interface ConversionResult {
 }
 ```
 
-| Field          | Meaning                                                                                            |
-| -------------- | --------------------------------------------------------------------------------------------------- |
-| `blocks`       | Block Kit JSON for `chat.postMessage`'s `blocks` field. At most 50 blocks; always passes `validateBlocks`. |
+| Field          | Meaning                                                                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blocks`       | Block Kit JSON for `chat.postMessage`'s `blocks` field. At most 50 blocks; always passes `validateBlocks`.                                                                                              |
 | `text`         | Deterministic plain-text rendering of the message for the `text` field — used by Slack for push notifications and accessibility. Never empty; clamped to Slack's 40,000-character truncation threshold. |
-| `degradations` | Everything that fell back or was truncated, in document order. Empty means fully native rendering.  |
+| `degradations` | Everything that fell back or was truncated, in document order. Empty means fully native rendering.                                                                                                      |
 
 ## ConversionMessagesResult
 
@@ -59,12 +59,12 @@ interface Degradation {
 }
 ```
 
-| Field      | Contents                                                                                     |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `nodeType` | Markdown node or subsystem that degraded — `"heading"`, `"table"`, `"code.mermaid"`, `"message"`, … |
-| `from`     | What was attempted: a block form (`"header.h5"`), a size (`"63 body blocks"`), or a source value |
-| `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …     |
-| `reason`   | Human-readable explanation, including the limit that applied                                    |
+| Field      | Contents                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| `nodeType` | Markdown node or subsystem that degraded — `"heading"`, `"table"`, `"code.mermaid"`, `"message"`, …                 |
+| `from`     | What was attempted: a block form (`"header.h5"`), a size (`"63 body blocks"`), or a source value                    |
+| `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …                         |
+| `reason`   | Human-readable explanation, including the limit that applied                                                        |
 | `path`     | Position in the source document — `"root[2]"` is the third top-level node; `"assemble"` marks message-level packing |
 
 Example — a level-5 heading (Slack headers stop at 4):

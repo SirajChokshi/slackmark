@@ -20,7 +20,9 @@ involved:
 
 <ConvertExample
   previewHeight={420}
-  source={"### Error budget by service\n\n```mermaid\npie\n  \"billing-api\" : 62\n  \"checkout\" : 28\n  \"search\" : 10\n```"}
+  source={
+    '### Error budget by service\n\n```mermaid\npie\n  "billing-api" : 62\n  "checkout" : 28\n  "search" : 10\n```'
+  }
 />
 
 `xychart-beta` produces bar or line charts:
@@ -73,7 +75,7 @@ network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
 new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });
 ```
 
-A renderer that produces image *bytes* instead of a URL additionally needs an
+A renderer that produces image _bytes_ instead of a URL additionally needs an
 uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
 external upload flow (token scopes `files:write` + `files:read`).
 
@@ -85,12 +87,12 @@ separate Node-only packages.
 
 GFM tables map to Slack's two table blocks by size:
 
-| Table shape                   | Becomes                                                          |
-| ----------------------------- | ----------------------------------------------------------------- |
-| ≤ 50 rows (incl. header), ≤ 20 columns | `table` block                                            |
-| ≤ 200 data rows, ≤ 20 columns | `data_table` block (paginated, 5 rows per page)                   |
-| > 200 data rows               | `data_table` with the first 200 data rows + a degradation         |
-| > 20 columns                  | Pipe-syntax `markdown` block, else preformatted text              |
+| Table shape                            | Becomes                                                   |
+| -------------------------------------- | --------------------------------------------------------- |
+| ≤ 50 rows (incl. header), ≤ 20 columns | `table` block                                             |
+| ≤ 200 data rows, ≤ 20 columns          | `data_table` block (paginated, 5 rows per page)           |
+| > 200 data rows                        | `data_table` with the first 200 data rows + a degradation |
+| > 20 columns                           | Pipe-syntax `markdown` block, else preformatted text      |
 
 Column alignment (`:---:`) carries into the native block, columns with long
 cells wrap automatically, and a `data_table` takes its caption from the nearest
@@ -100,7 +102,9 @@ typed number cells.
 
 <ConvertExample
   previewHeight={300}
-  source={"| Region | Errors | Owner |\n| --- | ---: | --- |\n| us-east-1 | 412 | <@U0123456789> |\n| eu-west-1 | 17 | <@U0123456780> |"}
+  source={
+    "| Region | Errors | Owner |\n| --- | ---: | --- |\n| us-east-1 | 412 | <@U0123456789> |\n| eu-west-1 | 17 | <@U0123456780> |"
+  }
 />
 
 Ragged rows are normalized the way GFM specifies — short rows are padded, extra
