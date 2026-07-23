@@ -58,7 +58,8 @@ export const ConversionStrategy = {
 export type ConversionStrategy = (typeof ConversionStrategy)[keyof typeof ConversionStrategy];
 
 /**
- * Request passed to {@link ImageRenderer}.
+ * Normalized fenced content passed to {@link ImageRenderer}. Display math uses
+ * `lang: "math"`; fenced-code languages are lowercase and trimmed.
  */
 export interface RenderRequest {
   readonly lang: string;
@@ -81,12 +82,19 @@ export type UrlImage = {
 export type RenderedImage = UrlImage | BytesImage;
 
 /**
- * Pluggable image renderer. Conversion consults `config.renderers` only for
- * mermaid fences that do not become native charts; math and non-mermaid
- * diagram fences never call this seam.
+ * Pluggable image renderer for Mermaid fences that cannot become native
+ * charts, display math, and generic code fences.
+ *
+ * Renderers are consulted in configuration order. {@link canRender} should be
+ * a cheap, synchronous capability check; conversion calls {@link render} only
+ * after it returns true. Return `null` to decline a request after inspection.
+ * Capability, rendering, and upload failures are recorded as node-scoped
+ * degradations before conversion tries the next renderer or text fallback.
  */
 export interface ImageRenderer {
+  /** Whether this renderer accepts the normalized language and request. */
   canRender(req: RenderRequest): boolean;
+  /** Produce an image or return `null` to let the next renderer try. */
   render(req: RenderRequest): Promise<(RenderedImage & { readonly altText: string }) | null>;
 }
 

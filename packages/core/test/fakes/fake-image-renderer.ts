@@ -3,6 +3,7 @@ import type { ImageRenderer, RenderedImage, RenderRequest } from "../../src/type
 export interface FakeImageRendererOptions {
   readonly lang?: string;
   readonly result?: (RenderedImage & { readonly altText: string }) | null;
+  readonly canRenderError?: Error;
   readonly error?: Error;
 }
 
@@ -12,6 +13,7 @@ export interface FakeImageRendererOptions {
 export class FakeImageRenderer implements ImageRenderer {
   readonly lang: string;
   readonly result: (RenderedImage & { readonly altText: string }) | null;
+  readonly canRenderError: Error | undefined;
   readonly error: Error | undefined;
   readonly calls: RenderRequest[];
 
@@ -25,11 +27,15 @@ export class FakeImageRenderer implements ImageRenderer {
             altText: "diagram",
           }
         : options.result;
+    this.canRenderError = options.canRenderError;
     this.error = options.error;
     this.calls = [];
   }
 
   canRender(req: RenderRequest): boolean {
+    if (this.canRenderError !== undefined) {
+      throw this.canRenderError;
+    }
     return req.lang === this.lang;
   }
 
