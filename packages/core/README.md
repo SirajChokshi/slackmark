@@ -122,6 +122,14 @@ const converter = createConverter({
 
 Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write` and `files:read`; supplying `channelId` shares the upload to the target channel for reliable `slack_file` rendering.
 
+## Raw Slack entities
+
+Markdown that already contains Slack mrkdwn tokens — `<@U…>`, `<#C…>`, `<!here>`,
+`<!subteam^S…>`, `<!date^…>` — converts to native rich text elements (no resolvers
+required). HTML-entity-escaped forms such as `&lt;@U123&gt;` convert the same way:
+remark decodes character references before slackmark sees the text. To keep the
+syntax literal, wrap it in a code span (`` `<@U123>` ``).
+
 ## Optional remark plugins
 
 `remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Math is parsed when enabled, then emitted as preformatted/code text.

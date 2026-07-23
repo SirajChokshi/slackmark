@@ -41,6 +41,14 @@ const converter = createConverter({
 but conversion does not call them today. Bytes-producing renderers need a
 `SlackUploader` (for example `FetchSlackUploader` from `slackmark/slack`).
 
+## Raw Slack entities
+
+Markdown that already contains Slack mrkdwn tokens — `<@U…>`, `<#C…>`, `<!here>`,
+`<!subteam^S…>`, `<!date^…>` — converts to native rich text elements (no resolvers
+required). HTML-entity-escaped forms such as `&lt;@U123&gt;` convert the same way:
+remark decodes character references before slackmark sees the text. To keep the
+syntax literal, wrap it in a code span (`` `<@U123>` ``).
+
 ## Degradations
 
 Fallbacks are never silent. Every truncation, omission, or substitution emits a

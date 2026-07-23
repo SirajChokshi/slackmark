@@ -669,6 +669,11 @@ describe("raw Slack entity syntax", () => {
     expect(text).toBe("hey  hello");
   });
 
+  it("converts HTML-entity-escaped <@U…> the same way (remark decodes first)", async () => {
+    const { elements } = await firstSectionElements("hey &lt;@U123ABC&gt; hello");
+    expect(elements).toContainEqual({ type: "user", user_id: "U123ABC", style: undefined });
+  });
+
   it("converts <#C…|label> to a channel element (ID wins over label)", async () => {
     const { elements } = await firstSectionElements("see <#C042|releases>");
     expect(elements).toContainEqual({ type: "channel", channel_id: "C042", style: undefined });
