@@ -54,7 +54,7 @@ export function emitPhrasing(
   // parse as text("…<") + autolink + text("words>…") and are reassembled in place.
   const work: PhrasingContent[] = [...nodes];
   // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
-  let pendingAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+  let pendingAnchor: OpenAnchor | undefined;
   // remark also splits <b>bold</b> into html/text/html siblings, so formatting
   // tags must style the text nodes BETWEEN them; a per-call stack tracks the
   // currently open cross-node tags.
@@ -65,13 +65,7 @@ export function emitPhrasing(
     if (pendingAnchor === undefined) {
       return;
     }
-    const label = pendingAnchor.textParts.join("");
-    elements.push({
-      type: "link",
-      url: pendingAnchor.href,
-      text: label.length > 0 ? label : pendingAnchor.href,
-      style: styleOrUndefined(pendingAnchor.style),
-    });
+    elements.push(anchorInline(pendingAnchor, ctx));
     pendingAnchor = undefined;
   };
 
@@ -127,8 +121,15 @@ export function emitPhrasing(
       if (openOnly !== null) {
         const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
         const href = hrefMatch?.[1];
-        if (href !== undefined && isValidLinkUrl(href)) {
-          pendingAnchor = { href, style: activeStyle(), textParts: [] };
+        if (href !== undefined) {
+          // Invalid hrefs still collect the label so the anchor text is not lost;
+          // the flush degrades them to text with the URL as a suffix.
+          pendingAnchor = {
+            href,
+            style: activeStyle(),
+            textParts: [],
+            valid: isValidLinkUrl(href),
+          };
           continue;
         }
       }
@@ -210,19 +211,33 @@ export function emitPhrasing(
             style: styleOrUndefined(activeStyle()),
           });
         } else {
+          // Slack link elements require absolute http(s)/mailto URLs; anything
+          // else (relative, ftp:, data:, empty) must degrade to text or the
+          // whole message is rejected with invalid_blocks.
+          const linkable = isValidLinkUrl(url);
           ctx.degradations.add({
             nodeType: "image",
             from: "image",
-            to: "link",
+            to: linkable ? "link" : "text",
             reason: "Image URL is not a public http(s) png/jpg/gif ≤3000 chars",
             path: ctx.path,
           });
-          elements.push({
-            type: "link",
-            url: url.length > 0 ? url : "#",
-            text: node.alt && node.alt.length > 0 ? node.alt : url,
-            style: styleOrUndefined(activeStyle()),
-          });
+          const label = node.alt && node.alt.length > 0 ? node.alt : url.length > 0 ? url : "image";
+          if (linkable) {
+            elements.push({
+              type: "link",
+              url,
+              text: label,
+              style: styleOrUndefined(activeStyle()),
+            });
+          } else {
+            const suffix = url.length > 0 && url !== label ? ` (${url})` : "";
+            elements.push({
+              type: "text",
+              text: `${label}${suffix}`,
+              style: styleOrUndefined(activeStyle()),
+            });
+          }
         }
         break;
       }
@@ -744,7 +759,7 @@ function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): Ric
       reason: "Invalid or oversized URL",
       path: ctx.path,
     });
-    const suffix = url.length > 0 ? ` (${url})` : "";
+    const suffix = url.length > 0 && url !== text ? ` (${url})` : "";
     return [{ type: "text", text: `${text}${suffix}`, style: styleOrUndefined(style) }];
   }
   const link: RichTextLink = {
@@ -783,11 +798,48 @@ function emitLinkReference(
   );
 }
 
-function isValidLinkUrl(url: string): boolean {
+/**
+ * Slack rich text link elements require absolute http(s)/mailto URLs; relative
+ * URLs (`/path`, `#fragment`) or other schemes are rejected with invalid_blocks.
+ * https://docs.slack.dev/reference/block-kit/block-elements/rich-text-elements
+ */
+export function isValidLinkUrl(url: string): boolean {
   if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
     return false;
   }
-  return HTTP_URL_RE.test(url) || url.startsWith("#") || url.startsWith("/");
+  return HTTP_URL_RE.test(url);
+}
+
+/** Anchor state collected across `<a href>` … `</a>` tags before emission. */
+interface OpenAnchor {
+  readonly href: string;
+  readonly style: RichTextStyle;
+  readonly textParts: string[];
+  readonly valid: boolean;
+}
+
+/** Emit a collected anchor as a link, or degrade to text+suffix when the href is not link-safe. */
+function anchorInline(anchor: OpenAnchor, ctx: ConversionContext): RichTextInline {
+  const label = anchor.textParts.join("");
+  if (anchor.valid) {
+    return {
+      type: "link",
+      url: anchor.href,
+      text: label.length > 0 ? label : anchor.href,
+      style: styleOrUndefined(anchor.style),
+    };
+  }
+  ctx.degradations.add({
+    nodeType: "link",
+    from: "link",
+    to: "text",
+    reason: "Invalid or oversized URL",
+    path: ctx.path,
+  });
+  const base = label.length > 0 ? label : anchor.href;
+  const suffix =
+    label.length > 0 && anchor.href.length > 0 && anchor.href !== label ? ` (${anchor.href})` : "";
+  return { type: "text", text: `${base}${suffix}`, style: styleOrUndefined(anchor.style) };
 }
 
 // remark emits formatting tags as standalone html nodes (<b> and </b> are
@@ -824,7 +876,7 @@ function emitInlineHtml(
   const out: RichTextInline[] = [];
   const stack: Array<{ tag: string; style: RichTextStyle }> = [];
   let current = style;
-  let openAnchor: { href: string; style: RichTextStyle; textParts: string[] } | undefined;
+  let openAnchor: OpenAnchor | undefined;
   INLINE_TAG_RE.lastIndex = 0;
   let m: RegExpExecArray | null = INLINE_TAG_RE.exec(html);
   let strippedUnknown = false;
@@ -847,13 +899,7 @@ function emitInlineHtml(
         }
       } else if (closing) {
         if (tag === "a" && openAnchor !== undefined) {
-          const label = openAnchor.textParts.join("");
-          out.push({
-            type: "link",
-            url: openAnchor.href,
-            text: label.length > 0 ? label : openAnchor.href,
-            style: styleOrUndefined(openAnchor.style),
-          });
+          out.push(anchorInline(openAnchor, ctx));
           openAnchor = undefined;
         }
         stack.pop();
@@ -862,9 +908,13 @@ function emitInlineHtml(
         const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(token);
         const href = hrefMatch?.[1];
         stack.push({ tag, style: current });
-        if (href !== undefined && isValidLinkUrl(href)) {
-          // Collect label text until </a>; do not emit yet.
-          openAnchor = { href, style: current, textParts: [] };
+        if (href !== undefined) {
+          // Collect label text until </a>; do not emit yet. A nested <a> closes
+          // the outer anchor first so its collected label is not dropped.
+          if (openAnchor !== undefined) {
+            out.push(anchorInline(openAnchor, ctx));
+          }
+          openAnchor = { href, style: current, textParts: [], valid: isValidLinkUrl(href) };
         }
       } else {
         const next = { ...current };
@@ -885,13 +935,7 @@ function emitInlineHtml(
     m = INLINE_TAG_RE.exec(html);
   }
   if (openAnchor !== undefined) {
-    const label = openAnchor.textParts.join("");
-    out.push({
-      type: "link",
-      url: openAnchor.href,
-      text: label.length > 0 ? label : openAnchor.href,
-      style: styleOrUndefined(openAnchor.style),
-    });
+    out.push(anchorInline(openAnchor, ctx));
   }
   if (strippedUnknown) {
     ctx.degradations.add({

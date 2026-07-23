@@ -1,5 +1,13 @@
 # @slackmark/site
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [[`54b835f`](https://github.com/SirajChokshi/slackmark/commit/54b835f20b7cc12ecfed3ba0fa9be95d0898d8f0), [`d5f72cd`](https://github.com/SirajChokshi/slackmark/commit/d5f72cdffd980dc529ae6e322a6072aac781128c), [`595a0a4`](https://github.com/SirajChokshi/slackmark/commit/595a0a4ae67c900d6ec0812c9ae8a37400aeff60), [`1e4281e`](https://github.com/SirajChokshi/slackmark/commit/1e4281e1f589dcb3ac23bd2e2d3b5e8bbeaa7fdf), [`76737d0`](https://github.com/SirajChokshi/slackmark/commit/76737d09fbcbb07c55df5ceb62eb8fff5b0c989a), [`6f317e3`](https://github.com/SirajChokshi/slackmark/commit/6f317e38c85ead7201205ed40ec84cf106d67dd4), [`9182063`](https://github.com/SirajChokshi/slackmark/commit/918206366e97ff6f3ce725cdca69bf44feea67cf), [`a253f76`](https://github.com/SirajChokshi/slackmark/commit/a253f768d4020bdb577f7ac834e2cc0d28bc26df), [`45a4101`](https://github.com/SirajChokshi/slackmark/commit/45a41011d0b1a16eb2df90392377289d71c65812), [`7a2266f`](https://github.com/SirajChokshi/slackmark/commit/7a2266f8ffe355e46ad74655a3132eb65f9972cb), [`61878dd`](https://github.com/SirajChokshi/slackmark/commit/61878dd84fe0069c8328611903028cc8d059d3f0), [`fb841ca`](https://github.com/SirajChokshi/slackmark/commit/fb841ca23469595081ec4c30d5c8987d5b70ebfb), [`f7d710d`](https://github.com/SirajChokshi/slackmark/commit/f7d710da5dfd32ce766efea3196efce4367299eb), [`10b4c12`](https://github.com/SirajChokshi/slackmark/commit/10b4c12ca094168b0b1b1f27cb0b6e48b248bf4a), [`d7be4b9`](https://github.com/SirajChokshi/slackmark/commit/d7be4b9da2d59dfc8d38d0185da85dfdb213ab22), [`f3d3c11`](https://github.com/SirajChokshi/slackmark/commit/f3d3c11af5b11ec3a6806443a58b22126794bf26), [`0457e09`](https://github.com/SirajChokshi/slackmark/commit/0457e091ab72ab8f4375fddd21b035be95531f9c), [`5437082`](https://github.com/SirajChokshi/slackmark/commit/5437082f22e6cd257b623e9f9c7526488cf2bd6f), [`727e156`](https://github.com/SirajChokshi/slackmark/commit/727e1569ddafde8d6e79cbb714b783ffcec7eb88)]:
+  - slackmark@0.4.0
+  - react-blockkit@0.3.1
+
 ## 0.1.2
 
 ### Patch Changes

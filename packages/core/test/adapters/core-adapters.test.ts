@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 
+import type { Block, RichTextList } from "../../src/blocks/types.js";
 import { convert } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
+
+function richTextLists(blocks: ReadonlyArray<Block>): RichTextList[] {
+  const rich = blocks.find((b) => b.type === "rich_text");
+  if (rich?.type !== "rich_text") {
+    throw new Error("expected rich_text");
+  }
+  return rich.elements.filter((e) => e.type === "rich_text_list");
+}
+
+function listItemTexts(list: RichTextList): string[] {
+  return list.elements.map((s) =>
+    s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
+  );
+}
 
 describe("core adapters", () => {
   it("maps headings, paragraphs, lists, divider, quote", async () => {
@@ -66,19 +81,38 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
   - a1
 - b`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, items: ["a"] },
       { indent: 1, items: ["a1"] },
       { indent: 0, items: ["b"] },
+    ]);
+  });
+
+  it("batches nest-free prior siblings with the nested parent item", async () => {
+    // Slack's own rich_text examples put nest-free siblings in the same chunk as
+    // the parent (nest attaches to the last item of the preceding same-indent list).
+    const result = await convert(`1. a
+2. b
+   1. b1
+3. c`);
+    validateBlocks(result.blocks);
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        offset: l.offset,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
+      { indent: 0, offset: undefined, items: ["a", "b"] },
+      { indent: 1, offset: undefined, items: ["b1"] },
+      { indent: 0, offset: 2, items: ["c"] },
     ]);
   });
 
@@ -88,17 +122,14 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
 2. b
 3. c`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      offset: l.offset,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        offset: l.offset,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, offset: undefined, items: ["a"] },
       { indent: 1, offset: undefined, items: ["a1"] },
       { indent: 0, offset: 1, items: ["b", "c"] },
@@ -110,10 +141,7 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
    - x
 4. b`);
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    expect(lists.map((l) => l.offset)).toEqual([2, undefined, 3]);
+    expect(richTextLists(result.blocks).map((l) => l.offset)).toEqual([2, undefined, 3]);
   });
 
   it("interleaves nested unicode task lists at their parent item position", async () => {
@@ -124,16 +152,13 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
       { capabilities: "conservative" },
     );
     validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const lists = rich.elements.filter((e) => e.type === "rich_text_list");
-    const shape = lists.map((l) => ({
-      indent: l.indent,
-      items: l.elements.map((s) =>
-        s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-      ),
-    }));
-    expect(shape).toEqual([
+    const lists = richTextLists(result.blocks);
+    expect(
+      lists.map((l) => ({
+        indent: l.indent,
+        items: listItemTexts(l),
+      })),
+    ).toEqual([
       { indent: 0, items: ["☐ parent"] },
       { indent: 1, items: ["☑ child"] },
       { indent: 0, items: ["☐ tail"] },
@@ -174,6 +199,121 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     const bad = await convert("![x](http://localhost/a.png)");
     validateBlocks(bad.blocks);
     expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
+  });
+
+  it("degrades relative link URLs to text with suffix (Slack requires absolute URLs)", async () => {
+    const result = await convert(
+      "[frag](#section) and [rel](/path/page) and [ok](https://example.com)",
+    );
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const links = section.elements.filter((e) => e.type === "link");
+    expect(links).toEqual([
+      { type: "link", url: "https://example.com", text: "ok", style: undefined },
+    ]);
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).toContain("frag (#section)");
+    expect(text).toContain("rel (/path/page)");
+    expect(
+      result.degradations.filter((d) => d.nodeType === "link" && d.to === "text"),
+    ).toHaveLength(2);
+  });
+
+  it("keeps mailto links as links", async () => {
+    const result = await convert("[mail](mailto:a@example.com)");
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toContainEqual({
+      type: "link",
+      url: "mailto:a@example.com",
+      text: "mail",
+      style: undefined,
+    });
+  });
+
+  it("degrades inline anchors with relative hrefs to text with suffix", async () => {
+    const result = await convert(`see <a href="/rel">label</a> end`);
+    validateBlocks(result.blocks);
+    const json = JSON.stringify(result.blocks);
+    expect(json).not.toContain('"type":"link"');
+    expect(json).toContain("label (/rel)");
+    expect(result.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
+  });
+
+  it("skips the URL suffix when the degraded label equals the URL", async () => {
+    const result = await convert(`[/path](/path) and <a href="/path">/path</a>`);
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).not.toContain("/path (/path)");
+    expect(text).toContain("/path and /path");
+    // Same rule the image degradation path already applies (url !== label).
+    expect(result.degradations.filter((d) => d.nodeType === "link")).toHaveLength(2);
+  });
+
+  it("degrades inline images with non-link-safe URLs to text, not links", async () => {
+    const result = await convert("see ![alt](ftp://host/i.png) mid ![noalt]() end");
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements.some((e) => e.type === "link")).toBe(false);
+    const text = section.elements
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+    expect(text).toContain("alt (ftp://host/i.png)");
+    expect(text).toContain("noalt");
+    expect(text).not.toContain("#");
+    expect(result.degradations.filter((d) => d.nodeType === "image")).toHaveLength(2);
+  });
+
+  it("keeps inline links for https images that just are not embeddable", async () => {
+    const result = await convert("see ![doc](https://example.com/file.pdf) end");
+    validateBlocks(result.blocks);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toContainEqual({
+      type: "link",
+      url: "https://example.com/file.pdf",
+      text: "doc",
+      style: undefined,
+    });
+  });
+
+  it("lone-image fallback section never emits mrkdwn links for invalid URLs", async () => {
+    const result = await convert("![alt](ftp://host/i.png)");
+    validateBlocks(result.blocks);
+    const section = result.blocks[0];
+    if (section?.type !== "section" || section.text === undefined) {
+      throw new Error("expected section");
+    }
+    expect(section.text.text).toBe("alt (ftp://host/i.png)");
+
+    const empty = await convert("![]()");
+    validateBlocks(empty.blocks);
+    const emptySection = empty.blocks[0];
+    if (emptySection?.type !== "section" || emptySection.text === undefined) {
+      throw new Error("expected section");
+    }
+    expect(emptySection.text.text).toBe("image");
   });
 
   it("numbers footnotes by first reference order", async () => {

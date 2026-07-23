@@ -1,5 +1,24 @@
 # react-blockkit
 
+## 0.3.1
+
+### Patch Changes
+
+- [#36](https://github.com/SirajChokshi/slackmark/pull/36) [`595a0a4`](https://github.com/SirajChokshi/slackmark/commit/595a0a4ae67c900d6ec0812c9ae8a37400aeff60) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Align the shared Block Kit type surface so `slackmark` converter output satisfies `react-blockkit`'s typed input in strict positions (`satisfies BlockKitData`, `readonly RenderableBlock[]`), matching the documented pairing.
+
+  - `slackmark` narrows fields to the domains Slack accepts and the converter emits: rich text `border` is `0 | 1` (was `number`), `header.level` is `1 | 2 | 3 | 4` (was `number`; `validateBlocks` already rejected other values), `image` requires exactly one of `image_url` or `slack_file` (both were optional), and `container.child_blocks` excludes blocks Slack rejects as children (`markdown`, `data_table`, `data_visualization`, nested `container`).
+  - `react-blockkit` accepts explicit `undefined` on optional properties of its hand-written block data interfaces, so `exactOptionalPropertyTypes` consumers (including `slackmark` output typed as `?: T | undefined`) assign cleanly — consistent with its `DeepReadonly`-derived types, which already did.
+
+- [#38](https://github.com/SirajChokshi/slackmark/pull/38) [`76737d0`](https://github.com/SirajChokshi/slackmark/commit/76737d09fbcbb07c55df5ceb62eb8fff5b0c989a) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Fix Slack date token rendering: `{date_slash}` now renders month-first (`02/18/2014`) instead of day-first, and `{date}` / `{date_pretty}` include the ordinal and year (`February 18th, 2014`) as Slack does, instead of `February 18`.
+
+- [#37](https://github.com/SirajChokshi/slackmark/pull/37) [`45a4101`](https://github.com/SirajChokshi/slackmark/commit/45a41011d0b1a16eb2df90392377289d71c65812) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - mrkdwn tokenizer: `<@U123|label>` user mentions now split the legacy label instead of rendering the raw `U123|label` as the handle, and labeled broadcasts (`<!here|here>`, `<!everyone|all>`) render as `@here`/`@everyone` mention chips instead of falling through to the link branch and rendering plain label text.
+
+- [#34](https://github.com/SirajChokshi/slackmark/pull/34) [`61878dd`](https://github.com/SirajChokshi/slackmark/commit/61878dd84fe0069c8328611903028cc8d059d3f0) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - `rich_text_preformatted` now renders the full inline union the way Slack does: user/usergroup/channel/team mentions, broadcasts, emoji, dates, and colors appear as plain code text (`@name`, `#channel`, `:emoji:`, formatted date) instead of an unhandled-element chip. The strict validator no longer rejects these payloads (Slack accepts them), and the preformatted element type widens to match. Unknown runtime shapes still surface the visible fallback chip.
+
+- [#29](https://github.com/SirajChokshi/slackmark/pull/29) [`fb841ca`](https://github.com/SirajChokshi/slackmark/commit/fb841ca23469595081ec4c30d5c8987d5b70ebfb) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Stop shipping `import "./base.css"` in the published type declarations. No `base.css` file ships in `dist/`, so `dist/index.d.ts` failed module resolution for every consumer that type-checks declarations (`skipLibCheck: false`) and for packaging checkers like `@arethetypeswrong/cli`. The stylesheet still reaches `dist/styles.css` through a Vite-only bundle entry, and CI now packs and checks `react-blockkit` with publint and attw.
+
+- [#28](https://github.com/SirajChokshi/slackmark/pull/28) [`5437082`](https://github.com/SirajChokshi/slackmark/commit/5437082f22e6cd257b623e9f9c7526488cf2bd6f) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Radio button groups now stay mutually exclusive. The radio `name` attribute came from the optional `action_id`, so radios without one were unnamed (multiple options selectable at once, broken arrow-key navigation) and two blocks legally reusing the same `action_id` captured each other's selection. Each choice group now uses a per-instance `useId()` name.
+
 ## 0.3.0
 
 ### Minor Changes
