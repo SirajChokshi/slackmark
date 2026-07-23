@@ -29,12 +29,16 @@
   "devDependencies": {
     "@mdx-js/rollup": "^3.1.1",
     "@playwright/test": "^1.61.1",
+    "@shikijs/langs": "4.3.1",
+    "@shikijs/rehype": "4.3.1",
+    "@shikijs/themes": "4.3.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1",
     "remark-mdx-frontmatter": "^5.2.0",
+    "shiki": "4.3.1",
     "tailwindcss": "^4.3.3"
   },
   "engines": {

@@ -82,15 +82,20 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
     <th className="px-3 py-2 font-semibold whitespace-nowrap first:pl-0 last:pr-0">{children}</th>
   ),
   td: ({ children }) => <td className="px-3 py-2 text-muted first:pl-0 last:pr-0">{children}</td>,
-  pre: ({ children }) => (
-    <pre className="mt-4 mb-0 overflow-x-auto rounded-lg border border-soft bg-panel px-4 py-3 font-mono text-[13px] leading-relaxed text-ink">
-      {children}
-    </pre>
-  ),
+  pre: ({ children, className }) => {
+    const shell =
+      "docs-pre mt-4 mb-0 overflow-x-auto rounded-lg border border-soft bg-panel px-4 py-3 font-mono text-[13px] leading-relaxed text-ink";
+    return <pre className={className ? `${shell} ${className}` : shell}>{children}</pre>;
+  },
   code: ({ children, className }) => {
+    // Block fences keep `language-*` (via Shiki addLanguageClass); inline stays plain.
     const isBlock = typeof className === "string" && className.includes("language-");
     if (isBlock) {
-      return <code className="font-mono text-[13px] text-ink">{children}</code>;
+      return (
+        <code className={className ? `font-mono text-[13px] ${className}` : "font-mono text-[13px]"}>
+          {children}
+        </code>
+      );
     }
     return (
       <code className="rounded bg-panel px-1.5 py-0.5 font-mono text-[13px] text-ink">

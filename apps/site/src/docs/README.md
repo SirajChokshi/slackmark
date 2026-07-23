@@ -43,3 +43,25 @@ folder names; only add a `_meta` convention if that ever stops being enough.
    static path for each slug.
 
 No route file edits are required for ordinary pages.
+
+## Code blocks (syntax highlighting)
+
+Fenced code blocks are highlighted at **build time** with
+[Shiki](https://shiki.style/) (`@shikijs/rehype` + the pure-JS regex engine).
+Token HTML is baked into the static pages — no highlighter JS ships to the
+client.
+
+Supported languages (fine-grained load in `mdx-rehype-shiki.ts`):
+
+| Fence tag | Grammar |
+| --- | --- |
+| `ts` / `typescript` | TypeScript |
+| `tsx` | TSX |
+| `bash` / `sh` / `shell` / `zsh` | Shell |
+| `json` | JSON |
+| `md` / `markdown` | Markdown |
+| `text` / `plaintext` / unknown | Plain text (fallback; unknown tags do not fail the build) |
+
+Inline `` `code` `` is left unhighlighted on purpose. Theme is GitHub Light
+(quiet tokens on the site panel chrome); dual-theme CSS variables for dark are
+emitted for a future theme switch but unused while the site is light-only.
