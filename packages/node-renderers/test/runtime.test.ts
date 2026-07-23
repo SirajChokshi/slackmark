@@ -20,7 +20,10 @@ describe("PuppeteerRenderRuntime", () => {
       code: NodeRenderErrorCode.QueueFull,
     });
     await expect(first).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+    await wait(15);
+    expect(launcher.calls).toBe(1);
     await expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+    expect(launcher.calls).toBe(2);
 
     await wait(60);
     await runtime.close();
@@ -88,12 +91,15 @@ class RejectingLauncher implements BrowserLauncher {
 
 class SlowFailingLauncher implements BrowserLauncher {
   readonly delayMs: number;
+  calls: number;
 
   constructor(delayMs: number) {
     this.delayMs = delayMs;
+    this.calls = 0;
   }
 
   launch(_options: LaunchOptions): Promise<Browser> {
+    this.calls += 1;
     return new Promise<Browser>((_resolve, reject) => {
       setTimeout(() => {
         reject(new Error("late launch failure"));

@@ -11,16 +11,21 @@ import {
   KatexRenderer,
   LocalKatexAssetLoader,
   MermaidCliRenderer,
+  NodeRenderErrorCode,
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
 } from "../src/index.js";
 
+const CI_LAUNCH_OPTIONS = {
+  // GitHub-hosted Ubuntu disables the user namespaces Chrome's sandbox needs.
+  // Production defaults remain sandboxed; this exception is test-runner only.
+  args: ["--no-sandbox", "--disable-setuid-sandbox"],
+};
+
 it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
-    // GitHub-hosted Ubuntu disables the user namespaces Chrome's sandbox needs.
-    // Production defaults remain sandboxed; this exception is test-runner only.
-    launchOptions: { args: ["--no-sandbox", "--disable-setuid-sandbox"] },
+    launchOptions: CI_LAUNCH_OPTIONS,
     concurrency: 2,
     maxQueueSize: 4,
     timeoutMs: 30_000,
@@ -100,6 +105,26 @@ $$`);
     await closeServer(server);
     await runtime.close();
   }
+}, 60_000);
+
+it("does not start a render callback after browser startup times out", async () => {
+  const runtime = new PuppeteerRenderRuntime({
+    launcher: new PuppeteerBrowserLauncher(),
+    launchOptions: CI_LAUNCH_OPTIONS,
+    timeoutMs: 1,
+  });
+  let callbackRan = false;
+
+  try {
+    await expect(
+      runtime.run(async () => {
+        callbackRan = true;
+      }),
+    ).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+  } finally {
+    await runtime.close();
+  }
+  expect(callbackRan).toBe(false);
 }, 60_000);
 
 class RecordingUploader implements SlackUploader {

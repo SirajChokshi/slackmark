@@ -46,6 +46,10 @@ interface PendingJob {
   reject(error: NodeRenderError): void;
 }
 
+type JobOutcome<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: unknown };
+
 /**
  * Lazy reusable Puppeteer browser with isolated contexts and a bounded FIFO queue.
  */
@@ -141,47 +145,85 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     return this.close();
   }
 
-  private async execute<T>(job: BrowserRenderJob<T>): Promise<T> {
-    let context: BrowserContext | undefined;
-    try {
-      return await this.withTimeout(async () => {
-        const browser = await this.getBrowser();
-        context = await browser.createBrowserContext(this.contextOptions);
-        return job(context);
-      });
-    } catch (error) {
-      throw normalizeNodeRenderError(
-        error,
-        NodeRenderErrorCode.RenderFailed,
-        "Browser rendering failed",
-      );
-    } finally {
-      try {
-        await context?.close();
-      } finally {
-        this.finishJob();
-      }
-    }
+  private execute<T>(job: BrowserRenderJob<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      void this.executeManaged(job, resolve, reject);
+    });
   }
 
-  private async withTimeout<T>(job: () => Promise<T>): Promise<T> {
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => {
+  private async executeManaged<T>(
+    job: BrowserRenderJob<T>,
+    resolve: (value: T | PromiseLike<T>) => void,
+    reject: (reason?: unknown) => void,
+  ): Promise<void> {
+    let context: BrowserContext | undefined;
+    let contextClosePromise: Promise<void> | undefined;
+    let outcome: JobOutcome<T> | undefined;
+    let callerSettled = false;
+    let timedOut = false;
+
+    const closeContext = (): Promise<void> => {
+      if (context === undefined) {
+        return Promise.resolve();
+      }
+      contextClosePromise ??= context.close();
+      return contextClosePromise;
+    };
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      if (!callerSettled) {
+        callerSettled = true;
         reject(
           new NodeRenderError(
             NodeRenderErrorCode.Timeout,
             `Render timed out after ${String(this.timeoutMs)}ms`,
           ),
         );
-      }, this.timeoutMs);
-    });
-    try {
-      return await Promise.race([Promise.resolve().then(job), timedOut]);
-    } finally {
-      if (timeout !== undefined) {
-        clearTimeout(timeout);
       }
+      // Browser operations normally reject as soon as their context closes.
+      // Keep the queue slot until the operation and this cleanup both settle.
+      void closeContext().catch(() => undefined);
+    }, this.timeoutMs);
+
+    try {
+      const browser = await this.getBrowser();
+      if (timedOut) {
+        return;
+      }
+      context = await browser.createBrowserContext(this.contextOptions);
+      if (timedOut) {
+        return;
+      }
+      outcome = { ok: true, value: await job(context) };
+    } catch (error) {
+      outcome = { ok: false, error };
+    } finally {
+      clearTimeout(timeout);
+      try {
+        await closeContext();
+      } catch (error) {
+        if (outcome?.ok !== false) {
+          outcome = { ok: false, error };
+        }
+      } finally {
+        this.finishJob();
+      }
+    }
+
+    if (callerSettled || outcome === undefined) {
+      return;
+    }
+    callerSettled = true;
+    if (outcome.ok) {
+      resolve(outcome.value);
+    } else {
+      reject(
+        normalizeNodeRenderError(
+          outcome.error,
+          NodeRenderErrorCode.RenderFailed,
+          "Browser rendering failed",
+        ),
+      );
     }
   }
 
