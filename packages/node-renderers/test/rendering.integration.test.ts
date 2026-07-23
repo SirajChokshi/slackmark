@@ -48,7 +48,6 @@ it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress",
 
     const uploader = new RecordingUploader();
     const converter = createConverter({
-      capabilities: "conservative",
       enableMath: true,
       renderers: [
         new MermaidCliRenderer({ runtime }),
