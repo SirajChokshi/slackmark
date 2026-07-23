@@ -59,8 +59,8 @@ Always send `text` alongside `blocks` — Slack uses it for push notifications:
 ```ts
 import { convert } from "slackmark";
 
-// Markdown from your LLM, verbatim.
-const markdown = await agent.reply(userQuestion);
+// Markdown from your LLM, verbatim — no post-processing needed.
+const markdown = completion.text;
 
 const { blocks, text, degradations } = await convert(markdown);
 
