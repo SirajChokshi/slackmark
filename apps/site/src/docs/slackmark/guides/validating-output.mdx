@@ -1,0 +1,88 @@
+---
+title: Validating output
+order: 16
+description: Read degradation records and use validateBlocks as an offline check before posting.
+---
+
+# Validating output
+
+Two mechanisms tell you whether a message is what the model wrote and whether
+it is within Slack's documented limits: degradation records on every
+conversion, and `validateBlocks` as an offline assertion over slackmark's
+output.
+
+## Degradation records
+
+`convert()` never throws on markdown input. Instead, anything that could not
+render natively — a fallback, truncation, omission, or substitution — appends a
+structured record (`{ nodeType, from, to, reason, path }` — see the
+[Degradation reference](/slackmark/docs/reference/conversion-result) for the
+full shape). A useful production pattern is to log them with the message
+metadata:
+
+```ts
+import { convert } from "slackmark";
+
+const { blocks, text, degradations } = await convert(modelOutput);
+
+if (degradations.length > 0) {
+  logger.info({ channel, degradations }, `conversion degraded ${degradations.length} node(s)`);
+}
+
+await postMessage({ channel, blocks, text }); // your chat.postMessage helper
+```
+
+Degradations are ordinary and expected — a level-5 heading or a 25-column
+table has no lossless Slack form. A non-empty array tells you precisely what
+changed and why; an empty array means no fallback was recorded. One known gap:
+raw block HTML handling (tag stripping, `<details>` flattening to plain text)
+does not record every dropped detail today, so treat HTML-heavy input with
+extra care.
+
+## validateBlocks: an offline check
+
+`validateBlocks` asserts the documented Block Kit limits for the block types
+slackmark emits — block count, per-block text lengths, table dimensions, chart
+limits, link URL schemes, cumulative character budgets — without any network
+call. It throws with a list of path-annotated issues when a limit is violated:
+
+```ts
+import { convert, validateBlocks } from "slackmark";
+
+const { blocks, text } = await convert(markdown);
+
+const validated = validateBlocks(blocks);
+
+await postMessage({ channel, blocks: validated, text });
+```
+
+Scope it correctly: the input type is slackmark's `Block` union, and only
+those block shapes are checked. It is not a general Block Kit validator —
+block types slackmark never emits (`actions`, `input`, …) are outside the
+union and are not validated — and passing it does not guarantee Slack accepts
+the payload on every surface (that is what
+[capability profiles](/slackmark/docs/guides/slack-compatibility) are for).
+
+Output from the built-in conversion pipeline always passes — the conversion
+budgets exist precisely so it does, and the fuzz suite enforces it. The
+validator earns its keep at the extension seams:
+
+- **Custom adapters.** Adapters you prepend via `createConverter({ adapters })`
+  can emit over-limit blocks (say, a 151-character header); validate and test
+  those pipelines.
+- **Offline development.** Catch limit violations without hitting the Slack
+  API.
+
+The return value is the same array typed as `ValidatedBlocks`, so downstream
+code can require proof of validation in its signature.
+
+## What throws and what never does
+
+| Input                                                                      | Behavior                                             |
+| -------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Any markdown, however hostile                                              | Never throws — degrades with records                 |
+| Invalid option values (unknown preset, bad `overflow` / `strategy` string) | Throws `ConfigurationError` when the conversion runs |
+| Limit violation in `validateBlocks`                                        | Throws with path-annotated issues                    |
+
+Configuration errors are deliberate fail-fast programmer errors; markdown
+content can never crash a conversion.

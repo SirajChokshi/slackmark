@@ -1,0 +1,80 @@
+---
+title: Slack compatibility
+order: 14
+description: Target older Slack surfaces with dated capability presets; unsupported blocks fall back automatically.
+---
+
+import { ConvertExample } from "../../../components/convert-example.js";
+
+# Slack compatibility
+
+Slack rolled out its newer block types (`markdown`, `table`, `data_table`,
+`data_visualization`, `container`, …) over time, and not every surface supports
+all of them yet. Capability profiles tell slackmark which block types the
+destination accepts; anything gated off falls back to the closest supported
+form, with a degradation record.
+
+The default is `latest` — every capability on. If a message comes back with an
+`invalid_blocks` error on some surface, pick the dated preset matching what
+that surface supports instead of hand-filtering blocks.
+
+## Presets
+
+Presets are cumulative and keyed to Slack changelog dates:
+
+| Preset             | Adds                                     |
+| ------------------ | ---------------------------------------- |
+| `conservative`     | Nothing — baseline `rich_text` path only |
+| `2025-02`          | `markdownBlock`                          |
+| `2025-08`          | `tableBlock`                             |
+| `2026-03`          | `preformattedLanguage`, `headerLevel`    |
+| `2026-05`          | `dataTable`                              |
+| `2026-06`          | `dataVisualization`, `containerBlock`    |
+| `latest` (default) | Everything                               |
+
+```ts
+import { convert } from "slackmark";
+
+const result = await convert(markdown, { capabilities: "2025-08" });
+```
+
+`conservative` is the safe floor: output uses only `rich_text`, `header`,
+`section`, `image`, `context`, and `divider` blocks, which every Block Kit
+surface renders. See the
+[capability presets reference](/slackmark/docs/reference/capability-presets)
+for what each flag gates and its fallback.
+
+<ConvertExample
+  options={{ capabilities: "conservative" }}
+  previewHeight={330}
+  source={
+    '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
+  }
+/>
+
+Open the Block Kit JSON above: with `conservative`, the header drops its
+`level`, the task list becomes unicode checkboxes in a rich text list, and the
+code fence loses its language tag — each with a degradation explaining why.
+
+## Fine-grained flags and overrides
+
+Pass a flags object instead of a preset name, or layer `capabilityOverrides`
+on top of any base. A partial flags object is merged over `latest`:
+
+```ts
+import { convert } from "slackmark";
+
+// Preset plus one override.
+await convert(markdown, {
+  capabilities: "2026-03",
+  capabilityOverrides: { tableBlock: false },
+});
+
+// Partial flags merged over `latest`.
+await convert(markdown, {
+  capabilities: { dataVisualization: false },
+});
+```
+
+Unknown preset names throw a `ConfigurationError` when the conversion runs — a
+typo will not silently enable every capability.

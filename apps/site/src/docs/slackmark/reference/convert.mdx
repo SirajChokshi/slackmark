@@ -1,0 +1,93 @@
+---
+title: convert()
+order: 20
+description: API reference for convert, convertToMessages, createConverter, and all conversion options.
+---
+
+# convert()
+
+```ts
+import { convert, convertToMessages, createConverter } from "slackmark";
+
+function convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult>;
+function convertToMessages(
+  markdown: string,
+  options?: ConvertOptions,
+): Promise<ConversionMessagesResult>;
+function createConverter(options?: CreateConverterOptions): SlackMarkConverter;
+```
+
+- `convert` — markdown in, one message out (`blocks`, `text`, `degradations`).
+  Overflow always degrades so the result is a single postable message. Never
+  throws on markdown input.
+- `convertToMessages` — same input, but with `overflow: "split"` long content
+  becomes multiple messages, split between blocks. Without that option it
+  returns a single degraded message. See
+  [Long content and splitting](/slackmark/docs/guides/long-content).
+- `createConverter` — builds a reusable, stateless converter with default
+  options; call `converter.convert(markdown, perCallOptions?)` or
+  `converter.convertToMessages(...)`. Per-call options override the defaults.
+  Prefer this when converting many messages.
+
+Result shapes are documented in
+[ConversionResult](/slackmark/docs/reference/conversion-result).
+
+## ConvertOptions
+
+Every option is optional. Each of these values can be set once as a
+`createConverter` default or per call (per-call wins).
+
+| Option                | Type                                      | Default             | Effect                                                                                                         |
+| --------------------- | ----------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `capabilities`        | preset name \| flags \| partial flags     | `"latest"`          | Which Slack block types the destination supports ([presets](/slackmark/docs/reference/capability-presets))     |
+| `capabilityOverrides` | partial flags                             | —                   | Flag-level overrides applied on top of `capabilities`                                                          |
+| `overflow`            | `"degrade"` \| `"split"`                  | `"degrade"`         | Truncate to one message, or split into several (`convertToMessages` only)                                      |
+| `strategy`            | `"rich-text-first"` \| `"markdown-block"` | `"rich-text-first"` | Full block mapping, or raw markdown in `markdown` blocks                                                       |
+| `renderers`           | `ImageRenderer[]`                         | `[]`                | Image renderers, consulted for mermaid fences only ([details](/slackmark/docs/guides/charts))                  |
+| `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                   |
+| `enableMath`          | `boolean`                                 | `false`             | Parse `$…$` / `$$…$$` math; emitted as code-styled text                                                        |
+| `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
+| `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
+
+Three option values throw `ConfigurationError` (TypeScript rejects them
+statically; the runtime guards protect JavaScript callers). Options are
+resolved when a conversion method runs, not by `createConverter` itself: an
+unknown `capabilities` preset name or an invalid `strategy` throws from
+`convert()` / `convertToMessages()`; an invalid `overflow` throws only from
+`convertToMessages()`, since `convert()` always replaces `overflow` with
+`"degrade"`.
+
+## CreateConverterOptions
+
+`createConverter` accepts everything above plus injection seams, which exist
+only at construction — they cannot be passed per call:
+
+| Option      | Type                | Effect                                               |
+| ----------- | ------------------- | ---------------------------------------------------- |
+| `adapters`  | `NodeAdapter[]`     | Custom node adapters, consulted before the built-ins |
+| `parser`    | `MarkdownParser`    | Replace the default remark-based markdown parser     |
+| `plainText` | `PlainTextRenderer` | Replace the notification-text renderer               |
+
+These are extension and testing seams; typical use never needs them.
+
+## Subpath exports
+
+The package entry exports the conversion API; two optional subpaths carry
+network-facing implementations:
+
+| Import path           | Exports                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `slackmark`           | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types                           |
+| `slackmark/renderers` | `MermaidInkRenderer`, `KrokiRenderer` (hosted-URL mermaid renderers); `CodeCogsRenderer`, `QuickChartRenderer` (exported but not called by conversion today) |
+| `slackmark/slack`     | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                                              |
+
+Deep imports (`slackmark/dist/...`) are unsupported.
+
+## Runtime support
+
+slackmark is universal JavaScript: no Node built-ins, no `Buffer`, no
+`process`, no I/O in core. It runs on Cloudflare Workers, Bun, Deno, and
+Node `^20.19.0 || >=22.12.0`. Default conversion is deterministic — identical
+input and options produce byte-identical output. With injected collaborators
+(custom parsers, adapters, renderers, uploaders, mention resolvers), the
+output is only as deterministic as they are.

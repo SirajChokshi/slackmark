@@ -1,58 +1,109 @@
 ---
 title: Getting started
 order: 1
-description: Install slackmark and convert SlackMark Markdown to Block Kit JSON.
+description: Convert LLM-generated markdown into Slack Block Kit and post it with chat.postMessage.
 ---
+
+import { ConvertExample } from "../../components/convert-example.js";
 
 # Getting started
 
-SlackMark is the Markdown dialect this compiler understands: CommonMark → GFM →
-**SlackMark**. It adds Mermaid charts, math, admonitions, task lists, and
-mentions to GFM, then compiles the result to Slack Block Kit JSON.
+Your agent writes markdown; slackmark converts it into Slack Block Kit JSON
+that renders natively — mentions, tables, code blocks, charts. Pass the result
+to `chat.postMessage`; recorded fallbacks and truncations appear in
+`degradations`.
 
 ## Install
 
 ```bash
 pnpm add slackmark
+# or: npm install slackmark
 ```
 
-## Convert Markdown
+Runs on Cloudflare Workers, Bun, Deno, and Node (20.19+ within Node 20, or
+22.12+).
+
+## Convert
 
 ```ts
 import { convert } from "slackmark";
 
-const { blocks, text, degradations } = await convert("# Hello **Slack**");
+const { blocks, text, degradations } = await convert(
+  "# Deploy finished\n\nAll **32** checks passed.",
+);
 ```
 
-Result shape: `{ blocks, text, degradations }` — total on user markdown (never
-throws). A typical success payload looks like:
+`convert()` never throws on markdown input. The result has three parts:
 
-```json
-{
-  "blocks": [{ "type": "section", "text": { "type": "mrkdwn", "text": "*Hello*" } }],
-  "text": "Hello",
-  "degradations": []
+| Field          | Type            | What it is                                                         |
+| -------------- | --------------- | ------------------------------------------------------------------ |
+| `blocks`       | `Block[]`       | Block Kit JSON, ready for the `blocks` field of `chat.postMessage` |
+| `text`         | `string`        | Plain-text fallback for notifications and screen readers           |
+| `degradations` | `Degradation[]` | Records of anything that fell back or was truncated                |
+
+<ConvertExample
+  previewHeight={210}
+  source={"# Deploy finished\n\nAll **32** checks passed. Ship notes in `CHANGELOG.md`."}
+/>
+
+## Check degradations
+
+Inspect `degradations` before posting: it tells you whether a fallback was
+recorded (a level-5 heading, an oversized table). Log the records at minimum;
+see [Validating output](/slackmark/docs/guides/validating-output) for the
+record shape, offline validation, and known reporting gaps.
+
+## Post to Slack
+
+You need a Slack app with a bot token (`xoxb-…`) that has the
+[`chat:write`](https://docs.slack.dev/reference/scopes/chat.write) scope, and
+the bot must be a member of the target channel (`/invite @YourApp`). The
+channel ID (`C…`) is in the channel's details pane. Keep the token in a secret,
+never in code.
+
+```ts
+import { convert } from "slackmark";
+
+// botToken: xoxb-… with chat:write — pass it in from wherever your runtime
+// provides secrets (process.env on Node/Bun, an env binding on Workers).
+// channel: a channel the bot has joined, e.g. "C0123456789".
+export async function postMarkdown(markdown: string, botToken: string, channel: string) {
+  const { blocks, text, degradations } = await convert(markdown);
+
+  if (degradations.length > 0) {
+    console.warn("conversion degraded:", degradations);
+  }
+
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      authorization: `Bearer ${botToken}`,
+    },
+    body: JSON.stringify({ channel, blocks, text }),
+  });
+
+  const payload = await response.json();
+  if (!payload.ok) {
+    throw new Error(`chat.postMessage failed: ${payload.error}`);
+  }
+  return payload;
 }
 ```
 
-## Advanced wiring
-
-Inject fakes or custom adapters through the composition root:
-
-```ts
-import { createConverter } from "slackmark";
-
-const converter = createConverter({
-  capabilities: "2026-03",
-  renderers: [myRenderer],
-  uploader: myUploader,
-});
-const result = await converter.convert(markdown);
-```
+Always send `text` alongside `blocks` — Slack uses it for push notifications.
+The posting flow itself is portable across Workers, Bun, Deno, and Node; how
+you inject the token is the only runtime-specific part.
 
 ## Next
 
-- Open the [playground](/slackmark) to try live examples.
-- Read [Converting markdown](/slackmark/docs/guides/converting-markdown) for
-  profiles, renderers, and budgets.
-- See the [API reference](/slackmark/docs/reference/api) for exports.
+- [Markdown for agents](/slackmark/docs/guides/markdown-for-agents) — what your
+  LLM can emit and what each construct becomes.
+- [Mentions and Slack tokens](/slackmark/docs/guides/mentions-and-slack-tokens) —
+  pinging users, channels, and groups from generated markdown, safely.
+- Converting many messages, or with non-default options? See
+  [`createConverter`](/slackmark/docs/reference/convert).
+- Try your own markdown in the [playground](/slackmark).
+- To preview Block Kit JSON in your own React UI, the separate
+  [react-blockkit](/react-blockkit/docs) package renders it — optional, never
+  required for conversion.

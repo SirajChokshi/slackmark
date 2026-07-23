@@ -1,0 +1,80 @@
+---
+title: Markdown for agents
+order: 10
+description: What your LLM can emit and what each markdown construct becomes in Slack.
+---
+
+import { ConvertExample } from "../../../components/convert-example.js";
+
+# Markdown for agents
+
+There is no new syntax to teach your model. slackmark accepts the markdown LLMs
+already write — CommonMark plus the GitHub extensions (tables, task lists,
+strikethrough, autolinks, footnotes) — and adds Slack-native behavior on top:
+raw Slack mention tokens pass through as real mentions, mermaid charts become
+native visualizations, and GitHub admonitions become styled quotes.
+
+Let the model write naturally and convert the output verbatim. This page shows
+what each construct becomes; the [supported markdown
+reference](/slackmark/docs/reference/supported-markdown) has the complete
+matrix.
+
+## A typical agent answer
+
+<ConvertExample
+  previewHeight={480}
+  source={
+    "## Incident summary\n\nRoot cause was a stale cache key in `billing-api`. Paging <!here> — details below.\n\n| Service | Errors | Status |\n| --- | ---: | --- |\n| billing-api | 412 | degraded |\n| checkout | 3 | ok |\n\n- [x] Cache key rotated\n- [ ] Postmortem scheduled\n\n> [!WARNING]\n> Retries are still elevated in `us-east-1`."
+  }
+/>
+
+Everything above is stock GFM plus one Slack token (`<!here>`), and every part
+renders natively: a header block, a table block, a checkbox list, a styled
+warning quote, and an `@here` that notifies the channel. Content that cannot
+render natively falls back to the closest supported form, reported in
+`result.degradations` — see
+[Validating output](/slackmark/docs/guides/validating-output) for the pattern
+and known gaps.
+
+## What each construct becomes
+
+| Your model writes                                          | Slack renders                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `# H1` … `#### H4`                                         | Native `header` block                                                                                         |
+| `##### H5`, `###### H6`                                    | Bold rich text (Slack headers stop at level 4)                                                                |
+| Paragraphs, `**bold**`, `*em*`, `~~strike~~`, `` `code` `` | Rich text with native styling                                                                                 |
+| `[label](https://…)`                                       | Native link                                                                                                   |
+| `<@U…>`, `<#C…>`, `<!here>`, `:emoji:`                     | Real mentions, channel links, broadcasts, emoji ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
+| Bullet / numbered lists (nested)                           | Native rich text lists with indentation                                                                       |
+| `- [x] task` lists                                         | Checkbox list (`markdown` block)                                                                              |
+| GFM tables                                                 | Native `table` or `data_table` by size ([details](/slackmark/docs/guides/tables))                             |
+| Code fences with a language tag                            | Native code block with syntax highlighting                                                                    |
+| `mermaid` pie / xychart fences                             | Native `data_visualization` charts ([details](/slackmark/docs/guides/charts))                                 |
+| `> quote` and `> [!NOTE]` admonitions                      | Rich text quote, admonitions with emoji + bold title                                                          |
+| `![alt](https://….png)`                                    | Native `image` block (public http(s) png/jpg/gif)                                                             |
+| `---`                                                      | `divider` block                                                                                               |
+| Footnotes `[^1]`                                           | Numbered markers with a trailing context block                                                                |
+| `<details><summary>` HTML                                  | Collapsible `container` block (title and body as plain text)                                                  |
+| `$…$` / `$$…$$` math (opt-in)                              | Code-styled text — never rendered as images by core                                                           |
+
+## Prompting tips
+
+You rarely need markdown instructions in your system prompt — models default
+to GFM. Two additions pay off:
+
+- **Mentions.** Tell the model the raw Slack token forms when it should ping
+  people: "To mention a user write `<@U0123456789>`; for the channel write
+  `<!here>`." IDs must come from your own context (e.g. the incoming event),
+  since slackmark passes them through without lookup.
+- **Charts.** Mention that `mermaid` `pie` and `xychart-beta` fences render as
+  native charts.
+
+Ask models to avoid raw block HTML: tags may be stripped. Unsupported math and
+diagram types degrade to readable text.
+
+## Long answers
+
+A Slack message holds at most 50 blocks. By default `convert()` truncates
+overflowing content; `convertToMessages()` with `{ overflow: "split" }` turns
+long answers into multiple messages instead. See
+[Long content and splitting](/slackmark/docs/guides/long-content).

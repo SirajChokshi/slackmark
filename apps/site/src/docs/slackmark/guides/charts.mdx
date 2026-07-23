@@ -1,0 +1,79 @@
+---
+title: Charts
+order: 12
+description: Mermaid pie and xychart fences become native Slack charts; other diagrams use image renderers or fall back to source.
+---
+
+import { ConvertExample } from "../../../components/convert-example.js";
+
+# Charts
+
+Fences tagged `mermaid` whose diagram is `pie` or `xychart-beta` become native
+`data_visualization` blocks — Slack renders the chart itself, no image service
+involved.
+
+<ConvertExample
+  previewHeight={420}
+  source={
+    '### Error budget by service\n\n```mermaid\npie\n  "billing-api" : 62\n  "checkout" : 28\n  "search" : 10\n```'
+  }
+/>
+
+`xychart-beta` produces bar or line charts:
+
+````md
+```mermaid
+xychart-beta
+  title "p95 latency (ms)"
+  x-axis [Mon, Tue, Wed, Thu, Fri]
+  y-axis "ms"
+  line [212, 198, 240, 205, 190]
+```
+````
+
+Slack's chart block caps counts at 12 pie segments, 12 series, and 20 data
+points; a chart that exceeds them falls back down the chain below. Overlong
+text does not cause fallback: titles are truncated to 50 characters and labels
+to 20 in the native block, each with a degradation. Mixed bar-and-line charts
+render as bar (Slack charts are single-type), and a missing chart title falls
+back to the nearest preceding heading. slackmark also enforces a defensive cap
+of 2 native charts per message (a community-reported Slack limit).
+
+## Other mermaid diagrams
+
+Only `pie` and `xychart-beta` have native Slack equivalents. Every other
+mermaid diagram (flowcharts, sequence diagrams, …) is handled in order:
+
+1. **Configured image renderers** — `options.renderers` is consulted for
+   mermaid fences only. Renderers turn the diagram into an `image` block.
+2. **Preformatted source** — with no renderer (the default), the mermaid source
+   is emitted as a code block.
+
+Two hosted-URL renderers ship in the `slackmark/renderers` subpath:
+
+```ts
+import { createConverter } from "slackmark";
+import { MermaidInkRenderer } from "slackmark/renderers";
+
+const converter = createConverter({
+  renderers: [new MermaidInkRenderer()],
+});
+```
+
+`MermaidInkRenderer` and `KrokiRenderer` compose public image URLs containing
+the encoded diagram source — Slack fetches the image, core still performs no
+network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
+`baseUrl` to point at a self-hosted deployment:
+
+```ts
+import { KrokiRenderer } from "slackmark/renderers";
+
+new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });
+```
+
+A renderer that produces image _bytes_ instead of a URL additionally needs an
+uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
+external upload flow (token scopes `files:write` + `files:read`).
+
+Math and non-mermaid diagram fences (PlantUML, D2, …) never consult renderers —
+they always degrade to code text.
