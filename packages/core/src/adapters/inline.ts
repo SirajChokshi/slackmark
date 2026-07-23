@@ -453,9 +453,14 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
 
 // Raw Slack mrkdwn entity tokens (<@U…>, <#C…>, <!here>, <!subteam^S…>, <!date^…>).
 // These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
-// Sticky candidate form for the single-pass scanner; parsed strictly by slackEntityElement.
+// Sticky + ignoreCase (`iy`) candidate form for the single-pass scanner; strict parse follows.
 const SLACK_ENTITY_AT_RE =
   /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/iy;
+// charCodeAt gates so sticky regexes only run at plausible token starts.
+const CHAR_LT = 60; // <
+const CHAR_HASH = 35; // #
+const CHAR_AT = 64; // @
+const CHAR_COLON = 58; // :
 const SLACK_USER_RE = /^@([UW][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_CHANNEL_RE = /^#([CDG][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_USERGROUP_RE = /^!subteam\^(S[A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
@@ -551,24 +556,21 @@ function scanTextRun(
   while (i < value.length) {
     const ch = value.charCodeAt(i);
     let element: RichTextInline | undefined;
-    let end = -1;
+    let tokenEnd = 0;
 
-    // 1. Slack entity tokens (<@U…>, <#C…>, <!here>, labeled links, …)
-    if (ch === 60 /* < */) {
+    // Token table (priority order): entity → mention → emoji.
+    if (ch === CHAR_LT) {
       SLACK_ENTITY_AT_RE.lastIndex = i;
       const match = SLACK_ENTITY_AT_RE.exec(value);
       if (match !== null) {
+        // Failed strict parse: leave the candidate for later mention/emoji/text.
         element = slackEntityElement(match[1] ?? "", style);
         if (element !== undefined) {
-          end = i + match[0].length;
+          tokenEnd = SLACK_ENTITY_AT_RE.lastIndex;
           sawEntity = true;
         }
-        // Failed strict parse — do not skip the candidate; fall through.
       }
-    }
-
-    // 2. Resolver-gated @user / #channel mentions
-    if (end < 0 && scanMentions && (ch === 64 /* @ */ || ch === 35) /* # */) {
+    } else if (scanMentions && (ch === CHAR_AT || ch === CHAR_HASH)) {
       MENTION_AT_RE.lastIndex = i;
       const match = MENTION_AT_RE.exec(value);
       if (match !== null) {
@@ -578,35 +580,32 @@ function scanTextRun(
           const userId = resolveUser(userHandle);
           if (userId !== undefined && userId.length > 0) {
             element = { type: "user", user_id: userId, style: styleOpt };
-            end = i + match[0].length;
+            tokenEnd = MENTION_AT_RE.lastIndex;
           }
         } else if (channelName !== undefined && resolveChannel !== undefined) {
           const channelId = resolveChannel(channelName);
           if (channelId !== undefined && channelId.length > 0) {
             element = { type: "channel", channel_id: channelId, style: styleOpt };
-            end = i + match[0].length;
+            tokenEnd = MENTION_AT_RE.lastIndex;
           }
         }
         // Unresolved / wrong-kind: leave for emoji/text (mention charset has no ':').
       }
-    }
-
-    // 3. Emoji shortcodes :name:
-    if (end < 0 && ch === 58 /* : */) {
+    } else if (ch === CHAR_COLON) {
       EMOJI_AT_RE.lastIndex = i;
       const match = EMOJI_AT_RE.exec(value);
       if (match !== null) {
         element = { type: "emoji", name: match[1] ?? "" };
-        end = i + match[0].length;
+        tokenEnd = EMOJI_AT_RE.lastIndex;
       }
     }
 
-    if (end >= 0 && element !== undefined) {
+    if (element !== undefined) {
       if (i > textStart) {
         out.push({ type: "text", text: value.slice(textStart, i), style: styleOpt });
       }
       out.push(element);
-      i = end;
+      i = tokenEnd;
       textStart = i;
       continue;
     }
