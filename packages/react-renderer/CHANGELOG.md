@@ -1,5 +1,11 @@
 # react-blockkit
 
+## 0.3.2
+
+### Patch Changes
+
+- [#45](https://github.com/SirajChokshi/slackmark/pull/45) [`be518d5`](https://github.com/SirajChokshi/slackmark/commit/be518d575fed707c356a5ce4734a071c458ceafa) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Proper inline icon glyphs (vendored, dependency-free) with Slack-measured sizing across preview controls
+
 ## 0.3.1
 
 ### Patch Changes
