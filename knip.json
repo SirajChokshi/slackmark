@@ -28,7 +28,6 @@
         "src/pages/**/*.{ts,tsx}",
         "test/**/*.{ts,tsx}",
         "waku.config.ts",
-        "playwright.config.ts",
         "src/styles.css"
       ],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
