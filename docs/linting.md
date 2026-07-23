@@ -21,7 +21,7 @@ to its enforcement mechanism.
 | No `console.*` in library | **oxlint** | `no-console: error` |
 | Layered imports (blocks→…→index) | **Compensating script** | `pnpm check:layers` → `scripts/check-layers.mjs` (oxlint has no boundaries plugin) |
 | No circular imports | **oxlint** | `import/no-cycle` |
-| No default exports | **oxlint** | `import/no-default-export` (off for vitest/tsup configs) |
+| No default exports | **oxlint** | `import/no-default-export` (off for vitest/tsdown configs) |
 | `import type` / verbatim imports | **tsc** + **oxlint** | `verbatimModuleSyntax`; `typescript/consistent-type-imports` |
 | Core portable (no Node builtins / Buffer / process) | **tsc** + **oxlint** | `types: []`, `lib: ["es2023"]`; `import/no-nodejs-modules`; `no-restricted-globals`; `no-restricted-imports` `node:*` |
 | Network I/O only via injected interfaces | Manual review | Core has no `fetch` calls |
@@ -53,7 +53,7 @@ to its enforcement mechanism.
 
 `typescript@7.0.2` (native) is the repo pin. `@typescript/native-preview` remains a root devDependency so `tsgo` is available if needed; primary `tsc` is TS 7. **oxlint `--type-aware`** uses `oxlint-tsgolint` (requires TS 7).
 
-**Build note:** `tsup`’s `rollup-plugin-dts` crashes under TS 7 (`useCaseSensitiveFileNames`). Declarations are emitted with `tsc -p tsconfig.build.json` (`emitDeclarationOnly`) instead of a TS 6 API alias — no alias split required.
+**Build note:** `packages/core` bundles with `tsdown` (`dts: false`) and emits declarations via `tsc -p tsconfig.build.json` (`emitDeclarationOnly`). tsdown’s isolatedDeclarations dts path bundles/hashes `.d.ts` into a different file tree than the prior tsc emit, so the separate `tsc` step is kept for pack-list parity.
 
 ## Scripts
 

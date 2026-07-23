@@ -109,6 +109,7 @@
         "**/vite.config.ts",
         "**/waku.config.ts",
         "**/tsup.config.ts",
+        "**/tsdown.config.ts",
         "**/oxlint.config.*",
         "**/oxfmt.config.*"
       ],
