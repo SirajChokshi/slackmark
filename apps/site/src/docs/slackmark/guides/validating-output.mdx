@@ -21,13 +21,15 @@ full shape). A useful production pattern is to log them with the message
 metadata:
 
 ```ts
+import { convert } from "slackmark";
+
 const { blocks, text, degradations } = await convert(modelOutput);
 
 if (degradations.length > 0) {
   logger.info({ channel, degradations }, `conversion degraded ${degradations.length} node(s)`);
 }
 
-await postMessage({ channel, blocks, text });
+await postMessage({ channel, blocks, text }); // your chat.postMessage helper
 ```
 
 Degradations are ordinary and expected — a level-5 heading or a 25-column

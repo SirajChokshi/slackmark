@@ -62,6 +62,8 @@ Pass a flags object instead of a preset name, or layer `capabilityOverrides`
 on top of any base. A partial flags object is merged over `latest`:
 
 ```ts
+import { convert } from "slackmark";
+
 // Preset plus one override.
 await convert(markdown, {
   capabilities: "2026-03",

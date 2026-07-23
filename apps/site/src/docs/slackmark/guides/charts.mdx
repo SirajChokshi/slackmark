@@ -66,6 +66,8 @@ network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
 `baseUrl` to point at a self-hosted deployment:
 
 ```ts
+import { KrokiRenderer } from "slackmark/renderers";
+
 new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });
 ```
 

@@ -15,21 +15,25 @@ messages.
 ## Default: degrade
 
 `convert()` always produces a single message. When the 50-block cap is hit,
-whole blocks are dropped from the end — you never get half a paragraph or half
-a code block — and a degradation records the cut:
+later constructs are omitted whole — you never get half a paragraph or half a
+code block — each with a degradation:
 
 ```ts
+import { convert } from "slackmark";
+
 const { blocks, text, degradations } = await convert(veryLongMarkdown);
-// blocks.length <= 50; e.g.:
-// { nodeType: "message", from: "63 body blocks", to: "50 body blocks",
-//   reason: "overflow=degrade truncated to 50 blocks", path: "assemble" }
+// blocks.length <= 50; overflowing nodes omit with records, e.g.:
+// { nodeType: "heading", from: "adapter", to: "empty",
+//   reason: "Message budget exhausted (blocks/chars/charts); content omitted",
+//   path: "root[50]" }
 ```
 
 Oversized single constructs are cut _within_ the block instead, earlier in
 conversion — a 300-data-row table emits a `data_table` with the first 200 rows,
 `markdown`-strategy output is chunked at the 12,000-character boundary — each
-with its own degradation. Footnotes keep their reserved slots at the end of the
-message.
+with its own degradation. Footnotes keep reserved slots at the end of the
+message (the assembler may clip body blocks to make room, with a `message`
+degradation on `path: "assemble"`).
 
 ## Split into multiple messages
 
@@ -100,6 +104,8 @@ markdown into Slack `markdown` blocks (12,000-character chunks), letting
 Slack's own markdown renderer do the work:
 
 ```ts
+import { convert } from "slackmark";
+
 const result = await convert(markdown, { strategy: "markdown-block" });
 ```
 
