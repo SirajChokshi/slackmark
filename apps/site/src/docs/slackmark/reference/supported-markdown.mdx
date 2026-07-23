@@ -78,5 +78,6 @@ rather than API errors:
 | Charts per message               | 2 (defensive, community-reported) |
 | Notification `text`              | 40,000 chars                      |
 
-The same limits are what [`validateBlocks`](/slackmark/docs/guides/validating-output)
-asserts offline.
+[`validateBlocks`](/slackmark/docs/guides/validating-output) asserts the block
+limits above offline; the notification-`text` clamp is applied separately
+during message assembly.
