@@ -16,7 +16,7 @@
     "test:visual": "pnpm --filter @slackmark/visual-tests test:visual",
     "version-packages": "changeset version",
     "release": "pnpm -r run build && changeset publish",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:layers && pnpm check:no-vi-mock && pnpm test"
+    "verify": "pnpm build && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:layers && pnpm check:no-vi-mock && pnpm test"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^0.7.0",
