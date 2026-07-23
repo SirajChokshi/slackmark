@@ -11,7 +11,7 @@ description: Capability profiles, renderers, and degradations in slackmark.
 | Preset             | Flags                                   |
 | ------------------ | --------------------------------------- |
 | `latest` (default) | all                                     |
-| `conservative`     | `richText` only                         |
+| `conservative`     | all flags off                           |
 | `2025-02`          | + `markdownBlock`                       |
 | `2025-08`          | + `tableBlock`                          |
 | `2026-03`          | + `preformattedLanguage`, `headerLevel` |
@@ -23,24 +23,23 @@ Pass a preset name, a flags object, and/or `capabilityOverrides`.
 ## Renderers
 
 No renderer or uploader is enabled by default, so default conversion performs no
-network I/O. Import first-party URL adapters from the dedicated subpath:
+network I/O. **Only mermaid fences consult `config.renderers`** (after native
+`pie` / `xychart-beta` charts are unavailable). Math and non-mermaid diagram
+fences always emit preformatted/code text. Image-rendered math and non-mermaid
+diagrams are planned as future Node-only packages.
 
 ```ts
 import { createConverter } from "slackmark";
-import {
-  CodeCogsRenderer,
-  KrokiRenderer,
-  MermaidInkRenderer,
-  QuickChartRenderer,
-} from "slackmark/renderers";
+import { KrokiRenderer, MermaidInkRenderer } from "slackmark/renderers";
 
 const converter = createConverter({
-  renderers: [new KrokiRenderer()],
+  renderers: [new MermaidInkRenderer()],
 });
 ```
 
-Bytes-producing renderers need a `SlackUploader` (for example
-`FetchSlackUploader` from `slackmark/slack`).
+`slackmark/renderers` also exports `CodeCogsRenderer` and `QuickChartRenderer`,
+but conversion does not call them today. Bytes-producing renderers need a
+`SlackUploader` (for example `FetchSlackUploader` from `slackmark/slack`).
 
 ## Degradations
 
@@ -51,4 +50,5 @@ table/markdown/chart caps) are enforced during assembly.
 ## Optional remark plugins
 
 `remark-math` and `remark-frontmatter` are dependencies; enable with
-`enableMath` / `enableFrontmatter`.
+`enableMath` / `enableFrontmatter`. Math is parsed when enabled, then emitted as
+preformatted/code text.

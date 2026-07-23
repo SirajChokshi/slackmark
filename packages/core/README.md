@@ -14,7 +14,8 @@ renders any Block Kit JSON and pairs perfectly with `slackmark`.
 - Capability profiles (`latest`, `conservative`, dated presets)
 - Ordered fallback chains with `Degradation` records (never silent)
 - Message budgets (50 blocks, table/markdown/chart caps)
-- Mermaid `pie` / `xychart-beta` → native charts; other diagrams via injectable renderers
+- Mermaid `pie` / `xychart-beta` → native charts; other mermaid diagrams → configured `renderers` or preformatted fallback
+- Math and non-mermaid diagram fences → preformatted/code text (renderers are not consulted)
 - OOP + constructor DI; `convert()` convenience for simple use
 
 ## Quickstart
@@ -60,7 +61,7 @@ Result shape: `{ blocks, text, degradations }` — total on user markdown (never
 | Preset | Flags |
 | --- | --- |
 | `latest` (default) | all |
-| `conservative` | `richText` only |
+| `conservative` | all flags off |
 | `2025-02` | + `markdownBlock` |
 | `2025-08` | + `tableBlock` |
 | `2026-03` | + `preformattedLanguage`, `headerLevel` |
@@ -73,36 +74,32 @@ Pass a preset name, a flags object, and/or `capabilityOverrides`.
 
 Built-in adapters cover the mapping matrix. Prepend custom `NodeAdapter`s via `createConverter({ adapters })`.
 
-No renderer or uploader is enabled by default, so default conversion performs no network I/O. Hosted renderers only compose durable public PNG URLs; they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. An absent or declining renderer falls back to preformatted source and records a degradation.
+No renderer or uploader is enabled by default, so default conversion performs no network I/O. **Only the mermaid fence adapter reads `config.renderers`** — and only after native `pie` / `xychart-beta` charts are unavailable. Math always becomes preformatted/code text; non-mermaid diagram fences (PlantUML, D2, Chart.js, …) always become code blocks. Image-rendered math and non-mermaid diagrams are planned as future Node-only packages.
+
+Hosted URL renderers compose durable public PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. An absent or declining renderer falls back to preformatted mermaid source and records a degradation.
 
 Import first-party URL adapters from the dedicated subpath:
 
 ```ts
 import { createConverter } from "slackmark";
-import {
-  CodeCogsRenderer,
-  KrokiRenderer,
-  MermaidInkRenderer,
-  QuickChartRenderer,
-} from "slackmark/renderers";
+import { KrokiRenderer, MermaidInkRenderer } from "slackmark/renderers";
 
 const converter = createConverter({
-  renderers: [new KrokiRenderer()],
+  renderers: [new MermaidInkRenderer()],
+  // or: renderers: [new KrokiRenderer()],  // consulted for lang=mermaid only
 });
 ```
 
-- `KrokiRenderer` covers Mermaid, PlantUML, GraphViz/Dot, D2, Vega-Lite, and other Kroki diagram types.
-- `MermaidInkRenderer` emits pako-state PNG URLs with a non-transparent background by default.
-- `CodeCogsRenderer` emits `png.image` URLs for math/LaTeX requests.
-- `QuickChartRenderer` emits full Chart.js GET URLs and never uses expiring `/chart/create` short URLs.
+- `MermaidInkRenderer` emits pako-state PNG URLs for mermaid fences with a non-transparent background by default.
+- `KrokiRenderer` can render mermaid fences the same way (its other diagram-type aliases are unused by conversion today).
+- `CodeCogsRenderer` and `QuickChartRenderer` are also exported from `slackmark/renderers` as `ImageRenderer` implementations, but no adapter calls them during conversion.
 
-Hosted services receive the diagram, formula, or chart configuration encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
+Hosted services receive the diagram source encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
 
 ```ts
 const privateRenderers = [
   new KrokiRenderer({ baseUrl: "https://kroki.internal.example" }),
   new MermaidInkRenderer({ baseUrl: "https://mermaid.internal.example" }),
-  new QuickChartRenderer({ baseUrl: "https://charts.internal.example" }),
 ];
 ```
 
@@ -127,7 +124,7 @@ Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack to
 
 ## Optional remark plugins
 
-`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`.
+`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Math is parsed when enabled, then emitted as preformatted/code text.
 
 ## License
 
