@@ -8,13 +8,8 @@ import { BlockKitExample } from "../../components/block-kit-example.js";
 
 # Getting started
 
-`react-blockkit` renders Slack Block Kit JSON with React components, styled to
-match Slack's own rendering. It accepts any Block Kit payload — from the Slack
-API, a bot framework, a Markdown compiler, or JSON written by hand — and it
-renders all of it: unknown or future block types degrade to visible, labeled
-fallbacks instead of crashing or silently dropping content. One such producer
-is [slackmark](/slackmark/docs), which compiles Markdown to Block Kit — but
-nothing here depends on it.
+`react-blockkit` renders Slack Block Kit JSON as React components, styled to
+match Slack. Pass it a payload object, a block array, or a JSON string.
 
 ## Install
 
@@ -36,8 +31,6 @@ cascade.
 
 ## First render
 
-Pass a payload to `<BlockKit />`:
-
 ```tsx
 import { BlockKit, type BlockKitData } from "react-blockkit";
 
@@ -49,17 +42,6 @@ const data = {
         type: "mrkdwn",
         text: "A message with *bold text* and <https://slack.com|a link>.",
       },
-    },
-    {
-      type: "actions",
-      elements: [
-        {
-          type: "button",
-          action_id: "approve",
-          text: { type: "plain_text", text: "Approve" },
-          style: "primary",
-        },
-      ],
     },
   ],
 } satisfies BlockKitData;
@@ -79,33 +61,17 @@ export function Preview() {
           text: "A message with *bold text* and <https://slack.com|a link>.",
         },
       },
-      {
-        type: "actions",
-        elements: [
-          {
-            type: "button",
-            action_id: "approve",
-            text: { type: "plain_text", text: "Approve" },
-            style: "primary",
-          },
-        ],
-      },
     ],
   }}
 />
 
-`data` also accepts a bare block array or a JSON string — a string is parsed
-before rendering, and malformed JSON throws a `BlockKitInvariantError` with a
-stable `code` and JSON `path`. See
-[Rendering messages](/react-blockkit/docs/guides/rendering-messages) for the
-full input contract.
-
 ## Server rendering
 
-Components render to plain HTML with no browser APIs, so server-side rendering
-and static generation work without extra setup. In a React Server Components
-framework, mount `<BlockKit />` from a module marked `"use client"` — the
-renderer uses React context for resolvers and action handling.
+Server-side rendering and static generation need no browser globals; the few
+browser-only behaviors (chart width measurement, reading checkbox state) are
+guarded and run after hydration. In a React Server Components framework, mount
+`<BlockKit />` from a module marked `"use client"` — the renderer uses React
+context for resolvers and action handling.
 
 ## Next
 
@@ -116,3 +82,5 @@ renderer uses React context for resolvers and action handling.
   buttons, selects, and inputs.
 - [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit) — the
   full props table.
+- Compiling Markdown to Block Kit? [slackmark](/slackmark/docs) produces
+  payloads this renderer accepts.

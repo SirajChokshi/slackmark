@@ -82,19 +82,5 @@ This message renders with a demo directory wired into `user`, `channel`, and
   }}
 />
 
-Remove the resolvers and the same payload still renders — mentions fall back
-to their IDs, visibly rather than silently:
-
-<BlockKitExample
-  data={{
-    blocks: [
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: "<@U024BE7LH> merged the release branch into <#C024BE91L> :tada:",
-        },
-      },
-    ],
-  }}
-/>
+Remove the resolvers and the same payload still renders — each mention falls
+back to its payload label or raw ID, visibly rather than silently.

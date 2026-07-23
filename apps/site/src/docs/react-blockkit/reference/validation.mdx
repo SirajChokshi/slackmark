@@ -15,26 +15,26 @@ React, so they work in Node scripts, tests, and server code:
 ```ts
 import { assertBlockKitData, parseBlockKitData } from "react-blockkit";
 
-// Validate an already-parsed value in place (type assertion).
+// Validate any unknown value in place (type assertion).
 assertBlockKitData(unknownPayload, "message");
 
-// Parse a string or narrow an unknown value, validated and typed.
+// Parse a JSON string (or validate a block-shaped value), returning it typed.
 const typed = parseBlockKitData(json, "message");
 ```
 
 ## Functions
 
-| Function                       | Signature                                                                      | Use                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `parseBlockKitData`            | `(input: BlockKitInput, surface?: BlockKitSurface) => BlockKitData`            | Parse (if a string) and validate; returns the typed payload |
-| `assertBlockKitData`           | `(value: unknown, surface?, path?) => asserts value is BlockKitData`           | Validate a full payload in place                            |
-| `assertRenderableBlock`        | `(value: unknown, surface?, path?) => asserts value is RenderableBlock`        | Validate a single block of any type                         |
-| `assertBlockType`              | `(value: unknown, expected: RenderableBlock["type"], surface?, path?) => void` | Validate a block and require a specific `type`              |
-| `assertRichTextBlockData`      | `(value: unknown, path?) => void`                                              | Validate one `rich_text` block                              |
-| `assertTextObjectData`         | `(value: unknown, path?, max?) => void`                                        | Validate a `TextObject` with an optional length limit       |
-| `assertImageElementData`       | `(value: unknown, path?) => void`                                              | Validate an `image` element                                 |
-| `assertInteractiveElementData` | `(value: unknown, path?) => void`                                              | Validate an interactive element                             |
-| `blocksOf`                     | `(data: BlockKitData) => readonly RenderableBlock[]`                           | Normalize `{ blocks }` or a bare array to the block list    |
+| Function                       | Signature                                                                      | Use                                                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `parseBlockKitData`            | `(input: BlockKitInput, surface?: BlockKitSurface) => BlockKitData`            | Parse a JSON string or validate a block-shaped input; returns the typed payload. For `unknown` values, use `assertBlockKitData` |
+| `assertBlockKitData`           | `(value: unknown, surface?, path?) => asserts value is BlockKitData`           | Validate a full payload in place                                                                                                |
+| `assertRenderableBlock`        | `(value: unknown, surface?, path?) => asserts value is RenderableBlock`        | Validate a single block of any type                                                                                             |
+| `assertBlockType`              | `(value: unknown, expected: RenderableBlock["type"], surface?, path?) => void` | Validate a block and require a specific `type`                                                                                  |
+| `assertRichTextBlockData`      | `(value: unknown, path?) => void`                                              | Validate one `rich_text` block                                                                                                  |
+| `assertTextObjectData`         | `(value: unknown, path?, max?) => void`                                        | Validate a `TextObject` with an optional length limit                                                                           |
+| `assertImageElementData`       | `(value: unknown, path?) => void`                                              | Validate an `image` element                                                                                                     |
+| `assertInteractiveElementData` | `(value: unknown, path?) => void`                                              | Validate an interactive element                                                                                                 |
+| `blocksOf`                     | `(data: BlockKitData) => readonly RenderableBlock[]`                           | Normalize `{ blocks }` or a bare array to the block list                                                                        |
 
 `surface` defaults to `"message"` and `path` to a sensible root (`"data"`,
 `"block"`, `"element"`, `"text"`). The path parameter only affects error

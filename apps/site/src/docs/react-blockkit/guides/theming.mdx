@@ -8,8 +8,8 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Theming
 
-The renderer ships two themes, matched against measured values from Slack's
-Block Kit Builder in both appearances. Switch with the `theme` prop:
+The renderer ships two themes, styled to match Slack's light and dark
+appearances. Switch with the `theme` prop:
 
 ```tsx
 <BlockKit data={data} theme="dark" />
@@ -83,11 +83,3 @@ The root also carries stable data attributes for targeting from CSS or tests:
 | `data-surface`        | `"message"`, `"modal"`, or `"home"` |
 
 Block components accept `className` the same way when composed individually.
-
-## Fidelity
-
-Colors, typography, spacing, and control geometry are taken from computed-style
-measurements of the authenticated Block Kit Builder in both themes, not
-estimated. The measured baseline — and the permutations not yet measured — is
-tracked in
-[`docs/slack-style-baseline.md`](https://github.com/SirajChokshi/slackmark/blob/main/packages/react-renderer/docs/slack-style-baseline.md).

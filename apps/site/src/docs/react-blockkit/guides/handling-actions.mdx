@@ -23,10 +23,10 @@ import { BlockKit, type BlockKitAction } from "react-blockkit";
 />;
 ```
 
-The renderer is a rendering surface, not a Slack client: nothing is posted to
-Slack. `onAction` hands you the interaction and your app decides what to do
-with it — drive a preview tool, echo the payload an app would receive, or call
-your own backend.
+`BlockKitAction` is react-blockkit's own local event shape — it is not the
+interactivity payload Slack POSTs to an app, and nothing is sent to Slack.
+`onAction` hands you the interaction and your app decides what to do with it —
+drive a preview tool, update local state, or call your own backend.
 
 ## The `BlockKitAction` shape
 
@@ -43,20 +43,21 @@ there is an ID to report.
 
 ## What each element emits
 
-| Element                          | Fires on         | Payload                                                                          |
-| -------------------------------- | ---------------- | -------------------------------------------------------------------------------- |
-| Button                           | Click            | `value` when the button declares one; URL buttons render as links and still emit |
-| Overflow menu                    | Click            | `actionId` and `type` only                                                       |
-| Select (all variants)            | Selection change | `value`, or `values` for `multi_*` variants                                      |
-| Checkboxes                       | Toggle           | `values` — every currently checked option                                        |
-| Radio buttons                    | Selection        | `value` of the chosen option                                                     |
-| Text/email/URL/number inputs     | Each change      | `value` — the current text                                                       |
-| Date, time, and datetime pickers | Each change      | `value` — the control's current value                                            |
+| Element                      | Fires on         | Payload                                                                          |
+| ---------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| Button                       | Click            | `value` when the button declares one; URL buttons render as links and still emit |
+| Overflow menu                | Click            | `actionId` and `type` only                                                       |
+| Select (all variants)        | Selection change | `value`, or `values` for `multi_*` variants                                      |
+| Checkboxes                   | Toggle           | `values` — every currently checked option                                        |
+| Radio buttons                | Selection        | `value` of the chosen option                                                     |
+| Text/email/URL/number inputs | Each change      | `value` — the current text                                                       |
+| Date picker                  | Click            | `value` — the `initial_date`, or an empty string (renders as a button)           |
+| Time and datetime pickers    | Each change      | `value` — the control's current value                                            |
 
 ## Try it
 
-Interact with the message below; the emitted `BlockKitAction` appears under
-the render.
+Interact with the message below; the local `BlockKitAction` each element
+emits appears under the render.
 
 <BlockKitExample
   showActions

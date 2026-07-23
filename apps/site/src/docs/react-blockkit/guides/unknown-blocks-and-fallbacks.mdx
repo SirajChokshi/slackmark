@@ -36,8 +36,13 @@ style degraded content:
 
 ```tsx
 document.querySelectorAll("[data-unhandled-block]");
-// → every block or element that rendered as a fallback
+// → every block that rendered as a fallback
 ```
+
+Fallbacks below the block level carry their own attributes:
+`data-unhandled-element` (elements and accessories),
+`data-unhandled-rich-text-container` and `data-unhandled-rich-text-element`
+(rich text), and `data-unhandled-chart-type` (charts).
 
 ## What degrades, and how
 
@@ -49,7 +54,7 @@ document.querySelectorAll("[data-unhandled-block]");
 | Out-of-range presentation values (e.g. `header.level: 9`) | Clamped to the legal range                                                                              |
 | `image` with a `slack_file` ID                            | Alt-labeled placeholder — a file ID has no renderable URL                                               |
 | Unresolved mentions and custom emoji                      | ID or `:shortcode:` stays visible (see [Resolvers](/react-blockkit/docs/guides/resolvers-and-mentions)) |
-| Empty collections (no rows, zero-total pie chart)         | Safe labeled empty state                                                                                |
+| Empty collections (no rows, no chart data)                | Render safely; a zero-total pie chart shows a labeled "No chart data" state                             |
 
 ## What throws
 
