@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { getDocsNav } from "../lib/docs.js";
 import type { SitePackageId } from "../lib/site-packages.js";
+import { docsLayoutGridClass, docsSidebarClass } from "./chrome.js";
 
 export interface DocsLayoutProps {
   readonly packageId: SitePackageId;
@@ -54,9 +55,8 @@ function DocsNavList({
 
 export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps): ReactElement {
   return (
-    <div className="grid gap-8 py-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-10">
-      {/* top-16 clears the sticky site header (~py-3.5 + nav row ≈ 56–64px). */}
-      <aside className="md:sticky md:top-16 md:self-start">
+    <div className={docsLayoutGridClass}>
+      <aside className={docsSidebarClass}>
         <details className="group md:hidden">
           <summary className="cursor-pointer list-none text-[13px] font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-1.5">
