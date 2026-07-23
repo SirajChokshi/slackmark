@@ -16,7 +16,7 @@ export const siteHeaderClass = "relative sticky top-0 z-40 bg-white py-3.5";
  * Solid near the row → transparent — a mask, not a shadow or fog bank.
  */
 export const siteHeaderFadeClass =
-  "pointer-events-none absolute inset-x-0 top-full h-9 bg-gradient-to-b from-white from-[12%] via-white/55 via-[55%] to-transparent";
+  "pointer-events-none absolute inset-x-0 top-full h-9 bg-gradient-to-b from-white from-[28%] via-white/50 via-[62%] to-transparent";
 
 export const playgroundSectionClass =
   "flex h-[720px] max-h-[720px] w-full flex-col overflow-hidden bg-white pb-4 max-sm:pb-2";
