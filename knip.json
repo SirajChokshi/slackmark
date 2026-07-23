@@ -22,12 +22,7 @@
         "mdx-rehype-shiki.ts",
         "src/styles.css"
       ],
-      "project": [
-        "src/**/*.{ts,tsx}",
-        "test/**/*.{ts,tsx}",
-        "*.config.ts",
-        "mdx-rehype-shiki.ts"
-      ]
+      "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts", "mdx-rehype-shiki.ts"]
     }
   }
 }

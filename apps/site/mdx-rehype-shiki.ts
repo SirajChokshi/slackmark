@@ -11,10 +11,7 @@ import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
  * Shiki's built-in `text` fallback for unknown fences.
  */
 const docsHighlighter = await createHighlighterCore({
-  themes: [
-    import("@shikijs/themes/github-light"),
-    import("@shikijs/themes/github-dark"),
-  ],
+  themes: [import("@shikijs/themes/github-light"), import("@shikijs/themes/github-dark")],
   langs: [
     import("@shikijs/langs/typescript"),
     import("@shikijs/langs/tsx"),

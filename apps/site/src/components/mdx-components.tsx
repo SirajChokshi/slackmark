@@ -92,7 +92,9 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
     const isBlock = typeof className === "string" && className.includes("language-");
     if (isBlock) {
       return (
-        <code className={className ? `font-mono text-[13px] ${className}` : "font-mono text-[13px]"}>
+        <code
+          className={className ? `font-mono text-[13px] ${className}` : "font-mono text-[13px]"}
+        >
           {children}
         </code>
       );
