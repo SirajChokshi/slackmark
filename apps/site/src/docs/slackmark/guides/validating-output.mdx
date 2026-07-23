@@ -1,0 +1,92 @@
+---
+title: Validating output
+order: 15
+description: Read degradation records and use validateBlocks as an offline safety gate before posting.
+---
+
+# Validating output
+
+Two mechanisms tell you whether a message is exactly what the model wrote and
+whether it is safe to post: degradation records on every conversion, and
+`validateBlocks` as an offline assertion against Slack's documented limits.
+
+## Degradation records
+
+`convert()` never throws on markdown input. Instead, anything that could not
+render natively — a fallback, truncation, omission, or substitution — appends a
+structured record:
+
+```ts
+interface Degradation {
+  readonly nodeType: string; // e.g. "heading", "table", "code.mermaid"
+  readonly from: string;     // what was attempted, e.g. "header.h5"
+  readonly to: string;       // what was emitted, e.g. "rich_text.bold"
+  readonly reason: string;   // human-readable explanation
+  readonly path: string;     // document position, e.g. "root[2]"
+}
+```
+
+A useful production pattern is to log them with the message metadata:
+
+```ts
+const { blocks, text, degradations } = await convert(modelOutput);
+
+if (degradations.length > 0) {
+  logger.info(
+    { channel, degradations },
+    `conversion degraded ${degradations.length} node(s)`,
+  );
+}
+
+await postMessage({ channel, blocks, text });
+```
+
+Degradations are ordinary and expected — a level-5 heading or a 25-column
+table has no lossless Slack form. What they give you is certainty: an empty
+array means the message renders exactly what the model wrote; a non-empty one
+tells you precisely what changed and why.
+
+## validateBlocks: the offline safety gate
+
+`validateBlocks` asserts every documented Block Kit limit against a finished
+block array — block count, per-block text lengths, table dimensions, chart
+limits, link URL schemes, cumulative character budgets — without any network
+call. It throws with a list of specific issues when a payload would be
+rejected by Slack:
+
+```ts
+import { convert, validateBlocks } from "slackmark";
+
+const { blocks, text } = await convert(markdown);
+
+// Throws with path-annotated issues if any limit is violated.
+const validated = validateBlocks(blocks);
+
+await postMessage({ channel, blocks: validated, text });
+```
+
+Blocks produced by `convert()` always pass — the conversion budgets exist
+precisely so they do (the fuzz suite enforces it). `validateBlocks` earns its
+keep at the seams:
+
+- **Hand-assembled payloads.** If you append your own blocks (action buttons,
+  context footers) to converted output, validate the combined array before
+  posting.
+- **Tests.** Assert that a pipeline of custom adapters or renderers still
+  produces postable messages.
+- **Offline development.** Catch `invalid_blocks` errors without hitting the
+  Slack API.
+
+The return value is the same array typed as `ValidatedBlocks`, so downstream
+code can require proof of validation in its signature.
+
+## What throws and what never does
+
+| Input                                    | Behavior                                        |
+| ---------------------------------------- | ------------------------------------------------ |
+| Any markdown, however hostile            | Never throws — degrades with records             |
+| Unknown capability preset name           | Throws `ConfigurationError` immediately          |
+| Invalid block payload in `validateBlocks` | Throws with path-annotated issues               |
+
+Configuration errors are deliberate fail-fast programmer errors; markdown
+content can never crash a conversion.

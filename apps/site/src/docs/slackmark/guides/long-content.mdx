@@ -1,0 +1,96 @@
+---
+title: Long content and splitting
+order: 14
+description: Slack allows 50 blocks per message; convert long answers into multiple messages or let them degrade predictably.
+---
+
+# Long content and splitting
+
+A Slack message holds at most 50 blocks, and several block types carry
+character budgets on top (12,000 cumulative `markdown` characters, 10,000
+table-cell characters, …). Agents regularly produce answers that exceed all of
+that. You choose what happens: truncate predictably, or split into multiple
+messages.
+
+## Default: degrade
+
+`convert()` always produces a single message. Content past the budget is
+truncated and reported:
+
+```ts
+const { blocks, text, degradations } = await convert(veryLongMarkdown);
+// blocks.length <= 50; a degradation records what was cut, e.g.:
+// { nodeType: "message", from: "63 body blocks", to: "50 body blocks",
+//   reason: "overflow=degrade truncated to 50 blocks", path: "assemble" }
+```
+
+Truncation happens at block boundaries — you get complete paragraphs, tables,
+and code blocks, never half of one. Footnotes keep their reserved slots at the
+end of the message.
+
+## Split into multiple messages
+
+`convertToMessages()` with `overflow: "split"` breaks the document into as many
+messages as needed, splitting at semantic boundaries (between blocks, never
+inside a table or code block):
+
+```ts
+import { convertToMessages } from "slackmark";
+
+const { messages, degradations } = await convertToMessages(longMarkdown, {
+  overflow: "split",
+});
+
+let threadTs: string | undefined;
+for (const message of messages) {
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      authorization: `Bearer ${botToken}`,
+    },
+    body: JSON.stringify({
+      channel: "C0123456789",
+      blocks: message.blocks,
+      text: message.text,
+      thread_ts: threadTs, // keep continuation messages in one thread
+    }),
+  });
+  const payload = await response.json();
+  threadTs ??= payload.ts;
+}
+```
+
+Each message carries its own `blocks` and notification `text`;
+`degradations` covers the whole conversion. When output actually splits, a
+degradation records it (`from: "single"`, `to: "3 messages"`), so nothing
+multi-message happens silently.
+
+Without `overflow: "split"`, `convertToMessages()` behaves like `convert()`
+and returns a single degraded message — useful when you want the multi-message
+result shape everywhere but splitting only where you opt in.
+
+A single block that exceeds an entire empty message's budget (for example one
+table whose cells alone bust the character cap) is omitted with a degradation
+rather than emitted as an invalid message.
+
+## Notification text limits
+
+The `text` fallback is independently protected: Slack truncates `text` around
+40,000 characters, so slackmark clamps it there first and records a
+degradation instead of letting Slack cut it arbitrarily.
+
+## Escape hatch: markdown-block strategy
+
+`strategy: "markdown-block"` skips block mapping entirely and emits the raw
+markdown into Slack `markdown` blocks (12,000-character chunks), letting
+Slack's own markdown renderer do the work:
+
+```ts
+const result = await convert(markdown, { strategy: "markdown-block" });
+```
+
+This trades fidelity for simplicity: no native tables, charts, or degradation
+detail — but it is a useful baseline when comparing outputs or when a surface
+renders `markdown` blocks well enough. It requires the `markdownBlock`
+capability; without it the content degrades to a plain section.

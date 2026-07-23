@@ -1,0 +1,112 @@
+---
+title: Charts and tables
+order: 12
+description: Mermaid pie and xychart fences become native Slack charts; GFM tables become table or data_table blocks by size.
+---
+
+import { ConvertExample } from "../../../components/convert-example.js";
+
+# Charts and tables
+
+Two of the most common things an agent produces — a data table and a chart of
+it — both render natively. Tables come from ordinary GFM syntax; charts come
+from mermaid fences, a grammar every mainstream model already writes.
+
+## Native charts from mermaid
+
+Fences tagged `mermaid` whose diagram is `pie` or `xychart-beta` become native
+`data_visualization` blocks — Slack renders the chart itself, no image service
+involved:
+
+<ConvertExample
+  previewHeight={420}
+  source={"### Error budget by service\n\n```mermaid\npie\n  \"billing-api\" : 62\n  \"checkout\" : 28\n  \"search\" : 10\n```"}
+/>
+
+`xychart-beta` produces bar or line charts:
+
+````md
+```mermaid
+xychart-beta
+  title "p95 latency (ms)"
+  x-axis [Mon, Tue, Wed, Thu, Fri]
+  y-axis "ms"
+  line [212, 198, 240, 205, 190]
+```
+````
+
+Slack's chart block has hard limits, enforced with degradations: at most 12 pie
+segments, 12 series, 20 data points, 20-character labels, and a 50-character
+title. A chart that exceeds them falls back down the chain below. Mixed
+bar-and-line charts render as bar (Slack charts are single-type), and a missing
+chart title falls back to the nearest preceding heading. slackmark also
+enforces a defensive cap of 2 native charts per message (a community-reported
+Slack limit); extra charts degrade to their fallback form.
+
+## Other mermaid diagrams
+
+Only `pie` and `xychart-beta` have native Slack equivalents. Every other
+mermaid diagram (flowcharts, sequence diagrams, …) is handled in order:
+
+1. **Configured image renderers** — `options.renderers` is consulted for
+   mermaid fences only. Renderers turn the diagram into an `image` block.
+2. **Preformatted source** — with no renderer (the default), the mermaid source
+   is emitted as a code block and a degradation is recorded.
+
+Two hosted-URL renderers ship in the `slackmark/renderers` subpath:
+
+```ts
+import { createConverter } from "slackmark";
+import { MermaidInkRenderer } from "slackmark/renderers";
+
+const converter = createConverter({
+  renderers: [new MermaidInkRenderer()],
+});
+```
+
+`MermaidInkRenderer` and `KrokiRenderer` compose public image URLs containing
+the encoded diagram source — Slack fetches the image, core still performs no
+network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
+`baseUrl` to point at a self-hosted deployment:
+
+```ts
+new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });
+```
+
+A renderer that produces image *bytes* instead of a URL additionally needs an
+uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
+external upload flow (token scopes `files:write` + `files:read`).
+
+Math and non-mermaid diagram fences (PlantUML, D2, …) never consult renderers —
+they always degrade to code text. Image rendering for those is planned as
+separate Node-only packages.
+
+## Tables
+
+GFM tables map to Slack's two table blocks by size:
+
+| Table shape                   | Becomes                                                          |
+| ----------------------------- | ----------------------------------------------------------------- |
+| ≤ 50 rows (incl. header), ≤ 20 columns | `table` block                                            |
+| ≤ 200 data rows, ≤ 20 columns | `data_table` block (paginated, 5 rows per page)                   |
+| > 200 data rows               | `data_table` with the first 200 data rows + a degradation         |
+| > 20 columns                  | Pipe-syntax `markdown` block, else preformatted text              |
+
+Column alignment (`:---:`) carries into the native block, columns with long
+cells wrap automatically, and a `data_table` takes its caption from the nearest
+preceding heading. Cells run through the full inline pipeline, so mentions,
+emoji, links, and styling work inside table cells; purely numeric cells become
+typed number cells.
+
+<ConvertExample
+  previewHeight={300}
+  source={"| Region | Errors | Owner |\n| --- | ---: | --- |\n| us-east-1 | 412 | <@U0123456789> |\n| eu-west-1 | 17 | <@U0123456780> |"}
+/>
+
+Ragged rows are normalized the way GFM specifies — short rows are padded, extra
+cells are dropped (with a degradation) — so malformed model output cannot
+produce a misaligned table.
+
+Every fallback in this chain (chart limits exceeded, `tableBlock` capability
+off, budget exhausted, …) records a degradation, so your agent always knows
+when a chart or table did not render natively.

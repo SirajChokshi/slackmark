@@ -1,0 +1,91 @@
+---
+title: ConversionResult
+order: 21
+description: The shapes returned by convert and convertToMessages, including the Degradation record.
+---
+
+# ConversionResult
+
+Both conversion functions return plain, JSON-serializable data — no classes,
+no methods, safe to log or persist as-is.
+
+## ConversionResult
+
+Returned by `convert()`:
+
+```ts
+interface ConversionResult {
+  readonly blocks: ReadonlyArray<Block>;
+  readonly text: string;
+  readonly degradations: ReadonlyArray<Degradation>;
+}
+```
+
+| Field          | Meaning                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| `blocks`       | Block Kit JSON for `chat.postMessage`'s `blocks` field. At most 50 blocks; always passes `validateBlocks`. |
+| `text`         | Deterministic plain-text rendering of the message for the `text` field — used by Slack for push notifications and accessibility. Never empty; clamped to Slack's 40,000-character truncation threshold. |
+| `degradations` | Everything that fell back or was truncated, in document order. Empty means fully native rendering.  |
+
+## ConversionMessagesResult
+
+Returned by `convertToMessages()`:
+
+```ts
+interface ConversionMessagesResult {
+  readonly messages: ReadonlyArray<ConversionMessage>;
+  readonly degradations: ReadonlyArray<Degradation>;
+}
+
+interface ConversionMessage {
+  readonly blocks: ReadonlyArray<Block>;
+  readonly text: string;
+}
+```
+
+Each message is independently postable with its own notification text;
+`degradations` covers the whole conversion. Without `overflow: "split"` the
+array always has exactly one entry.
+
+## Degradation
+
+```ts
+interface Degradation {
+  readonly nodeType: string;
+  readonly from: string;
+  readonly to: string;
+  readonly reason: string;
+  readonly path: string;
+}
+```
+
+| Field      | Contents                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `nodeType` | Markdown node or subsystem that degraded — `"heading"`, `"table"`, `"code.mermaid"`, `"message"`, … |
+| `from`     | What was attempted: a block form (`"header.h5"`), a size (`"63 body blocks"`), or a source value |
+| `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …     |
+| `reason`   | Human-readable explanation, including the limit that applied                                    |
+| `path`     | Position in the source document — `"root[2]"` is the third top-level node; `"assemble"` marks message-level packing |
+
+Example — a level-5 heading (Slack headers stop at 4):
+
+```json
+{
+  "nodeType": "heading",
+  "from": "header.h5",
+  "to": "rich_text.bold",
+  "reason": "Heading level 5 exceeds max 4",
+  "path": "root[0]"
+}
+```
+
+The set of `nodeType` / `from` / `to` strings is stable enough to alert on, but
+treat `reason` as display text, not a parseable format.
+
+## Block
+
+`blocks` entries are typed by the exported `Block` union — `rich_text`,
+`header`, `section`, `image`, `context`, `divider`, `markdown`, `table`,
+`data_table`, `data_visualization`, and `container` — matching Slack's wire
+format field-for-field. All block and rich text element types are exported for
+use in your own code (`RichTextBlock`, `TableBlock`, `RichTextInline`, …).

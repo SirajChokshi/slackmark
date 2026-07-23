@@ -1,0 +1,85 @@
+---
+title: Mentions and Slack tokens
+order: 11
+description: Raw Slack mention, broadcast, date, and emoji tokens pass through markdown as native elements.
+---
+
+import { ConvertExample } from "../../../components/convert-example.js";
+
+# Mentions and Slack tokens
+
+Markdown that already contains Slack's raw mrkdwn tokens converts to native
+rich text elements — mentions that actually notify people, channel links that
+navigate, emoji that render. No configuration or lookup is required, because
+the tokens carry Slack IDs directly. This is the natural fit for agents: give
+your model the IDs from the incoming Slack event and let it write the tokens
+inline.
+
+## Supported tokens
+
+| Token                              | Becomes                              | Notes                                            |
+| ---------------------------------- | ------------------------------------ | ------------------------------------------------ |
+| `<@U0123456789>`                   | User mention (pings)                 | `U…` or `W…` user IDs                            |
+| `<#C0123456789>`                   | Channel link                         | `C…`, `D…`, or `G…` channel IDs                  |
+| `<!here>` `<!channel>` `<!everyone>` | Broadcast mention                  |                                                  |
+| `<!subteam^S0123456789>`           | User group mention                   |                                                  |
+| `<!date^1719000000^{date_short}>`  | Localized date                       | Optional `^url` and `\|fallback` parts supported |
+| `<https://example.com\|label>`     | Labeled link                         | Labels may contain spaces                        |
+| `:rocket:` `:party-parrot:`        | Emoji element                        | Any well-formed name, including custom workspace emoji |
+
+<ConvertExample
+  previewHeight={230}
+  source={"<!here> Deploy is live :rocket:\n\n<@U0123456789> owns the rollback. Track it in <#C0123456789> or the <https://example.com/runbook|runbook page>."}
+/>
+
+Emoji shortcodes work because Slack accepts arbitrary emoji names and renders a
+literal `:name:` fallback for unknown ones — which is also what makes custom
+workspace emoji work without a lookup table. Times and ratios like `12:30:45`
+are not misparsed; a shortcode needs word boundaries on both sides.
+
+## Escaped tokens still convert
+
+LLMs and upstream sanitizers often HTML-escape angle brackets, producing
+`&lt;@U0123456789&gt;`. These convert exactly like the raw form: the markdown
+parser decodes character references before slackmark sees the text, so both
+spellings produce a real mention. This is documented, expected behavior — not
+an accident to guard against.
+
+To keep a token literal (for example, docs *about* mentions), wrap it in a code
+span. Inline code is never scanned for tokens:
+
+```md
+Write `<@U0123456789>` to mention a user.
+```
+
+## Notification text
+
+Mentions ping from `blocks`. The `text` field returned by `convert()` is the
+plain-text notification fallback — send it along so push notifications and
+screen readers get readable content, but no extra mention handling is needed
+there.
+
+## Resolving plain @handles (optional)
+
+By default, a bare `@sarah` or `#deploys` stays literal text — slackmark never
+guesses IDs. If your app has a directory, supply resolvers and matching
+handles become real mentions; anything a resolver declines (returns
+`undefined`) stays text:
+
+```ts
+import { createConverter } from "slackmark";
+
+const converter = createConverter({
+  mentionResolvers: {
+    resolveUser: (handle) => userIdByHandle.get(handle),      // "sarah" → "U0123456789"
+    resolveChannel: (name) => channelIdByName.get(name),      // "deploys" → "C0123456789"
+  },
+});
+```
+
+Handles may contain dots (`@john.doe`), and sentence punctuation is not
+swallowed — `ping @sarah.` resolves `sarah`, not `sarah.`. Email addresses like
+`user@example.com` are never treated as mentions.
+
+For agents, prefer raw tokens over resolvers: they are deterministic, need no
+directory, and survive verbatim in the model's output.
