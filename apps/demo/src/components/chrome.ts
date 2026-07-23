@@ -15,8 +15,7 @@ export const workspaceSplitClass =
 export const workspaceEditorPaneClass =
   "editor-panel flex min-h-0 min-w-0 flex-col overflow-hidden border-b border-soft md:border-r md:border-b-0";
 
-export const workspacePreviewPaneClass =
-  "flex min-h-0 min-w-0 flex-col overflow-hidden";
+export const workspacePreviewPaneClass = "flex min-h-0 min-w-0 flex-col overflow-hidden";
 
 /** Flex fill wrapper around CodeMirror so the scroller tracks pane height. */
 export const editorHostClass = "editor-host min-h-0 flex-1";

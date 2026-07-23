@@ -14,8 +14,8 @@ export function DocsPage({ packageName }: DocsPageProps): ReactElement {
         Docs
       </h1>
       <p className="mt-3 mb-0 text-[15px] leading-relaxed text-muted">
-        Quick start for <code className="font-mono text-[13px] text-ink">{meta.label}</code>.
-        Fuller guides will land here; the playground is the best place to poke around today.
+        Quick start for <code className="font-mono text-[13px] text-ink">{meta.label}</code>. Fuller
+        guides will land here; the playground is the best place to poke around today.
       </p>
 
       <h2 className="mt-10 mb-3 text-[15px] font-bold tracking-tight text-ink">Install</h2>
@@ -27,7 +27,10 @@ export function DocsPage({ packageName }: DocsPageProps): ReactElement {
       <ul className="m-0 grid list-disc gap-2 pl-5 text-[15px] text-ink/90">
         <li>
           Open the{" "}
-          <a className="underline decoration-soft underline-offset-2 hover:decoration-ink" href={meta.href}>
+          <a
+            className="underline decoration-soft underline-offset-2 hover:decoration-ink"
+            href={meta.href}
+          >
             playground
           </a>{" "}
           to try live examples.

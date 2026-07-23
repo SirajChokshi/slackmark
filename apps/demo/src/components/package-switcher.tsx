@@ -4,11 +4,7 @@ import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Menu } from "@base-ui/react/menu";
 import type { ReactElement } from "react";
-import {
-  requireSitePackage,
-  SITE_PACKAGES,
-  type SitePackageId,
-} from "../lib/site-packages.js";
+import { requireSitePackage, SITE_PACKAGES, type SitePackageId } from "../lib/site-packages.js";
 
 export interface PackageSwitcherProps {
   readonly packageId: SitePackageId;

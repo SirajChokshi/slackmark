@@ -66,9 +66,16 @@ export function Select({
                   value={option.value}
                 >
                   <BaseSelect.ItemIndicator className="col-start-1 text-ink">
-                    <HugeiconsIcon color="currentColor" icon={Tick02Icon} size={12} strokeWidth={2} />
+                    <HugeiconsIcon
+                      color="currentColor"
+                      icon={Tick02Icon}
+                      size={12}
+                      strokeWidth={2}
+                    />
                   </BaseSelect.ItemIndicator>
-                  <BaseSelect.ItemText className="col-start-2 font-medium">{option.label}</BaseSelect.ItemText>
+                  <BaseSelect.ItemText className="col-start-2 font-medium">
+                    {option.label}
+                  </BaseSelect.ItemText>
                 </BaseSelect.Item>
               ))}
             </BaseSelect.List>

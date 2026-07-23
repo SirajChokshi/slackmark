@@ -24,7 +24,8 @@ export function Button({
   variant = "quiet",
   ...props
 }: ButtonProps): ReactElement {
-  const classes = className === undefined ? buttonClass(variant) : `${buttonClass(variant)} ${className}`;
+  const classes =
+    className === undefined ? buttonClass(variant) : `${buttonClass(variant)} ${className}`;
   return (
     <BaseButton className={classes} {...props}>
       {children}
