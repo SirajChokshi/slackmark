@@ -17,7 +17,7 @@ export function PackageSwitcher({ packageId }: PackageSwitcherProps): ReactEleme
     <Menu.Root>
       <Menu.Trigger
         aria-label="Switch package"
-        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 -mx-1.5 font-display text-[17px] font-[650] tracking-tight text-ink select-none hover:bg-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_srgb,var(--color-slack-blue)_70%,white)] data-popup-open:bg-[#f4f4f5]"
+        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 -mx-1.5 font-display text-[17px] font-[550] tracking-tight text-ink select-none hover:bg-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_srgb,var(--color-slack-blue)_70%,white)] data-popup-open:bg-[#f4f4f5]"
       >
         <span className="truncate">{current.label}</span>
         <HugeiconsIcon
@@ -59,7 +59,7 @@ export function PackageSwitcher({ packageId }: PackageSwitcherProps): ReactEleme
                       />
                     ) : null}
                   </span>
-                  <span className="col-start-2 font-display text-[15px] font-[650] tracking-tight text-ink">
+                  <span className="col-start-2 font-display text-[15px] font-[550] tracking-tight text-ink">
                     {pkg.label}
                   </span>
                   <span className="col-start-3 font-mono text-[12px] text-[#b0afb4]">
