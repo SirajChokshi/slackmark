@@ -26,12 +26,23 @@ pnpm --filter @slackmark/site dev
 
 ## Static build
 
+Workspace packages (`slackmark`, `react-blockkit`) must be built first so
+`react-blockkit/styles.css` and the compiler resolve from `packages/*/dist`.
+CI does that via `pnpm -r build` (topo order). Locally or on Vercel (this app
+alone), prepare then build:
+
 ```bash
+pnpm --filter @slackmark/site run prepare:packages
 pnpm --filter @slackmark/site build
 ```
 
-The site build first compiles the workspace renderer, then writes the static
-site to `apps/site/dist/public`.
+`apps/site/vercel.json` sets `buildCommand` to
+`pnpm run prepare:packages && pnpm run build` so the Vercel project (Root
+Directory `apps/site`) builds deps without putting that step back into the
+plain `build` script — recursive `pnpm -r build` must not nest parallel
+prepares (race on `packages/core/dist`).
+
+Output: `apps/site/dist/public`.
 
 Visual parity against Block Kit Builder goldens lives in
 [`apps/visual-tests`](../visual-tests).
