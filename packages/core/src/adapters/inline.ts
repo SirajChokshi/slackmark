@@ -4,7 +4,6 @@ import { toString } from "mdast-util-to-string";
 import type {
   ImageBlock,
   RichTextBlock,
-  RichTextEmoji,
   RichTextInline,
   RichTextLink,
   RichTextStyle,
@@ -18,13 +17,6 @@ import {
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
 import { sliceSurrogateSafe } from "../utf16.js";
-
-// Every well-formed `:name:` becomes an emoji element — Slack accepts arbitrary
-// names and renders a literal `:name:` fallback for unknown ones (verified via
-// Builder probe 2026-07-22), which is also the only way custom workspace emoji
-// (`:party-parrot:`) can work. Word boundaries prevent misparsing times/ratios
-// like `12:30:45` (same rule as react-blockkit's mrkdwn tokenizer).
-const EMOJI_SHORTCODE_RE = /(?<![A-Za-z0-9]):([a-z0-9_+-]{1,64}):(?![A-Za-z0-9])/g;
 
 const HTTP_URL_RE = /^(https?:|mailto:)/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
@@ -461,9 +453,9 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
 
 // Raw Slack mrkdwn entity tokens (<@U…>, <#C…>, <!here>, <!subteam^S…>, <!date^…>).
 // These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
-// Candidates are matched broadly, then parsed strictly; non-parsing tokens stay literal text.
-const SLACK_ENTITY_CANDIDATE_RE =
-  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/gi;
+// Sticky candidate form for the single-pass scanner; parsed strictly by slackEntityElement.
+const SLACK_ENTITY_AT_RE =
+  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/yi;
 const SLACK_USER_RE = /^@([UW][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_CHANNEL_RE = /^#([CDG][A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_USERGROUP_RE = /^!subteam\^(S[A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
@@ -471,6 +463,22 @@ const SLACK_BROADCAST_RE = /^!(here|channel|everyone)(?:\|[^>]{0,300})?$/;
 const SLACK_DATE_RE =
   /^!date\^(\d{1,13})\^([^^|]{1,300})(?:\^([^^|]{1,3000}))?(?:\|([^]{0,300}))?$/;
 const SLACK_LINK_RE = /^((?:https?:|mailto:)[^|]{1,3000})\|([^]{1,300})$/i;
+
+// Require a non-identifier boundary so emails like user@example.com are not
+// mentions. Handles may contain dots ("john.doe") but never start or end with
+// one — a trailing dot is sentence punctuation ("ping @sarah."), and matching
+// it made the handle unresolvable. Shared source keeps the probe and scanner aligned.
+const MENTION_PATTERN =
+  String.raw`(?<![A-Za-z0-9._-])@([a-zA-Z0-9_-](?:[a-zA-Z0-9._-]{0,62}[a-zA-Z0-9_-])?)|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})`;
+const MENTION_RE = new RegExp(MENTION_PATTERN, "g");
+const MENTION_AT_RE = new RegExp(MENTION_PATTERN, "y");
+
+// Every well-formed `:name:` becomes an emoji element — Slack accepts arbitrary
+// names and renders a literal `:name:` fallback for unknown ones (verified via
+// Builder probe 2026-07-22), which is also the only way custom workspace emoji
+// (`:party-parrot:`) can work. Word boundaries prevent misparsing times/ratios
+// like `12:30:45` (same rule as react-blockkit's mrkdwn tokenizer).
+const EMOJI_AT_RE = /(?<![A-Za-z0-9]):([a-z0-9_+-]{1,64}):(?![A-Za-z0-9])/y;
 
 /** Parse the inside of one `<…>` token into a rich text element, or undefined if not Slack syntax. */
 function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline | undefined {
@@ -523,42 +531,96 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
 }
 
 /**
- * Rich text inlines for a string that may contain raw Slack entity tokens.
- * Returns undefined when the string contains none (callers keep their own path).
- * Non-entity slices flow through {@link emit} so mention/emoji handling still applies.
+ * Single-pass text-run tokenizer. Walks once against an ordered token table
+ * (entity → mention → emoji), preserving the historical three-pass priority.
+ * Mentions only attempt when a resolver is configured. `sawEntity` lets HTML
+ * callers keep their non-entity path when nothing parsed.
  */
-function slackEntitySplit(
+function scanTextRun(
   value: string,
   style: RichTextStyle,
-  emit: (slice: string) => ReadonlyArray<RichTextInline>,
-): RichTextInline[] | undefined {
-  SLACK_ENTITY_CANDIDATE_RE.lastIndex = 0;
-  let match: RegExpExecArray | null = SLACK_ENTITY_CANDIDATE_RE.exec(value);
-  if (match === null) {
-    return undefined;
-  }
+  resolveUser?: (handle: string) => string | undefined,
+  resolveChannel?: (name: string) => string | undefined,
+): { elements: RichTextInline[]; sawEntity: boolean } {
+  const scanMentions = resolveUser !== undefined || resolveChannel !== undefined;
+  const styleOpt = styleOrUndefined(style);
   const out: RichTextInline[] = [];
-  let last = 0;
   let sawEntity = false;
-  while (match !== null) {
-    const element = slackEntityElement(match[1] ?? "", style);
-    if (element !== undefined) {
-      sawEntity = true;
-      if (match.index > last) {
-        out.push(...emit(value.slice(last, match.index)));
+  let i = 0;
+  let textStart = 0;
+
+  while (i < value.length) {
+    const ch = value.charCodeAt(i);
+    let element: RichTextInline | undefined;
+    let end = -1;
+
+    // 1. Slack entity tokens (<@U…>, <#C…>, <!here>, labeled links, …)
+    if (ch === 60 /* < */) {
+      SLACK_ENTITY_AT_RE.lastIndex = i;
+      const match = SLACK_ENTITY_AT_RE.exec(value);
+      if (match !== null) {
+        element = slackEntityElement(match[1] ?? "", style);
+        if (element !== undefined) {
+          end = i + match[0].length;
+          sawEntity = true;
+        }
+        // Failed strict parse — do not skip the candidate; fall through.
+      }
+    }
+
+    // 2. Resolver-gated @user / #channel mentions
+    if (end < 0 && scanMentions && (ch === 64 /* @ */ || ch === 35 /* # */)) {
+      MENTION_AT_RE.lastIndex = i;
+      const match = MENTION_AT_RE.exec(value);
+      if (match !== null) {
+        const userHandle = match[1];
+        const channelName = match[2];
+        if (userHandle !== undefined && resolveUser !== undefined) {
+          const userId = resolveUser(userHandle);
+          if (userId !== undefined && userId.length > 0) {
+            element = { type: "user", user_id: userId, style: styleOpt };
+            end = i + match[0].length;
+          }
+        } else if (channelName !== undefined && resolveChannel !== undefined) {
+          const channelId = resolveChannel(channelName);
+          if (channelId !== undefined && channelId.length > 0) {
+            element = { type: "channel", channel_id: channelId, style: styleOpt };
+            end = i + match[0].length;
+          }
+        }
+        // Unresolved / wrong-kind: leave for emoji/text (mention charset has no ':').
+      }
+    }
+
+    // 3. Emoji shortcodes :name:
+    if (end < 0 && ch === 58 /* : */) {
+      EMOJI_AT_RE.lastIndex = i;
+      const match = EMOJI_AT_RE.exec(value);
+      if (match !== null) {
+        element = { type: "emoji", name: match[1] ?? "" };
+        end = i + match[0].length;
+      }
+    }
+
+    if (end >= 0 && element !== undefined) {
+      if (i > textStart) {
+        out.push({ type: "text", text: value.slice(textStart, i), style: styleOpt });
       }
       out.push(element);
-      last = match.index + match[0].length;
+      i = end;
+      textStart = i;
+      continue;
     }
-    match = SLACK_ENTITY_CANDIDATE_RE.exec(value);
+    i += 1;
   }
-  if (!sawEntity) {
-    return undefined;
+
+  if (textStart < value.length) {
+    out.push({ type: "text", text: value.slice(textStart), style: styleOpt });
   }
-  if (last < value.length) {
-    out.push(...emit(value.slice(last)));
+  if (out.length === 0) {
+    out.push({ type: "text", text: value, style: styleOpt });
   }
-  return out;
+  return { elements: out, sawEntity };
 }
 
 /**
@@ -569,15 +631,10 @@ export function slackEntityRichTextInlines(
   value: string,
   style: RichTextStyle,
 ): ReadonlyArray<RichTextInline> | undefined {
-  return slackEntitySplit(value, style, (slice) => emitTextWithEmoji(slice, style));
+  // Mentions stay off — HTML entity nodes historically only split entities + emoji.
+  const { elements, sawEntity } = scanTextRun(value, style);
+  return sawEntity ? elements : undefined;
 }
-
-// Require a non-identifier boundary so emails like user@example.com are not
-// mentions. Handles may contain dots ("john.doe") but never start or end with
-// one — a trailing dot is sentence punctuation ("ping @sarah."), and matching
-// it made the handle unresolvable.
-const MENTION_RE =
-  /(?<![A-Za-z0-9._-])@([a-zA-Z0-9_-](?:[a-zA-Z0-9._-]{0,62}[a-zA-Z0-9_-])?)|(?<![A-Za-z0-9_-])#([a-zA-Z0-9_-]{1,80})/g;
 
 /** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
 export function phrasingNeedsMentionResolution(
@@ -598,91 +655,8 @@ function emitTextWithMentionsAndEmoji(
   style: RichTextStyle,
   ctx: ConversionContext,
 ): RichTextInline[] {
-  // Raw Slack entity tokens (<@U…>, <#C…>, …) convert first; remaining slices
-  // still get resolver-based @handle/#channel and emoji shortcode handling.
-  const viaEntities = slackEntitySplit(node.value, style, (slice) =>
-    emitMentionsAndEmoji(slice, style, ctx),
-  );
-  if (viaEntities !== undefined) {
-    return viaEntities;
-  }
-  return emitMentionsAndEmoji(node.value, style, ctx);
-}
-
-function emitMentionsAndEmoji(
-  value: string,
-  style: RichTextStyle,
-  ctx: ConversionContext,
-): RichTextInline[] {
   const resolvers = ctx.config.mentionResolvers;
-  const canUser = resolvers?.resolveUser !== undefined;
-  const canChannel = resolvers?.resolveChannel !== undefined;
-  if (!canUser && !canChannel) {
-    return emitTextWithEmoji(value, style);
-  }
-
-  const out: RichTextInline[] = [];
-  MENTION_RE.lastIndex = 0;
-  let last = 0;
-  let match: RegExpExecArray | null = MENTION_RE.exec(value);
-  while (match !== null) {
-    const start = match.index;
-    if (start > last) {
-      out.push(...emitTextWithEmoji(value.slice(last, start), style));
-    }
-    const userHandle = match[1];
-    const channelName = match[2];
-    if (userHandle !== undefined && canUser) {
-      const userId = resolvers.resolveUser?.(userHandle);
-      if (userId !== undefined && userId.length > 0) {
-        out.push({ type: "user", user_id: userId, style: styleOrUndefined(style) });
-      } else {
-        out.push(...emitTextWithEmoji(match[0], style));
-      }
-    } else if (channelName !== undefined && canChannel) {
-      const channelId = resolvers.resolveChannel?.(channelName);
-      if (channelId !== undefined && channelId.length > 0) {
-        out.push({ type: "channel", channel_id: channelId, style: styleOrUndefined(style) });
-      } else {
-        out.push(...emitTextWithEmoji(match[0], style));
-      }
-    } else {
-      out.push(...emitTextWithEmoji(match[0], style));
-    }
-    last = start + match[0].length;
-    match = MENTION_RE.exec(value);
-  }
-  if (last < value.length) {
-    out.push(...emitTextWithEmoji(value.slice(last), style));
-  }
-  if (out.length === 0) {
-    out.push(...emitTextWithEmoji(value, style));
-  }
-  return out;
-}
-
-function emitTextWithEmoji(value: string, style: RichTextStyle): RichTextInline[] {
-  const out: RichTextInline[] = [];
-  EMOJI_SHORTCODE_RE.lastIndex = 0;
-  let last = 0;
-  let match: RegExpExecArray | null = EMOJI_SHORTCODE_RE.exec(value);
-  while (match !== null) {
-    const start = match.index;
-    if (start > last) {
-      out.push({ type: "text", text: value.slice(last, start), style: styleOrUndefined(style) });
-    }
-    const emoji: RichTextEmoji = { type: "emoji", name: match[1] ?? "" };
-    out.push(emoji);
-    last = start + match[0].length;
-    match = EMOJI_SHORTCODE_RE.exec(value);
-  }
-  if (last < value.length) {
-    out.push({ type: "text", text: value.slice(last), style: styleOrUndefined(style) });
-  }
-  if (out.length === 0) {
-    out.push({ type: "text", text: value, style: styleOrUndefined(style) });
-  }
-  return out;
+  return scanTextRun(node.value, style, resolvers?.resolveUser, resolvers?.resolveChannel).elements;
 }
 
 interface ReassembledSlackLink {
