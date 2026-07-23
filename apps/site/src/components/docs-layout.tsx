@@ -28,9 +28,7 @@ function DocsNavList({
       {sections.map((section) => (
         <div key={section.id}>
           {section.title !== undefined ? (
-            <p className="m-0 mb-1.5 px-2.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
-              {section.title}
-            </p>
+            <p className="m-0 mb-1.5 px-2.5 text-[12px] font-medium text-muted">{section.title}</p>
           ) : null}
           <ul className="m-0 grid list-none gap-0.5 p-0">
             {section.pages.map((page) => {
