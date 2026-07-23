@@ -1,6 +1,6 @@
 import type { BlockKitData } from "react-blockkit";
 
-export interface DemoTemplate {
+export interface SiteTemplate {
   readonly data: BlockKitData;
   readonly description: string;
   readonly id: string;
@@ -487,21 +487,21 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
 ];
 
-export const DEMO_TEMPLATES: readonly DemoTemplate[] = TEMPLATE_SOURCES.map((template) => ({
+export const SITE_TEMPLATES: readonly SiteTemplate[] = TEMPLATE_SOURCES.map((template) => ({
   ...template,
   json: JSON.stringify(template.data, null, 2),
 }));
 
 export const DEFAULT_TEMPLATE_ID = "release";
 
-export function findTemplate(id: string): DemoTemplate | undefined {
-  return DEMO_TEMPLATES.find((template) => template.id === id);
+export function findTemplate(id: string): SiteTemplate | undefined {
+  return SITE_TEMPLATES.find((template) => template.id === id);
 }
 
-export function requireTemplate(id: string): DemoTemplate {
+export function requireTemplate(id: string): SiteTemplate {
   const template = findTemplate(id);
   if (template === undefined) {
-    throw new Error(`Unknown demo template: ${id}`);
+    throw new Error(`Unknown site template: ${id}`);
   }
   return template;
 }

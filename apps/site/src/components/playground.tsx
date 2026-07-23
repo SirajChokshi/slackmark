@@ -11,7 +11,7 @@ import {
 import { CodeMirror, EDITOR_SETUP } from "../lib/playground-editor.js";
 import {
   DEFAULT_TEMPLATE_ID,
-  DEMO_TEMPLATES,
+  SITE_TEMPLATES,
   findTemplate,
   requireTemplate,
 } from "../templates.js";
@@ -37,7 +37,7 @@ import { Select } from "./ui/select.js";
 const CUSTOM_TEMPLATE_ID = "custom";
 const INITIAL_TEMPLATE = requireTemplate(DEFAULT_TEMPLATE_ID);
 const EDITOR_EXTENSIONS = [jsonLanguage()];
-const TEMPLATE_OPTIONS = DEMO_TEMPLATES.map((template) => ({
+const TEMPLATE_OPTIONS = SITE_TEMPLATES.map((template) => ({
   label: template.label,
   value: template.id,
 }));

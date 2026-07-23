@@ -1,6 +1,6 @@
-# Block Kit demo
+# Block Kit site
 
-Static demo for the standalone `react-blockkit` renderer and the `slackmark`
+Static site for the standalone `react-blockkit` renderer and the `slackmark`
 compiler, built with
 [Waku](https://waku.gg/).
 
@@ -21,17 +21,17 @@ update, standup notes, RFC proposal, research brief).
 ## Development
 
 ```bash
-pnpm --filter @slackmark/demo dev
+pnpm --filter @slackmark/site dev
 ```
 
 ## Static build
 
 ```bash
-pnpm --filter @slackmark/demo build
+pnpm --filter @slackmark/site build
 ```
 
-The demo build first compiles the workspace renderer, then writes the static
-site to `apps/demo/dist/public`.
+The site build first compiles the workspace renderer, then writes the static
+site to `apps/site/dist/public`.
 
 ## Visual parity harness
 
@@ -40,7 +40,7 @@ and dark themes. The corpus covers every current layout block and the complete
 interactive-element families.
 
 ```bash
-pnpm --filter @slackmark/demo test:visual
+pnpm --filter @slackmark/site test:visual
 ```
 
 Playwright runs pinned system Chrome at DPR 1 and compares each 580px renderer

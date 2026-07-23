@@ -1,4 +1,4 @@
-# @slackmark/demo
+# @slackmark/site
 
 ## 0.1.2
 

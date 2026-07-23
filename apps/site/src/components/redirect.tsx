@@ -4,7 +4,7 @@ export interface RedirectProps {
   readonly href: string;
 }
 
-/** Static-friendly client redirect for retired demo routes. */
+/** Static-friendly client redirect for retired site routes. */
 export function Redirect({ href }: RedirectProps): ReactElement {
   return (
     <>

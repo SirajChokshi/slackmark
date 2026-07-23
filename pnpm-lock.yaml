@@ -33,7 +33,7 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  apps/demo:
+  apps/site:
     dependencies:
       '@base-ui/react':
         specifier: ^1.6.0

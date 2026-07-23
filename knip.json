@@ -14,7 +14,7 @@
       "entry": ["test/**/*.{ts,tsx}"],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
     },
-    "apps/demo": {
+    "apps/site": {
       "entry": ["src/pages/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts"]
     }
