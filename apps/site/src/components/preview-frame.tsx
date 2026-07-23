@@ -124,15 +124,22 @@ export interface PreviewFrameProps {
   readonly children: ReactNode;
 }
 
-function mountPreviewStyles(targetDocument: Document): void {
-  if (targetDocument.documentElement.dataset["previewStyles"] === "ready") {
-    return;
+/** Returns false when the iframe document is mid-swap (documentElement/head null). */
+function mountPreviewStyles(targetDocument: Document): boolean {
+  const root = targetDocument.documentElement;
+  const head = targetDocument.head;
+  if (root === null || head === null) {
+    return false;
+  }
+  if (root.dataset["previewStyles"] === "ready") {
+    return true;
   }
   const style = targetDocument.createElement("style");
   style.setAttribute("data-preview-styles", "blockkit");
   style.textContent = `${blockKitStyles}\n${PREVIEW_CHROME_CSS}`;
-  targetDocument.head.append(style);
-  targetDocument.documentElement.dataset["previewStyles"] = "ready";
+  head.append(style);
+  root.dataset["previewStyles"] = "ready";
+  return true;
 }
 
 export function PreviewFrame({ children }: PreviewFrameProps): ReactElement {
@@ -144,18 +151,33 @@ export function PreviewFrame({ children }: PreviewFrameProps): ReactElement {
     if (frame === null) {
       return undefined;
     }
+    let cancelled = false;
     const synchronizeDocument = (): void => {
+      if (cancelled) {
+        return;
+      }
       const frameDocument = frame.contentDocument;
+      // contentDocument / documentElement / body can be null while srcDoc re-inits.
+      // Bail out; the load listener retries once the document is ready.
       if (frameDocument === null) {
         return;
       }
-      mountPreviewStyles(frameDocument);
-      frameDocument.body.className = "preview-frame-body";
-      setPortalTarget(frameDocument.body);
+      if (!mountPreviewStyles(frameDocument)) {
+        return;
+      }
+      const body = frameDocument.body;
+      if (body === null) {
+        return;
+      }
+      body.className = "preview-frame-body";
+      if (!cancelled) {
+        setPortalTarget(body);
+      }
     };
     frame.addEventListener("load", synchronizeDocument);
     synchronizeDocument();
     return () => {
+      cancelled = true;
       frame.removeEventListener("load", synchronizeDocument);
     };
   }, []);
