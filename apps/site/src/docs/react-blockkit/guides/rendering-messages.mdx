@@ -1,27 +1,90 @@
 ---
 title: Rendering messages
 order: 10
-description: Themes, surfaces, composition, and resolvers for react-blockkit.
+description: Input shapes, surfaces, and composing individual blocks with react-blockkit.
 ---
+
+import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Rendering messages
 
-## Themes and surfaces
+`<BlockKit />` takes one required prop, `data`, and renders the whole payload.
+This guide covers what `data` accepts, how surfaces work, and how to compose
+individual blocks when you don't want the all-in-one component.
+
+## Accepted input shapes
+
+| Shape | Example |
+| --- | --- |
+| Payload object | `{ blocks: [ … ] }` |
+| Block array | `[ { type: "section", … } ]` |
+| JSON string | `'{"blocks":[…]}'` or `'[…]'` |
+
+A JSON string is parsed before rendering; malformed JSON throws
+`BlockKitInvariantError` with `code: "invalid_json"`. This makes `<BlockKit />`
+safe to point directly at editor output:
 
 ```tsx
-<BlockKit data={data} theme="dark" surface="message" />
+<BlockKit data={jsonFromEditor} />
 ```
 
-- `theme`: `light` or `dark`
-- `surface`: `message`, `modal`, or `home`
+Once the input is block-shaped, rendering is total: every entry produces
+visible output, including unknown or future block types. See
+[Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)
+for the exact degradation behavior, and the
+[validation reference](/react-blockkit/docs/reference/validation) for strict
+Slack-acceptance checks.
 
-Rendering does not reject payloads based on the selected surface. Pass the same
-surface to `assertBlockKitData` or `parseBlockKitData` when strict compatibility
-checks are required.
+## A fuller message
+
+Blocks render in payload order with Slack's spacing rhythm:
+
+<BlockKitExample
+  data={{
+    blocks: [
+      {
+        type: "header",
+        text: { type: "plain_text", text: "Deploy summary" },
+      },
+      {
+        type: "section",
+        fields: [
+          { type: "mrkdwn", text: "*Service:*\napi-gateway" },
+          { type: "mrkdwn", text: "*Version:*\n`v2.41.0`" },
+          { type: "mrkdwn", text: "*Region:*\nus-east-1" },
+          { type: "mrkdwn", text: "*Status:*\n:white_check_mark: Healthy" },
+        ],
+      },
+      { type: "divider" },
+      {
+        type: "context",
+        elements: [
+          { type: "mrkdwn", text: "Triggered from `main` · 3 checks passed" },
+        ],
+      },
+    ],
+  }}
+/>
+
+## Surfaces
+
+Slack renders blocks in three surfaces. Pass the one you are previewing:
+
+```tsx
+<BlockKit data={data} surface="modal" />
+```
+
+`surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never
+rejects a payload because of the selected surface — a modal-only block still
+renders in a message preview. When you need strict surface compatibility
+(for example, `alert` is modal-only), pass the same surface to
+[`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation).
 
 ## Compose individual blocks
 
-Every layout block and core element is exported independently:
+Every layout block and core element is exported as its own component. Wrap
+composed blocks in `BlockKitProvider` so they share the same surface,
+resolvers, and action handler that `<BlockKit />` would provide:
 
 ```tsx
 import { BlockKitProvider, ButtonElement, SectionBlock } from "react-blockkit";
@@ -47,26 +110,12 @@ export function ComposedPreview() {
 }
 ```
 
-## Resolve workspace references
+Standalone components follow the same tolerant rendering rules as
+`<BlockKit />`: block components take the Slack object as a `block` prop,
+elements take `element`, and unknown shapes degrade to visible fallbacks. The
+full component list is in the
+[`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit).
 
-Slack IDs can be mapped to human-readable labels without changing the payload:
-
-```tsx
-<BlockKit
-  data={data}
-  resolvers={{
-    user: (id) => users[id] ?? id,
-    channel: (id) => channels[id] ?? id,
-    emoji: (name) => emoji[name] ?? `:${name}:`,
-  }}
-/>
-```
-
-Resolvers may return any React node.
-
-## Runtime guarantees
-
-Rendering is total for valid block-shaped JSON: unknown blocks and elements
-degrade to bounded, visible output instead of crashing. Use the validation API
-when strict Slack acceptance checks are required — see
-[API reference](/react-blockkit/docs/reference/api).
+Note that `theme` lives on `<BlockKit />`, not on `BlockKitProvider` —
+standalone blocks default to light styling. See
+[Theming](/react-blockkit/docs/guides/theming).

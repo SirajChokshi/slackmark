@@ -1,0 +1,93 @@
+---
+title: Theming
+order: 13
+description: Light and dark themes, stylesheet loading, and styling the renderer root.
+---
+
+import { BlockKitExample } from "../../../components/block-kit-example.js";
+
+# Theming
+
+The renderer ships two themes, matched against measured values from Slack's
+Block Kit Builder in both appearances. Switch with the `theme` prop:
+
+```tsx
+<BlockKit data={data} theme="dark" />
+```
+
+`theme` is `"light"` (default) or `"dark"`. The theme controls every color in
+the render — text, surfaces, borders, buttons, chart palettes — and sets
+`color-scheme` so native form controls (selects, date pickers, scrollbars)
+follow along.
+
+<BlockKitExample
+  theme="dark"
+  data={{
+    blocks: [
+      {
+        type: "header",
+        text: { type: "plain_text", text: "Nightly build" },
+      },
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: "All *214 tests* passed on `main`. :white_check_mark:",
+        },
+      },
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "button",
+            action_id: "view_logs",
+            text: { type: "plain_text", text: "View logs" },
+          },
+        ],
+      },
+    ],
+  }}
+/>
+
+The root paints its own background in the active theme's message-surface
+color, so a dark render sits correctly on any host page.
+
+## The stylesheet
+
+All theme variables live in the one precompiled stylesheet:
+
+```tsx
+import "react-blockkit/styles.css";
+```
+
+Import it once, after any global reset (Tailwind preflight, normalize) — the
+renderer's rules must come later in the cascade or resets like button and list
+normalization will override them.
+
+## Styling the root
+
+`<BlockKit />` accepts a `className` that is appended to the root element —
+use it for sizing and placement (width, margin) rather than restyling block
+internals:
+
+```tsx
+<BlockKit className="message-preview" data={data} />
+```
+
+The root also carries stable data attributes for targeting from CSS or tests:
+
+| Attribute | Value |
+| --- | --- |
+| `data-block-kit-root` | Present on the root element |
+| `data-theme` | `"light"` or `"dark"` |
+| `data-surface` | `"message"`, `"modal"`, or `"home"` |
+
+Block components accept `className` the same way when composed individually.
+
+## Fidelity
+
+Colors, typography, spacing, and control geometry are taken from computed-style
+measurements of the authenticated Block Kit Builder in both themes, not
+estimated. The measured baseline — and the permutations not yet measured — is
+tracked in
+[`docs/slack-style-baseline.md`](https://github.com/SirajChokshi/slackmark/blob/main/packages/react-renderer/docs/slack-style-baseline.md).
