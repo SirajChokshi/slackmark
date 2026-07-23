@@ -23,9 +23,9 @@ interface ConversionResult {
 
 | Field          | Meaning                                                                                                                                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blocks`       | Block Kit JSON for `chat.postMessage`'s `blocks` field. At most 50 blocks; always passes `validateBlocks`.                                                                                              |
+| `blocks`       | Block Kit JSON for `chat.postMessage`'s `blocks` field. At most 50 blocks; default conversion always passes `validateBlocks`.                                                                           |
 | `text`         | Deterministic plain-text rendering of the message for the `text` field — used by Slack for push notifications and accessibility. Never empty; clamped to Slack's 40,000-character truncation threshold. |
-| `degradations` | Everything that fell back or was truncated, in document order. Empty means fully native rendering.                                                                                                      |
+| `degradations` | Fallbacks and truncations, in document order. Empty means no fallback was recorded ([known gaps for raw block HTML](/slackmark/docs/guides/validating-output)).                                         |
 
 ## ConversionMessagesResult
 

@@ -39,6 +39,26 @@ literal `:name:` fallback for unknown ones — which is also what makes custom
 workspace emoji work without a lookup table. Times and ratios like `12:30:45`
 are not misparsed; a shortcode needs word boundaries on both sides.
 
+## Mentions notify real people
+
+These tokens are live: a model-generated `<!channel>` pings everyone in the
+channel, `<!everyone>` the whole workspace, and any `<@U…>` it invents or
+copies pings that user. slackmark converts them faithfully — it cannot know
+which pings you intended. Treat mention tokens as a capability you grant,
+not a formatting detail:
+
+- **Allowlist what the model may emit.** Put only the user/channel IDs it is
+  authorized to mention into its context, and decide which broadcast tokens
+  (if any) are acceptable. Strip or reject disallowed tokens from the model's
+  output before converting — a code span keeps a token visible without
+  pinging (`` `<!channel>` ``).
+- **Check before posting.** Mentions ping when the message is posted, not
+  when it is converted, so a scan of the model output (or the emitted
+  `user`/`broadcast`/`usergroup` elements in `blocks`) is a cheap final gate.
+- **Test in a private channel.** Converted output is safe to inspect anywhere
+  — the playground and previews never notify — but post test messages to a
+  private channel with only your bot and you in it.
+
 ## Escaped tokens still convert
 
 LLMs and upstream sanitizers often HTML-escape angle brackets, producing

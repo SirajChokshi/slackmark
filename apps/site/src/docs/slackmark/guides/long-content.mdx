@@ -1,6 +1,6 @@
 ---
 title: Long content and splitting
-order: 14
+order: 15
 description: Slack allows 50 blocks per message; convert long answers into multiple messages or let them degrade predictably.
 ---
 
@@ -14,25 +14,28 @@ messages.
 
 ## Default: degrade
 
-`convert()` always produces a single message. Content past the budget is
-truncated and reported:
+`convert()` always produces a single message. When the 50-block cap is hit,
+whole blocks are dropped from the end — you never get half a paragraph or half
+a code block — and a degradation records the cut:
 
 ```ts
 const { blocks, text, degradations } = await convert(veryLongMarkdown);
-// blocks.length <= 50; a degradation records what was cut, e.g.:
+// blocks.length <= 50; e.g.:
 // { nodeType: "message", from: "63 body blocks", to: "50 body blocks",
 //   reason: "overflow=degrade truncated to 50 blocks", path: "assemble" }
 ```
 
-Truncation happens at block boundaries — you get complete paragraphs, tables,
-and code blocks, never half of one. Footnotes keep their reserved slots at the
-end of the message.
+Oversized single constructs are cut _within_ the block instead, earlier in
+conversion — a 300-data-row table emits a `data_table` with the first 200 rows,
+`markdown`-strategy output is chunked at the 12,000-character boundary — each
+with its own degradation. Footnotes keep their reserved slots at the end of the
+message.
 
 ## Split into multiple messages
 
 `convertToMessages()` with `overflow: "split"` breaks the document into as many
-messages as needed, splitting at semantic boundaries (between blocks, never
-inside a table or code block):
+messages as needed, splitting between blocks (never inside a table or code
+block):
 
 ```ts
 import { convertToMessages } from "slackmark";
@@ -42,6 +45,7 @@ const { messages, degradations } = await convertToMessages(longMarkdown, {
 });
 
 let threadTs: string | undefined;
+// botToken and channel as in Getting started.
 for (const message of messages) {
   const response = await fetch("https://slack.com/api/chat.postMessage", {
     method: "POST",
@@ -50,29 +54,38 @@ for (const message of messages) {
       authorization: `Bearer ${botToken}`,
     },
     body: JSON.stringify({
-      channel: "C0123456789",
+      channel,
       blocks: message.blocks,
       text: message.text,
       thread_ts: threadTs, // keep continuation messages in one thread
     }),
   });
   const payload = await response.json();
+  if (!payload.ok) {
+    // Stop: continuing would post later chunks out of order / out of thread.
+    throw new Error(`chat.postMessage failed: ${payload.error}`);
+  }
   threadTs ??= payload.ts;
 }
 ```
 
 Each message carries its own `blocks` and notification `text`;
 `degradations` covers the whole conversion. When output actually splits, a
-degradation records it (`from: "single"`, `to: "3 messages"`), so nothing
-multi-message happens silently.
+degradation records it (`from: "single"`, `to: "3 messages"`).
+
+**Posting several messages is not atomic.** If message _k_ fails, messages
+1…_k−1_ are already visible in the channel. Stop on the first failure (as
+above), keep the returned `ts` values and the index you reached, and retry only
+the remaining messages into the same `thread_ts` — re-running the whole loop
+would duplicate the earlier chunks. For transient errors (`ratelimited`, HTTP
+429), honor Slack's `Retry-After` header before resuming.
 
 Without `overflow: "split"`, `convertToMessages()` behaves like `convert()`
 and returns a single degraded message — useful when you want the multi-message
 result shape everywhere but splitting only where you opt in.
 
-A single block that exceeds an entire empty message's budget (for example one
-table whose cells alone bust the character cap) is omitted with a degradation
-rather than emitted as an invalid message.
+A single block that exceeds an entire empty message's budget is omitted with a
+degradation rather than emitted as an invalid message.
 
 ## Notification text limits
 

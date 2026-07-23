@@ -1,12 +1,26 @@
 "use client";
 
 import { BlockKit } from "react-blockkit";
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { createConverter, type ConversionResult, type ConvertOptions } from "slackmark";
 import { PreviewFrame } from "./preview-frame.js";
 import { SlackPreviewChrome } from "./slack-preview-chrome.js";
 
 const converter = createConverter();
+
+/**
+ * Narrowest width the Slack preview lays out without clipping: chart blocks
+ * have a 400px min-width card, plus avatar (36) + gap (8) + body padding (40).
+ */
+const PREVIEW_LAYOUT_WIDTH = 500;
+
+/** Safety net for content wider than the layout width (visible thin scrollbar). */
+const EMBED_SCROLL_CSS = `
+.convert-example-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+`;
 
 export interface ConvertExampleProps {
   readonly source: string;
@@ -26,6 +40,11 @@ export function ConvertExample({
   options,
 }: ConvertExampleProps): ReactElement {
   const [result, setResult] = useState<ConversionResult | undefined>(undefined);
+  // Scale the whole preview down when the docs column is narrower than the
+  // preview's minimum layout width, so charts stay legible on phones instead
+  // of clipping at the right edge.
+  const [scale, setScale] = useState(1);
+  const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,23 +59,59 @@ export function ConvertExample({
     };
   }, [source, options]);
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (host === null) {
+      return undefined;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? PREVIEW_LAYOUT_WIDTH;
+      setScale(Math.min(1, width / PREVIEW_LAYOUT_WIDTH));
+    });
+    observer.observe(host);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  // Only chart blocks carry a fixed min-width; fluid content stays at 1:1.
+  const hasFixedWidthBlock =
+    result !== undefined && result.blocks.some((block) => block.type === "data_visualization");
+  const effectiveScale = hasFixedWidthBlock ? scale : 1;
+
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
       <pre className="m-0 overflow-x-auto border-b border-soft bg-panel px-4 py-3 font-mono text-[13px] leading-relaxed text-ink">
         {source}
       </pre>
-      <div className="bg-white" style={{ height: previewHeight }}>
-        <PreviewFrame>
-          <SlackPreviewChrome>
-            {result !== undefined && result.blocks.length > 0 ? (
-              <BlockKit data={result.blocks} />
-            ) : (
-              <div className="preview-empty">
-                <strong>Converting markdown…</strong>
-              </div>
-            )}
-          </SlackPreviewChrome>
-        </PreviewFrame>
+      <div className="overflow-hidden bg-white" ref={hostRef} style={{ height: previewHeight }}>
+        <div
+          style={{
+            width: effectiveScale < 1 ? PREVIEW_LAYOUT_WIDTH : "100%",
+            height: previewHeight / effectiveScale,
+            transform: effectiveScale < 1 ? `scale(${effectiveScale})` : undefined,
+            transformOrigin: "top left",
+          }}
+        >
+          <PreviewFrame>
+            <style>{EMBED_SCROLL_CSS}</style>
+            <div className="convert-example-scroll">
+              <SlackPreviewChrome>
+                {result === undefined ? (
+                  <div className="preview-empty">
+                    <strong>Converting markdown…</strong>
+                  </div>
+                ) : result.blocks.length > 0 ? (
+                  <BlockKit data={result.blocks} />
+                ) : (
+                  <div className="preview-empty">
+                    <strong>No blocks emitted for this input.</strong>
+                  </div>
+                )}
+              </SlackPreviewChrome>
+            </div>
+          </PreviewFrame>
+        </div>
       </div>
       <details className="border-t border-soft bg-panel/60 px-4 py-2 text-[12px] text-muted">
         <summary className="cursor-pointer font-semibold">

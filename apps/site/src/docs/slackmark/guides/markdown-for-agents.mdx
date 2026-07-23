@@ -29,8 +29,11 @@ matrix.
 />
 
 Everything above is stock GFM plus one Slack token (`<!here>`), and every part
-renders natively: a real header block, a table block, a checkbox list, a styled
-warning quote, and an `@here` that actually notifies the channel.
+renders natively: a header block, a table block, a checkbox list, a styled
+warning quote, and an `@here` that notifies the channel. Anything that cannot
+render natively falls back to the closest supported form and is recorded in
+`result.degradations` — see
+[Validating output](/slackmark/docs/guides/validating-output).
 
 ## What each construct becomes
 
@@ -43,34 +46,15 @@ warning quote, and an `@here` that actually notifies the channel.
 | `<@U…>`, `<#C…>`, `<!here>`, `:emoji:`                     | Real mentions, channel links, broadcasts, emoji ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
 | Bullet / numbered lists (nested)                           | Native rich text lists with indentation                                                                       |
 | `- [x] task` lists                                         | Checkbox list (`markdown` block)                                                                              |
-| GFM tables                                                 | Native `table` or `data_table` by size ([details](/slackmark/docs/guides/charts-and-tables))                  |
+| GFM tables                                                 | Native `table` or `data_table` by size ([details](/slackmark/docs/guides/tables))                             |
 | Code fences with a language tag                            | Native code block with syntax highlighting                                                                    |
-| `mermaid` pie / xychart fences                             | Native `data_visualization` charts                                                                            |
+| `mermaid` pie / xychart fences                             | Native `data_visualization` charts ([details](/slackmark/docs/guides/charts))                                 |
 | `> quote` and `> [!NOTE]` admonitions                      | Rich text quote, admonitions with emoji + bold title                                                          |
 | `![alt](https://….png)`                                    | Native `image` block (public http(s) png/jpg/gif)                                                             |
 | `---`                                                      | `divider` block                                                                                               |
 | Footnotes `[^1]`                                           | Numbered markers with a trailing context block                                                                |
-| `<details><summary>` HTML                                  | Collapsible `container` block                                                                                 |
+| `<details><summary>` HTML                                  | Collapsible `container` block (title and body as plain text)                                                  |
 | `$…$` / `$$…$$` math (opt-in)                              | Code-styled text — never rendered as images by core                                                           |
-
-## Nothing is silently dropped
-
-LLM output is unpredictable — a 300-row table, a 9-level heading, a link with a
-`javascript:` URL. slackmark's contract is that `convert()` is total: it never
-throws on markdown input, and every fallback, truncation, or substitution adds
-a record to `result.degradations`:
-
-```ts
-const { blocks, text, degradations } = await convert(modelOutput);
-
-if (degradations.length > 0) {
-  logger.info({ degradations }, "message degraded during conversion");
-}
-```
-
-This gives your agent a feedback channel: log the records, alert on unexpected
-ones, or even feed them back to the model ("your table exceeded 20 columns and
-was rendered as text — split it").
 
 ## Prompting tips
 
@@ -84,13 +68,14 @@ to GFM. Two additions pay off:
 - **Charts.** Mention that `mermaid` `pie` and `xychart-beta` fences render as
   native charts. Models reliably produce both grammars.
 
-There is nothing to suppress: constructs Slack cannot render (math, other
-diagram types, arbitrary HTML) degrade to readable text with a degradation
-record rather than breaking the message.
+There is little to suppress: constructs Slack cannot render (math, other
+diagram types) degrade to readable text rather than breaking the message. The
+exception is raw block HTML, where tags can be stripped — keep models on
+markdown constructs.
 
 ## Long answers
 
 A Slack message holds at most 50 blocks. By default `convert()` truncates
-overflowing content (with a degradation); `convertToMessages()` splits long
-answers into multiple messages at semantic boundaries instead. See
+overflowing content; `convertToMessages()` with `{ overflow: "split" }` turns
+long answers into multiple messages instead. See
 [Long content and splitting](/slackmark/docs/guides/long-content).
