@@ -1,13 +1,13 @@
 import type { ComponentType } from "react";
 import type { SitePackageId } from "./site-packages.js";
 
-export interface DocsFrontmatter {
+interface DocsFrontmatter {
   readonly title: string;
   readonly order?: number;
   readonly description?: string;
 }
 
-export interface DocsMdxProps {
+interface DocsMdxProps {
   readonly components?: Record<string, ComponentType<Record<string, unknown>>>;
 }
 
@@ -22,7 +22,7 @@ export interface DocsPage {
   readonly Component: ComponentType<DocsMdxProps>;
 }
 
-export interface DocsNavPage {
+interface DocsNavPage {
   readonly title: string;
   readonly slug: string;
   readonly href: string;
@@ -121,7 +121,7 @@ function loadDocsPages(): readonly DocsPage[] {
 
 const ALL_DOCS_PAGES = loadDocsPages();
 
-export function listDocsPages(packageId: SitePackageId): readonly DocsPage[] {
+function listDocsPages(packageId: SitePackageId): readonly DocsPage[] {
   return ALL_DOCS_PAGES.filter((page) => page.packageId === packageId);
 }
 
