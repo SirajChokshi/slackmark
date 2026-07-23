@@ -1,5 +1,13 @@
 # @slackmark/site
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [[`f2ce869`](https://github.com/SirajChokshi/slackmark/commit/f2ce869d6d3af58f21ca4d99ad41b0382c85a3b2), [`b923466`](https://github.com/SirajChokshi/slackmark/commit/b923466853f2c88276b42a96c6e3cfb1e08e2043)]:
+  - slackmark@0.5.0
+  - react-blockkit@0.3.2
+
 ## 0.1.4
 
 ### Patch Changes

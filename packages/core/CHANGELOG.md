@@ -1,5 +1,13 @@
 # slackmark
 
+## 0.5.0
+
+### Minor Changes
+
+- [#55](https://github.com/SirajChokshi/slackmark/pull/55) [`f2ce869`](https://github.com/SirajChokshi/slackmark/commit/f2ce869d6d3af58f21ca4d99ad41b0382c85a3b2) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Remove the unused `richText` capability flag (it was never read by adapters) and reword math degradation reasons so they no longer imply configuring a renderer would change output
+
+- [#56](https://github.com/SirajChokshi/slackmark/pull/56) [`b923466`](https://github.com/SirajChokshi/slackmark/commit/b923466853f2c88276b42a96c6e3cfb1e08e2043) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - validateBlocks now rejects invalid rich text link URLs, empty element arrays, and validates container children recursively including cumulative chart/char budgets — payloads Slack itself rejects
+
 ## 0.4.0
 
 ### Minor Changes
