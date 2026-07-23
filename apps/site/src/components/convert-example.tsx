@@ -14,7 +14,6 @@ const converter = createConverter();
  */
 const PREVIEW_LAYOUT_WIDTH = 500;
 
-/** Safety net for content wider than the layout width (visible thin scrollbar). */
 const EMBED_SCROLL_CSS = `
 .convert-example-scroll {
   overflow-x: auto;
@@ -26,23 +25,16 @@ export interface ConvertExampleProps {
   readonly source: string;
   /** Preview iframe height in px (default 240). */
   readonly previewHeight?: number;
-  /** Per-call ConvertOptions, e.g. a capability preset. Must be serializable from MDX. */
+  /** Per-call ConvertOptions serializable from MDX (e.g. a capability preset). */
   readonly options?: ConvertOptions;
 }
 
-/**
- * Docs-embedded convert() demo: markdown in, rendered Slack preview out,
- * with the emitted Block Kit JSON and any fallbacks behind a disclosure.
- */
 export function ConvertExample({
   source,
   previewHeight = 240,
   options,
 }: ConvertExampleProps): ReactElement {
   const [result, setResult] = useState<ConversionResult | undefined>(undefined);
-  // Scale the whole preview down when the docs column is narrower than the
-  // preview's minimum layout width, so charts stay legible on phones instead
-  // of clipping at the right edge.
   const [scale, setScale] = useState(1);
   const hostRef = useRef<HTMLDivElement>(null);
 
