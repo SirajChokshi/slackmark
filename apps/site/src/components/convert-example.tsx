@@ -29,31 +29,46 @@ export interface ConvertExampleProps {
   readonly options?: ConvertOptions;
 }
 
+type PreviewState =
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly result: ConversionResult }
+  | { readonly kind: "rejected" };
+
 export function ConvertExample({
   source,
   previewHeight = 240,
   options,
 }: ConvertExampleProps): ReactElement {
-  const [result, setResult] = useState<ConversionResult | undefined>(undefined);
+  const [state, setState] = useState<PreviewState>({ kind: "loading" });
   const [scale, setScale] = useState(1);
   const hostRef = useRef<HTMLDivElement>(null);
+  // MDX passes inline options objects; stabilize on value so parent re-renders
+  // do not retrigger convert().
+  const optionsKey = JSON.stringify(options ?? null);
 
   useEffect(() => {
     let cancelled = false;
+    setState({ kind: "loading" });
+    const callOptions: ConvertOptions | undefined =
+      optionsKey === "null" ? undefined : (JSON.parse(optionsKey) as ConvertOptions);
     void (async () => {
       // convert() never throws on markdown, but a bad `options` prop throws
-      // ConfigurationError — degrade to a visible empty state, not a spinner.
-      const converted = await converter.convert(source, options).catch((): ConversionResult => {
-        return { blocks: [], text: " ", degradations: [] };
-      });
-      if (!cancelled) {
-        setResult(converted);
+      // ConfigurationError — show a rejected state, not a spinner or empty emit.
+      try {
+        const converted = await converter.convert(source, callOptions);
+        if (!cancelled) {
+          setState({ kind: "ready", result: converted });
+        }
+      } catch {
+        if (!cancelled) {
+          setState({ kind: "rejected" });
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [source, options]);
+  }, [source, optionsKey]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -74,6 +89,7 @@ export function ConvertExample({
     };
   }, []);
 
+  const result = state.kind === "ready" ? state.result : undefined;
   // Only chart blocks carry a fixed min-width; fluid content stays at 1:1.
   const hasFixedWidthBlock =
     result !== undefined && result.blocks.some((block) => block.type === "data_visualization");
@@ -97,11 +113,15 @@ export function ConvertExample({
             <style>{EMBED_SCROLL_CSS}</style>
             <div className="convert-example-scroll">
               <SlackPreviewChrome>
-                {result === undefined ? (
+                {state.kind === "loading" ? (
                   <div className="preview-empty">
                     <strong>Converting markdown…</strong>
                   </div>
-                ) : result.blocks.length > 0 ? (
+                ) : state.kind === "rejected" ? (
+                  <div className="preview-empty">
+                    <strong>Conversion options rejected.</strong>
+                  </div>
+                ) : result !== undefined && result.blocks.length > 0 ? (
                   <BlockKit data={result.blocks} />
                 ) : (
                   <div className="preview-empty">
@@ -133,7 +153,11 @@ export function ConvertExample({
           </ul>
         ) : null}
         <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-[12px] leading-relaxed text-ink">
-          {result === undefined ? "…" : JSON.stringify(result.blocks, null, 2)}
+          {state.kind === "loading"
+            ? "…"
+            : state.kind === "rejected"
+              ? "/* conversion options rejected */"
+              : JSON.stringify(result?.blocks ?? [], null, 2)}
         </pre>
       </details>
     </figure>
