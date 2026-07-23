@@ -45,7 +45,7 @@ Only `pie` and `xychart-beta` have native Slack equivalents. Every other
 mermaid diagram (flowcharts, sequence diagrams, …) is handled in order:
 
 1. **Configured image renderers** — `options.renderers` is consulted for
-   mermaid fences only. Renderers turn the diagram into an `image` block.
+   the fence language. Renderers turn the diagram into an `image` block.
 2. **Preformatted source** — with no renderer (the default), the mermaid source
    is emitted as a code block.
 
@@ -75,5 +75,10 @@ A renderer that produces image _bytes_ instead of a URL additionally needs an
 uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
 external upload flow (token scopes `files:write` + `files:read`).
 
-Math and non-mermaid diagram fences (PlantUML, D2, …) never consult renderers —
-they always degrade to code text.
+The same renderer list handles other fenced languages. `KrokiRenderer` accepts
+PlantUML, D2, Graphviz, and its other supported aliases; `QuickChartRenderer`
+accepts Chart.js JSON. Display math is offered to `CodeCogsRenderer` or a local
+bytes renderer before its preformatted fallback.
+
+For local Mermaid and KaTeX PNGs in Node, see
+[Render diagrams and math](/slackmark/docs/guides/render-diagrams-and-math).

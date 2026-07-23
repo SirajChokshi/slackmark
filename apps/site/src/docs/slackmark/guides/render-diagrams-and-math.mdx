@@ -1,0 +1,191 @@
+---
+title: Render diagrams and math
+order: 13
+description: Render agent-produced Mermaid and display math to PNGs, upload them to Slack, and reuse one Node converter.
+---
+
+# Render diagrams and math
+
+`slackmark-node` renders Mermaid and display math locally, uploads the PNG bytes
+through Slack's external-file flow, and emits `image` blocks with `slack_file`
+IDs. The original Markdown still falls back to readable code when rendering or
+uploading fails.
+
+## Install
+
+```bash
+pnpm add slackmark slackmark-node
+```
+
+Use Node.js 22.12 or newer. Puppeteer downloads a compatible Chrome for Testing
+during installation. The bot token needs `chat:write`, `files:write`, and
+`files:read`; invite the bot to the target channel.
+
+## Convert and post
+
+Create one converter and reuse it for every agent response:
+
+```ts
+import { createNodeConverter } from "slackmark-node";
+
+const slackmark = createNodeConverter({
+  slackToken: process.env.SLACK_BOT_TOKEN!,
+  upload: { channelId: "C012345" },
+});
+
+try {
+  const result = await slackmark.convert(agentMarkdown);
+
+  await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${process.env.SLACK_BOT_TOKEN}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      channel: "C012345",
+      blocks: result.blocks,
+      text: result.text,
+    }),
+  });
+} finally {
+  await slackmark.close();
+}
+```
+
+The helper enables display-math parsing, shares one lazy Chromium instance
+between both renderers, and waits for each Slack file to finish processing
+before returning.
+
+Given:
+
+````md
+```mermaid
+flowchart LR
+  Agent --> Slack
+```
+
+$$
+\int_0^1 x^2\,dx = \frac{1}{3}
+$$
+````
+
+the post payload contains uploaded file references rather than image bytes:
+
+```json
+{
+  "blocks": [
+    {
+      "type": "image",
+      "alt_text": "mermaid diagram",
+      "slack_file": { "id": "F_RENDER_1" }
+    },
+    {
+      "type": "image",
+      "alt_text": "display math",
+      "slack_file": { "id": "F_RENDER_2" }
+    }
+  ],
+  "text": "mermaid diagram\ndisplay math"
+}
+```
+
+Mermaid `pie` and `xychart-beta` still prefer Slack's native chart block.
+Flowcharts, sequence diagrams, and other Mermaid forms use
+`MermaidCliRenderer`. Display `$$…$$` uses `KatexRenderer`; inline `$…$` stays
+code-styled text so sentence structure is preserved.
+
+## Lifecycle and hosting
+
+For a long-lived bot, construct the converter once at process startup and call
+`close()` during shutdown. Concurrent conversions share the browser safely.
+
+A warm serverless instance can keep the converter in module scope. If the
+platform does not retain instances, create and close it inside each invocation;
+that pays the Chromium startup cost every time. Browsers, Workers, edge
+isolates, and Bun cannot run this package—use the hosted renderers from
+`slackmark/renderers` instead.
+
+## Failures and limits
+
+Rendering is bounded by default: 2 active jobs, 32 queued jobs, a 10-second
+timeout, source-size limits, 4096×4096 output dimensions, and 10 MB PNGs. A
+queue overflow, timeout, invalid diagram, browser failure, or Slack upload
+failure is recorded in `result.degradations` for that node. Other Markdown
+continues converting, and the affected source becomes a preformatted block.
+
+Tune process-level limits without changing core:
+
+```ts
+const slackmark = createNodeConverter({
+  slackToken,
+  render: {
+    concurrency: 1,
+    maxQueueSize: 8,
+    timeoutMs: 15_000,
+  },
+});
+```
+
+## Untrusted Markdown
+
+The defaults are designed for agent output:
+
+- Mermaid uses strict security and locks security-sensitive configuration.
+- KaTeX uses `trust: false` with bounded macro expansion and element sizes.
+- KaTeX fonts load from the installed package, not a CDN.
+- Each render uses an isolated browser context.
+- Browser network access is denied.
+- Source never becomes a shell argument or temporary file.
+
+Set `render.networkPolicy: "allow"` only when trusted Mermaid must fetch an
+external asset. Keep deployment-level egress controls in place; a headless
+browser is still a process that should run with normal container or host
+isolation.
+
+## Low-level composition
+
+Use core directly to supply a custom uploader or browser launcher:
+
+```ts
+import { createConverter } from "slackmark";
+import {
+  KatexRenderer,
+  LocalKatexAssetLoader,
+  MermaidCliRenderer,
+  PuppeteerRenderRuntime,
+} from "slackmark-node";
+
+const runtime = new PuppeteerRenderRuntime({
+  launcher: myBrowserLauncher,
+  concurrency: 2,
+  maxQueueSize: 32,
+  timeoutMs: 10_000,
+});
+
+const converter = createConverter({
+  enableMath: true,
+  renderers: [
+    new MermaidCliRenderer({ runtime }),
+    new KatexRenderer({
+      runtime,
+      assets: new LocalKatexAssetLoader(),
+    }),
+  ],
+  uploader: mySlackUploader,
+});
+```
+
+`BrowserLauncher`, `RenderRuntime`, and `KatexAssetLoader` are public seams for
+serverless Chromium provisioning and deterministic tests. No module mocking is
+required.
+
+To inspect conversion without starting Node rendering, use the
+[browser playground](/slackmark); diagrams without a browser renderer show
+their normal fallback.
+
+## First npm publish
+
+An npm owner may need to publish `slackmark-node@0.1.0` manually once, then
+configure this repository as the package's OIDC trusted publisher. The normal
+Changesets release workflow handles later versions.

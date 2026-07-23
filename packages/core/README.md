@@ -98,6 +98,28 @@ const converter = createConverter({
 - `CodeCogsRenderer` handles display math and `katex`, `latex`, `math`, or `tex` fences.
 - `QuickChartRenderer` handles `chart`, `chart.js`, `chartjs`, and `quickchart` fences.
 
+For local Mermaid and KaTeX PNGs in a Node bot, install `slackmark-node` and use
+its resource-owning helper:
+
+```ts
+import { createNodeConverter } from "slackmark-node";
+
+const converter = createNodeConverter({
+  slackToken,
+  upload: { channelId },
+});
+
+try {
+  const { blocks, text, degradations } = await converter.convert(agentMarkdown);
+} finally {
+  await converter.close();
+}
+```
+
+It reuses one lazy Chromium instance and uploads rendered bytes through Slack's
+external-file flow. `slackmark-node` requires Node 22.12+; core remains
+universal.
+
 Hosted services receive the diagram source encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
 
 ```ts
