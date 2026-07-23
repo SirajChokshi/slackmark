@@ -49,7 +49,11 @@ export function ConvertExample({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const converted = await converter.convert(source, options);
+      // convert() never throws on markdown, but a bad `options` prop throws
+      // ConfigurationError — degrade to a visible empty state, not a spinner.
+      const converted = await converter.convert(source, options).catch((): ConversionResult => {
+        return { blocks: [], text: " ", degradations: [] };
+      });
       if (!cancelled) {
         setResult(converted);
       }
@@ -66,7 +70,11 @@ export function ConvertExample({
     }
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? PREVIEW_LAYOUT_WIDTH;
-      setScale(Math.min(1, width / PREVIEW_LAYOUT_WIDTH));
+      // Ignore zero-width reports (hidden/unmounted host): a 0 scale would
+      // divide the preview height by zero and render scale(0).
+      if (width > 0) {
+        setScale(Math.min(1, width / PREVIEW_LAYOUT_WIDTH));
+      }
     });
     observer.observe(host);
     return () => {
