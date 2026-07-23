@@ -10,8 +10,7 @@ describe("extractCodePlainText", () => {
   it("returns the nested code textContent exactly, including newlines", () => {
     const source = "const x = 1;\nconst y = 2;\n";
     const pre = {
-      querySelector: (selector: string) =>
-        selector === "code" ? { textContent: source } : null,
+      querySelector: (selector: string) => (selector === "code" ? { textContent: source } : null),
     };
     expect(extractCodePlainText(pre)).toBe(source);
   });
@@ -19,8 +18,7 @@ describe("extractCodePlainText", () => {
   it("does not invent a trailing newline when the rendered source has none", () => {
     const source = "pnpm add slackmark";
     const pre = {
-      querySelector: (selector: string) =>
-        selector === "code" ? { textContent: source } : null,
+      querySelector: (selector: string) => (selector === "code" ? { textContent: source } : null),
     };
     expect(extractCodePlainText(pre)).toBe(source);
   });
