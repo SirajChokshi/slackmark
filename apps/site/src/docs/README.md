@@ -65,3 +65,7 @@ Supported languages (fine-grained load in `mdx-rehype-shiki.ts`):
 Inline `` `code` `` is left unhighlighted on purpose. Theme is GitHub Light
 (quiet tokens on the site panel chrome); dual-theme CSS variables for dark are
 emitted for a future theme switch but unused while the site is light-only.
+
+Each fenced `<pre>` gets a quiet icon-only copy control (`CodeBlock` client
+island). Copy reads plain text from the rendered `<code>` DOM — Shiki markup
+is never serialized. Inline `<code>` is unchanged.
