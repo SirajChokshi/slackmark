@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   use: {
-    baseURL: "http://127.0.0.1:3010",
+    baseURL: "http://127.0.0.1:3011",
     channel: "chrome",
     colorScheme: "light",
     deviceScaleFactor: 1,
@@ -18,9 +18,9 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "pnpm run prepare:packages && pnpm exec waku dev --host 127.0.0.1 --port 3010",
-    reuseExistingServer: true,
+    command: "pnpm run prepare:packages && pnpm exec waku dev --host 127.0.0.1 --port 3011",
+    reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    url: "http://127.0.0.1:3010/visual",
+    url: "http://127.0.0.1:3011/visual",
   },
 });

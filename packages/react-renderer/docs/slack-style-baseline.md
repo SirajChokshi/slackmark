@@ -213,7 +213,7 @@ carries its own margins:
 ### Control icon glyphs (measured 2026-07-22 from the 2026-07-21 Builder captures)
 
 Glyph geometry was measured offline from the Builder golden captures stored
-in `apps/demo/test/visual/goldens` (deviceScaleFactor 1, so pixels are CSS
+in `apps/visual-tests/test/visual/goldens` (deviceScaleFactor 1, so pixels are CSS
 px). "Ink" is the bounding box of non-background pixels. The renderer vendors
 Lucide glyphs (see `src/icons.tsx`) sized so their ink matches the measured
 ink.

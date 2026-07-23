@@ -7,8 +7,6 @@
     "dev": "pnpm run prepare:packages && waku dev",
     "build": "pnpm run prepare:packages && waku build",
     "start": "waku start",
-    "test:visual": "playwright test",
-    "test:visual:update": "playwright test --update-snapshots",
     "typecheck": "pnpm run prepare:packages && tsc -p tsconfig.json --noEmit",
     "prepare:packages": "pnpm --filter slackmark --filter react-blockkit build"
   },
@@ -28,7 +26,6 @@
   },
   "devDependencies": {
     "@mdx-js/rollup": "^3.1.1",
-    "@playwright/test": "^1.61.1",
     "@shikijs/langs": "4.3.1",
     "@shikijs/rehype": "4.3.1",
     "@shikijs/themes": "4.3.1",

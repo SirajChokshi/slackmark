@@ -14,6 +14,7 @@ Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs by 
 | SlackMark | [`packages/core`](./packages/core) | `slackmark` | Compile slackmark (e.g. LLM outputs) to Slack Block Kit |
 | React Block Kit renderer | [`packages/react-renderer`](./packages/react-renderer) | `react-blockkit` | Render any Block Kit JSON in React |
 | Static site | [`apps/site`](./apps/site) | private | Exercise both packages independently and together |
+| Visual parity harness | [`apps/visual-tests`](./apps/visual-tests) | private | Playwright suite against Block Kit Builder goldens |
 
 ## Scripts
 

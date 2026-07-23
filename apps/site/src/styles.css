@@ -100,23 +100,3 @@
 .editor-panel .cm-focused {
   outline: none;
 }
-
-/* Visual harness only — playground iframe mounts its own Block Kit + chrome CSS */
-.visual-suite {
-  display: grid;
-  gap: 32px;
-  justify-content: start;
-  min-height: 100vh;
-  padding: 32px;
-  background: #888b91;
-}
-
-.visual-fixture {
-  width: var(--fixture-width, 580px);
-  min-height: 1px;
-  overflow: hidden;
-}
-
-.visual-fixture > [data-block-kit-root] {
-  width: var(--fixture-width, 580px);
-}

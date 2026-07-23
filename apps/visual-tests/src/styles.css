@@ -1,0 +1,41 @@
+/*
+ * Minimal CSS environment for the Block Kit visual parity harness.
+ * No Tailwind / site chrome — only the reset + fixture chrome that the
+ * goldens were captured against when the harness lived in apps/site.
+ */
+html {
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font: inherit;
+}
+
+.visual-suite {
+  display: grid;
+  gap: 32px;
+  justify-content: start;
+  min-height: 100vh;
+  padding: 32px;
+  background: #888b91;
+}
+
+.visual-fixture {
+  width: var(--fixture-width, 580px);
+  min-height: 1px;
+  overflow: hidden;
+}
+
+.visual-fixture > [data-block-kit-root] {
+  width: var(--fixture-width, 580px);
+}
