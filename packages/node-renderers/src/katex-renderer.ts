@@ -1,4 +1,4 @@
-import katex from "katex";
+import { renderToString } from "katex";
 import type { BytesImage, ImageRenderer, RenderRequest } from "slackmark";
 
 import { NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
@@ -110,7 +110,7 @@ export class KatexRenderer implements ImageRenderer {
 
     let markup: string;
     try {
-      markup = katex.renderToString(request.source, {
+      markup = renderToString(request.source, {
         displayMode: true,
         globalGroup: false,
         maxExpand: this.maxExpand,

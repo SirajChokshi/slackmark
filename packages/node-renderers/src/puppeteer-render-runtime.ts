@@ -1,4 +1,4 @@
-import puppeteer from "puppeteer";
+import { launch as launchPuppeteer } from "puppeteer";
 import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 
 import { NodeRenderError, NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
@@ -245,7 +245,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
  */
 export class PuppeteerBrowserLauncher implements BrowserLauncher {
   launch(options: LaunchOptions): Promise<Browser> {
-    return puppeteer.launch(options);
+    return launchPuppeteer(options);
   }
 }
 

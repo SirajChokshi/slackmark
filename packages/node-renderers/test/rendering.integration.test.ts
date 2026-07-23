@@ -75,7 +75,7 @@ $$`);
     expect(uploader.uploads[0]?.filename).toMatch(/^mermaid-[a-f0-9]{16}\.png$/u);
     expect(uploader.uploads[1]?.filename).toMatch(/^math-[a-f0-9]{16}\.png$/u);
     for (const upload of uploader.uploads) {
-      expect([...upload.data.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      expect(Array.from(upload.data.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
       expect(upload.data.byteLength).toBeGreaterThan(1_000);
     }
     expect(
