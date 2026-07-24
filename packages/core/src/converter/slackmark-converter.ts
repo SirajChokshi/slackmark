@@ -82,6 +82,29 @@ export class SlackMarkConverter {
   }
 
   /**
+   * Advanced execution seam for orchestrators that already own an absolute
+   * operation context. The returned promise tracks underlying conversion work.
+   */
+  async convertWithContext(
+    markdown: string,
+    options: ConvertOptions | undefined,
+    operation: OperationContext,
+  ): Promise<ConversionResult> {
+    const multi = await this.convertToMessagesWithContext(
+      markdown,
+      { ...options, overflow: OverflowMode.Degrade },
+      operation,
+    );
+    const first = multi.messages[0] ?? { blocks: [], text: " " };
+    return {
+      blocks: first.blocks,
+      text: first.text,
+      degradations: multi.degradations,
+      receipts: multi.receipts,
+    };
+  }
+
+  /**
    * Convert markdown into one or more messages at semantic boundaries.
    */
   async convertToMessages(
@@ -101,12 +124,29 @@ export class SlackMarkConverter {
     }
   }
 
+  /**
+   * Advanced multi-message seam paired with {@link convertWithContext}.
+   */
+  async convertToMessagesWithContext(
+    markdown: string,
+    options: ConvertOptions | undefined,
+    operation: OperationContext,
+  ): Promise<ConversionMessagesResult> {
+    const receipts = new RecordingReceiptCollector();
+    try {
+      return await this.convertUnderOperation(markdown, options, operation, receipts);
+    } catch (error) {
+      throw attachReceipts(error, receipts.all());
+    }
+  }
+
   private async convertUnderOperation(
     markdown: string,
     options: ConvertOptions | undefined,
     operation: OperationContext,
     receipts: RecordingReceiptCollector,
   ): Promise<ConversionMessagesResult> {
+    throwIfOperationEnded(operation, "conversion");
     const config = resolveConfig(this.defaultOptions, options, operation);
     const degradations = new RecordingDegradationCollector();
     // When splitting, lift the block + chart caps during emission; the assembler
