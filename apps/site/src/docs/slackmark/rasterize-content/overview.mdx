@@ -20,7 +20,7 @@ other fenced language.
 
 ## Try it without Slack credentials
 
-````ts
+```ts
 // snippet: compile
 import type { BytesImage, OperationContext, SlackUploader } from "slackmark";
 import { createNodeConverter } from "slackmark-node";
@@ -43,7 +43,7 @@ try {
 } finally {
   await converter.close();
 }
-````
+```
 
 The uploader above only demonstrates the payload shape. In Slack, use
 `FetchSlackUploader` or your own `SlackUploader`.

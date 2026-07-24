@@ -16,7 +16,7 @@ Alice -> Bob: hello
 
 Implement `ImageRenderer` and add it to core's renderer list:
 
-````ts
+```ts
 // snippet: compile
 import { createConverter, type ImageRenderer } from "slackmark";
 
@@ -35,7 +35,7 @@ const plantUmlRenderer: ImageRenderer = {
 const converter = createConverter({ renderers: [plantUmlRenderer] });
 const result = await converter.convert("~~~plantuml\nAlice -> Bob: hello\n~~~");
 process.stdout.write(`${JSON.stringify(result)}\n`);
-````
+```
 
 The example assumes an HTTPS service you operate and sends source to it. For sensitive
 content, use a local bytes renderer in Node instead.
