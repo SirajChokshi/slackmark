@@ -57,6 +57,7 @@ export {
   OperationErrorCode,
   OperationShutdownError,
   attachReceipts,
+  lockReceiptSnapshot,
 } from "./errors.js";
 export type { OperationErrorOptions } from "./errors.js";
 export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";

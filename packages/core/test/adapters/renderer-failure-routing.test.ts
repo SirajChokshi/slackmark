@@ -491,6 +491,7 @@ describe("renderer failure truthfulness", () => {
     await expect(fulfilledError.settledReceipts).resolves.toEqual([
       expect.objectContaining({ fileId: "FLATE123", phase: UploadPhase.Completed }),
     ]);
+    expect(fulfilledError.receipts).toEqual([]);
 
     const rejected = new DeferredUploader();
     const rejectedError = await promptTimeoutError(rejected);

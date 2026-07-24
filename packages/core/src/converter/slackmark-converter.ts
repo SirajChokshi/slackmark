@@ -14,7 +14,12 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import { ConfigurationError, OperationError, attachReceipts } from "../errors.js";
+import {
+  ConfigurationError,
+  OperationError,
+  attachReceipts,
+  lockReceiptSnapshot,
+} from "../errors.js";
 import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
 import type {
   ConversionMessagesResult,
@@ -121,7 +126,7 @@ export class SlackMarkConverter {
     try {
       return await operation.race(underlying);
     } catch (error) {
-      throw attachReceipts(error, receipts.all(), receipts.settled());
+      throw lockReceiptSnapshot(attachReceipts(error, receipts.all(), receipts.settled()));
     } finally {
       operation.cleanup();
     }

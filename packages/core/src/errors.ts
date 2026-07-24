@@ -1,5 +1,7 @@
 import type { UploadReceipt } from "./receipts.js";
 
+const RECEIPT_SNAPSHOT_LOCK = Symbol("slackmark.receiptSnapshotLock");
+
 /**
  * Programmer/configuration error thrown only from the composition root.
  */
@@ -107,6 +109,13 @@ export function attachReceipts(
   if (!(error instanceof Error)) {
     return error;
   }
+  try {
+    if (Reflect.get(error, RECEIPT_SNAPSHOT_LOCK) === true) {
+      return error;
+    }
+  } catch {
+    return error;
+  }
   let existing: ReadonlyArray<UploadReceipt> = [];
   try {
     const candidate = Reflect.get(error, "receipts");
@@ -128,6 +137,18 @@ export function attachReceipts(
       configurable: true,
       enumerable: true,
       value: finalReceipts,
+      writable: false,
+    });
+  }
+  return error;
+}
+
+export function lockReceiptSnapshot(error: unknown): unknown {
+  if (error instanceof Error) {
+    Reflect.defineProperty(error, RECEIPT_SNAPSHOT_LOCK, {
+      configurable: false,
+      enumerable: false,
+      value: true,
       writable: false,
     });
   }
