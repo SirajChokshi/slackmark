@@ -48,7 +48,16 @@ export { SlackMarkConverter } from "./converter/slackmark-converter.js";
 export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
 export type { CreateConverterOptions } from "./converter/create-converter.js";
 
-export { ConfigurationError, OperationAbortedError } from "./errors.js";
+export {
+  ConfigurationError,
+  OperationAbortedError,
+  OperationDeadlineExceededError,
+  OperationError,
+  OperationErrorCode,
+  OperationShutdownError,
+} from "./errors.js";
+export type { OperationErrorOptions } from "./errors.js";
+export { SlackUploadSideEffectState } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
 export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
 
@@ -58,14 +67,15 @@ export type {
   ConversionMessagesResult,
   ConvertOptions,
   Degradation,
+  DegradationDetails,
   DegradationCollector,
   BudgetClaim,
   BudgetLedger,
   BudgetSnapshot,
   ImageRenderer,
   SlackUploader,
-  OperationContext,
-  SlackUploadOutcome,
+  OperationControl,
+  SlackUploadSideEffect,
   RenderRequest,
   RenderedImage,
   StructuredRendererError,

@@ -16,11 +16,19 @@ export interface Degradation {
   readonly to: string;
   readonly reason: string;
   readonly path: string;
+  readonly details?: DegradationDetails | undefined;
+}
+
+/**
+ * Optional machine-readable context for a degradation. The core fields above
+ * remain stable and sufficient for human-readable fallback reporting.
+ */
+export interface DegradationDetails {
   readonly code?: string | undefined;
   readonly stage?: string | undefined;
   readonly retryable?: boolean | undefined;
   readonly rendererId?: string | undefined;
-  readonly uploadOutcome?: SlackUploadOutcome | undefined;
+  readonly sideEffect?: SlackUploadSideEffect | undefined;
 }
 
 /**
@@ -70,9 +78,6 @@ export interface RenderRequest {
   readonly lang: string;
   readonly source: string;
   readonly altText: string;
-  readonly signal?: AbortSignal | undefined;
-  /** Absolute Unix deadline in milliseconds. */
-  readonly deadline?: number | undefined;
 }
 
 export type BytesImage = {
@@ -115,26 +120,40 @@ export interface StructuredRendererError {
 export interface ImageRenderer {
   /** Stable machine-readable renderer identity. */
   readonly id: string;
-  /** Output capability used for composition validation. */
-  readonly output: "url" | "bytes" | "both";
   /** Whether this renderer accepts the normalized language and request. */
   canRender(req: RenderRequest): boolean;
   /** Produce an image or return `null` to let the next renderer try. */
-  render(req: RenderRequest): Promise<(RenderedImage & { readonly altText: string }) | null>;
+  render(
+    req: RenderRequest,
+    control: OperationControl,
+  ): Promise<(RenderedImage & { readonly altText: string }) | null>;
 }
 
-export interface OperationContext {
-  readonly signal?: AbortSignal | undefined;
+/**
+ * Cancellation and absolute-deadline control passed to execution seams.
+ */
+export interface OperationControl {
+  readonly signal: AbortSignal | undefined;
   /** Absolute Unix deadline in milliseconds. */
-  readonly deadline?: number | undefined;
+  readonly deadlineMs: number | undefined;
 }
 
-export interface SlackUploadOutcome {
-  readonly fileId?: string | undefined;
-  readonly allocated: boolean;
-  readonly bytesAccepted: boolean;
-  readonly completed: boolean;
-  readonly shared: boolean;
+export const SlackUploadSideEffectState = {
+  Allocated: "allocated",
+  Uploaded: "uploaded",
+  Completed: "completed",
+  Shared: "shared",
+} as const;
+
+export type SlackUploadSideEffectState =
+  (typeof SlackUploadSideEffectState)[keyof typeof SlackUploadSideEffectState];
+
+/**
+ * Furthest irreversible Slack upload stage reached before a failure.
+ */
+export interface SlackUploadSideEffect {
+  readonly state: SlackUploadSideEffectState;
+  readonly fileId: string;
   readonly retryMayDuplicate: boolean;
 }
 
@@ -142,10 +161,7 @@ export interface SlackUploadOutcome {
  * Uploads bytes-producing renderer output to Slack files API.
  */
 export interface SlackUploader {
-  upload(
-    img: BytesImage,
-    context?: OperationContext,
-  ): Promise<{ readonly fileId: string; readonly outcome?: SlackUploadOutcome | undefined }>;
+  upload(img: BytesImage, control: OperationControl): Promise<{ readonly fileId: string }>;
 }
 
 /**
@@ -174,9 +190,7 @@ export interface ConvertOptions {
   readonly enableMath?: boolean | undefined;
   readonly enableFrontmatter?: boolean | undefined;
   readonly mentionResolvers?: MentionResolvers | undefined;
-  readonly signal?: AbortSignal | undefined;
-  /** Absolute Unix deadline in milliseconds. */
-  readonly deadline?: number | undefined;
+  readonly control?: OperationControl | undefined;
 }
 
 /**

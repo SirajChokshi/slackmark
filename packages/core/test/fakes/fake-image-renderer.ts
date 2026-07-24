@@ -1,8 +1,12 @@
-import type { ImageRenderer, RenderedImage, RenderRequest } from "../../src/types.js";
+import type {
+  ImageRenderer,
+  OperationControl,
+  RenderedImage,
+  RenderRequest,
+} from "../../src/types.js";
 
 export interface FakeImageRendererOptions {
   readonly id?: string;
-  readonly output?: "url" | "bytes" | "both";
   readonly lang?: string;
   readonly result?: (RenderedImage & { readonly altText: string }) | null;
   readonly canRenderError?: Error;
@@ -14,13 +18,13 @@ export interface FakeImageRendererOptions {
  */
 export class FakeImageRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "url" | "bytes" | "both";
   readonly lang: string;
   readonly result: (RenderedImage & { readonly altText: string }) | null;
   readonly canRenderError: Error | undefined;
   readonly error: Error | undefined;
   readonly canRenderCalls: RenderRequest[];
   readonly calls: RenderRequest[];
+  readonly controls: OperationControl[];
 
   constructor(options: FakeImageRendererOptions = {}) {
     this.id = options.id ?? "fake";
@@ -33,12 +37,11 @@ export class FakeImageRenderer implements ImageRenderer {
             altText: "diagram",
           }
         : options.result;
-    this.output =
-      options.output ?? (this.result !== null && this.result.kind === "bytes" ? "bytes" : "url");
     this.canRenderError = options.canRenderError;
     this.error = options.error;
     this.canRenderCalls = [];
     this.calls = [];
+    this.controls = [];
   }
 
   canRender(req: RenderRequest): boolean {
@@ -49,8 +52,12 @@ export class FakeImageRenderer implements ImageRenderer {
     return req.lang === this.lang;
   }
 
-  async render(req: RenderRequest): Promise<(RenderedImage & { readonly altText: string }) | null> {
+  async render(
+    req: RenderRequest,
+    control: OperationControl,
+  ): Promise<(RenderedImage & { readonly altText: string }) | null> {
     this.calls.push(req);
+    this.controls.push(control);
     if (this.error !== undefined) {
       throw this.error;
     }

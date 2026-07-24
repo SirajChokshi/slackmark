@@ -111,7 +111,7 @@ flowchart TD
         (d) =>
           d.from === "image.render" &&
           d.reason === "Renderer failed" &&
-          d.code === "renderer_failed",
+          d.details?.code === "renderer_failed",
       ),
     ).toBe(true);
     expect(JSON.stringify(result.degradations)).not.toContain("renderer boom");
@@ -149,13 +149,13 @@ flowchart TD
         (d) =>
           d.from === "image.bytes" &&
           d.reason === "Slack upload failed" &&
-          d.code === "upload_failed",
+          d.details?.code === "upload_failed",
       ),
     ).toBe(true);
     expect(JSON.stringify(result.degradations)).not.toContain("slack 500");
   });
 
-  it("requires uploader for bytes renderer", async () => {
+  it("falls back without an uploader and uploads when one is configured", async () => {
     const renderer = new FakeImageRenderer({
       result: {
         kind: "bytes",
@@ -169,11 +169,11 @@ flowchart TD
       capabilities: "conservative",
       renderers: [renderer],
     });
-    await expect(without.convert("```mermaid\nflowchart TD\nA-->B\n```")).rejects.toMatchObject({
-      name: "ConfigurationError",
-      code: "bytes_uploader_missing",
-      stage: "upload",
-    });
+    const fallback = await without.convert("```mermaid\nflowchart TD\nA-->B\n```");
+    expect(fallback.blocks.some((block) => block.type === "image")).toBe(false);
+    expect(
+      fallback.degradations.some((item) => item.details?.code === "bytes_uploader_missing"),
+    ).toBe(true);
 
     const uploader = new FakeUploader("F999");
     const withUp = createConverter({

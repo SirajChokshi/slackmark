@@ -1,5 +1,5 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, RenderRequest, UrlImage } from "../types.js";
+import type { ImageRenderer, OperationControl, RenderRequest, UrlImage } from "../types.js";
 
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
@@ -17,13 +17,11 @@ export interface CodeCogsRendererOptions {
  */
 export class CodeCogsRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "url";
   private readonly baseUrl: string;
   private readonly dpi: number;
 
   constructor(options: CodeCogsRendererOptions = {}) {
     this.id = "codecogs";
-    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_CODECOGS_BASE_URL);
     this.dpi = options.dpi ?? DEFAULT_CODECOGS_DPI;
 
@@ -36,7 +34,10 @@ export class CodeCogsRenderer implements ImageRenderer {
     return MATH_FENCE_LANGUAGES.has(normalizeFenceLanguage(req.lang));
   }
 
-  async render(req: RenderRequest): Promise<(UrlImage & { readonly altText: string }) | null> {
+  async render(
+    req: RenderRequest,
+    _control: OperationControl,
+  ): Promise<(UrlImage & { readonly altText: string }) | null> {
     if (!this.canRender(req)) {
       return null;
     }

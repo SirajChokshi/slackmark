@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { IMAGE_URL_MAX_CHARS } from "../../src/constants.js";
-import { ConfigurationError } from "../../src/errors.js";
+import { ConfigurationError, OperationDeadlineExceededError } from "../../src/errors.js";
 import { convert } from "../../src/index.js";
 import { SlackUploadError, SlackUploadStage } from "../../src/slack.js";
 import type {
   BytesImage,
   ConversionResult,
   ImageRenderer,
-  OperationContext,
+  OperationControl,
   RenderRequest,
   SlackUploader,
 } from "../../src/types.js";
@@ -62,6 +62,10 @@ describe("renderer failure truthfulness", () => {
       {
         renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
         uploader: new FakeUploader("F_UNUSED", new Error("upload boom")),
+      },
+      {
+        renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
+        uploader: undefined,
       },
     ];
 
@@ -182,17 +186,24 @@ describe("renderer failure truthfulness", () => {
     }
   });
 
-  it("rejects a bytes renderer without an uploader as configuration", async () => {
-    await expect(
-      convert("$$\nx^2\n$$", {
-        enableMath: true,
-        renderers: [new FakeImageRenderer({ lang: "math", result: bytesResult() })],
-      }),
-    ).rejects.toMatchObject({
-      name: "ConfigurationError",
-      code: "bytes_uploader_missing",
-      stage: "upload",
+  it("continues to fallback when a bytes result has no uploader", async () => {
+    const result = await convert("$$\nx^2\n$$", {
+      enableMath: true,
+      renderers: [new FakeImageRenderer({ lang: "math", result: bytesResult() })],
     });
+
+    expect(hasPreformattedBlock(result)).toBe(true);
+    expect(failureDegradations(result)).toContainEqual(
+      expect.objectContaining({
+        reason: "Renderer returned bytes but no uploader is configured",
+        details: expect.objectContaining({
+          code: "bytes_uploader_missing",
+          stage: "upload",
+          retryable: false,
+          rendererId: "fake",
+        }),
+      }),
+    );
   });
 
   it("does not require an uploader when byte renderers cannot handle the node", async () => {
@@ -209,35 +220,17 @@ describe("renderer failure truthfulness", () => {
     expect(result.degradations).toEqual([]);
   });
 
-  it("allows output both to return a URL without an uploader", async () => {
+  it("accepts a URL result without predeclared output metadata", async () => {
     const result = await convert("```dot\ndigraph { a -> b }\n```", {
       renderers: [
         new FakeImageRenderer({
           lang: "dot",
-          output: "both",
           result: urlResult(VALID_IMAGE_URL),
         }),
       ],
     });
 
     expect(requireImageUrl(result)).toBe(VALID_IMAGE_URL);
-  });
-
-  it("requires an uploader when output both actually returns bytes", async () => {
-    await expect(
-      convert("```dot\ndigraph { a -> b }\n```", {
-        renderers: [
-          new FakeImageRenderer({
-            lang: "dot",
-            output: "both",
-            result: bytesResult(),
-          }),
-        ],
-      }),
-    ).rejects.toMatchObject({
-      code: "bytes_uploader_missing",
-      stage: "upload",
-    });
   });
 
   it("preserves validated structured renderer metadata", async () => {
@@ -252,11 +245,13 @@ describe("renderer failure truthfulness", () => {
 
     expect(failureDegradations(result)).toContainEqual(
       expect.objectContaining({
-        code: "dimension_limit",
-        stage: "layout",
-        retryable: false,
-        rendererId: "structured-test",
         reason: "Renderer failed",
+        details: expect.objectContaining({
+          code: "dimension_limit",
+          stage: "layout",
+          retryable: false,
+          rendererId: "structured-test",
+        }),
       }),
     );
   });
@@ -273,23 +268,25 @@ describe("renderer failure truthfulness", () => {
 
     expect(failureDegradations(result)).toContainEqual(
       expect.objectContaining({
-        code: "renderer_failed",
-        stage: "render",
-        retryable: true,
-        rendererId: "fake",
+        details: expect.objectContaining({
+          code: "renderer_failed",
+          stage: "render",
+          retryable: true,
+          rendererId: "fake",
+        }),
       }),
     );
     expect(JSON.stringify(result.degradations)).not.toContain("TOP_SECRET_UNKNOWN_ERROR");
   });
 
-  it("rejects when the conversion deadline expires during render or upload", async () => {
+  it("propagates deadline errors raised by renderer and uploader execution seams", async () => {
     await expect(
       convert("```dot\ndigraph { a -> b }\n```", {
         renderers: [new SlowUrlRenderer()],
-        deadline: Date.now() + 50,
+        control: { signal: undefined, deadlineMs: Date.now() + 50 },
       }),
     ).rejects.toMatchObject({
-      name: "OperationAbortedError",
+      name: "OperationDeadlineExceededError",
       stage: "render",
     });
 
@@ -298,15 +295,14 @@ describe("renderer failure truthfulness", () => {
         renderers: [
           new FakeImageRenderer({
             lang: "dot",
-            output: "bytes",
             result: bytesResult(),
           }),
         ],
         uploader: new SlowUploader(),
-        deadline: Date.now() + 50,
+        control: { signal: undefined, deadlineMs: Date.now() + 50 },
       }),
     ).rejects.toMatchObject({
-      name: "OperationAbortedError",
+      name: "OperationDeadlineExceededError",
       stage: "upload",
     });
   });
@@ -333,32 +329,33 @@ describe("renderer failure truthfulness", () => {
     ).rejects.toBe(uploaderError);
   });
 
-  it("classifies permanent and transient Slack upload failures", async () => {
+  it("keeps Slack authentication and transport failures as scoped degradations", async () => {
     const permanent = new SlackUploadError("private details", {
       stage: SlackUploadStage.GetUploadUrl,
       code: "invalid_auth",
     });
-    await expect(
-      convert("```dot\ndigraph { a -> b }\n```", {
-        renderers: [new FakeImageRenderer({ lang: "dot", result: bytesResult() })],
-        uploader: new FakeUploader("F_UNUSED", permanent),
-      }),
-    ).rejects.toMatchObject({
-      name: "ConfigurationError",
-      code: "slack_invalid_auth",
-      stage: SlackUploadStage.GetUploadUrl,
+    const authResult = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [new FakeImageRenderer({ lang: "dot", result: bytesResult() })],
+      uploader: new FakeUploader("F_UNUSED", permanent),
     });
+    expect(authResult.degradations).toContainEqual(
+      expect.objectContaining({
+        reason: "Slack upload failed",
+        details: expect.objectContaining({
+          code: "invalid_auth",
+          stage: SlackUploadStage.GetUploadUrl,
+          retryable: false,
+        }),
+      }),
+    );
 
     const transient = new SlackUploadError("private transport details", {
       stage: SlackUploadStage.UploadBytes,
       status: 503,
       code: "http_503",
-      outcome: {
+      sideEffect: {
         fileId: "F123",
-        allocated: true,
-        bytesAccepted: false,
-        completed: false,
-        shared: false,
+        state: "allocated",
         retryMayDuplicate: true,
       },
     });
@@ -366,16 +363,19 @@ describe("renderer failure truthfulness", () => {
       renderers: [new FakeImageRenderer({ lang: "dot", result: bytesResult() })],
       uploader: new FakeUploader("F_UNUSED", transient),
     });
-    const uploadFailure = result.degradations.find((item) => item.code === "http_503");
+    const uploadFailure = result.degradations.find((item) => item.details?.code === "http_503");
 
     expect(uploadFailure).toMatchObject({
       reason: "Slack upload failed",
-      stage: SlackUploadStage.UploadBytes,
-      retryable: true,
-      rendererId: "fake",
-      uploadOutcome: {
-        fileId: "F123",
-        retryMayDuplicate: true,
+      details: {
+        stage: SlackUploadStage.UploadBytes,
+        retryable: true,
+        rendererId: "fake",
+        sideEffect: {
+          fileId: "F123",
+          state: "allocated",
+          retryMayDuplicate: true,
+        },
       },
     });
     expect(JSON.stringify(result.degradations)).not.toContain("private transport details");
@@ -399,11 +399,9 @@ class StructuredTestError extends Error {
 
 class SlowUrlRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "url";
 
   constructor() {
     this.id = "slow-url";
-    this.output = "url";
   }
 
   canRender(request: RenderRequest): boolean {
@@ -412,8 +410,12 @@ class SlowUrlRenderer implements ImageRenderer {
 
   async render(
     request: RenderRequest,
+    control: OperationControl,
   ): Promise<{ readonly kind: "url"; readonly imageUrl: string; readonly altText: string }> {
     await wait(150);
+    if (control.deadlineMs !== undefined && Date.now() >= control.deadlineMs) {
+      throw new OperationDeadlineExceededError("render");
+    }
     return { kind: "url", imageUrl: VALID_IMAGE_URL, altText: request.altText };
   }
 }
@@ -421,9 +423,12 @@ class SlowUrlRenderer implements ImageRenderer {
 class SlowUploader implements SlackUploader {
   async upload(
     _image: BytesImage,
-    _context?: OperationContext,
+    control: OperationControl,
   ): Promise<{ readonly fileId: string }> {
     await wait(150);
+    if (control.deadlineMs !== undefined && Date.now() >= control.deadlineMs) {
+      throw new OperationDeadlineExceededError("upload");
+    }
     return { fileId: "F_SLOW" };
   }
 }

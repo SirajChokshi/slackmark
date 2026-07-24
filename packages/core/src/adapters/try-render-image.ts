@@ -1,7 +1,7 @@
 import type { ImageBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import { ConfigurationError, OperationAbortedError } from "../errors.js";
+import { ConfigurationError, OperationError } from "../errors.js";
 import { SlackUploadError } from "../slack/slack-upload-error.js";
 import type {
   Degradation,
@@ -24,20 +24,13 @@ export async function tryRenderImage(
   nodeType: string,
   ctx: ConversionContext,
 ): Promise<ImageBlock | undefined> {
-  const renderRequest: RenderRequest = {
-    ...request,
-    signal: ctx.config.signal,
-    deadline: ctx.config.deadline,
-  };
   const pendingFailures: Degradation[] = [];
   for (const renderer of ctx.config.renderers) {
-    throwIfOperationCancelled(renderRequest, "admission");
     let canRender: boolean;
     try {
-      canRender = renderer.canRender(renderRequest);
+      canRender = renderer.canRender(request);
     } catch (error) {
-      rethrowConfigurationError(error);
-      throwIfOperationCancelled(renderRequest, "capability");
+      rethrowNonDegradationError(error);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_capability_failed",
         stage: "capability",
@@ -60,19 +53,12 @@ export async function tryRenderImage(
     if (!canRender) {
       continue;
     }
-    if (ctx.config.uploader === undefined && renderer.output === "bytes") {
-      throw new ConfigurationError("Bytes renderer requires an uploader", {
-        code: "bytes_uploader_missing",
-        stage: "upload",
-      });
-    }
 
     let result: Awaited<ReturnType<ImageRenderer["render"]>>;
     try {
-      result = await renderer.render(renderRequest);
+      result = await renderer.render(request, ctx.config.control);
     } catch (error) {
-      rethrowConfigurationError(error);
-      throwIfOperationCancelled(renderRequest, "render");
+      rethrowNonDegradationError(error);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_failed",
         stage: "render",
@@ -92,7 +78,6 @@ export async function tryRenderImage(
       );
       continue;
     }
-    throwIfOperationCancelled(renderRequest, "render");
     if (result === null) {
       continue;
     }
@@ -141,28 +126,26 @@ export async function tryRenderImage(
 
     const uploader: SlackUploader | undefined = ctx.config.uploader;
     if (uploader === undefined) {
-      throw new ConfigurationError("Bytes renderer requires an uploader", {
-        code: "bytes_uploader_missing",
-        stage: "upload",
-      });
+      pendingFailures.push(
+        createFailure(
+          ctx,
+          nodeType,
+          "image.bytes",
+          "Renderer returned bytes but no uploader is configured",
+          "bytes_uploader_missing",
+          "upload",
+          false,
+          renderer.id,
+        ),
+      );
+      continue;
     }
 
     let uploaded: Awaited<ReturnType<SlackUploader["upload"]>>;
     try {
-      uploaded = await uploader.upload(result, {
-        signal: renderRequest.signal,
-        deadline: renderRequest.deadline,
-      });
+      uploaded = await uploader.upload(result, ctx.config.control);
     } catch (error) {
-      rethrowConfigurationError(error);
-      throwIfOperationCancelled(renderRequest, "upload");
-      if (error instanceof SlackUploadError && isPermanentSlackConfigurationError(error)) {
-        throw new ConfigurationError("Slack upload configuration was rejected", {
-          code: slackConfigurationCode(error.code),
-          stage: error.stage,
-          cause: error,
-        });
-      }
+      rethrowNonDegradationError(error);
       pendingFailures.push(
         createFailure(
           ctx,
@@ -175,12 +158,11 @@ export async function tryRenderImage(
           error instanceof SlackUploadError ? error.stage : "upload",
           error instanceof SlackUploadError ? error.retryable : true,
           renderer.id,
-          error instanceof SlackUploadError ? error.outcome : undefined,
+          error instanceof SlackUploadError ? error.sideEffect : undefined,
         ),
       );
       continue;
     }
-    throwIfOperationCancelled(renderRequest, "upload");
     if (uploaded.fileId.trim().length === 0) {
       pendingFailures.push(
         createFailure(
@@ -192,7 +174,6 @@ export async function tryRenderImage(
           "validation",
           false,
           renderer.id,
-          uploaded.outcome,
         ),
       );
       continue;
@@ -218,7 +199,7 @@ function createFailure(
   stage: string,
   retryable: boolean,
   rendererId: string,
-  uploadOutcome?: Degradation["uploadOutcome"],
+  sideEffect?: NonNullable<Degradation["details"]>["sideEffect"],
 ): Degradation {
   return {
     nodeType,
@@ -226,11 +207,13 @@ function createFailure(
     to: "skip",
     reason,
     path: ctx.path,
-    code,
-    stage,
-    retryable,
-    rendererId,
-    uploadOutcome,
+    details: {
+      code,
+      stage,
+      retryable,
+      rendererId,
+      sideEffect,
+    },
   };
 }
 
@@ -246,18 +229,9 @@ function isValidSlackRendererImageUrl(imageUrl: string): boolean {
   }
 }
 
-function rethrowConfigurationError(error: unknown): void {
-  if (error instanceof ConfigurationError) {
+function rethrowNonDegradationError(error: unknown): void {
+  if (error instanceof ConfigurationError || error instanceof OperationError) {
     throw error;
-  }
-}
-
-function throwIfOperationCancelled(request: RenderRequest, stage: string): void {
-  if (request.signal?.aborted === true) {
-    throw new OperationAbortedError(stage, { cause: request.signal.reason });
-  }
-  if (request.deadline !== undefined && Date.now() >= request.deadline) {
-    throw new OperationAbortedError(stage);
   }
 }
 
@@ -350,28 +324,4 @@ function isBytesRenderResult(value: unknown): value is {
     value.mimeType === "image/jpeg" ||
     value.mimeType === "image/gif"
   );
-}
-
-function isPermanentSlackConfigurationError(error: SlackUploadError): boolean {
-  return (
-    error.code === "invalid_auth" ||
-    error.code === "not_authed" ||
-    error.code === "missing_scope" ||
-    error.code === "channel_not_found"
-  );
-}
-
-function slackConfigurationCode(code: string | undefined): string {
-  switch (code) {
-    case "invalid_auth":
-    case "not_authed":
-      return "slack_invalid_auth";
-    case "missing_scope":
-      return "slack_missing_scope";
-    case "channel_not_found":
-      return "slack_invalid_channel";
-    case undefined:
-    default:
-      return "slack_invalid_configuration";
-  }
 }

@@ -6,6 +6,7 @@ import {
   OverflowMode,
   type ConvertOptions,
   type ImageRenderer,
+  type OperationControl,
 } from "../types.js";
 
 const RENDERER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
@@ -50,22 +51,22 @@ export function resolveConfig(
 
   const renderers: ReadonlyArray<ImageRenderer> = Object.freeze([...(merged.renderers ?? [])]);
   for (const renderer of renderers) {
-    if (
-      typeof renderer.id !== "string" ||
-      !RENDERER_ID_RE.test(renderer.id) ||
-      (renderer.output !== "url" && renderer.output !== "bytes" && renderer.output !== "both")
-    ) {
-      throw new ConfigurationError("Renderer id or output capability is invalid", {
+    if (typeof renderer.id !== "string" || !RENDERER_ID_RE.test(renderer.id)) {
+      throw new ConfigurationError("Renderer id is invalid", {
         code: "invalid_renderer",
         stage: "configuration",
       });
     }
   }
+  const control: OperationControl = Object.freeze({
+    signal: merged.control?.signal,
+    deadlineMs: merged.control?.deadlineMs,
+  });
   if (
-    merged.deadline !== undefined &&
-    (!Number.isFinite(merged.deadline) || merged.deadline <= 0)
+    control.deadlineMs !== undefined &&
+    (!Number.isFinite(control.deadlineMs) || control.deadlineMs <= 0)
   ) {
-    throw new ConfigurationError("deadline must be a positive Unix timestamp in milliseconds", {
+    throw new ConfigurationError("deadlineMs must be a positive Unix timestamp in milliseconds", {
       code: "invalid_deadline",
       stage: "configuration",
     });
@@ -80,7 +81,6 @@ export function resolveConfig(
     enableMath: merged.enableMath === true,
     enableFrontmatter: merged.enableFrontmatter === true,
     mentionResolvers: merged.mentionResolvers,
-    signal: merged.signal,
-    deadline: merged.deadline,
+    control,
   });
 }

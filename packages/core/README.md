@@ -76,7 +76,7 @@ Built-in adapters cover the mapping matrix. Prepend custom `NodeAdapter`s via `c
 
 No renderer or uploader is enabled by default, so default conversion performs no network I/O. Mermaid fences consult `config.renderers` after native `pie` / `xychart-beta` candidates. Display math and generic code fences consult the same ordered renderer list before their preformatted fallback. Each renderer's `canRender` method decides which normalized languages it accepts.
 
-Hosted URL renderers compose durable public PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Renderer, uploader, and capability-check failures remain scoped to one Markdown node and emit structured degradations before fallback.
+Hosted URL renderers compose durable public PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Renderer, uploader, and capability-check failures remain scoped to one Markdown node. Attempt failures are buffered while later renderers run: a later success emits no degradation, while an all-failed chain records structured details before text fallback.
 
 Import first-party URL adapters from the dedicated subpath:
 
@@ -104,7 +104,7 @@ const privateRenderers = [
 ];
 ```
 
-Bytes-producing renderers need a `SlackUploader`. The fetch implementation uses Slack's external upload flow and waits for `files.info` to report processed image metadata before returning:
+Bytes results use a `SlackUploader` when one is configured. Without one, the chain continues to later renderers and then text fallback instead of rejecting the conversion. The fetch implementation uses Slack's external upload flow:
 
 ```ts
 import { createConverter } from "slackmark";
@@ -121,7 +121,7 @@ const converter = createConverter({
 });
 ```
 
-Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write` and `files:read`; supplying `channelId` shares the upload to the target channel for reliable `slack_file` rendering.
+Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write`. Optional `files.info` processing polling additionally needs `files:read`; supplying `channelId` asks Slack to share the upload to that channel.
 
 ## Raw Slack entities
 

@@ -7,6 +7,7 @@ import type {
   DegradationCollector,
   ImageRenderer,
   MentionResolvers,
+  OperationControl,
   OverflowMode,
   SlackUploader,
 } from "../types.js";
@@ -23,8 +24,7 @@ export interface ResolvedConfig {
   readonly enableMath: boolean;
   readonly enableFrontmatter: boolean;
   readonly mentionResolvers: MentionResolvers | undefined;
-  readonly signal: AbortSignal | undefined;
-  readonly deadline: number | undefined;
+  readonly control: OperationControl;
 }
 
 export interface ConversionContextDeps {

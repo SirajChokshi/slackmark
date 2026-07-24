@@ -158,8 +158,8 @@ describe("renderer routing", () => {
           item.nodeType === "code" &&
           item.from === "image.canRender" &&
           item.reason === "Renderer capability check failed" &&
-          item.code === "renderer_capability_failed" &&
-          item.rendererId === "fake",
+          item.details?.code === "renderer_capability_failed" &&
+          item.details.rendererId === "fake",
       ),
     ).toBe(true);
     expect(JSON.stringify(result.degradations)).not.toContain("capability boom");
@@ -183,20 +183,22 @@ describe("renderer routing", () => {
     expect(result.degradations).toHaveLength(0);
   });
 
-  it("rejects an aborted conversion without exposing the abort reason", async () => {
+  it("passes operation control only to renderer execution", async () => {
     const controller = new AbortController();
-    controller.abort("TOP_SECRET_ABORT_REASON");
+    const renderer = new FakeImageRenderer({ lang: "dot" });
+    const control = { signal: controller.signal, deadlineMs: Date.now() + 10_000 };
 
-    const error = await captureError(convert("# aborted", { signal: controller.signal }));
-
-    expect(error).toMatchObject({
-      name: "OperationAbortedError",
-      code: "operation_aborted",
-      stage: "conversion",
-      retryable: true,
-      message: "Operation aborted",
+    await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [renderer],
+      control,
     });
-    expect(String(error)).not.toContain("TOP_SECRET_ABORT_REASON");
+
+    expect(renderer.canRenderCalls[0]).toEqual({
+      lang: "dot",
+      source: "digraph { a -> b }",
+      altText: "dot diagram",
+    });
+    expect(renderer.controls).toEqual([control]);
   });
 });
 
@@ -212,13 +214,4 @@ function requireUrlImage(blocks: Awaited<ReturnType<typeof convert>>["blocks"]):
     throw new Error("Expected URL image block");
   }
   return image;
-}
-
-async function captureError(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise;
-  } catch (error) {
-    return error;
-  }
-  throw new Error("Expected promise to reject");
 }

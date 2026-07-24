@@ -1,5 +1,5 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, RenderRequest, UrlImage } from "../types.js";
+import type { ImageRenderer, OperationControl, RenderRequest, UrlImage } from "../types.js";
 
 import { deflateBase64Url } from "./encoding.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
@@ -54,13 +54,11 @@ export interface KrokiRendererOptions {
  */
 export class KrokiRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "url";
   private readonly baseUrl: string;
   private readonly diagramTypes: Readonly<Record<string, string>>;
 
   constructor(options: KrokiRendererOptions = {}) {
     this.id = "kroki";
-    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_KROKI_BASE_URL);
     this.diagramTypes = Object.freeze({
       ...KROKI_DIAGRAM_TYPES,
@@ -72,7 +70,10 @@ export class KrokiRenderer implements ImageRenderer {
     return this.diagramTypes[normalizeFenceLanguage(req.lang)] !== undefined;
   }
 
-  async render(req: RenderRequest): Promise<(UrlImage & { readonly altText: string }) | null> {
+  async render(
+    req: RenderRequest,
+    _control: OperationControl,
+  ): Promise<(UrlImage & { readonly altText: string }) | null> {
     const diagramType = this.diagramTypes[normalizeFenceLanguage(req.lang)];
     if (diagramType === undefined) {
       return null;
