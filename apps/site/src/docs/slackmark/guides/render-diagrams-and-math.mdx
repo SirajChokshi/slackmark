@@ -1,194 +1,83 @@
 ---
-title: Render diagrams and math
+title: Local diagrams and math
 order: 13
-description: Render agent-produced Mermaid and display math to PNGs, upload them to Slack, and reuse one Node converter.
+description: Render agent-produced Mermaid and display math locally, upload PNGs to Slack, and post one composed message.
 ---
 
-# Render diagrams and math
+# Local diagrams and math
 
-`slackmark-node` renders Mermaid and display math locally, uploads the PNG bytes
-through Slack's external-file flow, and emits `image` blocks with `slack_file`
-IDs. The original Markdown still falls back to readable code when rendering or
-uploading fails.
+Use `slackmark-node` when Mermaid and KaTeX must render inside your Node service. For
+Workers, edge runtimes, or deployments where Chromium is too heavy, use the hosted URL
+renderers from `slackmark/renderers`.
 
-## Install
+## Prerequisites
 
 ```bash
 pnpm add @slack/web-api slackmark slackmark-node
 ```
 
-Use Node.js 22.12 or newer. Puppeteer downloads a compatible Chrome for Testing
-during installation. The bot token needs `chat:write`, `files:write`, and
-`files:read`; invite the bot to the target channel.
+- Node.js 22.12+
+- Puppeteer's Chrome Headless Shell and required Linux libraries
+- A Slack uploader with `files:write`
+- `chat:write` for the separate message post
 
-## Convert and post
+Rendering needs no Slack credentials. Slack is involved only because Block Kit image
+blocks cannot embed PNG bytes; an uploader replaces those bytes with private
+`slack_file` IDs.
 
-Create one converter and reuse it for every agent response:
+## Long-lived process
 
 ```ts
 import { WebClient } from "@slack/web-api";
+import { FetchSlackUploader } from "slackmark/slack";
 import { createNodeConverter } from "slackmark-node";
 
-const slack = new WebClient(process.env.SLACK_BOT_TOKEN);
-const slackmark = createNodeConverter({
-  slackToken: process.env.SLACK_BOT_TOKEN!,
-  channelId: "C012345",
-});
+const token = requiredEnvironment("SLACK_BOT_TOKEN");
+const channel = requiredEnvironment("SLACK_CHANNEL_ID");
+const slack = new WebClient(token);
+const uploader = new FetchSlackUploader({ token });
+const converter = createNodeConverter();
 
-try {
-  const { blocks, text } = await slackmark.convert(agentMarkdown);
-  await slack.apiCall("chat.postMessage", { channel: "C012345", blocks, text });
-} finally {
-  await slackmark.close();
+export async function postAgentMarkdown(markdown: string): Promise<void> {
+  const result = await converter.convert(markdown, { uploader });
+  if (result.degradations.length > 0) {
+    process.stderr.write(`${JSON.stringify(result.degradations)}\n`);
+  }
+  await slack.apiCall("chat.postMessage", {
+    channel,
+    blocks: result.blocks,
+    text: result.text,
+  });
+}
+
+function requiredEnvironment(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim().length === 0) throw new Error(`${name} is required`);
+  if (value !== value.trim()) throw new Error(`${name} has surrounding whitespace`);
+  return value;
 }
 ```
 
-The helper enables display-math parsing, shares one lazy Chromium instance
-between both renderers, and waits for each Slack file to finish processing
-before returning.
+Create one converter per process. Call `warmup()` during startup if missing Chromium or
+assets must fail before traffic, and `close()` during process shutdown.
 
-Given:
+Mermaid `pie` and `xychart-beta` still prefer Slack's native chart block. Other Mermaid
+forms become PNGs. Display `$$…$$` uses KaTeX; inline `$…$` stays code-styled text.
 
-````md
-```mermaid
-flowchart LR
-  Agent --> Slack
-```
+## Failures
 
-$$
-\int_0^1 x^2\,dx = \frac{1}{3}
-$$
-````
+Invalid source, limits, queue pressure, render deadlines, and transient upload failures
+stay local to the Markdown node: conversion returns readable source plus a structured
+degradation. Invalid options and missing Chromium or local assets are setup failures and
+reject conversion. Browser and asset checks are lazy unless `warmup()` is called.
 
-the post payload contains uploaded file references rather than image bytes:
+If `chat.postMessage` fails, retry the same returned `{ blocks, text }`. Do not reconvert:
+reconversion can upload duplicate files. A failure after Slack accepts bytes can leave a
+private file; automatic cleanup is not currently available from the high-level result.
 
-```json
-{
-  "blocks": [
-    {
-      "type": "image",
-      "alt_text": "mermaid diagram",
-      "slack_file": { "id": "F_RENDER_1" }
-    },
-    {
-      "type": "image",
-      "alt_text": "display math",
-      "slack_file": { "id": "F_RENDER_2" }
-    }
-  ],
-  "text": "mermaid diagram\ndisplay math"
-}
-```
+Next:
 
-Mermaid `pie` and `xychart-beta` still prefer Slack's native chart block.
-Flowcharts, sequence diagrams, and other Mermaid forms use
-`MermaidCliRenderer`. Display `$$…$$` uses `KatexRenderer`; inline `$…$` stays
-code-styled text so sentence structure is preserved.
-
-## Lifecycle and hosting
-
-For a long-lived bot, construct the converter once at process startup and call
-`close()` during shutdown. Concurrent conversions share the browser safely.
-Close is idempotent, stops new conversions, waits for active conversions, and
-then closes Chromium. Conversion after close rejects with `NodeRenderError`
-code `"closed"`.
-
-A warm serverless instance can keep the converter in module scope. If the
-platform does not retain instances, create and close it inside each invocation;
-that pays the Chromium startup cost every time. Browsers, Workers, edge
-isolates, and Bun cannot run this package—use the hosted renderers from
-`slackmark/renderers` instead.
-
-## Failures and limits
-
-Rendering is bounded by default: 2 active jobs, 32 queued jobs, a 10-second
-end-to-end timeout that includes queue wait, source-size limits, 4096×4096
-output dimensions, and 10 MB PNGs. A queue overflow, timeout, invalid diagram,
-browser failure, or Slack upload failure is buffered while the renderer chain
-continues. If a later renderer succeeds, no failure degradation is emitted. If
-the whole chain fails, the attempt failures appear in `result.degradations`,
-other Markdown continues converting, and the affected source becomes a
-preformatted block.
-
-Invalid helper options, missing Chromium, and missing KaTeX assets are setup
-failures: they throw `ConfigurationError` with the staged low-level error in
-`cause`. Runtime pressure and user content—queue overflow, timeout, invalid
-source, dimensions, or bytes—remain local degradations. Public error messages
-exclude Markdown source and Slack tokens.
-
-Slack upload has allocation, byte-upload, completion, and processing stages. A
-failure after Slack accepts bytes can leave an unposted file, and retrying may
-create another. Direct `FetchSlackUploader` users can inspect
-`SlackUploadError.stage`; conversion reports the terminal failure as a
-node-scoped degradation.
-
-Tune process-level limits without changing core:
-
-```ts
-const slackmark = createNodeConverter({
-  slackToken,
-  render: {
-    concurrency: 1,
-    maxQueueSize: 8,
-    timeoutMs: 15_000,
-  },
-});
-```
-
-## Untrusted Markdown
-
-The defaults are designed for agent output:
-
-- Mermaid uses strict security and locks security-sensitive configuration.
-- KaTeX uses `trust: false` with bounded macro expansion and element sizes.
-- KaTeX fonts load from the installed package, not a CDN.
-- Each render uses an isolated browser context.
-- Browser network access is denied.
-- Source never becomes a shell argument or temporary file.
-
-Set `render.networkPolicy: "allow"` only when trusted Mermaid must fetch an
-external asset. Keep deployment-level egress controls in place; a headless
-browser is still a process that should run with normal container or host
-isolation.
-
-## Low-level composition
-
-Use core directly to supply a custom uploader or browser launcher:
-
-```ts
-import { createConverter } from "slackmark";
-import {
-  KatexRenderer,
-  LocalKatexAssetLoader,
-  MermaidCliRenderer,
-  PuppeteerRenderRuntime,
-} from "slackmark-node";
-
-const runtime = new PuppeteerRenderRuntime({
-  launcher: myBrowserLauncher,
-  concurrency: 2,
-  maxQueueSize: 32,
-  timeoutMs: 10_000,
-});
-
-const converter = createConverter({
-  enableMath: true,
-  renderers: [
-    new MermaidCliRenderer({ runtime }),
-    new KatexRenderer({
-      runtime,
-      assets: new LocalKatexAssetLoader(),
-    }),
-  ],
-  uploader: mySlackUploader,
-});
-```
-
-`BrowserLauncher`, `RenderRuntime`, and `KatexAssetLoader` are public seams for
-serverless Chromium provisioning and deterministic tests. No module mocking is
-required. Calling the low-level runtime's `close()` rejects queued jobs and
-drains active jobs; the high-level converter drains whole conversions.
-
-To inspect conversion without starting Node rendering, use the
-[browser playground](/slackmark); diagrams without a browser renderer show
-their normal fallback.
+- [Deploy and operate Node rendering](/slackmark/docs/guides/deploy-node-rendering)
+- [`createNodeConverter` reference](/slackmark/docs/reference/create-node-converter)
+- [Advanced Node composition](/slackmark/docs/reference/node-rendering-advanced)
+- [Browser playground](/slackmark) for conversion without local Chromium rendering

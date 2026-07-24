@@ -1,0 +1,70 @@
+---
+title: createNodeConverter
+order: 24
+description: Node converter options, per-call uploader and cancellation, lifecycle, defaults, and error taxonomy.
+---
+
+# createNodeConverter
+
+```ts
+function createNodeConverter(options?: CreateNodeConverterOptions): NodeConverter;
+```
+
+The factory is synchronous and lazy. It owns fixed Mermaid and KaTeX renderers plus one
+shared Chromium runtime. It does not own Slack credentials.
+
+## Factory options
+
+| Option                         | Default            | Effect                                               |
+| ------------------------------ | ------------------ | ---------------------------------------------------- |
+| `rendering.concurrency`        | `2`                | Active browser contexts                              |
+| `rendering.maxQueueSize`       | `32`               | Browser jobs waiting for admission                   |
+| `rendering.launchTimeoutMs`    | `10000`            | Browser launch deadline                              |
+| `rendering.perRenderTimeoutMs` | `10000`            | Render deadline including queue wait                 |
+| `rendering.cleanupTimeoutMs`   | `2000`             | Context/browser cleanup deadline                     |
+| `rendering.uploadConcurrency`  | `2`                | Active Slack uploads                                 |
+| `rendering.maxPendingUploads`  | `16`               | Uploads waiting for admission                        |
+| `rendering.launchOptions`      | Puppeteer defaults | Executable, sandbox, and process options             |
+| `rendering.mermaid`            | safe defaults      | Theme and source/edge/dimension/byte limits          |
+| `rendering.math`               | safe defaults      | Style, macro, source/dimension/byte limits           |
+| `conversionDefaults`           | core defaults      | Safe `ConvertOptions`; renderers remain owned        |
+| `uploader`                     | —                  | Optional default uploader for single-tenant services |
+
+Unknown keys and enum values throw `ConfigurationError`; unrecognized network-policy
+options fail closed.
+
+## Per-call options
+
+```ts
+const result = await converter.convert(markdown, {
+  uploader,
+  signal,
+  deadlineMs: 15_000,
+});
+```
+
+Per-call uploaders override the factory default. Renderer replacement is rejected; use
+the advanced composition API when custom renderers are required.
+
+## Methods
+
+- `convert(markdown, options?)`
+- `convertToMessages(markdown, options?)`
+- `warmup({ signal?, deadline? }?)`
+- `close()`
+- async disposal
+
+`close()` is idempotent, rejects new conversions, drains active conversions, then closes
+Chromium. Conversion after close rejects with `NodeRenderError` code `"closed"`.
+
+## Errors and degradations
+
+`ConfigurationError` represents permanent setup defects such as invalid options, missing
+browser binaries, missing local assets, or permanent Slack auth/scope/channel failures.
+
+`NodeRenderError` carries stable `code`, `stage`, and `retryable` fields for admission,
+launch, context creation, rendering, cleanup, and close.
+
+User-source, pressure, timeout, and transient upload failures become terminal structured
+degradations with `code`, `stage`, `retryable`, and `rendererId`. Arbitrary collaborator
+messages are never copied into the JSON result.
