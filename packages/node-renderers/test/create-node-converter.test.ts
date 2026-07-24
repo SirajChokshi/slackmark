@@ -88,6 +88,23 @@ describe("createNodeConverter", () => {
     });
   });
 
+  it("rejects JavaScript attempts to replace owned per-call collaborators", async () => {
+    const converter = createNodeConverter({ slackToken: "xoxb-test" });
+
+    try {
+      await expect(
+        // @ts-expect-error Runtime guard for untyped JavaScript callers.
+        converter.convert("# unsafe override", { renderers: [] }),
+      ).rejects.toMatchObject({
+        name: "ConfigurationError",
+        message:
+          "NodeConverter owns renderers and uploader; configure custom collaborators with slackmark.createConverter()",
+      });
+    } finally {
+      await converter.close();
+    }
+  });
+
   it("drains an in-flight conversion before closing its runtime", async () => {
     const parser = new BlockingParser();
     const runtime = new RecordingRuntime();

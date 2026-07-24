@@ -77,14 +77,20 @@ export class ManagedNodeConverter implements NodeConverter {
   }
 
   convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult> {
-    return this.runConversion(() => this.converter.convert(markdown, options));
+    return this.runConversion(() => {
+      validateNodeConvertOptions(options);
+      return this.converter.convert(markdown, options);
+    });
   }
 
   convertToMessages(
     markdown: string,
     options?: NodeConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    return this.runConversion(() => this.converter.convertToMessages(markdown, options));
+    return this.runConversion(() => {
+      validateNodeConvertOptions(options);
+      return this.converter.convertToMessages(markdown, options);
+    });
   }
 
   close(): Promise<void> {
@@ -184,5 +190,19 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
   }
   if (options.channelId !== undefined && options.channelId.trim().length === 0) {
     throw new TypeError("channelId must not be empty");
+  }
+}
+
+function validateNodeConvertOptions(options: unknown): void {
+  if (options === undefined) {
+    return;
+  }
+  if (typeof options !== "object" || options === null) {
+    throw new ConfigurationError("Node conversion options must be an object");
+  }
+  if ("renderers" in options || "uploader" in options) {
+    throw new ConfigurationError(
+      "NodeConverter owns renderers and uploader; configure custom collaborators with slackmark.createConverter()",
+    );
   }
 }
