@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CodeFenceAdapter } from "../../src/adapters/code-fence-adapter.js";
 import { MathBlockAdapter } from "../../src/adapters/math-block-adapter.js";
+import { MermaidFenceAdapter } from "../../src/adapters/mermaid-fence-adapter.js";
 import type { NodeAdapter } from "../../src/adapters/node-adapter.js";
 import type { Block } from "../../src/blocks/types.js";
 import { ConversionContext } from "../../src/budget/conversion-context.js";
@@ -9,6 +10,8 @@ import { RecordingDegradationCollector } from "../../src/budget/recording-degrad
 import { resolveConfig } from "../../src/converter/resolve-config.js";
 import { RemarkMarkdownParser } from "../../src/parsers/remark-markdown-parser.js";
 import { AdapterRegistry } from "../../src/registry/adapter-registry.js";
+import { MermaidPieParser } from "../../src/mermaid/mermaid-pie-parser.js";
+import { MermaidXyChartParser } from "../../src/mermaid/mermaid-xychart-parser.js";
 import type { BudgetClaim, BudgetLedger, BudgetSnapshot, Degradation } from "../../src/types.js";
 import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
 
@@ -45,6 +48,32 @@ describe("renderer candidate budget gates", () => {
         (item) => item.nodeType === "math" && item.to === "rich_text_preformatted",
       ),
     ).toBe(true);
+  });
+
+  it("reports a budget-skipped Mermaid renderer without claiming it declined", async () => {
+    const renderer = new FakeImageRenderer({ lang: "mermaid" });
+    const emitted = await emitWithFirstClaimDenied(
+      "```mermaid\nflowchart LR\nA-->B\n```",
+      new MermaidFenceAdapter({
+        pieParser: new MermaidPieParser(),
+        xyParser: new MermaidXyChartParser(),
+      }),
+      renderer,
+      false,
+    );
+
+    expect(hasPreformattedBlock(emitted.blocks)).toBe(true);
+    expect(renderer.canRenderCalls).toEqual([]);
+    expect(renderer.calls).toEqual([]);
+    expect(emitted.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "code.mermaid",
+        reason: "Renderer candidate skipped by message budget; emitting mermaid source",
+      }),
+    );
+    expect(
+      emitted.degradations.some((item) => item.reason.includes("No native chart / renderer image")),
+    ).toBe(false);
   });
 });
 

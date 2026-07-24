@@ -42,6 +42,7 @@ export class MermaidFenceAdapter implements NodeAdapter {
     const source = code.value;
     const kind = detectMermaidKind(source);
     const candidates: Candidate[] = [];
+    let rendererAttempted = false;
 
     // Probe native chart viability with a throwaway collector so plan-time
     // parse/limit failures are not recorded unless the native candidate emits.
@@ -84,6 +85,7 @@ export class MermaidFenceAdapter implements NodeAdapter {
     candidates.push({
       budget: { blocks: 1 },
       emit: async (emitCtx: ConversionContext): Promise<ReadonlyArray<Block>> => {
+        rendererAttempted = true;
         const rendered = await tryRenderImage(
           {
             lang: "mermaid",
@@ -104,7 +106,9 @@ export class MermaidFenceAdapter implements NodeAdapter {
           nodeType: "code.mermaid",
           from: kind,
           to: "rich_text_preformatted",
-          reason: "No native chart / renderer image; emitting mermaid source",
+          reason: rendererAttempted
+            ? "No native chart / renderer image; emitting mermaid source"
+            : "Renderer candidate skipped by message budget; emitting mermaid source",
           path: emitCtx.path,
         });
         return [preformattedMermaid(source, emitCtx)];
