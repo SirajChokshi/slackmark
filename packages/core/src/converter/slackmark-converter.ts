@@ -12,7 +12,7 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import { ConfigurationError } from "../errors.js";
+import { ConfigurationError, OperationAbortedError } from "../errors.js";
 import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
 import type {
   ConversionMessagesResult,
@@ -78,6 +78,7 @@ export class SlackMarkConverter {
     options?: ConvertOptions,
   ): Promise<ConversionMessagesResult> {
     const config = resolveConfig(this.defaultOptions, options);
+    throwIfAborted(config);
     const degradations = new RecordingDegradationCollector();
     // When splitting, lift the block + chart caps during emission; the assembler
     // re-applies per-message budgets. Table/markdown/total char caps stay on so
@@ -104,6 +105,7 @@ export class SlackMarkConverter {
 
       let index = 0;
       for (const node of tree.children) {
+        throwIfAborted(config);
         // Message boundaries are chosen after emission. In split mode, validate
         // each semantic unit against an empty message, then let the assembler
         // enforce cumulative limits for the messages it creates.
@@ -158,7 +160,7 @@ export class SlackMarkConverter {
         degradations: degradations.all(),
       };
     } catch (err) {
-      if (err instanceof ConfigurationError) {
+      if (err instanceof ConfigurationError || err instanceof OperationAbortedError) {
         throw err;
       }
       // User markdown must never throw — degrade to a single section.
@@ -245,6 +247,12 @@ export class SlackMarkConverter {
       messages,
       degradations: degradations.all(),
     };
+  }
+}
+
+function throwIfAborted(config: ResolvedConfig): void {
+  if (config.signal?.aborted === true) {
+    throw new OperationAbortedError("conversion", { cause: config.signal.reason });
   }
 }
 

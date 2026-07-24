@@ -28,6 +28,8 @@ export interface QuickChartRendererOptions {
  * `/chart/create` short-URL API.
  */
 export class QuickChartRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly width: number;
   private readonly height: number;
@@ -35,6 +37,8 @@ export class QuickChartRenderer implements ImageRenderer {
   private readonly devicePixelRatio: number;
 
   constructor(options: QuickChartRendererOptions = {}) {
+    this.id = "quickchart";
+    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_QUICKCHART_BASE_URL);
     this.width = options.width ?? DEFAULT_QUICKCHART_WIDTH;
     this.height = options.height ?? DEFAULT_QUICKCHART_HEIGHT;

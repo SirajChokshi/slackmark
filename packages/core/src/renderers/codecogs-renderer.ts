@@ -16,10 +16,14 @@ export interface CodeCogsRendererOptions {
  * Produces deterministic CodeCogs `png.image` URLs for display math.
  */
 export class CodeCogsRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly dpi: number;
 
   constructor(options: CodeCogsRendererOptions = {}) {
+    this.id = "codecogs";
+    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_CODECOGS_BASE_URL);
     this.dpi = options.dpi ?? DEFAULT_CODECOGS_DPI;
 

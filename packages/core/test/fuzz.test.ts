@@ -89,6 +89,14 @@ describe("fuzz invariants", () => {
 });
 
 class ThrowingRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "both";
+
+  constructor() {
+    this.id = "throwing";
+    this.output = "both";
+  }
+
   canRender(req: RenderRequest): boolean {
     return req.lang === "mermaid" || req.lang === "dot" || req.lang === "math";
   }

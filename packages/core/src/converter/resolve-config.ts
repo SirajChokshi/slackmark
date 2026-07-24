@@ -8,6 +8,8 @@ import {
   type ImageRenderer,
 } from "../types.js";
 
+const RENDERER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+
 /**
  * Merge defaults + per-call options into a frozen ResolvedConfig.
  */
@@ -46,7 +48,28 @@ export function resolveConfig(
     );
   }
 
-  const renderers: ReadonlyArray<ImageRenderer> = merged.renderers ?? [];
+  const renderers: ReadonlyArray<ImageRenderer> = Object.freeze([...(merged.renderers ?? [])]);
+  for (const renderer of renderers) {
+    if (
+      typeof renderer.id !== "string" ||
+      !RENDERER_ID_RE.test(renderer.id) ||
+      (renderer.output !== "url" && renderer.output !== "bytes" && renderer.output !== "both")
+    ) {
+      throw new ConfigurationError("Renderer id or output capability is invalid", {
+        code: "invalid_renderer",
+        stage: "configuration",
+      });
+    }
+  }
+  if (
+    merged.deadline !== undefined &&
+    (!Number.isFinite(merged.deadline) || merged.deadline <= 0)
+  ) {
+    throw new ConfigurationError("deadline must be a positive Unix timestamp in milliseconds", {
+      code: "invalid_deadline",
+      stage: "configuration",
+    });
+  }
 
   return Object.freeze({
     capabilities,
@@ -57,5 +80,7 @@ export function resolveConfig(
     enableMath: merged.enableMath === true,
     enableFrontmatter: merged.enableFrontmatter === true,
     mentionResolvers: merged.mentionResolvers,
+    signal: merged.signal,
+    deadline: merged.deadline,
   });
 }

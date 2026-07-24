@@ -33,6 +33,7 @@ describe("FetchSlackUploader", () => {
       token: "xoxb-test-token",
       fetch: (input, init) => fake.request(input, init),
       channelId: "C123",
+      waitForProcessing: true,
       poll: {
         intervalMs: 25,
         maxAttempts: 3,
@@ -137,6 +138,7 @@ describe("FetchSlackUploader", () => {
     const uploader = new FetchSlackUploader({
       token: "xoxb-test",
       fetch: (input, init) => fake.request(input, init),
+      waitForProcessing: true,
       poll: {
         intervalMs: 10,
         maxAttempts: 2,
@@ -165,6 +167,7 @@ describe("FetchSlackUploader", () => {
     const uploader = new FetchSlackUploader({
       token: "xoxb-test",
       fetch: (input, init) => fake.request(input, init),
+      waitForProcessing: true,
       poll: {
         intervalMs: 10,
         maxAttempts: 10,
@@ -249,6 +252,7 @@ function uploaderWith(fake: FakeSlackFetch): FetchSlackUploader {
   return new FetchSlackUploader({
     token: "xoxb-test",
     fetch: (input, init) => fake.request(input, init),
+    waitForProcessing: true,
     poll: {
       intervalMs: 0,
       maxAttempts: 2,

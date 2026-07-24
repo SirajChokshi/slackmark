@@ -1,3 +1,5 @@
+import type { SlackUploadOutcome } from "../types.js";
+
 export const SlackUploadStage = {
   GetUploadUrl: "get-upload-url",
   UploadBytes: "upload-bytes",
@@ -12,6 +14,9 @@ export interface SlackUploadErrorDetails {
   readonly stage: SlackUploadStage;
   readonly status?: number;
   readonly code?: string;
+  readonly retryable?: boolean;
+  readonly retryAfterMs?: number;
+  readonly outcome?: SlackUploadOutcome;
   readonly cause?: unknown;
 }
 
@@ -23,6 +28,9 @@ export class SlackUploadError extends Error {
   readonly stage: SlackUploadStage;
   readonly status: number | undefined;
   readonly code: string | undefined;
+  readonly retryable: boolean;
+  readonly retryAfterMs: number | undefined;
+  readonly outcome: SlackUploadOutcome;
 
   constructor(message: string, details: SlackUploadErrorDetails) {
     super(message, details.cause !== undefined ? { cause: details.cause } : undefined);
@@ -30,5 +38,26 @@ export class SlackUploadError extends Error {
     this.stage = details.stage;
     this.status = details.status;
     this.code = details.code;
+    this.retryable = details.retryable ?? isRetryable(details.status, details.code);
+    this.retryAfterMs = details.retryAfterMs;
+    this.outcome =
+      details.outcome ??
+      Object.freeze({
+        fileId: undefined,
+        allocated: false,
+        bytesAccepted: false,
+        completed: false,
+        shared: false,
+        retryMayDuplicate: false,
+      });
   }
+}
+
+function isRetryable(status: number | undefined, code: string | undefined): boolean {
+  return (
+    status === 429 ||
+    (status !== undefined && status >= 500) ||
+    code === "fetch_failed" ||
+    code === "processing_timeout"
+  );
 }

@@ -16,6 +16,11 @@ export interface Degradation {
   readonly to: string;
   readonly reason: string;
   readonly path: string;
+  readonly code?: string | undefined;
+  readonly stage?: string | undefined;
+  readonly retryable?: boolean | undefined;
+  readonly rendererId?: string | undefined;
+  readonly uploadOutcome?: SlackUploadOutcome | undefined;
 }
 
 /**
@@ -65,6 +70,9 @@ export interface RenderRequest {
   readonly lang: string;
   readonly source: string;
   readonly altText: string;
+  readonly signal?: AbortSignal | undefined;
+  /** Absolute Unix deadline in milliseconds. */
+  readonly deadline?: number | undefined;
 }
 
 export type BytesImage = {
@@ -94,17 +102,39 @@ export type RenderedImage = UrlImage | BytesImage;
  * `http:` or `https:` URL within Slack's image URL limit.
  */
 export interface ImageRenderer {
+  /** Stable machine-readable renderer identity. */
+  readonly id: string;
+  /** Output capability used for composition validation. */
+  readonly output: "url" | "bytes" | "both";
   /** Whether this renderer accepts the normalized language and request. */
   canRender(req: RenderRequest): boolean;
   /** Produce an image or return `null` to let the next renderer try. */
   render(req: RenderRequest): Promise<(RenderedImage & { readonly altText: string }) | null>;
 }
 
+export interface OperationContext {
+  readonly signal?: AbortSignal | undefined;
+  /** Absolute Unix deadline in milliseconds. */
+  readonly deadline?: number | undefined;
+}
+
+export interface SlackUploadOutcome {
+  readonly fileId?: string | undefined;
+  readonly allocated: boolean;
+  readonly bytesAccepted: boolean;
+  readonly completed: boolean;
+  readonly shared: boolean;
+  readonly retryMayDuplicate: boolean;
+}
+
 /**
  * Uploads bytes-producing renderer output to Slack files API.
  */
 export interface SlackUploader {
-  upload(img: BytesImage): Promise<{ readonly fileId: string }>;
+  upload(
+    img: BytesImage,
+    context?: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly outcome?: SlackUploadOutcome | undefined }>;
 }
 
 /**
@@ -133,6 +163,9 @@ export interface ConvertOptions {
   readonly enableMath?: boolean | undefined;
   readonly enableFrontmatter?: boolean | undefined;
   readonly mentionResolvers?: MentionResolvers | undefined;
+  readonly signal?: AbortSignal | undefined;
+  /** Absolute Unix deadline in milliseconds. */
+  readonly deadline?: number | undefined;
 }
 
 /**

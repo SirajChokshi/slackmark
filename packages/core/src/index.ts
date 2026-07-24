@@ -48,7 +48,7 @@ export { SlackMarkConverter } from "./converter/slackmark-converter.js";
 export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
 export type { CreateConverterOptions } from "./converter/create-converter.js";
 
-export { ConfigurationError } from "./errors.js";
+export { ConfigurationError, OperationAbortedError } from "./errors.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
 export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
 

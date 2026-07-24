@@ -53,10 +53,6 @@ describe("renderer failure truthfulness", () => {
       },
       {
         renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
-        uploader: undefined,
-      },
-      {
-        renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
         uploader: new FakeUploader("F_UNUSED", new Error("upload boom")),
       },
     ];
@@ -136,27 +132,22 @@ describe("renderer failure truthfulness", () => {
           lang: "dot",
           result: urlResult("data:image/png;base64,AAAA"),
         }),
-        new FakeImageRenderer({ lang: "dot", result: bytesResult() }),
       ],
     });
 
     validateBlocks(result.blocks);
     expect(hasPreformattedBlock(result)).toBe(true);
-    expect(failureDegradations(result)).toHaveLength(6);
+    expect(failureDegradations(result)).toHaveLength(5);
     expect(failureDegradations(result).every((item) => item.to === "skip")).toBe(true);
   });
 
-  it("keeps math render, uploader, and missing-uploader failures local and truthful", async () => {
+  it("keeps math render and uploader failures local and truthful", async () => {
     const scenarios: ReadonlyArray<RecoveryScenario> = [
       {
         renderer: new FakeImageRenderer({
           lang: "math",
           error: new Error("math render boom"),
         }),
-        uploader: undefined,
-      },
-      {
-        renderer: new FakeImageRenderer({ lang: "math", result: bytesResult() }),
         uploader: undefined,
       },
       {
@@ -181,6 +172,19 @@ describe("renderer failure truthfulness", () => {
         ),
       ).toBe(true);
     }
+  });
+
+  it("rejects a bytes renderer without an uploader as configuration", async () => {
+    await expect(
+      convert("$$\nx^2\n$$", {
+        enableMath: true,
+        renderers: [new FakeImageRenderer({ lang: "math", result: bytesResult() })],
+      }),
+    ).rejects.toMatchObject({
+      name: "ConfigurationError",
+      code: "bytes_uploader_missing",
+      stage: "upload",
+    });
   });
 
   it("propagates typed renderer and uploader configuration failures", async () => {

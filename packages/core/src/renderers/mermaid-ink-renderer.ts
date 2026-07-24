@@ -29,11 +29,15 @@ interface MermaidInkState {
  * Produces mermaid.ink pako-state PNG URLs without performing network I/O.
  */
 export class MermaidInkRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly theme: MermaidInkTheme;
   private readonly bgColor: string;
 
   constructor(options: MermaidInkRendererOptions = {}) {
+    this.id = "mermaid-ink";
+    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_MERMAID_INK_BASE_URL);
     this.theme = options.theme ?? "default";
     this.bgColor = options.bgColor ?? DEFAULT_MERMAID_INK_BACKGROUND;

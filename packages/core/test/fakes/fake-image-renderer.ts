@@ -1,6 +1,8 @@
 import type { ImageRenderer, RenderedImage, RenderRequest } from "../../src/types.js";
 
 export interface FakeImageRendererOptions {
+  readonly id?: string;
+  readonly output?: "url" | "bytes" | "both";
   readonly lang?: string;
   readonly result?: (RenderedImage & { readonly altText: string }) | null;
   readonly canRenderError?: Error;
@@ -11,6 +13,8 @@ export interface FakeImageRendererOptions {
  * Shape-complete ImageRenderer fake for tests.
  */
 export class FakeImageRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url" | "bytes" | "both";
   readonly lang: string;
   readonly result: (RenderedImage & { readonly altText: string }) | null;
   readonly canRenderError: Error | undefined;
@@ -19,6 +23,7 @@ export class FakeImageRenderer implements ImageRenderer {
   readonly calls: RenderRequest[];
 
   constructor(options: FakeImageRendererOptions = {}) {
+    this.id = options.id ?? "fake";
     this.lang = options.lang ?? "mermaid";
     this.result =
       options.result === undefined
@@ -28,6 +33,8 @@ export class FakeImageRenderer implements ImageRenderer {
             altText: "diagram",
           }
         : options.result;
+    this.output =
+      options.output ?? (this.result !== null && this.result.kind === "bytes" ? "bytes" : "url");
     this.canRenderError = options.canRenderError;
     this.error = options.error;
     this.canRenderCalls = [];

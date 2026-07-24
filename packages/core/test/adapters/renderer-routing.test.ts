@@ -139,9 +139,12 @@ describe("renderer routing", () => {
         (item) =>
           item.nodeType === "code" &&
           item.from === "image.canRender" &&
-          item.reason.includes("capability boom"),
+          item.reason === "Renderer capability check failed" &&
+          item.code === "renderer_capability_failed" &&
+          item.rendererId === "fake",
       ),
     ).toBe(true);
+    expect(JSON.stringify(result.degradations)).not.toContain("capability boom");
     expect(
       result.blocks.some(
         (block) =>

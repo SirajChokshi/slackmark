@@ -23,6 +23,8 @@ export interface ResolvedConfig {
   readonly enableMath: boolean;
   readonly enableFrontmatter: boolean;
   readonly mentionResolvers: MentionResolvers | undefined;
+  readonly signal: AbortSignal | undefined;
+  readonly deadline: number | undefined;
 }
 
 export interface ConversionContextDeps {

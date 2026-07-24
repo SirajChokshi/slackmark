@@ -53,10 +53,14 @@ export interface KrokiRendererOptions {
  * Produces durable Kroki GET URLs without performing network I/O.
  */
 export class KrokiRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly diagramTypes: Readonly<Record<string, string>>;
 
   constructor(options: KrokiRendererOptions = {}) {
+    this.id = "kroki";
+    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_KROKI_BASE_URL);
     this.diagramTypes = Object.freeze({
       ...KROKI_DIAGRAM_TYPES,
