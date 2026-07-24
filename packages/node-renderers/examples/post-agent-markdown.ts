@@ -15,7 +15,7 @@ try {
   const { blocks, text } = await slackmark.convert(agentMarkdown);
   await slack.chat.postMessage({
     channel,
-    blocks,
+    blocks: [...blocks],
     text,
   });
 } finally {
