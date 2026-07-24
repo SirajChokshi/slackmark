@@ -6,6 +6,7 @@ import {
   OverflowMode,
   type ConvertOptions,
   type ImageRenderer,
+  type MentionResolvers,
   type OperationContext,
   type OperationOptions,
   type RenderRequest,
@@ -81,9 +82,7 @@ export function resolveConfig(
 
   const overflow = merged.overflow ?? OverflowMode.Degrade;
   if (overflow !== OverflowMode.Degrade && overflow !== OverflowMode.Split) {
-    throw new ConfigurationError(
-      `Invalid overflow mode ${JSON.stringify(overflow)}; use "degrade" or "split".`,
-    );
+    throw new ConfigurationError('Invalid overflow mode; use "degrade" or "split".');
   }
 
   const strategy = merged.strategy ?? ConversionStrategy.RichTextFirst;
@@ -91,14 +90,113 @@ export function resolveConfig(
     strategy !== ConversionStrategy.RichTextFirst &&
     strategy !== ConversionStrategy.MarkdownBlock
   ) {
-    throw new ConfigurationError(
-      `Invalid strategy ${JSON.stringify(strategy)}; use "rich-text-first" or "markdown-block".`,
-    );
+    throw new ConfigurationError('Invalid strategy; use "rich-text-first" or "markdown-block".');
   }
 
+  const renderers = resolveRendererDescriptors(merged.renderers);
+  if (merged.uploader !== undefined) {
+    try {
+      if (
+        (typeof merged.uploader !== "object" && typeof merged.uploader !== "function") ||
+        merged.uploader === null ||
+        typeof Reflect.get(merged.uploader, "upload") !== "function"
+      ) {
+        throw new TypeError("upload must be a function");
+      }
+    } catch (cause) {
+      throw new ConfigurationError("uploader is invalid", {
+        code: "invalid_uploader",
+        stage: "configuration",
+        cause,
+      });
+    }
+  }
+  if (merged.enableMath !== undefined && typeof merged.enableMath !== "boolean") {
+    throw new ConfigurationError("enableMath must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (merged.enableFrontmatter !== undefined && typeof merged.enableFrontmatter !== "boolean") {
+    throw new ConfigurationError("enableFrontmatter must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  const mentionResolvers = resolveMentionResolvers(merged.mentionResolvers);
+
+  return Object.freeze({
+    capabilities,
+    overflow,
+    strategy,
+    renderers,
+    uploader: merged.uploader,
+    enableMath: merged.enableMath === true,
+    enableFrontmatter: merged.enableFrontmatter === true,
+    mentionResolvers,
+    operation,
+  });
+}
+
+function resolveMentionResolvers(
+  value: MentionResolvers | undefined,
+): MentionResolvers | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ConfigurationError("mentionResolvers must be a plain object", {
+      code: "invalid_mention_resolvers",
+      stage: "configuration",
+    });
+  }
+  let prototype: object | null;
+  let keys: ReadonlyArray<string>;
+  let resolveUser: unknown;
+  let resolveChannel: unknown;
+  try {
+    prototype = Object.getPrototypeOf(value);
+    keys = Object.keys(value);
+    resolveUser = Reflect.get(value, "resolveUser");
+    resolveChannel = Reflect.get(value, "resolveChannel");
+  } catch (cause) {
+    throw new ConfigurationError("mentionResolvers could not be inspected", {
+      code: "invalid_mention_resolvers",
+      stage: "configuration",
+      cause,
+    });
+  }
+  if (
+    (prototype !== Object.prototype && prototype !== null) ||
+    keys.some((key) => key !== "resolveUser" && key !== "resolveChannel") ||
+    (resolveUser !== undefined && typeof resolveUser !== "function") ||
+    (resolveChannel !== undefined && typeof resolveChannel !== "function")
+  ) {
+    throw new ConfigurationError("mentionResolvers is invalid", {
+      code: "invalid_mention_resolvers",
+      stage: "configuration",
+    });
+  }
+  return Object.freeze({
+    resolveUser:
+      resolveUser === undefined
+        ? undefined
+        : (handle: string): string | undefined =>
+            (resolveUser as (handle: string) => string | undefined).call(value, handle),
+    resolveChannel:
+      resolveChannel === undefined
+        ? undefined
+        : (name: string): string | undefined =>
+            (resolveChannel as (name: string) => string | undefined).call(value, name),
+  });
+}
+
+export function resolveRendererDescriptors(
+  configured: ReadonlyArray<ImageRenderer> | undefined,
+): ReadonlyArray<ImageRenderer> {
   let inputRenderers: ReadonlyArray<ImageRenderer>;
   try {
-    inputRenderers = Object.freeze([...(merged.renderers ?? [])]);
+    inputRenderers = Object.freeze([...(configured ?? [])]);
   } catch (cause) {
     throw new ConfigurationError("renderers must be an iterable renderer array", {
       code: "invalid_renderer",
@@ -132,7 +230,7 @@ export function resolveConfig(
       typeof canRender !== "function" ||
       typeof render !== "function"
     ) {
-      throw new ConfigurationError("Renderer id is invalid", {
+      throw new ConfigurationError("Renderer descriptor is invalid", {
         code: "invalid_renderer",
         stage: "configuration",
       });
@@ -156,36 +254,7 @@ export function resolveConfig(
       }) as ImageRenderer,
     );
   }
-  const renderers: ReadonlyArray<ImageRenderer> = Object.freeze(resolvedRenderers);
-  if (merged.uploader !== undefined) {
-    try {
-      if (
-        (typeof merged.uploader !== "object" && typeof merged.uploader !== "function") ||
-        merged.uploader === null ||
-        typeof Reflect.get(merged.uploader, "upload") !== "function"
-      ) {
-        throw new TypeError("upload must be a function");
-      }
-    } catch (cause) {
-      throw new ConfigurationError("uploader is invalid", {
-        code: "invalid_uploader",
-        stage: "configuration",
-        cause,
-      });
-    }
-  }
-
-  return Object.freeze({
-    capabilities,
-    overflow,
-    strategy,
-    renderers,
-    uploader: merged.uploader,
-    enableMath: merged.enableMath === true,
-    enableFrontmatter: merged.enableFrontmatter === true,
-    mentionResolvers: merged.mentionResolvers,
-    operation,
-  });
+  return Object.freeze(resolvedRenderers);
 }
 
 function validatePlainOptions(

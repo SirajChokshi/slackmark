@@ -122,7 +122,7 @@ export interface StructuredRendererError {
  * Attempt failures are buffered while conversion tries later renderers. A
  * later success emits no failure degradation; only an all-failed chain records
  * the buffered failures before text fallback. URL output must be an absolute
- * `http:` or `https:` URL within Slack's image URL limit.
+ * HTTPS URL without credentials and within Slack's image URL limit.
  */
 export const ImageRendererOutput = {
   Url: "url",
@@ -184,8 +184,8 @@ export interface SlackUploader {
  * Optional mention resolvers (off by default).
  */
 export interface MentionResolvers {
-  readonly resolveUser?: (handle: string) => string | undefined;
-  readonly resolveChannel?: (name: string) => string | undefined;
+  readonly resolveUser?: ((handle: string) => string | undefined) | undefined;
+  readonly resolveChannel?: ((name: string) => string | undefined) | undefined;
 }
 
 /**
@@ -221,6 +221,8 @@ export interface DegradationCollector {
 export interface ReceiptCollector {
   add(receipt: UploadReceipt): void;
   all(): ReadonlyArray<UploadReceipt>;
+  settle(): void;
+  settled(): Promise<ReadonlyArray<UploadReceipt>>;
 }
 
 /**

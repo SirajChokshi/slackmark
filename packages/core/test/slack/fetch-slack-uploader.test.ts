@@ -15,6 +15,44 @@ const FILE_INFO_URL = "https://slack.com/api/files.info";
 const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 
 describe("FetchSlackUploader", () => {
+  it.each([
+    null,
+    new Date(),
+    { token: "xoxb-test", unknown: true },
+    { token: 42 },
+    { token: " xoxb-test " },
+    { token: "xoxb-test", channelId: 42 },
+    { token: "xoxb-test", channelId: " C123 " },
+    { token: "xoxb-test", waitForProcessing: "yes" },
+    { token: "xoxb-test", fetch: "fetch" },
+    { token: "xoxb-test", requestTimeoutMs: 0 },
+    { token: "xoxb-test", poll: new Date() },
+    { token: "xoxb-test", poll: { unknown: true } },
+    { token: "xoxb-test", poll: { intervalMs: -1 } },
+    { token: "xoxb-test", poll: { maxAttempts: 0 } },
+    { token: "xoxb-test", poll: { timeoutMs: 0 } },
+    { token: "xoxb-test", poll: { sleep: "sleep" } },
+    { token: "xoxb-test", poll: { clock: "clock" } },
+  ])("rejects malformed owned options", (options) => {
+    expect(() => new FetchSlackUploader(options as never)).toThrow(
+      expect.objectContaining({
+        name: "ConfigurationError",
+        code: "invalid_slack_uploader_options",
+      }),
+    );
+  });
+
+  it("normalizes throwing option getters to configuration errors", () => {
+    const options = {
+      get token(): never {
+        throw new Error("token getter");
+      },
+    };
+    expect(() => new FetchSlackUploader(options)).toThrow(
+      expect.objectContaining({ code: "invalid_slack_uploader_options" }),
+    );
+  });
+
   it("uploads, completes, and polls until Slack processes the image", async () => {
     const fake = new FakeSlackFetch([
       slackResponse({

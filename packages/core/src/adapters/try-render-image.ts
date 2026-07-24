@@ -62,9 +62,9 @@ export async function tryRenderImage(
 
   for (const renderer of ctx.config.renderers) {
     throwIfOperationEnded(ctx.config.operation, "renderer_admission");
-    let canRender: boolean;
+    let capability: unknown;
     try {
-      canRender = renderer.canRender(request);
+      capability = renderer.canRender(request);
     } catch (error) {
       rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
@@ -83,7 +83,25 @@ export async function tryRenderImage(
       );
       continue;
     }
-    if (!canRender) {
+    if (typeof capability !== "boolean") {
+      observeThenableRejection(capability);
+      pendingFailures.push(
+        createFailure(
+          ctx,
+          nodeType,
+          "image.canRender",
+          "Renderer capability check returned a non-boolean result",
+          {
+            code: "invalid_renderer_capability_result",
+            stage: "capability",
+            retryable: false,
+            rendererId: renderer.id,
+          },
+        ),
+      );
+      continue;
+    }
+    if (!capability) {
       continue;
     }
 
@@ -203,10 +221,9 @@ async function uploadImage(
       }),
     };
   }
-  throwIfOperationEnded(ctx.config.operation, "upload");
-
   const upload = inspectUploadResult(rawUpload, renderer.id, image.filename);
   ctx.receipts.add(upload.receipt);
+  throwIfOperationEnded(ctx.config.operation, "upload");
   if (!upload.valid) {
     return {
       ok: false,
@@ -287,7 +304,24 @@ function invalidRenderResult(reason: string): RenderInspection {
   return { kind: "invalid", reason, code: "invalid_renderer_output" };
 }
 
+function observeThenableRejection(value: unknown): void {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+    return;
+  }
+  try {
+    const then = Reflect.get(value, "then");
+    if (typeof then === "function") {
+      void Promise.resolve(value).catch(() => undefined);
+    }
+  } catch {
+    // Reading a hostile thenable is itself the invalid capability result.
+  }
+}
+
 function validateRendererUrl(imageUrl: string): string | undefined {
+  if (imageUrl !== imageUrl.trim() || hasControlCharacter(imageUrl)) {
+    return "Renderer URL must not contain surrounding or control whitespace";
+  }
   if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
     return "Renderer URL is empty or exceeds Slack's 3000-character limit";
   }
@@ -303,6 +337,16 @@ function validateRendererUrl(imageUrl: string): string | undefined {
   } catch {
     return "Renderer URL must be absolute";
   }
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code <= 31 || code === 127) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function validateBytes(
@@ -369,7 +413,21 @@ function inspectUploadResult(
         receipt: receipt ?? unknownReceipt(rendererId, filename),
       };
     }
-    return { valid: true, fileId, receipt };
+    if (receipt.fileId !== undefined && receipt.fileId !== fileId) {
+      return {
+        valid: false,
+        receipt: Object.freeze({
+          ...receipt,
+          providerCode: "receipt_file_id_mismatch",
+          retrySafety: RetrySafety.MayDuplicate,
+        }),
+      };
+    }
+    return {
+      valid: true,
+      fileId,
+      receipt: receipt.fileId === undefined ? Object.freeze({ ...receipt, fileId }) : receipt,
+    };
   } catch {
     return { valid: false, receipt: unknownReceipt(rendererId, filename) };
   }
@@ -505,7 +563,7 @@ function createFailure(
 
 function rethrowNonDegradationError(error: unknown, ctx: ConversionContext): void {
   if (error instanceof ConfigurationError || error instanceof OperationError) {
-    throw attachReceipts(error, ctx.receipts.all());
+    throw attachReceipts(error, ctx.receipts.all(), ctx.receipts.settled());
   }
 }
 

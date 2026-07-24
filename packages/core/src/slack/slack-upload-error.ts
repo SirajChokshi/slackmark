@@ -1,6 +1,7 @@
 import { RetrySafety, UploadPhase, UploadProcessing, type UploadReceipt } from "../types.js";
 
 export const SlackUploadStage = {
+  Admission: "admission",
   GetUploadUrl: "get-upload-url",
   UploadBytes: "upload-bytes",
   CompleteUpload: "complete-upload",
@@ -32,6 +33,7 @@ export class SlackUploadError extends Error {
   readonly retryAfterMs: number | undefined;
   readonly receipt: UploadReceipt;
   readonly receipts: ReadonlyArray<UploadReceipt>;
+  readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
 
   constructor(message: string, details: SlackUploadErrorDetails) {
     super(message, details.cause !== undefined ? { cause: details.cause } : undefined);
@@ -52,12 +54,11 @@ export class SlackUploadError extends Error {
         status: details.status,
         retryAfterMs: details.retryAfterMs,
         providerCode: details.code,
-        retrySafety: isRetryable(details.status, details.code)
-          ? RetrySafety.Safe
-          : RetrySafety.Never,
+        retrySafety: RetrySafety.Safe,
       },
     );
     this.receipts = Object.freeze([this.receipt]);
+    this.settledReceipts = Promise.resolve(this.receipts);
   }
 }
 

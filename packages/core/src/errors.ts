@@ -7,6 +7,7 @@ export interface ConfigurationErrorOptions {
   readonly code?: string | undefined;
   readonly stage?: string | undefined;
   readonly receipts?: ReadonlyArray<UploadReceipt> | undefined;
+  readonly settledReceipts?: Promise<ReadonlyArray<UploadReceipt>> | undefined;
   readonly cause?: unknown;
 }
 
@@ -16,6 +17,7 @@ export class ConfigurationError extends Error {
   readonly stage: string | undefined;
   readonly retryable: false;
   readonly receipts: ReadonlyArray<UploadReceipt>;
+  readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
 
   constructor(message: string, options: ConfigurationErrorOptions = {}) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
@@ -24,6 +26,7 @@ export class ConfigurationError extends Error {
     this.stage = options.stage;
     this.retryable = false;
     this.receipts = freezeReceipts(options.receipts ?? []);
+    this.settledReceipts = options.settledReceipts ?? Promise.resolve(this.receipts);
   }
 }
 
@@ -37,6 +40,7 @@ export type OperationErrorCode = (typeof OperationErrorCode)[keyof typeof Operat
 
 export interface OperationErrorOptions {
   readonly receipts?: ReadonlyArray<UploadReceipt> | undefined;
+  readonly settledReceipts?: Promise<ReadonlyArray<UploadReceipt>> | undefined;
   readonly cause?: unknown;
 }
 
@@ -49,6 +53,7 @@ export class OperationError extends Error {
   readonly stage: string;
   readonly retryable: boolean;
   readonly receipts: ReadonlyArray<UploadReceipt>;
+  readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
 
   constructor(
     message: string,
@@ -63,6 +68,7 @@ export class OperationError extends Error {
     this.stage = stage;
     this.retryable = retryable;
     this.receipts = freezeReceipts(options.receipts ?? []);
+    this.settledReceipts = options.settledReceipts ?? Promise.resolve(this.receipts);
   }
 }
 
@@ -93,8 +99,12 @@ export class OperationShutdownError extends OperationError {
   }
 }
 
-export function attachReceipts(error: unknown, receipts: ReadonlyArray<UploadReceipt>): unknown {
-  if (!(error instanceof Error) || receipts.length === 0) {
+export function attachReceipts(
+  error: unknown,
+  receipts: ReadonlyArray<UploadReceipt>,
+  settledReceipts?: Promise<ReadonlyArray<UploadReceipt>>,
+): unknown {
+  if (!(error instanceof Error)) {
     return error;
   }
   let existing: ReadonlyArray<UploadReceipt> = [];
@@ -109,19 +119,76 @@ export function attachReceipts(error: unknown, receipts: ReadonlyArray<UploadRec
   Reflect.defineProperty(error, "receipts", {
     configurable: true,
     enumerable: true,
-    value: freezeReceipts(uniqueReceipts([...existing, ...receipts])),
+    value: freezeReceipts(mergeReceipts(existing, receipts)),
     writable: false,
   });
+  if (settledReceipts !== undefined) {
+    const finalReceipts = freezeSettledReceipts(settledReceipts, receipts);
+    Reflect.defineProperty(error, "settledReceipts", {
+      configurable: true,
+      enumerable: true,
+      value: finalReceipts,
+      writable: false,
+    });
+  }
   return error;
 }
 
-function uniqueReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<UploadReceipt> {
-  const unique = new Map<string, UploadReceipt>();
-  for (const receipt of receipts) {
-    const key = [receipt.provider, receipt.phase, receipt.fileId ?? ""].join("\u0000");
-    unique.set(key, receipt);
+async function freezeSettledReceipts(
+  settledReceipts: Promise<ReadonlyArray<UploadReceipt>>,
+  fallback: ReadonlyArray<UploadReceipt>,
+): Promise<ReadonlyArray<UploadReceipt>> {
+  try {
+    return freezeReceipts(await settledReceipts);
+  } catch {
+    return freezeReceipts(fallback);
   }
-  return [...unique.values()];
+}
+
+function mergeReceipts(
+  existing: ReadonlyArray<UploadReceipt>,
+  incoming: ReadonlyArray<UploadReceipt>,
+): ReadonlyArray<UploadReceipt> {
+  const existingGroups = groupReceipts(existing);
+  const incomingGroups = groupReceipts(incoming);
+  const merged: UploadReceipt[] = [...incoming];
+  for (const [key, values] of existingGroups) {
+    const overlap = incomingGroups.get(key)?.length ?? 0;
+    if (values.length > overlap) {
+      merged.push(...values.slice(overlap));
+    }
+  }
+  return merged;
+}
+
+function groupReceipts(
+  receipts: ReadonlyArray<UploadReceipt>,
+): ReadonlyMap<string, ReadonlyArray<UploadReceipt>> {
+  const grouped = new Map<string, UploadReceipt[]>();
+  for (const receipt of receipts) {
+    const key = receiptKey(receipt);
+    const values = grouped.get(key);
+    if (values === undefined) {
+      grouped.set(key, [receipt]);
+    } else {
+      values.push(receipt);
+    }
+  }
+  return grouped;
+}
+
+function receiptKey(receipt: UploadReceipt): string {
+  return [
+    receipt.provider,
+    receipt.phase,
+    receipt.fileId ?? "",
+    String(receipt.shared),
+    receipt.processing,
+    String(receipt.status ?? ""),
+    String(receipt.retryAfterMs ?? ""),
+    receipt.providerCode ?? "",
+    receipt.retrySafety,
+  ].join("\u0000");
 }
 
 function freezeReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<UploadReceipt> {

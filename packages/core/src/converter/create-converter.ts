@@ -17,17 +17,19 @@ import { MermaidPieParser } from "../mermaid/mermaid-pie-parser.js";
 import { MermaidXyChartParser } from "../mermaid/mermaid-xychart-parser.js";
 import { RemarkMarkdownParser } from "../parsers/remark-markdown-parser.js";
 import { AdapterRegistry } from "../registry/adapter-registry.js";
-import { ConfigurationError } from "../errors.js";
+import { ConfigurationError, OperationError } from "../errors.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
   ConvertOptions,
   MarkdownParser,
+  ParserOptions,
   PlainTextRenderer,
 } from "../types.js";
 import { OverflowMode } from "../types.js";
 
 import { SlackMarkConverter } from "./slackmark-converter.js";
+import { resolveRendererDescriptors } from "./resolve-config.js";
 
 const CREATE_OPTION_KEYS: ReadonlySet<string> = new Set([
   "capabilities",
@@ -60,8 +62,14 @@ export interface CreateConverterOptions extends Omit<ConvertOptions, "signal" | 
 export function createConverter(options: CreateConverterOptions = {}): SlackMarkConverter {
   validateCreateOptions(options);
   try {
-    const parser = options.parser ?? new RemarkMarkdownParser();
-    const plainText = options.plainText ?? new DeterministicPlainTextRenderer();
+    const parser =
+      options.parser === undefined
+        ? new RemarkMarkdownParser()
+        : new GuardedMarkdownParser(options.parser);
+    const plainText =
+      options.plainText === undefined
+        ? new DeterministicPlainTextRenderer()
+        : new GuardedPlainTextRenderer(options.plainText);
     const pieParser = new MermaidPieParser();
     const xyParser = new MermaidXyChartParser();
 
@@ -80,7 +88,8 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       new SkipAdapter(),
     ];
 
-    const registry = new AdapterRegistry([...(options.adapters ?? []), ...builtIns]);
+    const adapters = validateAdapters(options.adapters);
+    const registry = new AdapterRegistry([...adapters, ...builtIns]);
     const assembler = new MessageAssembler({ plainText });
 
     const defaultOptions: ConvertOptions = {
@@ -88,7 +97,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       capabilityOverrides: options.capabilityOverrides,
       overflow: options.overflow ?? OverflowMode.Degrade,
       strategy: options.strategy,
-      renderers: Object.freeze([...(options.renderers ?? [])]),
+      renderers: resolveRendererDescriptors(options.renderers),
       uploader: options.uploader,
       enableMath: options.enableMath,
       enableFrontmatter: options.enableFrontmatter,
@@ -108,6 +117,109 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     }
     throw new ConfigurationError("Converter options could not be read", {
       code: "invalid_options",
+      stage: "configuration",
+      cause,
+    });
+  }
+}
+
+class GuardedMarkdownParser implements MarkdownParser {
+  private readonly parser: MarkdownParser;
+
+  constructor(parser: MarkdownParser) {
+    this.parser = parser;
+    assertMethod(parser, "parse", "parser");
+  }
+
+  async parse(markdown: string, options: ParserOptions): ReturnType<MarkdownParser["parse"]> {
+    try {
+      return await this.parser.parse(markdown, options);
+    } catch (cause) {
+      if (cause instanceof ConfigurationError || cause instanceof OperationError) {
+        throw cause;
+      }
+      throw new ConfigurationError("Injected parser failed", {
+        code: "parser_failed",
+        stage: "parse",
+        cause,
+      });
+    }
+  }
+}
+
+class GuardedPlainTextRenderer implements PlainTextRenderer {
+  private readonly renderer: PlainTextRenderer;
+
+  constructor(renderer: PlainTextRenderer) {
+    this.renderer = renderer;
+    assertMethod(renderer, "render", "plainText");
+    assertMethod(renderer, "renderFromBlocks", "plainText");
+  }
+
+  render(markdown: string): string {
+    try {
+      const rendered = this.renderer.render(markdown);
+      if (typeof rendered !== "string") {
+        throw new TypeError("render must return string");
+      }
+      return rendered;
+    } catch (cause) {
+      throw new ConfigurationError("Injected plain-text renderer failed", {
+        code: "plain_text_failed",
+        stage: "fallback",
+        cause,
+      });
+    }
+  }
+
+  renderFromBlocks(blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
+    try {
+      const rendered = this.renderer.renderFromBlocks(blocks);
+      if (typeof rendered !== "string") {
+        throw new TypeError("renderFromBlocks must return string");
+      }
+      return rendered;
+    } catch (cause) {
+      throw new ConfigurationError("Injected plain-text renderer failed", {
+        code: "plain_text_failed",
+        stage: "fallback",
+        cause,
+      });
+    }
+  }
+}
+
+function validateAdapters(
+  adapters: ReadonlyArray<NodeAdapter> | undefined,
+): ReadonlyArray<NodeAdapter> {
+  if (adapters === undefined) {
+    return [];
+  }
+  if (!Array.isArray(adapters)) {
+    throw new ConfigurationError("adapters must be an array", {
+      code: "invalid_adapter",
+      stage: "configuration",
+    });
+  }
+  for (const adapter of adapters) {
+    assertMethod(adapter, "match", "adapter");
+    assertMethod(adapter, "plan", "adapter");
+  }
+  return Object.freeze([...adapters]);
+}
+
+function assertMethod(collaborator: unknown, method: string, label: string): void {
+  try {
+    if (
+      (typeof collaborator !== "object" && typeof collaborator !== "function") ||
+      collaborator === null ||
+      typeof Reflect.get(collaborator, method) !== "function"
+    ) {
+      throw new TypeError(`${method} must be a function`);
+    }
+  } catch (cause) {
+    throw new ConfigurationError(`${label} collaborator is invalid`, {
+      code: `invalid_${label}`,
       stage: "configuration",
       cause,
     });

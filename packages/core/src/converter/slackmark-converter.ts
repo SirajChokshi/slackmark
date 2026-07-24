@@ -113,12 +113,12 @@ export class SlackMarkConverter {
   ): Promise<ConversionMessagesResult> {
     const receipts = new RecordingReceiptCollector();
     const operation = createOperationScope(readOperationOptions(options), "conversion");
+    const underlying = this.convertUnderOperation(markdown, options, operation.context, receipts);
+    settleReceiptsWith(underlying, receipts);
     try {
-      return await operation.race(
-        this.convertUnderOperation(markdown, options, operation.context, receipts),
-      );
+      return await operation.race(underlying);
     } catch (error) {
-      throw attachReceipts(error, receipts.all());
+      throw attachReceipts(error, receipts.all(), receipts.settled());
     } finally {
       operation.cleanup();
     }
@@ -136,7 +136,9 @@ export class SlackMarkConverter {
     try {
       return await this.convertUnderOperation(markdown, options, operation, receipts);
     } catch (error) {
-      throw attachReceipts(error, receipts.all());
+      throw attachReceipts(error, receipts.all(), receipts.settled());
+    } finally {
+      receipts.settle();
     }
   }
 
@@ -330,6 +332,19 @@ export class SlackMarkConverter {
       receipts: receipts.all(),
     };
   }
+}
+
+function settleReceiptsWith(promise: Promise<unknown>, receipts: RecordingReceiptCollector): void {
+  void promise.then(
+    () => {
+      receipts.settle();
+      return undefined;
+    },
+    () => {
+      receipts.settle();
+      return undefined;
+    },
+  );
 }
 
 function safeNotificationText(

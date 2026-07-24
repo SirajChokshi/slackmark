@@ -15,6 +15,15 @@ export interface CapabilityFlags {
 }
 
 export type CapabilityFlag = keyof CapabilityFlags;
+const CAPABILITY_KEYS: ReadonlyArray<CapabilityFlag> = [
+  "markdownBlock",
+  "tableBlock",
+  "preformattedLanguage",
+  "headerLevel",
+  "dataTable",
+  "dataVisualization",
+  "containerBlock",
+];
 
 export const CapabilityPresetName = {
   Latest: "latest",
@@ -108,19 +117,79 @@ export function resolveCapabilities(
     const preset = isPresetName(input) ? CAPABILITY_PRESETS[input] : undefined;
     if (preset === undefined) {
       throw new ConfigurationError(
-        `Unknown capability preset ${JSON.stringify(input)}; use one of: ${Object.keys(CAPABILITY_PRESETS).join(", ")}.`,
+        `Unknown capability preset; use one of: ${Object.keys(CAPABILITY_PRESETS).join(", ")}.`,
       );
     }
     base = preset;
-  } else if (isFullFlags(input)) {
-    base = input;
   } else {
-    base = { ...CAPABILITY_PRESETS.latest, ...input };
+    const normalized = normalizeFlags(input, "capabilities");
+    base = isFullFlags(normalized) ? normalized : { ...CAPABILITY_PRESETS.latest, ...normalized };
   }
   if (overrides === undefined) {
     return Object.freeze({ ...base });
   }
-  return Object.freeze({ ...base, ...overrides });
+  return Object.freeze({
+    ...base,
+    ...normalizeFlags(overrides, "capabilityOverrides"),
+  });
+}
+
+function normalizeFlags(value: unknown, label: string): CapabilityFlagsPartial {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ConfigurationError(`${label} must be a plain object`, {
+      code: "invalid_capabilities",
+      stage: "configuration",
+    });
+  }
+  let prototype: object | null;
+  let keys: ReadonlyArray<string>;
+  try {
+    prototype = Object.getPrototypeOf(value);
+    keys = Object.keys(value);
+  } catch (cause) {
+    throw new ConfigurationError(`${label} could not be inspected`, {
+      code: "invalid_capabilities",
+      stage: "configuration",
+      cause,
+    });
+  }
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new ConfigurationError(`${label} must be a plain object`, {
+      code: "invalid_capabilities",
+      stage: "configuration",
+    });
+  }
+  const normalized: Partial<Record<CapabilityFlag, boolean>> = {};
+  for (const key of keys) {
+    if (!isCapabilityKey(key)) {
+      throw new ConfigurationError(`Unknown ${label} key: ${key}`, {
+        code: "invalid_capabilities",
+        stage: "configuration",
+      });
+    }
+    let flag: unknown;
+    try {
+      flag = Reflect.get(value, key);
+    } catch (cause) {
+      throw new ConfigurationError(`${label}.${key} could not be read`, {
+        code: "invalid_capabilities",
+        stage: "configuration",
+        cause,
+      });
+    }
+    if (typeof flag !== "boolean") {
+      throw new ConfigurationError(`${label}.${key} must be boolean`, {
+        code: "invalid_capabilities",
+        stage: "configuration",
+      });
+    }
+    normalized[key] = flag;
+  }
+  return normalized;
+}
+
+function isCapabilityKey(value: string): value is CapabilityFlag {
+  return CAPABILITY_KEYS.includes(value as CapabilityFlag);
 }
 
 // TS narrows string inputs to CapabilityPresetName, but JS callers can pass

@@ -8,6 +8,7 @@ import {
   type UploadReceipt,
 } from "../types.js";
 import {
+  ConfigurationError,
   OperationAbortedError,
   OperationDeadlineExceededError,
   OperationError,
@@ -70,6 +71,19 @@ interface UploadTarget {
   readonly fileId: string;
 }
 
+interface ResolvedFetchSlackUploaderOptions {
+  readonly token: string;
+  readonly fetcher: SlackFetch;
+  readonly channelId: string | undefined;
+  readonly requestTimeoutMs: number;
+  readonly waitForProcessing: boolean;
+  readonly pollIntervalMs: number;
+  readonly pollMaxAttempts: number;
+  readonly pollTimeoutMs: number;
+  readonly sleep: SlackUploadSleep;
+  readonly clock: SlackUploadClock;
+}
+
 /**
  * Web-standard implementation of Slack's external file-upload flow.
  *
@@ -88,24 +102,17 @@ export class FetchSlackUploader implements SlackUploader {
   private readonly clock: SlackUploadClock;
 
   constructor(options: FetchSlackUploaderOptions) {
-    this.token = options.token;
-    this.fetcher = options.fetch ?? defaultFetch;
-    this.channelId = options.channelId;
-    this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-    this.waitForProcessing = options.waitForProcessing ?? false;
-    this.pollIntervalMs = options.poll?.intervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-    this.pollMaxAttempts = options.poll?.maxAttempts ?? DEFAULT_POLL_MAX_ATTEMPTS;
-    this.pollTimeoutMs = options.poll?.timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS;
-    this.sleep = options.poll?.sleep ?? defaultSleep;
-    this.clock = options.poll?.clock ?? defaultClock;
-
-    validateOptions({
-      token: this.token,
-      requestTimeoutMs: this.requestTimeoutMs,
-      pollIntervalMs: this.pollIntervalMs,
-      pollMaxAttempts: this.pollMaxAttempts,
-      pollTimeoutMs: this.pollTimeoutMs,
-    });
+    const resolved = resolveUploaderOptions(options);
+    this.token = resolved.token;
+    this.fetcher = resolved.fetcher;
+    this.channelId = resolved.channelId;
+    this.requestTimeoutMs = resolved.requestTimeoutMs;
+    this.waitForProcessing = resolved.waitForProcessing;
+    this.pollIntervalMs = resolved.pollIntervalMs;
+    this.pollMaxAttempts = resolved.pollMaxAttempts;
+    this.pollTimeoutMs = resolved.pollTimeoutMs;
+    this.sleep = resolved.sleep;
+    this.clock = resolved.clock;
   }
 
   async upload(
@@ -360,28 +367,164 @@ export class FetchSlackUploader implements SlackUploader {
   }
 }
 
-function validateOptions(uploader: {
-  readonly token: string;
-  readonly requestTimeoutMs: number;
-  readonly pollIntervalMs: number;
-  readonly pollMaxAttempts: number;
-  readonly pollTimeoutMs: number;
-}): void {
-  if (uploader.token.length === 0) {
-    throw new TypeError("token must not be empty");
+function resolveUploaderOptions(
+  options: FetchSlackUploaderOptions,
+): ResolvedFetchSlackUploaderOptions {
+  assertKnownPlainObject(
+    options,
+    ["token", "fetch", "channelId", "requestTimeoutMs", "waitForProcessing", "poll"],
+    "FetchSlackUploader options",
+  );
+  let token: unknown;
+  let fetcher: unknown;
+  let channelId: unknown;
+  let requestTimeoutMs: unknown;
+  let waitForProcessing: unknown;
+  let poll: unknown;
+  try {
+    token = Reflect.get(options, "token");
+    fetcher = Reflect.get(options, "fetch");
+    channelId = Reflect.get(options, "channelId");
+    requestTimeoutMs = Reflect.get(options, "requestTimeoutMs");
+    waitForProcessing = Reflect.get(options, "waitForProcessing");
+    poll = Reflect.get(options, "poll");
+  } catch (cause) {
+    throw invalidUploaderOptions("Uploader options could not be read", cause);
   }
-  if (!Number.isFinite(uploader.requestTimeoutMs) || uploader.requestTimeoutMs <= 0) {
-    throw new RangeError("requestTimeoutMs must be positive");
+  if (typeof token !== "string" || token.length === 0 || token !== token.trim()) {
+    throw invalidUploaderOptions("token must be a nonempty trimmed string");
   }
-  if (!Number.isInteger(uploader.pollIntervalMs) || uploader.pollIntervalMs < 0) {
-    throw new RangeError("poll.intervalMs must be a non-negative integer");
+  if (
+    channelId !== undefined &&
+    (typeof channelId !== "string" || channelId.length === 0 || channelId !== channelId.trim())
+  ) {
+    throw invalidUploaderOptions("channelId must be a nonempty trimmed string");
   }
-  if (!Number.isInteger(uploader.pollMaxAttempts) || uploader.pollMaxAttempts <= 0) {
-    throw new RangeError("poll.maxAttempts must be a positive integer");
+  if (fetcher !== undefined && typeof fetcher !== "function") {
+    throw invalidUploaderOptions("fetch must be a function");
   }
-  if (!Number.isFinite(uploader.pollTimeoutMs) || uploader.pollTimeoutMs <= 0) {
-    throw new RangeError("poll.timeoutMs must be positive");
+  if (
+    requestTimeoutMs !== undefined &&
+    (typeof requestTimeoutMs !== "number" ||
+      !Number.isFinite(requestTimeoutMs) ||
+      requestTimeoutMs <= 0)
+  ) {
+    throw invalidUploaderOptions("requestTimeoutMs must be positive");
   }
+  if (waitForProcessing !== undefined && typeof waitForProcessing !== "boolean") {
+    throw invalidUploaderOptions("waitForProcessing must be boolean");
+  }
+
+  const resolvedPoll = resolvePollOptions(poll);
+  return {
+    token,
+    fetcher: (fetcher as SlackFetch | undefined) ?? defaultFetch,
+    channelId: channelId as string | undefined,
+    requestTimeoutMs: (requestTimeoutMs as number | undefined) ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    waitForProcessing: (waitForProcessing as boolean | undefined) ?? false,
+    pollIntervalMs: resolvedPoll.intervalMs,
+    pollMaxAttempts: resolvedPoll.maxAttempts,
+    pollTimeoutMs: resolvedPoll.timeoutMs,
+    sleep: resolvedPoll.sleep,
+    clock: resolvedPoll.clock,
+  };
+}
+
+function resolvePollOptions(poll: unknown): {
+  readonly intervalMs: number;
+  readonly maxAttempts: number;
+  readonly timeoutMs: number;
+  readonly sleep: SlackUploadSleep;
+  readonly clock: SlackUploadClock;
+} {
+  if (poll === undefined) {
+    return {
+      intervalMs: DEFAULT_POLL_INTERVAL_MS,
+      maxAttempts: DEFAULT_POLL_MAX_ATTEMPTS,
+      timeoutMs: DEFAULT_POLL_TIMEOUT_MS,
+      sleep: defaultSleep,
+      clock: defaultClock,
+    };
+  }
+  assertKnownPlainObject(
+    poll,
+    ["intervalMs", "maxAttempts", "timeoutMs", "sleep", "clock"],
+    "poll options",
+  );
+  let intervalMs: unknown;
+  let maxAttempts: unknown;
+  let timeoutMs: unknown;
+  let sleep: unknown;
+  let clock: unknown;
+  try {
+    intervalMs = Reflect.get(poll, "intervalMs");
+    maxAttempts = Reflect.get(poll, "maxAttempts");
+    timeoutMs = Reflect.get(poll, "timeoutMs");
+    sleep = Reflect.get(poll, "sleep");
+    clock = Reflect.get(poll, "clock");
+  } catch (cause) {
+    throw invalidUploaderOptions("poll options could not be read", cause);
+  }
+  const resolvedInterval = (intervalMs as number | undefined) ?? DEFAULT_POLL_INTERVAL_MS;
+  const resolvedAttempts = (maxAttempts as number | undefined) ?? DEFAULT_POLL_MAX_ATTEMPTS;
+  const resolvedTimeout = (timeoutMs as number | undefined) ?? DEFAULT_POLL_TIMEOUT_MS;
+  if (!Number.isInteger(resolvedInterval) || resolvedInterval < 0) {
+    throw invalidUploaderOptions("poll.intervalMs must be a non-negative integer");
+  }
+  if (!Number.isInteger(resolvedAttempts) || resolvedAttempts <= 0) {
+    throw invalidUploaderOptions("poll.maxAttempts must be a positive integer");
+  }
+  if (!Number.isFinite(resolvedTimeout) || resolvedTimeout <= 0) {
+    throw invalidUploaderOptions("poll.timeoutMs must be positive");
+  }
+  if (sleep !== undefined && typeof sleep !== "function") {
+    throw invalidUploaderOptions("poll.sleep must be a function");
+  }
+  if (clock !== undefined && typeof clock !== "function") {
+    throw invalidUploaderOptions("poll.clock must be a function");
+  }
+  return {
+    intervalMs: resolvedInterval,
+    maxAttempts: resolvedAttempts,
+    timeoutMs: resolvedTimeout,
+    sleep: (sleep as SlackUploadSleep | undefined) ?? defaultSleep,
+    clock: (clock as SlackUploadClock | undefined) ?? defaultClock,
+  };
+}
+
+function assertKnownPlainObject(
+  value: unknown,
+  allowed: ReadonlyArray<string>,
+  label: string,
+): asserts value is object {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw invalidUploaderOptions(`${label} must be a plain object`);
+  }
+  let prototype: object | null;
+  let keys: ReadonlyArray<string>;
+  try {
+    prototype = Object.getPrototypeOf(value);
+    keys = Object.keys(value);
+  } catch (cause) {
+    throw invalidUploaderOptions(`${label} could not be inspected`, cause);
+  }
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw invalidUploaderOptions(`${label} must be a plain object`);
+  }
+  const allowedKeys = new Set(allowed);
+  for (const key of keys) {
+    if (!allowedKeys.has(key)) {
+      throw invalidUploaderOptions(`Unknown ${label} key: ${key}`);
+    }
+  }
+}
+
+function invalidUploaderOptions(message: string, cause?: unknown): ConfigurationError {
+  return new ConfigurationError(message, {
+    code: "invalid_slack_uploader_options",
+    stage: "configuration",
+    cause,
+  });
 }
 
 function encodeForm(fields: ReadonlyArray<readonly [string, string]>): string {
