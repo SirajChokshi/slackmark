@@ -21,15 +21,6 @@ export async function tryRenderImage(
     signal: ctx.config.signal,
     deadline: ctx.config.deadline,
   };
-  if (
-    ctx.config.uploader === undefined &&
-    ctx.config.renderers.some((renderer) => renderer.output !== "url")
-  ) {
-    throw new ConfigurationError("Bytes renderer requires an uploader", {
-      code: "bytes_uploader_missing",
-      stage: "upload",
-    });
-  }
   const pendingFailures: Degradation[] = [];
   for (const renderer of ctx.config.renderers) {
     throwIfAborted(renderRequest);
@@ -54,6 +45,12 @@ export async function tryRenderImage(
     }
     if (!canRender) {
       continue;
+    }
+    if (ctx.config.uploader === undefined && renderer.output !== "url") {
+      throw new ConfigurationError("Bytes renderer requires an uploader", {
+        code: "bytes_uploader_missing",
+        stage: "upload",
+      });
     }
 
     let result: Awaited<ReturnType<ImageRenderer["render"]>>;

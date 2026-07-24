@@ -188,6 +188,20 @@ describe("renderer failure truthfulness", () => {
     });
   });
 
+  it("does not require an uploader when byte renderers cannot handle the node", async () => {
+    const result = await convert("```ts\nconst answer = 42;\n```", {
+      renderers: [
+        new FakeImageRenderer({
+          lang: "math",
+          result: bytesResult(),
+        }),
+      ],
+    });
+
+    expect(hasPreformattedBlock(result)).toBe(true);
+    expect(result.degradations).toEqual([]);
+  });
+
   it("propagates typed renderer and uploader configuration failures", async () => {
     const rendererError = new ConfigurationError("renderer setup is invalid");
     await expect(
