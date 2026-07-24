@@ -18,7 +18,7 @@ const converter = createNodeConverter();
 
 try {
   const result = await converter.convert(
-    "```mermaid\nflowchart LR\n  Agent --> Slack\n```\n\n$$x^2 + y^2 = z^2$$",
+    "```mermaid\nflowchart LR\n  Agent --> Slack\n```\n\n$$\nx^2 + y^2 = z^2\n$$",
     { uploader: new ExampleUploader() },
   );
   if (result.degradations.length > 0) {
