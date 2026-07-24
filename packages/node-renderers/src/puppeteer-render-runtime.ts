@@ -1,5 +1,5 @@
 import { launch as launchPuppeteer } from "puppeteer";
-import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
+import type { BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 
 import { NodeRenderError, NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
 
@@ -15,13 +15,23 @@ export const NetworkPolicy = {
 
 export type NetworkPolicy = (typeof NetworkPolicy)[keyof typeof NetworkPolicy];
 
-export type BrowserRenderJob<T> = (context: BrowserContext) => Promise<T>;
+type BrowserRenderJob<T> = (context: BrowserContext) => Promise<T>;
+
+/**
+ * Narrow browser process boundary returned by {@link BrowserLauncher}.
+ */
+export interface BrowserHandle {
+  readonly connected: boolean;
+  createBrowserContext(options?: BrowserContextOptions): Promise<BrowserContext>;
+  close(): Promise<void>;
+  on(event: "disconnected", handler: () => void): void;
+}
 
 /**
  * Injectable browser-launch boundary.
  */
 export interface BrowserLauncher {
-  launch(options: LaunchOptions): Promise<Browser>;
+  launch(options: LaunchOptions): Promise<BrowserHandle>;
 }
 
 /**
@@ -71,7 +81,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
   private readonly pendingJobs: PendingJob[];
   private readonly idleResolvers: Array<() => void>;
   private activeJobs: number;
-  private browserPromise: Promise<Browser> | undefined;
+  private browserPromise: Promise<BrowserHandle> | undefined;
   private closePromise: Promise<void> | undefined;
   private closed: boolean;
 
@@ -263,16 +273,30 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     }
   }
 
-  private getBrowser(): Promise<Browser> {
+  private getBrowser(): Promise<BrowserHandle> {
     if (this.browserPromise === undefined) {
-      this.browserPromise = this.launcher.launch(this.launchOptions).catch((error: unknown) => {
-        this.browserPromise = undefined;
-        throw normalizeNodeRenderError(
-          error,
-          NodeRenderErrorCode.BrowserFailed,
-          "Chromium launch failed",
-        );
-      });
+      let tracked: Promise<BrowserHandle>;
+      tracked = this.launcher
+        .launch(this.launchOptions)
+        .then((browser) => {
+          browser.on("disconnected", () => {
+            if (this.browserPromise === tracked) {
+              this.browserPromise = undefined;
+            }
+          });
+          return browser;
+        })
+        .catch((error: unknown) => {
+          if (this.browserPromise === tracked) {
+            this.browserPromise = undefined;
+          }
+          throw normalizeNodeRenderError(
+            error,
+            NodeRenderErrorCode.BrowserFailed,
+            "Chromium launch failed",
+          );
+        });
+      this.browserPromise = tracked;
     }
     return this.browserPromise;
   }
@@ -299,13 +323,24 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     if (browserPromise === undefined) {
       return;
     }
-    let browser: Browser;
+    let browser: BrowserHandle;
     try {
       browser = await browserPromise;
     } catch {
       return;
     }
-    await browser.close();
+    if (!browser.connected) {
+      return;
+    }
+    try {
+      await browser.close();
+    } catch (error) {
+      throw normalizeNodeRenderError(
+        error,
+        NodeRenderErrorCode.BrowserFailed,
+        "Chromium close failed",
+      );
+    }
   }
 
   private waitForIdle(): Promise<void> {
@@ -322,7 +357,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
  * Default launcher used by the Node composition helper.
  */
 export class PuppeteerBrowserLauncher implements BrowserLauncher {
-  launch(options: LaunchOptions): Promise<Browser> {
+  launch(options: LaunchOptions): Promise<BrowserHandle> {
     return launchPuppeteer(options);
   }
 }

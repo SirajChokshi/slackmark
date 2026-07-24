@@ -1,4 +1,5 @@
 import {
+  ConfigurationError,
   createConverter,
   type ConversionMessagesResult,
   type ConversionResult,
@@ -12,6 +13,7 @@ import type { LaunchOptions } from "puppeteer";
 import { KatexRenderer } from "./katex-renderer.js";
 import type { KatexRendererOptions } from "./katex-renderer.js";
 import { LocalKatexAssetLoader } from "./katex-assets.js";
+import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { MermaidCliRenderer } from "./mermaid-cli-renderer.js";
 import type { MermaidCliRendererOptions } from "./mermaid-cli-renderer.js";
 import {
@@ -20,9 +22,10 @@ import {
   PuppeteerRenderRuntime,
 } from "./puppeteer-render-runtime.js";
 import type { NetworkPolicy as NetworkPolicyName } from "./puppeteer-render-runtime.js";
+import type { RenderRuntime } from "./puppeteer-render-runtime.js";
 
-export type NodeConverterDefaults = Omit<CreateConverterOptions, "renderers" | "uploader">;
-export type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader">;
+type NodeConverterDefaults = Omit<CreateConverterOptions, "renderers" | "uploader">;
+type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader">;
 
 export interface NodeRenderingOptions {
   readonly concurrency?: number | undefined;
@@ -42,34 +45,88 @@ export interface CreateNodeConverterOptions {
 }
 
 /**
- * Reusable converter and owner of its shared Chromium runtime.
+ * Reusable converter that owns its shared Chromium runtime.
  */
-export class NodeConverter implements AsyncDisposable {
-  private readonly converter: SlackMarkConverter;
-  private readonly runtime: PuppeteerRenderRuntime;
+export interface NodeConverter extends AsyncDisposable {
+  convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult>;
+  convertToMessages(
+    markdown: string,
+    options?: NodeConvertOptions,
+  ): Promise<ConversionMessagesResult>;
+  close(): Promise<void>;
+}
 
-  constructor(converter: SlackMarkConverter, runtime: PuppeteerRenderRuntime) {
+/**
+ * Resource-owning implementation returned by {@link createNodeConverter}.
+ * Exported from this module for tests, but not from the package entrypoint.
+ */
+export class ManagedNodeConverter implements NodeConverter {
+  private readonly converter: SlackMarkConverter;
+  private readonly runtime: RenderRuntime;
+  private readonly idleResolvers: Array<() => void>;
+  private activeConversions: number;
+  private closePromise: Promise<void> | undefined;
+  private closing: boolean;
+
+  constructor(converter: SlackMarkConverter, runtime: RenderRuntime) {
     this.converter = converter;
     this.runtime = runtime;
+    this.idleResolvers = [];
+    this.activeConversions = 0;
+    this.closePromise = undefined;
+    this.closing = false;
   }
 
   convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult> {
-    return this.converter.convert(markdown, options);
+    return this.runConversion(() => this.converter.convert(markdown, options));
   }
 
   convertToMessages(
     markdown: string,
     options?: NodeConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    return this.converter.convertToMessages(markdown, options);
+    return this.runConversion(() => this.converter.convertToMessages(markdown, options));
   }
 
   close(): Promise<void> {
-    return this.runtime.close();
+    if (this.closePromise !== undefined) {
+      return this.closePromise;
+    }
+    this.closing = true;
+    this.closePromise = this.finishClose();
+    return this.closePromise;
   }
 
   [Symbol.asyncDispose](): Promise<void> {
     return this.close();
+  }
+
+  private runConversion<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.closing) {
+      return Promise.reject(
+        new NodeRenderError(NodeRenderErrorCode.Closed, "Node converter is closed"),
+      );
+    }
+    this.activeConversions += 1;
+    return Promise.resolve()
+      .then(operation)
+      .finally(() => {
+        this.activeConversions -= 1;
+        if (this.activeConversions === 0) {
+          for (const resolve of this.idleResolvers.splice(0)) {
+            resolve();
+          }
+        }
+      });
+  }
+
+  private async finishClose(): Promise<void> {
+    if (this.activeConversions > 0) {
+      await new Promise<void>((resolve) => {
+        this.idleResolvers.push(resolve);
+      });
+    }
+    await this.runtime.close();
   }
 }
 
@@ -77,36 +134,46 @@ export class NodeConverter implements AsyncDisposable {
  * Compose local Mermaid/KaTeX renderers, Slack upload, and core conversion.
  */
 export function createNodeConverter(options: CreateNodeConverterOptions): NodeConverter {
-  const launcher = new PuppeteerBrowserLauncher();
-  const runtime = new PuppeteerRenderRuntime({
-    launcher,
-    launchOptions: options.render?.launchOptions,
-    concurrency: options.render?.concurrency,
-    maxQueueSize: options.render?.maxQueueSize,
-    timeoutMs: options.render?.timeoutMs,
-    networkPolicy: options.render?.networkPolicy ?? NetworkPolicy.Deny,
-  });
-  const assets = new LocalKatexAssetLoader();
-  const renderers = [
-    new MermaidCliRenderer({
-      runtime,
-      ...options.render?.mermaid,
-    }),
-    new KatexRenderer({
-      runtime,
-      assets,
-      ...options.render?.math,
-    }),
-  ];
-  const uploader = new FetchSlackUploader({
-    token: options.slackToken,
-    ...options.upload,
-  });
-  const converter = createConverter({
-    ...options.convert,
-    enableMath: options.convert?.enableMath ?? true,
-    renderers,
-    uploader,
-  });
-  return new NodeConverter(converter, runtime);
+  try {
+    const launcher = new PuppeteerBrowserLauncher();
+    const runtime = new PuppeteerRenderRuntime({
+      launcher,
+      launchOptions: options.render?.launchOptions,
+      concurrency: options.render?.concurrency,
+      maxQueueSize: options.render?.maxQueueSize,
+      timeoutMs: options.render?.timeoutMs,
+      networkPolicy: options.render?.networkPolicy ?? NetworkPolicy.Deny,
+    });
+    const assets = new LocalKatexAssetLoader();
+    const renderers = [
+      new MermaidCliRenderer({
+        ...options.render?.mermaid,
+        runtime,
+      }),
+      new KatexRenderer({
+        ...options.render?.math,
+        runtime,
+        assets,
+      }),
+    ];
+    const uploader = new FetchSlackUploader({
+      ...options.upload,
+      token: options.slackToken,
+    });
+    const converter = createConverter({
+      ...options.convert,
+      enableMath: options.convert?.enableMath ?? true,
+      renderers,
+      uploader,
+    });
+    return new ManagedNodeConverter(converter, runtime);
+  } catch (error) {
+    if (error instanceof ConfigurationError) {
+      throw error;
+    }
+    const detail = error instanceof Error ? `: ${error.message}` : "";
+    throw new ConfigurationError(`Invalid slackmark-node configuration${detail}`, {
+      cause: error,
+    });
+  }
 }

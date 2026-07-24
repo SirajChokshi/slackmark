@@ -1,6 +1,17 @@
+import type { BrowserContext } from "puppeteer";
 import { describe, expect, it } from "vitest";
 
-import { createNodeConverter } from "../src/index.js";
+import {
+  ConfigurationError,
+  createConverter,
+  type MarkdownParser,
+  type ParserOptions,
+} from "slackmark";
+import type { Root } from "mdast";
+
+import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
+import { NodeRenderErrorCode } from "../src/errors.js";
+import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
 
 describe("createNodeConverter", () => {
   it("converts plain Markdown without eager browser startup", async () => {
@@ -14,20 +25,17 @@ describe("createNodeConverter", () => {
     }
   });
 
-  it("enables display-math parsing by default and degrades after close", async () => {
+  it("rejects conversion after close as lifecycle misuse", async () => {
     const converter = createNodeConverter({ slackToken: "xoxb-test" });
     await converter.close();
 
-    const result = await converter.convert("$$\nx^2\n$$");
-
-    expect(result.text).toContain("x^2");
-    expect(
-      result.degradations.some(
-        (degradation) =>
-          degradation.nodeType === "math" &&
-          degradation.reason.includes("Render runtime is closed"),
-      ),
-    ).toBe(true);
+    await expect(converter.convert("$$\nx^2\n$$")).rejects.toMatchObject({
+      code: NodeRenderErrorCode.Closed,
+      message: "Node converter is closed",
+    });
+    await expect(converter.convertToMessages("# closed")).rejects.toMatchObject({
+      code: NodeRenderErrorCode.Closed,
+    });
   });
 
   it("closes idempotently before the browser starts", async () => {
@@ -40,6 +48,133 @@ describe("createNodeConverter", () => {
   });
 
   it("validates Slack uploader configuration immediately", () => {
-    expect(() => createNodeConverter({ slackToken: "" })).toThrow("token must not be empty");
+    const error = captureThrownError(() => createNodeConverter({ slackToken: "" }));
+
+    expect(error).toBeInstanceOf(ConfigurationError);
+    expect(error).toMatchObject({
+      name: "ConfigurationError",
+      message: "Invalid slackmark-node configuration: token must not be empty",
+    });
+  });
+
+  it("wraps invalid renderer limits as typed configuration errors", () => {
+    const error = captureThrownError(() =>
+      createNodeConverter({
+        slackToken: "xoxb-test",
+        render: { concurrency: 0 },
+      }),
+    );
+
+    expect(error).toBeInstanceOf(ConfigurationError);
+    expect(error).toMatchObject({
+      name: "ConfigurationError",
+      message: "Invalid slackmark-node configuration: concurrency must be a positive integer",
+      cause: expect.any(RangeError),
+    });
+  });
+
+  it("drains an in-flight conversion before closing its runtime", async () => {
+    const parser = new BlockingParser();
+    const runtime = new RecordingRuntime();
+    const converter = new ManagedNodeConverter(createConverter({ parser }), runtime);
+    const conversion = converter.convert("in flight");
+    await parser.started;
+
+    let closeSettled = false;
+    const firstClose = converter.close();
+    const secondClose = converter.close();
+    void firstClose.then(() => {
+      closeSettled = true;
+    });
+    await Promise.resolve();
+
+    expect(secondClose).toBe(firstClose);
+    expect(closeSettled).toBe(false);
+    expect(runtime.closeCalls).toBe(0);
+    await expect(converter.convert("# too late")).rejects.toMatchObject({
+      code: NodeRenderErrorCode.Closed,
+    });
+
+    parser.release();
+    await expect(conversion).resolves.toMatchObject({ text: "in flight" });
+    await expect(firstClose).resolves.toBeUndefined();
+    expect(closeSettled).toBe(true);
+    expect(runtime.closeCalls).toBe(1);
   });
 });
+
+class RecordingRuntime implements RenderRuntime {
+  closeCalls: number;
+
+  constructor() {
+    this.closeCalls = 0;
+  }
+
+  run<T>(_job: (context: BrowserContext) => Promise<T>): Promise<T> {
+    return Promise.reject(new Error("Unexpected render"));
+  }
+
+  close(): Promise<void> {
+    this.closeCalls += 1;
+    return Promise.resolve();
+  }
+}
+
+class BlockingParser implements MarkdownParser {
+  readonly started: Promise<void>;
+  private readonly releasePromise: Promise<void>;
+  private readonly signalStarted: () => void;
+  private readonly signalReleased: () => void;
+
+  constructor() {
+    const started = deferred();
+    const released = deferred();
+    this.started = started.promise;
+    this.releasePromise = released.promise;
+    this.signalStarted = started.resolve;
+    this.signalReleased = released.resolve;
+  }
+
+  async parse(markdown: string, _options: ParserOptions): Promise<Root> {
+    this.signalStarted();
+    await this.releasePromise;
+    return {
+      type: "root",
+      children: [
+        {
+          type: "paragraph",
+          children: [{ type: "text", value: markdown }],
+        },
+      ],
+    };
+  }
+
+  release(): void {
+    this.signalReleased();
+  }
+}
+
+function deferred(): {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+} {
+  let resolvePromise: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    resolvePromise = resolve;
+  });
+  return {
+    promise,
+    resolve: (): void => {
+      resolvePromise?.();
+    },
+  };
+}
+
+function captureThrownError(operation: () => unknown): unknown {
+  try {
+    operation();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected operation to throw");
+}

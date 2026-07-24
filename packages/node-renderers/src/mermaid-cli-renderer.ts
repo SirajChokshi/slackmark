@@ -1,6 +1,7 @@
 import { renderMermaid } from "@mermaid-js/mermaid-cli";
 import type { BytesImage, ImageRenderer, RenderRequest } from "slackmark";
 
+import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { RenderRuntime } from "./puppeteer-render-runtime.js";
@@ -89,27 +90,35 @@ export class MermaidCliRenderer implements ImageRenderer {
     }
     assertSourceLimit(request.source, this.maxSourceChars);
 
-    const data = await this.runtime.run(async (context) => {
-      const rendered = await renderMermaid(context, request.source, "png", {
-        viewport: {
-          width: DEFAULT_VIEWPORT_WIDTH,
-          height: DEFAULT_VIEWPORT_HEIGHT,
-          deviceScaleFactor: this.deviceScaleFactor,
-        },
-        backgroundColor: this.backgroundColor,
-        mermaidConfig: {
-          deterministicIds: true,
-          deterministicIDSeed: "slackmark-node",
-          logLevel: "fatal",
-          maxTextSize: this.maxSourceChars,
-          secure: SECURE_MERMAID_KEYS,
-          securityLevel: "strict",
-          startOnLoad: false,
-          theme: this.theme,
-        },
+    let data: Uint8Array;
+    try {
+      data = await this.runtime.run(async (context) => {
+        const rendered = await renderMermaid(context, request.source, "png", {
+          viewport: {
+            width: DEFAULT_VIEWPORT_WIDTH,
+            height: DEFAULT_VIEWPORT_HEIGHT,
+            deviceScaleFactor: this.deviceScaleFactor,
+          },
+          backgroundColor: this.backgroundColor,
+          mermaidConfig: {
+            deterministicIds: true,
+            deterministicIDSeed: "slackmark-node",
+            logLevel: "fatal",
+            maxTextSize: this.maxSourceChars,
+            secure: SECURE_MERMAID_KEYS,
+            securityLevel: "strict",
+            startOnLoad: false,
+            theme: this.theme,
+          },
+        });
+        return rendered.data;
       });
-      return rendered.data;
-    });
+    } catch (error) {
+      if (error instanceof NodeRenderError && error.code !== NodeRenderErrorCode.RenderFailed) {
+        throw error;
+      }
+      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "Mermaid rendering failed");
+    }
     assertPngLimits(data, this.imageLimits);
 
     return {

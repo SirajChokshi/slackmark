@@ -1,7 +1,7 @@
 import { renderToString } from "katex";
 import type { BytesImage, ImageRenderer, RenderRequest } from "slackmark";
 
-import { NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
+import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { KatexAssetLoader } from "./katex-assets.js";
@@ -121,71 +121,74 @@ export class KatexRenderer implements ImageRenderer {
         trust: false,
       });
     } catch (error) {
-      throw normalizeNodeRenderError(
-        error,
-        NodeRenderErrorCode.RenderFailed,
-        "KaTeX rejected render source",
-      );
+      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "KaTeX rejected render source");
     }
 
-    const data = await this.runtime.run(async (context) => {
-      const css = await this.assets.loadCss();
-      const page = await context.newPage();
-      await page.setViewport({
-        width: DEFAULT_VIEWPORT_WIDTH,
-        height: DEFAULT_VIEWPORT_HEIGHT,
-        deviceScaleFactor: this.deviceScaleFactor,
-      });
-      await page.setContent(KATEX_SHELL, { waitUntil: "domcontentloaded" });
-      await page.addStyleTag({ content: `${css}\n${KATEX_LAYOUT_CSS}` });
-      await page.$eval(
-        "body",
-        (body, backgroundColor) => {
-          body.style.background = backgroundColor;
-        },
-        this.backgroundColor,
-      );
-      await page.$eval(
-        "#math",
-        (container, values) => {
-          container.innerHTML = values.markup;
-          container.setAttribute(
-            "style",
-            `font-size:${String(values.fontSizePx)}px;padding:${String(values.paddingPx)}px`,
-          );
-        },
-        {
-          markup,
-          fontSizePx: this.fontSizePx,
-          paddingPx: this.paddingPx,
-        },
-      );
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-      });
-
-      const element = await page.$("#math");
-      if (element === null) {
-        throw new Error("KaTeX screenshot element is missing");
-      }
-      const box = await element.boundingBox();
-      if (box === null) {
-        throw new Error("KaTeX screenshot element has no dimensions");
-      }
-      const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
-      const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
-      if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
-        throw normalizeNodeRenderError(
-          undefined,
-          NodeRenderErrorCode.DimensionLimit,
-          `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
+    let data: Uint8Array;
+    try {
+      data = await this.runtime.run(async (context) => {
+        const css = await this.assets.loadCss();
+        const page = await context.newPage();
+        await page.setViewport({
+          width: DEFAULT_VIEWPORT_WIDTH,
+          height: DEFAULT_VIEWPORT_HEIGHT,
+          deviceScaleFactor: this.deviceScaleFactor,
+        });
+        await page.setContent(KATEX_SHELL, { waitUntil: "domcontentloaded" });
+        await page.addStyleTag({ content: `${css}\n${KATEX_LAYOUT_CSS}` });
+        await page.$eval(
+          "body",
+          (body, backgroundColor) => {
+            body.style.background = backgroundColor;
+          },
+          this.backgroundColor,
         );
-      }
-      return element.screenshot({
-        type: "png",
-        omitBackground: this.backgroundColor === "transparent",
+        await page.$eval(
+          "#math",
+          (container, values) => {
+            container.innerHTML = values.markup;
+            container.setAttribute(
+              "style",
+              `font-size:${String(values.fontSizePx)}px;padding:${String(values.paddingPx)}px`,
+            );
+          },
+          {
+            markup,
+            fontSizePx: this.fontSizePx,
+            paddingPx: this.paddingPx,
+          },
+        );
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+
+        const element = await page.$("#math");
+        if (element === null) {
+          throw new Error("KaTeX screenshot element is missing");
+        }
+        const box = await element.boundingBox();
+        if (box === null) {
+          throw new Error("KaTeX screenshot element has no dimensions");
+        }
+        const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
+        const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
+        if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
+          throw new NodeRenderError(
+            NodeRenderErrorCode.DimensionLimit,
+            `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
+          );
+        }
+        return element.screenshot({
+          type: "png",
+          omitBackground: this.backgroundColor === "transparent",
+        });
       });
-    });
+    } catch (error) {
+      if (error instanceof NodeRenderError && error.code !== NodeRenderErrorCode.RenderFailed) {
+        throw error;
+      }
+      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "KaTeX browser rendering failed");
+    }
     assertPngLimits(data, this.imageLimits);
 
     return {

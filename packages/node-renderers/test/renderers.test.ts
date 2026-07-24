@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { BrowserContext } from "puppeteer";
 
 import type { RenderRequest } from "slackmark";
 
@@ -8,7 +9,7 @@ import type { KatexAssetLoader } from "../src/katex-assets.js";
 import { KatexRenderer } from "../src/katex-renderer.js";
 import { LocalKatexAssetLoader } from "../src/katex-assets.js";
 import { MermaidCliRenderer } from "../src/mermaid-cli-renderer.js";
-import type { BrowserRenderJob, RenderRuntime } from "../src/puppeteer-render-runtime.js";
+import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
 
 describe("MermaidCliRenderer", () => {
   it("accepts only normalized Mermaid requests without starting the runtime", async () => {
@@ -38,6 +39,27 @@ describe("MermaidCliRenderer", () => {
       "maxOutputBytes must be a positive integer",
     );
   });
+
+  it("does not expose Mermaid source through a render failure cause", async () => {
+    const secretSource = "flowchart LR\nsecret[TOP_SECRET_SOURCE]";
+    const runtime = new RejectingRuntime(
+      new NodeRenderError(
+        NodeRenderErrorCode.RenderFailed,
+        "Browser rendering failed",
+        new Error(`Mermaid rejected ${secretSource}`),
+      ),
+    );
+    const renderer = new MermaidCliRenderer({ runtime });
+
+    const error = await captureError(renderer.render(request("mermaid", secretSource)));
+
+    expect(error).toMatchObject({
+      code: NodeRenderErrorCode.RenderFailed,
+      message: "Mermaid rendering failed",
+      cause: undefined,
+    });
+    expect(String(error)).not.toContain(secretSource);
+  });
 });
 
 describe("KatexRenderer", () => {
@@ -62,13 +84,16 @@ describe("KatexRenderer", () => {
       assets: new FakeKatexAssets(),
     });
 
-    await expect(renderer.render(request("math", "\\notacommand{"))).rejects.toEqual(
-      expect.objectContaining({
-        name: "NodeRenderError",
-        code: NodeRenderErrorCode.RenderFailed,
-        message: "KaTeX rejected render source",
-      }),
-    );
+    const secretSource = "\\notacommand{TOP_SECRET_SOURCE}";
+    const error = await captureError(renderer.render(request("math", secretSource)));
+
+    expect(error).toMatchObject({
+      name: "NodeRenderError",
+      code: NodeRenderErrorCode.RenderFailed,
+      message: "KaTeX rejected render source",
+      cause: undefined,
+    });
+    expect(String(error)).not.toContain(secretSource);
     expect(runtime.calls).toBe(0);
   });
 
@@ -147,17 +172,19 @@ describe("PNG output policy", () => {
 });
 
 class RejectingRuntime implements RenderRuntime {
+  readonly error: NodeRenderError;
   calls: number;
 
-  constructor() {
+  constructor(
+    error = new NodeRenderError(NodeRenderErrorCode.RenderFailed, "unexpected runtime call"),
+  ) {
+    this.error = error;
     this.calls = 0;
   }
 
-  run<T>(_job: BrowserRenderJob<T>): Promise<T> {
+  run<T>(_job: (context: BrowserContext) => Promise<T>): Promise<T> {
     this.calls += 1;
-    return Promise.reject(
-      new NodeRenderError(NodeRenderErrorCode.RenderFailed, "unexpected runtime call"),
-    );
+    return Promise.reject(this.error);
   }
 
   close(): Promise<void> {
@@ -182,4 +209,13 @@ function pngHeader(width: number, height: number): Uint8Array {
   view.setUint32(16, width);
   view.setUint32(20, height);
   return data;
+}
+
+async function captureError(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected promise to reject");
 }

@@ -1,8 +1,12 @@
-import type { Browser, LaunchOptions } from "puppeteer";
+import type { BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 import { describe, expect, it } from "vitest";
 
 import { NodeRenderErrorCode } from "../src/errors.js";
-import { PuppeteerRenderRuntime, type BrowserLauncher } from "../src/puppeteer-render-runtime.js";
+import {
+  PuppeteerRenderRuntime,
+  type BrowserHandle,
+  type BrowserLauncher,
+} from "../src/puppeteer-render-runtime.js";
 
 describe("PuppeteerRenderRuntime", () => {
   it("bounds pending work and includes queue wait in the timeout", async () => {
@@ -32,17 +36,39 @@ describe("PuppeteerRenderRuntime", () => {
   });
 
   it("sanitizes browser-launch failures", async () => {
+    const launchCause = new Error("spawn ENOENT");
     const runtime = new PuppeteerRenderRuntime({
-      launcher: new RejectingLauncher(),
+      launcher: new RejectingLauncher(launchCause),
     });
 
-    await expect(runtime.run(async () => "unused")).rejects.toEqual(
-      expect.objectContaining({
-        code: NodeRenderErrorCode.BrowserFailed,
-        message: "Chromium launch failed",
-      }),
-    );
+    const error = await captureError(runtime.run(async () => "unused"));
+
+    expect(error).toMatchObject({
+      code: NodeRenderErrorCode.BrowserFailed,
+      message: "Chromium launch failed",
+      cause: launchCause,
+    });
     await runtime.close();
+  });
+
+  it("normalizes browser close failures and preserves their cause", async () => {
+    const closeCause = new Error("close transport failed");
+    const runtime = new PuppeteerRenderRuntime({
+      launcher: new StaticBrowserLauncher(new CloseFailingBrowser(closeCause)),
+    });
+
+    await expect(runtime.run(async () => "unused")).rejects.toMatchObject({
+      code: NodeRenderErrorCode.RenderFailed,
+    });
+    const firstClose = runtime.close();
+    expect(runtime.close()).toBe(firstClose);
+    const error = await captureError(firstClose);
+
+    expect(error).toMatchObject({
+      code: NodeRenderErrorCode.BrowserFailed,
+      message: "Chromium close failed",
+      cause: closeCause,
+    });
   });
 
   it("rejects queued jobs and future admission when closing", async () => {
@@ -86,8 +112,14 @@ describe("PuppeteerRenderRuntime", () => {
 });
 
 class RejectingLauncher implements BrowserLauncher {
-  launch(_options: LaunchOptions): Promise<Browser> {
-    return Promise.reject(new Error("sensitive /local/browser/path"));
+  readonly error: Error;
+
+  constructor(error = new Error("launch failed")) {
+    this.error = error;
+  }
+
+  launch(_options: LaunchOptions): Promise<BrowserHandle> {
+    return Promise.reject(this.error);
   }
 }
 
@@ -100,9 +132,9 @@ class SlowFailingLauncher implements BrowserLauncher {
     this.calls = 0;
   }
 
-  launch(_options: LaunchOptions): Promise<Browser> {
+  launch(_options: LaunchOptions): Promise<BrowserHandle> {
     this.calls += 1;
-    return new Promise<Browser>((_resolve, reject) => {
+    return new Promise<BrowserHandle>((_resolve, reject) => {
       setTimeout(() => {
         reject(new Error("late launch failure"));
       }, this.delayMs);
@@ -110,8 +142,49 @@ class SlowFailingLauncher implements BrowserLauncher {
   }
 }
 
+class StaticBrowserLauncher implements BrowserLauncher {
+  readonly browser: BrowserHandle;
+
+  constructor(browser: BrowserHandle) {
+    this.browser = browser;
+  }
+
+  launch(_options: LaunchOptions): Promise<BrowserHandle> {
+    return Promise.resolve(this.browser);
+  }
+}
+
+class CloseFailingBrowser implements BrowserHandle {
+  readonly connected: boolean;
+  private readonly closeError: Error;
+
+  constructor(closeError: Error) {
+    this.connected = true;
+    this.closeError = closeError;
+  }
+
+  createBrowserContext(_options?: BrowserContextOptions): Promise<BrowserContext> {
+    return Promise.reject(new Error("context creation failed"));
+  }
+
+  close(): Promise<void> {
+    return Promise.reject(this.closeError);
+  }
+
+  on(_event: "disconnected", _handler: () => void): void {}
+}
+
 function wait(milliseconds: number): Promise<void> {
   return new Promise<void>((resolve) => {
     setTimeout(resolve, milliseconds);
   });
+}
+
+async function captureError(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected promise to reject");
 }

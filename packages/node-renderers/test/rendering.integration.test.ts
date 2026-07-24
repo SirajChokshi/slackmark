@@ -14,7 +14,10 @@ import {
   NodeRenderErrorCode,
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
+  type BrowserHandle,
+  type BrowserLauncher,
 } from "../src/index.js";
+import type { LaunchOptions, Page } from "puppeteer";
 
 const CI_LAUNCH_OPTIONS = {
   // GitHub-hosted Ubuntu disables the user namespaces Chrome's sandbox needs.
@@ -127,6 +130,103 @@ it("does not start a render callback after browser startup times out", async () 
   expect(callbackRan).toBe(false);
 }, 60_000);
 
+it("drains active work, rejects queued work, and closes its context", async () => {
+  const runtime = integrationRuntime({ concurrency: 1 });
+  const activeStarted = deferred();
+  const releaseActive = deferred();
+  let activePage: Page | undefined;
+
+  const active = runtime.run(async (context) => {
+    activePage = await context.newPage();
+    activeStarted.resolve();
+    await releaseActive.promise;
+    return "active complete";
+  });
+  await activeStarted.promise;
+  const queued = runtime.run(async () => "queued");
+  let closeSettled = false;
+  const closing = runtime.close();
+  void closing.then(() => {
+    closeSettled = true;
+  });
+
+  await expect(queued).rejects.toMatchObject({ code: NodeRenderErrorCode.Closed });
+  await Promise.resolve();
+  expect(closeSettled).toBe(false);
+  expect(activePage?.isClosed()).toBe(false);
+
+  releaseActive.resolve();
+  await expect(active).resolves.toBe("active complete");
+  await expect(closing).resolves.toBeUndefined();
+  expect(activePage?.isClosed()).toBe(true);
+  await expect(runtime.run(async () => "late")).rejects.toMatchObject({
+    code: NodeRenderErrorCode.Closed,
+  });
+}, 60_000);
+
+it("never exceeds configured render concurrency", async () => {
+  const runtime = integrationRuntime({ concurrency: 2 });
+  let active = 0;
+  let maxActive = 0;
+
+  try {
+    await Promise.all(
+      Array.from({ length: 6 }, () =>
+        runtime.run(async () => {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          await wait(25);
+          active -= 1;
+        }),
+      ),
+    );
+  } finally {
+    await runtime.close();
+  }
+  expect(maxActive).toBe(2);
+}, 60_000);
+
+it("closes a timed-out render page and recovers the slot", async () => {
+  const runtime = integrationRuntime({ concurrency: 1, timeoutMs: 1_000 });
+  let timedOutPage: Page | undefined;
+
+  try {
+    await runtime.run(async () => "warm");
+    await expect(
+      runtime.run(async (context) => {
+        timedOutPage = await context.newPage();
+        await timedOutPage.waitForFunction(() => false, { timeout: 0 });
+      }),
+    ).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+
+    await waitUntil(() => timedOutPage?.isClosed() === true);
+    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+  } finally {
+    await runtime.close();
+  }
+}, 60_000);
+
+it("relaunches Chromium after the shared browser disconnects", async () => {
+  const launcher = new CountingBrowserLauncher();
+  const runtime = new PuppeteerRenderRuntime({
+    launcher,
+    launchOptions: CI_LAUNCH_OPTIONS,
+    timeoutMs: 10_000,
+  });
+
+  try {
+    await runtime
+      .run(async (context) => {
+        await context.browser().close();
+      })
+      .catch(() => undefined);
+    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+    expect(launcher.launches).toBe(2);
+  } finally {
+    await runtime.close();
+  }
+}, 60_000);
+
 class RecordingUploader implements SlackUploader {
   readonly uploads: BytesImage[];
 
@@ -138,6 +238,67 @@ class RecordingUploader implements SlackUploader {
     this.uploads.push(image);
     return Promise.resolve({ fileId: `F_RENDER_${String(this.uploads.length)}` });
   }
+}
+
+class CountingBrowserLauncher implements BrowserLauncher {
+  private readonly launcher: PuppeteerBrowserLauncher;
+  launches: number;
+
+  constructor() {
+    this.launcher = new PuppeteerBrowserLauncher();
+    this.launches = 0;
+  }
+
+  launch(options: LaunchOptions): Promise<BrowserHandle> {
+    this.launches += 1;
+    return this.launcher.launch(options);
+  }
+}
+
+function integrationRuntime(
+  options: {
+    readonly concurrency?: number;
+    readonly timeoutMs?: number;
+  } = {},
+): PuppeteerRenderRuntime {
+  return new PuppeteerRenderRuntime({
+    launcher: new PuppeteerBrowserLauncher(),
+    launchOptions: CI_LAUNCH_OPTIONS,
+    concurrency: options.concurrency,
+    timeoutMs: options.timeoutMs ?? 10_000,
+  });
+}
+
+function deferred(): {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+} {
+  let resolvePromise: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    resolvePromise = resolve;
+  });
+  return {
+    promise,
+    resolve: (): void => {
+      resolvePromise?.();
+    },
+  };
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (condition()) {
+      return;
+    }
+    await wait(10);
+  }
+  throw new Error("Timed out waiting for condition");
 }
 
 function listen(server: ReturnType<typeof createServer>): Promise<void> {

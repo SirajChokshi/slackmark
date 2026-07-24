@@ -1,8 +1,7 @@
-export { createNodeConverter, NodeConverter } from "./create-node-converter.js";
+export { createNodeConverter } from "./create-node-converter.js";
 export type {
   CreateNodeConverterOptions,
-  NodeConverterDefaults,
-  NodeConvertOptions,
+  NodeConverter,
   NodeRenderingOptions,
 } from "./create-node-converter.js";
 
@@ -22,8 +21,8 @@ export {
   PuppeteerRenderRuntime,
 } from "./puppeteer-render-runtime.js";
 export type {
+  BrowserHandle,
   BrowserLauncher,
-  BrowserRenderJob,
   PuppeteerRenderRuntimeOptions,
   RenderRuntime,
 } from "./puppeteer-render-runtime.js";
