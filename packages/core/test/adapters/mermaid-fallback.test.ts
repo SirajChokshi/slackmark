@@ -121,7 +121,7 @@ flowchart TD
     const renderer = new FakeImageRenderer({
       result: {
         kind: "bytes",
-        data: new Uint8Array([1, 2, 3]),
+        data: pngBytes(),
         mimeType: "image/png",
         filename: "d.png",
         altText: "d",
@@ -148,18 +148,18 @@ flowchart TD
       result.degradations.some(
         (d) =>
           d.from === "image.bytes" &&
-          d.reason === "Slack upload failed" &&
+          d.reason === "Image upload failed" &&
           d.details?.code === "upload_failed",
       ),
     ).toBe(true);
     expect(JSON.stringify(result.degradations)).not.toContain("slack 500");
   });
 
-  it("falls back without an uploader and uploads when one is configured", async () => {
+  it("throws without an uploader and uploads when one is configured", async () => {
     const renderer = new FakeImageRenderer({
       result: {
         kind: "bytes",
-        data: new Uint8Array([1, 2, 3]),
+        data: pngBytes(),
         mimeType: "image/png",
         filename: "d.png",
         altText: "d",
@@ -169,11 +169,9 @@ flowchart TD
       capabilities: "conservative",
       renderers: [renderer],
     });
-    const fallback = await without.convert("```mermaid\nflowchart TD\nA-->B\n```");
-    expect(fallback.blocks.some((block) => block.type === "image")).toBe(false);
-    expect(
-      fallback.degradations.some((item) => item.details?.code === "bytes_uploader_missing"),
-    ).toBe(true);
+    await expect(without.convert("```mermaid\nflowchart TD\nA-->B\n```")).rejects.toMatchObject({
+      code: "bytes_uploader_missing",
+    });
 
     const uploader = new FakeUploader("F999");
     const withUp = createConverter({
@@ -191,3 +189,7 @@ flowchart TD
     }
   });
 });
+
+function pngBytes(): Uint8Array {
+  return new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+}

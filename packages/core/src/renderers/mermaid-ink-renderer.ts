@@ -1,5 +1,5 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, OperationControl, RenderRequest, UrlImage } from "../types.js";
+import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
 import { deflateBase64Url } from "./encoding.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
@@ -28,14 +28,16 @@ interface MermaidInkState {
 /**
  * Produces mermaid.ink pako-state PNG URLs without performing network I/O.
  */
-export class MermaidInkRenderer implements ImageRenderer {
+export class MermaidInkRenderer implements UrlImageRenderer {
   readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly theme: MermaidInkTheme;
   private readonly bgColor: string;
 
   constructor(options: MermaidInkRendererOptions = {}) {
     this.id = "mermaid-ink";
+    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_MERMAID_INK_BASE_URL);
     this.theme = options.theme ?? "default";
     this.bgColor = options.bgColor ?? DEFAULT_MERMAID_INK_BACKGROUND;
@@ -45,10 +47,7 @@ export class MermaidInkRenderer implements ImageRenderer {
     return normalizeFenceLanguage(req.lang) === "mermaid";
   }
 
-  async render(
-    req: RenderRequest,
-    _control: OperationControl,
-  ): Promise<(UrlImage & { readonly altText: string }) | null> {
+  async render(req: RenderRequest, _context: OperationContext): Promise<UrlImage | null> {
     if (!this.canRender(req)) {
       return null;
     }

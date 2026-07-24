@@ -1,5 +1,5 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, OperationControl, RenderRequest, UrlImage } from "../types.js";
+import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
@@ -27,8 +27,9 @@ export interface QuickChartRendererOptions {
  * Produces full, durable QuickChart GET URLs. It never uses the expiring
  * `/chart/create` short-URL API.
  */
-export class QuickChartRenderer implements ImageRenderer {
+export class QuickChartRenderer implements UrlImageRenderer {
   readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly width: number;
   private readonly height: number;
@@ -37,6 +38,7 @@ export class QuickChartRenderer implements ImageRenderer {
 
   constructor(options: QuickChartRendererOptions = {}) {
     this.id = "quickchart";
+    this.output = "url";
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_QUICKCHART_BASE_URL);
     this.width = options.width ?? DEFAULT_QUICKCHART_WIDTH;
     this.height = options.height ?? DEFAULT_QUICKCHART_HEIGHT;
@@ -58,10 +60,7 @@ export class QuickChartRenderer implements ImageRenderer {
     return CHART_FENCE_LANGUAGES.has(normalizeFenceLanguage(req.lang));
   }
 
-  async render(
-    req: RenderRequest,
-    _control: OperationControl,
-  ): Promise<(UrlImage & { readonly altText: string }) | null> {
+  async render(req: RenderRequest, _context: OperationContext): Promise<UrlImage | null> {
     if (!this.canRender(req)) {
       return null;
     }

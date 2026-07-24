@@ -4,7 +4,7 @@ import { MAX_BLOCKS_PER_MESSAGE } from "../src/constants.js";
 import { convert } from "../src/index.js";
 import type {
   ImageRenderer,
-  OperationControl,
+  OperationContext,
   RenderedImage,
   RenderRequest,
 } from "../src/types.js";
@@ -95,19 +95,18 @@ describe("fuzz invariants", () => {
 
 class ThrowingRenderer implements ImageRenderer {
   readonly id: string;
+  readonly output: "url";
 
   constructor() {
     this.id = "throwing";
+    this.output = "url";
   }
 
   canRender(req: RenderRequest): boolean {
     return req.lang === "mermaid" || req.lang === "dot" || req.lang === "math";
   }
 
-  render(
-    _req: RenderRequest,
-    _control: OperationControl,
-  ): Promise<(RenderedImage & { readonly altText: string }) | null> {
+  render(_req: RenderRequest, _context: OperationContext): Promise<RenderedImage | null> {
     return Promise.reject(new Error("hostile renderer failure"));
   }
 }

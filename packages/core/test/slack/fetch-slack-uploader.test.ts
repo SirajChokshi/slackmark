@@ -2,18 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   FetchSlackUploader,
-  SlackUploadError,
   SlackUploadStage,
   type SlackFetchRequestInit,
   type SlackFetchResponse,
 } from "../../src/slack.js";
-import type { BytesImage, OperationControl } from "../../src/types.js";
+import type { BytesImage, OperationContext } from "../../src/types.js";
 
 const GET_UPLOAD_URL = "https://slack.com/api/files.getUploadURLExternal";
 const UPLOAD_URL = "https://uploads.slack.test/T123";
 const COMPLETE_UPLOAD_URL = "https://slack.com/api/files.completeUploadExternal";
 const FILE_INFO_URL = "https://slack.com/api/files.info";
-const NO_CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
+const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 
 describe("FetchSlackUploader", () => {
   it("uploads, completes, and polls until Slack processes the image", async () => {
@@ -44,7 +43,15 @@ describe("FetchSlackUploader", () => {
       },
     });
 
-    await expect(uploader.upload(image, NO_CONTROL)).resolves.toEqual({ fileId: "F123" });
+    await expect(uploader.upload(image, CONTEXT)).resolves.toMatchObject({
+      fileId: "F123",
+      receipt: {
+        phase: "shared",
+        shared: true,
+        processing: "verified",
+        retrySafety: "never",
+      },
+    });
     expect(fake.calls.map((call) => call.input)).toEqual([
       GET_UPLOAD_URL,
       UPLOAD_URL,
@@ -82,8 +89,14 @@ describe("FetchSlackUploader", () => {
       fetch: (input, init) => fake.request(input, init),
     });
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).resolves.toEqual({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
       fileId: "F123",
+      receipt: {
+        phase: "completed",
+        shared: false,
+        processing: "not-requested",
+        retrySafety: "never",
+      },
     });
     expect(fake.calls.map((call) => call.input)).toEqual([
       GET_UPLOAD_URL,
@@ -105,11 +118,14 @@ describe("FetchSlackUploader", () => {
         }),
     });
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
       stage: SlackUploadStage.GetUploadUrl,
       code: "request_timeout",
       retryable: true,
-      sideEffect: undefined,
+      receipt: {
+        phase: "requested",
+        retrySafety: "safe",
+      },
     });
   });
 
@@ -155,7 +171,7 @@ describe("FetchSlackUploader", () => {
     });
   });
 
-  it("keeps allocation, completion, and polling JSON reads inside stage deadlines", async () => {
+  it("keeps allocation and completion JSON reads inside stage deadlines", async () => {
     const cases = [
       {
         responses: [neverJsonResponse()],
@@ -166,16 +182,6 @@ describe("FetchSlackUploader", () => {
         responses: [uploadTargetResponse(), rawResponse(200), neverJsonResponse()],
         stage: SlackUploadStage.CompleteUpload,
         waitForProcessing: false,
-      },
-      {
-        responses: [
-          uploadTargetResponse(),
-          rawResponse(200),
-          slackResponse({ ok: true }),
-          neverJsonResponse(),
-        ],
-        stage: SlackUploadStage.FileInfo,
-        waitForProcessing: true,
       },
     ] as const;
 
@@ -188,7 +194,7 @@ describe("FetchSlackUploader", () => {
         fetch: (input, init) => fake.request(input, init),
       });
 
-      await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
+      await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
         stage: item.stage,
         code: "request_timeout",
         retryable: true,
@@ -200,13 +206,17 @@ describe("FetchSlackUploader", () => {
     const fake = new FakeSlackFetch([slackResponse({ ok: false, error: "invalid_auth" })]);
     const uploader = uploaderWith(fake);
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
       name: "SlackUploadError",
       stage: SlackUploadStage.GetUploadUrl,
       status: 200,
       code: "invalid_auth",
       retryable: false,
-      sideEffect: undefined,
+      receipt: {
+        phase: "requested",
+        providerCode: "invalid_auth",
+        retrySafety: "safe",
+      },
     });
     expect(fake.calls).toHaveLength(1);
   });
@@ -215,15 +225,15 @@ describe("FetchSlackUploader", () => {
     const fake = new FakeSlackFetch([uploadTargetResponse(), rawResponse(503)]);
     const uploader = uploaderWith(fake);
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
       stage: SlackUploadStage.UploadBytes,
       status: 503,
       code: "http_503",
       retryable: true,
-      sideEffect: {
+      receipt: {
         fileId: "F123",
-        state: "allocated",
-        retryMayDuplicate: true,
+        phase: "allocated",
+        retrySafety: "may-duplicate",
       },
     });
     expect(fake.calls).toHaveLength(2);
@@ -237,20 +247,20 @@ describe("FetchSlackUploader", () => {
     ]);
     const uploader = uploaderWith(fake);
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
       stage: SlackUploadStage.CompleteUpload,
       code: "channel_not_found",
       retryable: false,
-      sideEffect: {
+      receipt: {
         fileId: "F123",
-        state: "uploaded",
-        retryMayDuplicate: true,
+        phase: "uploaded",
+        retrySafety: "may-duplicate",
       },
     });
     expect(fake.calls).toHaveLength(3);
   });
 
-  it("throws a typed file-info error while polling", async () => {
+  it("returns completed output with unverified processing when files.info fails", async () => {
     const fake = new FakeSlackFetch([
       uploadTargetResponse(),
       rawResponse(200),
@@ -259,16 +269,43 @@ describe("FetchSlackUploader", () => {
     ]);
     const uploader = uploaderWith(fake);
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
-      stage: SlackUploadStage.FileInfo,
-      code: "missing_scope",
-      sideEffect: {
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
+      fileId: "F123",
+      receipt: {
         fileId: "F123",
-        state: "completed",
-        retryMayDuplicate: true,
+        phase: "completed",
+        processing: "unverified",
+        providerCode: "missing_scope",
+        retrySafety: "never",
       },
     });
     expect(fake.calls).toHaveLength(4);
+  });
+
+  it("bounds files.info JSON reads without starting a replacement upload", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      neverJsonResponse(),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      fetch: (input, init) => fake.request(input, init),
+      requestTimeoutMs: 5,
+      waitForProcessing: true,
+    });
+
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
+      fileId: "F123",
+      receipt: {
+        phase: "completed",
+        processing: "unverified",
+        providerCode: "request_timeout",
+        retrySafety: "never",
+      },
+    });
+    expect(fake.calls.filter((call) => call.input === GET_UPLOAD_URL)).toHaveLength(1);
   });
 
   it("treats files.info file=false as not processed and keeps polling", async () => {
@@ -281,8 +318,9 @@ describe("FetchSlackUploader", () => {
     ]);
     const uploader = uploaderWith(fake);
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).resolves.toEqual({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
       fileId: "F123",
+      receipt: { processing: "verified" },
     });
     expect(fake.calls.filter((call) => call.input === FILE_INFO_URL)).toHaveLength(2);
   });
@@ -309,13 +347,14 @@ describe("FetchSlackUploader", () => {
       },
     });
 
-    const error = await captureUploadError(uploader.upload(bytesImage(), NO_CONTROL));
-    expect(error.stage).toBe(SlackUploadStage.ProcessingTimeout);
-    expect(error.code).toBe("processing_timeout");
-    expect(error.sideEffect).toEqual({
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
       fileId: "F123",
-      state: "completed",
-      retryMayDuplicate: true,
+      receipt: {
+        phase: "completed",
+        processing: "unverified",
+        providerCode: "processing_timeout",
+        retrySafety: "never",
+      },
     });
     expect(fake.calls.filter((call) => call.input === FILE_INFO_URL)).toHaveLength(2);
     expect(time.sleeps).toEqual([10]);
@@ -343,9 +382,12 @@ describe("FetchSlackUploader", () => {
       },
     });
 
-    await expect(uploader.upload(bytesImage(), NO_CONTROL)).rejects.toMatchObject({
-      stage: SlackUploadStage.ProcessingTimeout,
-      code: "processing_timeout",
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
+      receipt: {
+        phase: "completed",
+        processing: "unverified",
+        providerCode: "processing_timeout",
+      },
     });
     expect(fake.calls.filter((call) => call.input === FILE_INFO_URL)).toHaveLength(2);
     expect(time.sleeps).toEqual([10, 10]);
@@ -498,19 +540,4 @@ function parseForm(body: string | Uint8Array | undefined): Readonly<Record<strin
     }
   }
   return output;
-}
-
-async function captureUploadError(
-  promise: Promise<{ readonly fileId: string }>,
-): Promise<SlackUploadError> {
-  try {
-    await promise;
-  } catch (error) {
-    expect(error).toBeInstanceOf(SlackUploadError);
-    if (error instanceof SlackUploadError) {
-      return error;
-    }
-    throw error;
-  }
-  throw new Error("Expected upload failure");
 }

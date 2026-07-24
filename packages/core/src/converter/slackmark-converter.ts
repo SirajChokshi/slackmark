@@ -4,6 +4,7 @@ import { toString } from "mdast-util-to-string";
 import type { Block } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
+import { RecordingReceiptCollector } from "../budget/recording-receipt-collector.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
@@ -12,7 +13,7 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import { ConfigurationError, OperationError } from "../errors.js";
+import { ConfigurationError, OperationError, attachReceipts } from "../errors.js";
 import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
 import type {
   ConversionMessagesResult,
@@ -20,11 +21,13 @@ import type {
   ConvertOptions,
   DegradationCollector,
   MarkdownParser,
+  OperationContext,
   PlainTextRenderer,
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
-import { resolveConfig } from "./resolve-config.js";
+import { readOperationOptions, resolveConfig } from "./resolve-config.js";
+import { createOperationScope, throwIfOperationEnded } from "./operation-scope.js";
 
 export interface SlackMarkConverterDeps {
   readonly parser: MarkdownParser;
@@ -58,15 +61,23 @@ export class SlackMarkConverter {
    * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
-    const multi = await this.convertToMessages(markdown, {
-      ...options,
-      overflow: OverflowMode.Degrade,
-    });
+    let singleOptions: ConvertOptions;
+    try {
+      singleOptions = { ...options, overflow: OverflowMode.Degrade };
+    } catch (cause) {
+      throw new ConfigurationError("Conversion options could not be read", {
+        code: "invalid_options",
+        stage: "configuration",
+        cause,
+      });
+    }
+    const multi = await this.convertToMessages(markdown, singleOptions);
     const first = multi.messages[0] ?? { blocks: [], text: " " };
     return {
       blocks: first.blocks,
       text: first.text,
       degradations: multi.degradations,
+      receipts: multi.receipts,
     };
   }
 
@@ -77,7 +88,26 @@ export class SlackMarkConverter {
     markdown: string,
     options?: ConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    const config = resolveConfig(this.defaultOptions, options);
+    const receipts = new RecordingReceiptCollector();
+    const operation = createOperationScope(readOperationOptions(options), "conversion");
+    try {
+      return await operation.race(
+        this.convertUnderOperation(markdown, options, operation.context, receipts),
+      );
+    } catch (error) {
+      throw attachReceipts(error, receipts.all());
+    } finally {
+      operation.cleanup();
+    }
+  }
+
+  private async convertUnderOperation(
+    markdown: string,
+    options: ConvertOptions | undefined,
+    operation: OperationContext,
+    receipts: RecordingReceiptCollector,
+  ): Promise<ConversionMessagesResult> {
+    const config = resolveConfig(this.defaultOptions, options, operation);
     const degradations = new RecordingDegradationCollector();
     // When splitting, lift the block + chart caps during emission; the assembler
     // re-applies per-message budgets. Table/markdown/total char caps stay on so
@@ -90,13 +120,14 @@ export class SlackMarkConverter {
 
     try {
       if (config.strategy === ConversionStrategy.MarkdownBlock) {
-        return this.emitAsMarkdownBlocks(markdown, config, degradations, budget);
+        return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
 
       const tree = await this.parser.parse(markdown, {
         enableMath: config.enableMath,
         enableFrontmatter: config.enableFrontmatter,
       });
+      throwIfOperationEnded(operation, "parse");
 
       const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
       let precedingHeading: string | undefined;
@@ -104,6 +135,7 @@ export class SlackMarkConverter {
 
       let index = 0;
       for (const node of tree.children) {
+        throwIfOperationEnded(operation, "conversion");
         // Message boundaries are chosen after emission. In split mode, validate
         // each semantic unit against an empty message, then let the assembler
         // enforce cumulative limits for the messages it creates.
@@ -114,6 +146,7 @@ export class SlackMarkConverter {
           config,
           budget,
           degradations,
+          receipts,
           definitions,
           footnotes,
           footnoteOrder,
@@ -145,6 +178,7 @@ export class SlackMarkConverter {
         config,
         budget,
         degradations,
+        receipts,
         definitions,
         footnotes,
         footnoteOrder,
@@ -156,6 +190,7 @@ export class SlackMarkConverter {
       return {
         messages,
         degradations: degradations.all(),
+        receipts: receipts.all(),
       };
     } catch (err) {
       if (err instanceof ConfigurationError || err instanceof OperationError) {
@@ -188,6 +223,7 @@ export class SlackMarkConverter {
           },
         ],
         degradations: degradations.all(),
+        receipts: receipts.all(),
       };
     }
   }
@@ -196,6 +232,7 @@ export class SlackMarkConverter {
     markdown: string,
     config: ResolvedConfig,
     degradations: RecordingDegradationCollector,
+    receipts: RecordingReceiptCollector,
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
     const chunks = chunkMarkdown(markdown, 12_000);
@@ -238,6 +275,7 @@ export class SlackMarkConverter {
       config,
       budget,
       degradations,
+      receipts,
       definitions: new Map(),
       footnotes: new Map(),
       footnoteOrder: [],
@@ -249,6 +287,7 @@ export class SlackMarkConverter {
     return {
       messages,
       degradations: degradations.all(),
+      receipts: receipts.all(),
     };
   }
 }

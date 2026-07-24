@@ -92,8 +92,9 @@ describe("renderer routing", () => {
   });
 
   it("tries matching renderers in order until one succeeds", async () => {
-    const declining = new FakeImageRenderer({ lang: "dot", result: null });
+    const declining = new FakeImageRenderer({ id: "declining", lang: "dot", result: null });
     const succeeding = new FakeImageRenderer({
+      id: "succeeding",
       lang: "dot",
       result: {
         kind: "url",
@@ -117,13 +118,13 @@ describe("renderer routing", () => {
       lang: "math",
       result: {
         kind: "bytes",
-        data: new Uint8Array([137, 80, 78, 71]),
+        data: pngBytes(),
         mimeType: "image/png",
         filename: "math.png",
         altText: "equation",
       },
     });
-    const uploader = new FakeUploader("F_MATH");
+    const uploader = new FakeUploader("FMATH123");
     const converter = createConverter({
       enableMath: true,
       renderers: [renderer],
@@ -137,8 +138,9 @@ describe("renderer routing", () => {
     const image = result.blocks[0];
     expect(image?.type).toBe("image");
     if (image?.type === "image") {
-      expect(image.slack_file).toEqual({ id: "F_MATH" });
+      expect(image.slack_file).toEqual({ id: "FMATH123" });
     }
+    expect(result.receipts).toHaveLength(1);
   });
 
   it("keeps renderer capability failures local to their code fence", async () => {
@@ -183,22 +185,31 @@ describe("renderer routing", () => {
     expect(result.degradations).toHaveLength(0);
   });
 
-  it("passes operation control only to renderer execution", async () => {
+  it("passes an internal operation context only to renderer execution", async () => {
     const controller = new AbortController();
     const renderer = new FakeImageRenderer({ lang: "dot" });
-    const control = { signal: controller.signal, deadlineMs: Date.now() + 10_000 };
-    const converter = createConverter({ renderers: [renderer], control });
+    const converter = createConverter({ renderers: [renderer] });
 
-    await converter.convert("```dot\ndigraph { a -> b }\n```");
+    const startedAt = Date.now();
+    await converter.convert("```dot\ndigraph { a -> b }\n```", {
+      signal: controller.signal,
+      timeoutMs: 10_000,
+    });
 
     expect(renderer.canRenderCalls[0]).toEqual({
       lang: "dot",
       source: "digraph { a -> b }",
       altText: "dot diagram",
     });
-    expect(renderer.controls).toEqual([control]);
+    expect(renderer.contexts).toHaveLength(1);
+    expect(renderer.contexts[0]?.signal).not.toBe(controller.signal);
+    expect(renderer.contexts[0]?.deadlineMs).toBeGreaterThanOrEqual(startedAt + 9_000);
   });
 });
+
+function pngBytes(): Uint8Array {
+  return new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+}
 
 function requireUrlImage(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): Extract<
   (typeof blocks)[number],

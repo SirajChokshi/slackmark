@@ -1,9 +1,12 @@
+import type { UploadReceipt } from "./types.js";
+
 /**
  * Programmer/configuration error thrown only from the composition root.
  */
 export interface ConfigurationErrorOptions {
   readonly code?: string | undefined;
   readonly stage?: string | undefined;
+  readonly receipts?: ReadonlyArray<UploadReceipt> | undefined;
   readonly cause?: unknown;
 }
 
@@ -12,6 +15,7 @@ export class ConfigurationError extends Error {
   readonly code: string;
   readonly stage: string | undefined;
   readonly retryable: false;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 
   constructor(message: string, options: ConfigurationErrorOptions = {}) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
@@ -19,6 +23,7 @@ export class ConfigurationError extends Error {
     this.code = options.code ?? "invalid_configuration";
     this.stage = options.stage;
     this.retryable = false;
+    this.receipts = freezeReceipts(options.receipts ?? []);
   }
 }
 
@@ -31,6 +36,7 @@ export const OperationErrorCode = {
 export type OperationErrorCode = (typeof OperationErrorCode)[keyof typeof OperationErrorCode];
 
 export interface OperationErrorOptions {
+  readonly receipts?: ReadonlyArray<UploadReceipt> | undefined;
   readonly cause?: unknown;
 }
 
@@ -42,6 +48,7 @@ export class OperationError extends Error {
   readonly code: OperationErrorCode;
   readonly stage: string;
   readonly retryable: boolean;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 
   constructor(
     message: string,
@@ -55,6 +62,7 @@ export class OperationError extends Error {
     this.code = code;
     this.stage = stage;
     this.retryable = retryable;
+    this.receipts = freezeReceipts(options.receipts ?? []);
   }
 }
 
@@ -83,4 +91,43 @@ export class OperationShutdownError extends OperationError {
     super("Operation interrupted by shutdown", OperationErrorCode.Shutdown, stage, true, options);
     this.name = "OperationShutdownError";
   }
+}
+
+export function attachReceipts(error: unknown, receipts: ReadonlyArray<UploadReceipt>): unknown {
+  if (!(error instanceof Error) || receipts.length === 0) {
+    return error;
+  }
+  let existing: ReadonlyArray<UploadReceipt> = [];
+  try {
+    const candidate = Reflect.get(error, "receipts");
+    if (Array.isArray(candidate)) {
+      existing = candidate.filter(isUploadReceipt);
+    }
+  } catch {
+    existing = [];
+  }
+  Reflect.defineProperty(error, "receipts", {
+    configurable: true,
+    enumerable: true,
+    value: freezeReceipts(uniqueReceipts([...existing, ...receipts])),
+    writable: false,
+  });
+  return error;
+}
+
+function uniqueReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<UploadReceipt> {
+  const unique = new Map<string, UploadReceipt>();
+  for (const receipt of receipts) {
+    const key = [receipt.provider, receipt.phase, receipt.fileId ?? ""].join("\u0000");
+    unique.set(key, receipt);
+  }
+  return [...unique.values()];
+}
+
+function freezeReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<UploadReceipt> {
+  return Object.freeze(receipts.map((receipt) => Object.freeze({ ...receipt })));
+}
+
+function isUploadReceipt(value: unknown): value is UploadReceipt {
+  return typeof value === "object" && value !== null && Reflect.get(value, "kind") === "upload";
 }

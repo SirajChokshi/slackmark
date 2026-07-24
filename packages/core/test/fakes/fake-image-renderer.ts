@@ -1,14 +1,16 @@
 import type {
   ImageRenderer,
-  OperationControl,
+  ImageRendererOutput,
+  OperationContext,
   RenderedImage,
   RenderRequest,
 } from "../../src/types.js";
 
 export interface FakeImageRendererOptions {
   readonly id?: string;
+  readonly output?: ImageRendererOutput;
   readonly lang?: string;
-  readonly result?: (RenderedImage & { readonly altText: string }) | null;
+  readonly result?: RenderedImage | null;
   readonly canRenderError?: Error;
   readonly error?: Error;
 }
@@ -18,16 +20,20 @@ export interface FakeImageRendererOptions {
  */
 export class FakeImageRenderer implements ImageRenderer {
   readonly id: string;
+  readonly output: ImageRendererOutput;
   readonly lang: string;
-  readonly result: (RenderedImage & { readonly altText: string }) | null;
+  readonly result: RenderedImage | null;
   readonly canRenderError: Error | undefined;
   readonly error: Error | undefined;
   readonly canRenderCalls: RenderRequest[];
   readonly calls: RenderRequest[];
-  readonly controls: OperationControl[];
+  readonly contexts: OperationContext[];
 
   constructor(options: FakeImageRendererOptions = {}) {
     this.id = options.id ?? "fake";
+    this.output =
+      options.output ??
+      (options.result !== undefined && options.result?.kind === "bytes" ? "bytes" : "url");
     this.lang = options.lang ?? "mermaid";
     this.result =
       options.result === undefined
@@ -41,7 +47,7 @@ export class FakeImageRenderer implements ImageRenderer {
     this.error = options.error;
     this.canRenderCalls = [];
     this.calls = [];
-    this.controls = [];
+    this.contexts = [];
   }
 
   canRender(req: RenderRequest): boolean {
@@ -52,12 +58,9 @@ export class FakeImageRenderer implements ImageRenderer {
     return req.lang === this.lang;
   }
 
-  async render(
-    req: RenderRequest,
-    control: OperationControl,
-  ): Promise<(RenderedImage & { readonly altText: string }) | null> {
+  async render(req: RenderRequest, context: OperationContext): Promise<RenderedImage | null> {
     this.calls.push(req);
-    this.controls.push(control);
+    this.contexts.push(context);
     if (this.error !== undefined) {
       throw this.error;
     }

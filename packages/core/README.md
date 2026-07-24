@@ -27,7 +27,9 @@ pnpm add slackmark
 ```ts
 import { convert } from "slackmark";
 
-const { blocks, text, degradations } = await convert("# Hello **Slack**");
+const { blocks, text, degradations, receipts } = await convert("# Hello **Slack**", {
+  timeoutMs: 5_000,
+});
 ```
 
 Advanced (inject fakes / custom adapters):
@@ -54,7 +56,8 @@ const result = await converter.convert(markdown);
 | `ImageRenderer` / `SlackUploader` | Renderer and upload seams |
 | `validateBlocks` | Limit validator |
 
-Result shape: `{ blocks, text, degradations }` — total on user markdown (never throws).
+Result shape: `{ blocks, text, degradations, receipts }`. Receipts report external upload
+effects separately from content fallbacks.
 
 ## Compat profiles
 
@@ -76,7 +79,7 @@ Built-in adapters cover the mapping matrix. Prepend custom `NodeAdapter`s via `c
 
 No renderer or uploader is enabled by default, so default conversion performs no network I/O. Mermaid fences consult `config.renderers` after native `pie` / `xychart-beta` candidates. Display math and generic code fences consult the same ordered renderer list before their preformatted fallback. Each renderer's `canRender` method decides which normalized languages it accepts.
 
-Hosted URL renderers compose durable public PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Renderer, uploader, and capability-check failures remain scoped to one Markdown node. Attempt failures are buffered while later renderers run: a later success emits no degradation, while an all-failed chain records structured details before text fallback.
+Hosted URL renderers compose durable public HTTPS PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Renderer, uploader, and capability-check failures remain scoped to one Markdown node. Attempt failures are buffered while later renderers run: a later success emits no degradation, while an all-failed chain records structured details before text fallback.
 
 Import first-party URL adapters from the dedicated subpath:
 
@@ -104,7 +107,7 @@ const privateRenderers = [
 ];
 ```
 
-Bytes results use a `SlackUploader` when one is configured. Without one, the chain continues to later renderers and then text fallback instead of rejecting the conversion. The fetch implementation uses Slack's external upload flow:
+Bytes results use a `SlackUploader`. A missing uploader is deferred while later renderers can recover, then becomes a terminal `ConfigurationError` only if no renderer succeeds. Upload effects are returned separately in immutable `receipts`, including effects from failed attempts. The fetch implementation uses Slack's external upload flow:
 
 ```ts
 import { createConverter } from "slackmark";

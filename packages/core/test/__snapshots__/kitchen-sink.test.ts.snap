@@ -405,6 +405,7 @@ exports[`kitchen sink snapshot > converts comprehensively 1`] = `
       "to": "rich_text_preformatted",
     },
   ],
+  "receipts": [],
   "text": "Kitchen Sink
 Intro with bold, italic, strike, code, link, and :tada:.
 Tasks

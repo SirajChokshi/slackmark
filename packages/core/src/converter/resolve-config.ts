@@ -6,10 +6,44 @@ import {
   OverflowMode,
   type ConvertOptions,
   type ImageRenderer,
-  type OperationControl,
+  type OperationContext,
+  type OperationOptions,
+  type RenderRequest,
 } from "../types.js";
 
 const RENDERER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+const CONVERT_OPTION_KEYS: ReadonlySet<string> = new Set([
+  "capabilities",
+  "capabilityOverrides",
+  "overflow",
+  "strategy",
+  "renderers",
+  "uploader",
+  "enableMath",
+  "enableFrontmatter",
+  "mentionResolvers",
+  "signal",
+  "timeoutMs",
+]);
+
+export function readOperationOptions(options: ConvertOptions | undefined): OperationOptions {
+  if (options === undefined) {
+    return {};
+  }
+  validatePlainOptions(options, CONVERT_OPTION_KEYS, "conversion options");
+  try {
+    return {
+      signal: Reflect.get(options, "signal") as AbortSignal | undefined,
+      timeoutMs: Reflect.get(options, "timeoutMs") as number | undefined,
+    };
+  } catch (cause) {
+    throw new ConfigurationError("Operation options could not be read", {
+      code: "invalid_operation_options",
+      stage: "configuration",
+      cause,
+    });
+  }
+}
 
 /**
  * Merge defaults + per-call options into a frozen ResolvedConfig.
@@ -17,18 +51,31 @@ const RENDERER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 export function resolveConfig(
   defaults: ConvertOptions,
   overrides: ConvertOptions | undefined,
+  operation: OperationContext,
 ): ResolvedConfig {
-  const merged: ConvertOptions = {
-    ...defaults,
-    ...overrides,
-    capabilityOverrides: {
-      ...defaults.capabilityOverrides,
-      ...overrides?.capabilityOverrides,
-    },
-    renderers: overrides?.renderers ?? defaults.renderers,
-    uploader: overrides?.uploader ?? defaults.uploader,
-    mentionResolvers: overrides?.mentionResolvers ?? defaults.mentionResolvers,
-  };
+  if (overrides !== undefined) {
+    validatePlainOptions(overrides, CONVERT_OPTION_KEYS, "conversion options");
+  }
+  let merged: ConvertOptions;
+  try {
+    merged = {
+      ...defaults,
+      ...overrides,
+      capabilityOverrides: {
+        ...defaults.capabilityOverrides,
+        ...overrides?.capabilityOverrides,
+      },
+      renderers: overrides?.renderers ?? defaults.renderers,
+      uploader: overrides?.uploader ?? defaults.uploader,
+      mentionResolvers: overrides?.mentionResolvers ?? defaults.mentionResolvers,
+    };
+  } catch (cause) {
+    throw new ConfigurationError("Conversion options could not be read", {
+      code: "invalid_options",
+      stage: "configuration",
+      cause,
+    });
+  }
 
   const capabilities = resolveCapabilities(merged.capabilities, merged.capabilityOverrides);
 
@@ -49,27 +96,83 @@ export function resolveConfig(
     );
   }
 
-  const renderers: ReadonlyArray<ImageRenderer> = Object.freeze([...(merged.renderers ?? [])]);
-  for (const renderer of renderers) {
-    if (typeof renderer.id !== "string" || !RENDERER_ID_RE.test(renderer.id)) {
+  let inputRenderers: ReadonlyArray<ImageRenderer>;
+  try {
+    inputRenderers = Object.freeze([...(merged.renderers ?? [])]);
+  } catch (cause) {
+    throw new ConfigurationError("renderers must be an iterable renderer array", {
+      code: "invalid_renderer",
+      stage: "configuration",
+      cause,
+    });
+  }
+  const rendererIds = new Set<string>();
+  const resolvedRenderers: ImageRenderer[] = [];
+  for (const renderer of inputRenderers) {
+    let id: unknown;
+    let output: unknown;
+    let canRender: unknown;
+    let render: unknown;
+    try {
+      id = Reflect.get(renderer as object, "id");
+      output = Reflect.get(renderer as object, "output");
+      canRender = Reflect.get(renderer as object, "canRender");
+      render = Reflect.get(renderer as object, "render");
+    } catch (cause) {
+      throw new ConfigurationError("Renderer descriptor could not be read", {
+        code: "invalid_renderer",
+        stage: "configuration",
+        cause,
+      });
+    }
+    if (
+      typeof id !== "string" ||
+      !RENDERER_ID_RE.test(id) ||
+      (output !== "url" && output !== "bytes" && output !== "both") ||
+      typeof canRender !== "function" ||
+      typeof render !== "function"
+    ) {
       throw new ConfigurationError("Renderer id is invalid", {
         code: "invalid_renderer",
         stage: "configuration",
       });
     }
+    if (rendererIds.has(id)) {
+      throw new ConfigurationError(`Duplicate renderer id: ${id}`, {
+        code: "duplicate_renderer_id",
+        stage: "configuration",
+      });
+    }
+    rendererIds.add(id);
+    const canRenderMethod = canRender as ImageRenderer["canRender"];
+    const renderMethod = render as ImageRenderer["render"];
+    resolvedRenderers.push(
+      Object.freeze({
+        id,
+        output,
+        canRender: (request: RenderRequest): boolean => canRenderMethod.call(renderer, request),
+        render: (request: RenderRequest, context: OperationContext) =>
+          renderMethod.call(renderer, request, context),
+      }) as ImageRenderer,
+    );
   }
-  const control: OperationControl = Object.freeze({
-    signal: merged.control?.signal,
-    deadlineMs: merged.control?.deadlineMs,
-  });
-  if (
-    control.deadlineMs !== undefined &&
-    (!Number.isFinite(control.deadlineMs) || control.deadlineMs <= 0)
-  ) {
-    throw new ConfigurationError("deadlineMs must be a positive Unix timestamp in milliseconds", {
-      code: "invalid_deadline",
-      stage: "configuration",
-    });
+  const renderers: ReadonlyArray<ImageRenderer> = Object.freeze(resolvedRenderers);
+  if (merged.uploader !== undefined) {
+    try {
+      if (
+        (typeof merged.uploader !== "object" && typeof merged.uploader !== "function") ||
+        merged.uploader === null ||
+        typeof Reflect.get(merged.uploader, "upload") !== "function"
+      ) {
+        throw new TypeError("upload must be a function");
+      }
+    } catch (cause) {
+      throw new ConfigurationError("uploader is invalid", {
+        code: "invalid_uploader",
+        stage: "configuration",
+        cause,
+      });
+    }
   }
 
   return Object.freeze({
@@ -81,6 +184,39 @@ export function resolveConfig(
     enableMath: merged.enableMath === true,
     enableFrontmatter: merged.enableFrontmatter === true,
     mentionResolvers: merged.mentionResolvers,
-    control,
+    operation,
   });
+}
+
+function validatePlainOptions(
+  value: object,
+  allowedKeys: ReadonlySet<string>,
+  label: string,
+): void {
+  let prototype: object | null;
+  let keys: ReadonlyArray<string>;
+  try {
+    prototype = Object.getPrototypeOf(value);
+    keys = Object.keys(value);
+  } catch (cause) {
+    throw new ConfigurationError(`${label} could not be inspected`, {
+      code: "invalid_options",
+      stage: "configuration",
+      cause,
+    });
+  }
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new ConfigurationError(`${label} must be a plain object`, {
+      code: "invalid_options",
+      stage: "configuration",
+    });
+  }
+  for (const key of keys) {
+    if (!allowedKeys.has(key)) {
+      throw new ConfigurationError(`Unknown ${label} key: ${key}`, {
+        code: "invalid_options",
+        stage: "configuration",
+      });
+    }
+  }
 }

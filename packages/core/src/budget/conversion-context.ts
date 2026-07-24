@@ -7,8 +7,9 @@ import type {
   DegradationCollector,
   ImageRenderer,
   MentionResolvers,
-  OperationControl,
+  OperationContext,
   OverflowMode,
+  ReceiptCollector,
   SlackUploader,
 } from "../types.js";
 
@@ -24,13 +25,14 @@ export interface ResolvedConfig {
   readonly enableMath: boolean;
   readonly enableFrontmatter: boolean;
   readonly mentionResolvers: MentionResolvers | undefined;
-  readonly control: OperationControl;
+  readonly operation: OperationContext;
 }
 
 export interface ConversionContextDeps {
   readonly config: ResolvedConfig;
   readonly budget: BudgetLedger;
   readonly degradations: DegradationCollector;
+  readonly receipts: ReceiptCollector;
   readonly definitions: ReadonlyMap<string, Definition>;
   readonly footnotes: ReadonlyMap<string, FootnoteDefinition>;
   readonly footnoteOrder: ReadonlyArray<string>;
@@ -45,6 +47,7 @@ export class ConversionContext {
   readonly config: ResolvedConfig;
   readonly budget: BudgetLedger;
   readonly degradations: DegradationCollector;
+  readonly receipts: ReceiptCollector;
   readonly definitions: ReadonlyMap<string, Definition>;
   readonly footnotes: ReadonlyMap<string, FootnoteDefinition>;
   readonly footnoteOrder: ReadonlyArray<string>;
@@ -55,6 +58,7 @@ export class ConversionContext {
     this.config = deps.config;
     this.budget = deps.budget;
     this.degradations = deps.degradations;
+    this.receipts = deps.receipts;
     this.definitions = deps.definitions;
     this.footnotes = deps.footnotes;
     this.footnoteOrder = deps.footnoteOrder;
@@ -67,6 +71,7 @@ export class ConversionContext {
       config: this.config,
       budget: this.budget,
       degradations,
+      receipts: this.receipts,
       definitions: this.definitions,
       footnotes: this.footnotes,
       footnoteOrder: this.footnoteOrder,

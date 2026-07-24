@@ -34,6 +34,7 @@ export type {
 
 export { StandardBudgetLedger } from "./budget/standard-budget-ledger.js";
 export { RecordingDegradationCollector } from "./budget/recording-degradation-collector.js";
+export { RecordingReceiptCollector } from "./budget/recording-receipt-collector.js";
 export { ConversionContext } from "./budget/conversion-context.js";
 export type { ResolvedConfig } from "./budget/conversion-context.js";
 
@@ -55,9 +56,10 @@ export {
   OperationError,
   OperationErrorCode,
   OperationShutdownError,
+  attachReceipts,
 } from "./errors.js";
 export type { OperationErrorOptions } from "./errors.js";
-export { SlackUploadSideEffectState } from "./types.js";
+export { ImageRendererOutput, RetrySafety, UploadPhase, UploadProcessing } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
 export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
 
@@ -69,13 +71,19 @@ export type {
   Degradation,
   DegradationDetails,
   DegradationCollector,
+  ReceiptCollector,
   BudgetClaim,
   BudgetLedger,
   BudgetSnapshot,
   ImageRenderer,
+  UrlImageRenderer,
+  BytesImageRenderer,
+  BothImageRenderer,
+  RendererImage,
   SlackUploader,
-  OperationControl,
-  SlackUploadSideEffect,
+  OperationOptions,
+  OperationContext,
+  UploadReceipt,
   RenderRequest,
   RenderedImage,
   StructuredRendererError,

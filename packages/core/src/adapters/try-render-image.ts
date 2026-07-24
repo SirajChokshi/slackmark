@@ -1,23 +1,56 @@
 import type { ImageBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import { ConfigurationError, OperationError } from "../errors.js";
+import {
+  IMAGE_URL_MAX_CHARS,
+  RENDERED_IMAGE_FILENAME_MAX_CHARS,
+  RENDERED_IMAGE_MAX_BYTES,
+  SLACK_FILE_ID_MAX_CHARS,
+} from "../constants.js";
+import { ConfigurationError, OperationError, attachReceipts } from "../errors.js";
+import { throwIfOperationEnded } from "../converter/operation-scope.js";
 import { SlackUploadError } from "../slack/slack-upload-error.js";
-import type {
-  Degradation,
-  ImageRenderer,
-  RenderRequest,
-  SlackUploader,
-  StructuredRendererError,
+import {
+  RetrySafety,
+  UploadPhase,
+  UploadProcessing,
+  type BytesImage,
+  type Degradation,
+  type ImageRenderer,
+  type RenderRequest,
+  type SlackUploader,
+  type StructuredRendererError,
+  type UploadReceipt,
 } from "../types.js";
 
 import { clampImageText } from "./inline.js";
 
 const SAFE_METADATA_RE = /^[a-z0-9][a-z0-9._-]*$/u;
+const SAFE_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+const SLACK_FILE_ID_RE = /^[A-Z][A-Z0-9]{1,254}$/u;
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10] as const;
+const GIF87A_SIGNATURE = [71, 73, 70, 56, 55, 97] as const;
+const GIF89A_SIGNATURE = [71, 73, 70, 56, 57, 97] as const;
+
+type ValidRenderResult =
+  | {
+      readonly kind: "url";
+      readonly imageUrl: string;
+      readonly altText: string | undefined;
+    }
+  | {
+      readonly kind: "bytes";
+      readonly image: BytesImage;
+      readonly altText: string | undefined;
+    };
+
+type RenderInspection =
+  | { readonly kind: "decline" }
+  | { readonly kind: "valid"; readonly result: ValidRenderResult }
+  | { readonly kind: "invalid"; readonly reason: string; readonly code: string };
 
 /**
  * Try configured renderers in order and turn the first successful result into
- * a Slack image block. Failures stay scoped to the current AST node.
+ * a Slack image block. Attempt failures are emitted only on terminal fallback.
  */
 export async function tryRenderImage(
   request: RenderRequest,
@@ -25,12 +58,15 @@ export async function tryRenderImage(
   ctx: ConversionContext,
 ): Promise<ImageBlock | undefined> {
   const pendingFailures: Degradation[] = [];
+  let missingUploaderRendererId: string | undefined;
+
   for (const renderer of ctx.config.renderers) {
+    throwIfOperationEnded(ctx.config.operation, "renderer_admission");
     let canRender: boolean;
     try {
       canRender = renderer.canRender(request);
     } catch (error) {
-      rethrowNonDegradationError(error);
+      rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_capability_failed",
         stage: "capability",
@@ -42,10 +78,7 @@ export async function tryRenderImage(
           nodeType,
           "image.canRender",
           "Renderer capability check failed",
-          metadata.code,
-          metadata.stage,
-          metadata.retryable,
-          metadata.rendererId,
+          metadata,
         ),
       );
       continue;
@@ -54,135 +87,85 @@ export async function tryRenderImage(
       continue;
     }
 
-    let result: Awaited<ReturnType<ImageRenderer["render"]>>;
+    let rawResult: unknown;
     try {
-      result = await renderer.render(request, ctx.config.control);
+      rawResult = await renderer.render(request, ctx.config.operation);
     } catch (error) {
-      rethrowNonDegradationError(error);
+      rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_failed",
         stage: "render",
         retryable: true,
       });
       pendingFailures.push(
-        createFailure(
-          ctx,
-          nodeType,
-          "image.render",
-          "Renderer failed",
-          metadata.code,
-          metadata.stage,
-          metadata.retryable,
-          metadata.rendererId,
-        ),
+        createFailure(ctx, nodeType, "image.render", "Renderer failed", metadata),
       );
       continue;
     }
-    if (result === null) {
+    throwIfOperationEnded(ctx.config.operation, "render");
+
+    const inspection = inspectRenderResult(rawResult, renderer.output);
+    if (inspection.kind === "decline") {
+      continue;
+    }
+    if (inspection.kind === "invalid") {
+      pendingFailures.push(
+        createFailure(ctx, nodeType, "image.render", inspection.reason, {
+          code: inspection.code,
+          stage: "validation",
+          retryable: false,
+          rendererId: renderer.id,
+        }),
+      );
       continue;
     }
 
-    if (isUrlRenderResult(result)) {
-      if (!isValidSlackRendererImageUrl(result.imageUrl)) {
-        const reason =
-          result.imageUrl.length > IMAGE_URL_MAX_CHARS
-            ? "Renderer URL exceeds 3000 chars"
-            : "Renderer URL must be an absolute http or https URL";
+    const result = inspection.result;
+    if (result.kind === "url") {
+      const urlError = validateRendererUrl(result.imageUrl);
+      if (urlError !== undefined) {
         pendingFailures.push(
-          createFailure(
-            ctx,
-            nodeType,
-            "image.url",
-            reason,
-            "invalid_renderer_url",
-            "validation",
-            false,
-            renderer.id,
-          ),
+          createFailure(ctx, nodeType, "image.url", urlError, {
+            code: "invalid_renderer_url",
+            stage: "validation",
+            retryable: false,
+            rendererId: renderer.id,
+          }),
         );
         continue;
       }
       return {
         type: "image",
         image_url: result.imageUrl,
-        alt_text: clampImageText(result.altText, ctx, "alt_text"),
+        alt_text: clampImageText(result.altText ?? request.altText, ctx, "alt_text"),
       };
     }
-    if (!isBytesRenderResult(result)) {
-      pendingFailures.push(
-        createFailure(
-          ctx,
-          nodeType,
-          "image.render",
-          "Renderer returned invalid image output",
-          "invalid_renderer_output",
-          "validation",
-          false,
-          renderer.id,
-        ),
-      );
-      continue;
-    }
 
-    const uploader: SlackUploader | undefined = ctx.config.uploader;
+    const uploader = ctx.config.uploader;
     if (uploader === undefined) {
-      pendingFailures.push(
-        createFailure(
-          ctx,
-          nodeType,
-          "image.bytes",
-          "Renderer returned bytes but no uploader is configured",
-          "bytes_uploader_missing",
-          "upload",
-          false,
-          renderer.id,
-        ),
-      );
+      missingUploaderRendererId ??= renderer.id;
       continue;
     }
 
-    let uploaded: Awaited<ReturnType<SlackUploader["upload"]>>;
-    try {
-      uploaded = await uploader.upload(result, ctx.config.control);
-    } catch (error) {
-      rethrowNonDegradationError(error);
-      pendingFailures.push(
-        createFailure(
-          ctx,
-          nodeType,
-          "image.bytes",
-          "Slack upload failed",
-          error instanceof SlackUploadError
-            ? (error.code ?? "slack_upload_failed")
-            : "upload_failed",
-          error instanceof SlackUploadError ? error.stage : "upload",
-          error instanceof SlackUploadError ? error.retryable : true,
-          renderer.id,
-          error instanceof SlackUploadError ? error.sideEffect : undefined,
-        ),
-      );
-      continue;
+    const upload = await uploadImage(uploader, result.image, renderer, nodeType, ctx);
+    if (upload.ok) {
+      return {
+        type: "image",
+        alt_text: clampImageText(result.altText ?? request.altText, ctx, "alt_text"),
+        slack_file: { id: upload.fileId },
+      };
     }
-    if (uploaded.fileId.trim().length === 0) {
-      pendingFailures.push(
-        createFailure(
-          ctx,
-          nodeType,
-          "image.bytes",
-          "Uploader returned an invalid file ID",
-          "invalid_upload_result",
-          "validation",
-          false,
-          renderer.id,
-        ),
-      );
-      continue;
-    }
-    return {
-      type: "image",
-      alt_text: clampImageText(result.altText, ctx, "alt_text"),
-      slack_file: { id: uploaded.fileId },
-    };
+    pendingFailures.push(upload.failure);
+  }
+
+  if (missingUploaderRendererId !== undefined) {
+    throw new ConfigurationError(
+      `Renderer "${missingUploaderRendererId}" returned bytes but no uploader was configured`,
+      {
+        code: "bytes_uploader_missing",
+        stage: "upload",
+      },
+    );
   }
   for (const failure of pendingFailures) {
     ctx.degradations.add(failure);
@@ -190,16 +173,325 @@ export async function tryRenderImage(
   return undefined;
 }
 
+async function uploadImage(
+  uploader: SlackUploader,
+  image: BytesImage,
+  renderer: ImageRenderer,
+  nodeType: string,
+  ctx: ConversionContext,
+): Promise<
+  | { readonly ok: true; readonly fileId: string }
+  | { readonly ok: false; readonly failure: Degradation }
+> {
+  let rawUpload: unknown;
+  try {
+    rawUpload = await uploader.upload(image, ctx.config.operation);
+  } catch (error) {
+    const receipt = receiptFromUploadError(error, renderer.id, image.filename);
+    ctx.receipts.add(receipt);
+    rethrowNonDegradationError(error, ctx);
+    return {
+      ok: false,
+      failure: createFailure(ctx, nodeType, "image.bytes", "Image upload failed", {
+        code:
+          error instanceof SlackUploadError
+            ? (error.code ?? "slack_upload_failed")
+            : "upload_failed",
+        stage: error instanceof SlackUploadError ? error.stage : "upload",
+        retryable: error instanceof SlackUploadError ? error.retryable : true,
+        rendererId: renderer.id,
+      }),
+    };
+  }
+  throwIfOperationEnded(ctx.config.operation, "upload");
+
+  const upload = inspectUploadResult(rawUpload, renderer.id, image.filename);
+  ctx.receipts.add(upload.receipt);
+  if (!upload.valid) {
+    return {
+      ok: false,
+      failure: createFailure(ctx, nodeType, "image.bytes", "Uploader returned an invalid result", {
+        code: "invalid_upload_result",
+        stage: "validation",
+        retryable: false,
+        rendererId: renderer.id,
+      }),
+    };
+  }
+  return { ok: true, fileId: upload.fileId };
+}
+
+function inspectRenderResult(
+  value: unknown,
+  declaredOutput: ImageRenderer["output"],
+): RenderInspection {
+  if (value === null) {
+    return { kind: "decline" };
+  }
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+    return invalidRenderResult("Renderer returned a non-object result");
+  }
+  try {
+    const kind = Reflect.get(value, "kind");
+    if (kind !== "url" && kind !== "bytes") {
+      return invalidRenderResult("Renderer returned an unknown image kind");
+    }
+    if (
+      (declaredOutput === "url" && kind !== "url") ||
+      (declaredOutput === "bytes" && kind !== "bytes")
+    ) {
+      return {
+        kind: "invalid",
+        reason: "Renderer result does not match its declared output",
+        code: "renderer_output_mismatch",
+      };
+    }
+    const altText = Reflect.get(value, "altText");
+    if (altText !== undefined && typeof altText !== "string") {
+      return invalidRenderResult("Renderer altText override must be a string");
+    }
+    if (kind === "url") {
+      const imageUrl = Reflect.get(value, "imageUrl");
+      return typeof imageUrl === "string"
+        ? { kind: "valid", result: { kind, imageUrl, altText } }
+        : invalidRenderResult("Renderer URL result is missing imageUrl");
+    }
+    const data = Reflect.get(value, "data");
+    const mimeType = Reflect.get(value, "mimeType");
+    const filename = Reflect.get(value, "filename");
+    if (
+      !(data instanceof Uint8Array) ||
+      (mimeType !== "image/png" && mimeType !== "image/jpeg" && mimeType !== "image/gif") ||
+      typeof filename !== "string"
+    ) {
+      return invalidRenderResult("Renderer byte result is malformed");
+    }
+    const byteError = validateBytes(data, mimeType, filename);
+    if (byteError !== undefined) {
+      return invalidRenderResult(byteError);
+    }
+    return {
+      kind: "valid",
+      result: {
+        kind,
+        image: { kind, data, mimeType, filename },
+        altText,
+      },
+    };
+  } catch {
+    return invalidRenderResult("Renderer result properties could not be read");
+  }
+}
+
+function invalidRenderResult(reason: string): RenderInspection {
+  return { kind: "invalid", reason, code: "invalid_renderer_output" };
+}
+
+function validateRendererUrl(imageUrl: string): string | undefined {
+  if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
+    return "Renderer URL is empty or exceeds Slack's 3000-character limit";
+  }
+  try {
+    const url = new URL(imageUrl);
+    if (url.protocol !== "https:") {
+      return "Renderer URL must use HTTPS";
+    }
+    if (url.username.length > 0 || url.password.length > 0) {
+      return "Renderer URL must not contain credentials";
+    }
+    return undefined;
+  } catch {
+    return "Renderer URL must be absolute";
+  }
+}
+
+function validateBytes(
+  data: Uint8Array,
+  mimeType: BytesImage["mimeType"],
+  filename: string,
+): string | undefined {
+  if (data.byteLength === 0 || data.byteLength > RENDERED_IMAGE_MAX_BYTES) {
+    return "Renderer bytes must be nonempty and at most 10 MiB";
+  }
+  if (
+    filename.length === 0 ||
+    filename.length > RENDERED_IMAGE_FILENAME_MAX_CHARS ||
+    filename !== filename.trim() ||
+    !SAFE_FILENAME_RE.test(filename) ||
+    filename.includes("..")
+  ) {
+    return "Renderer filename is unsafe";
+  }
+  switch (mimeType) {
+    case "image/png":
+      return hasSignature(data, PNG_SIGNATURE) ? undefined : "PNG signature does not match MIME";
+    case "image/jpeg":
+      return data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+        ? undefined
+        : "JPEG signature does not match MIME";
+    case "image/gif":
+      return hasSignature(data, GIF87A_SIGNATURE) || hasSignature(data, GIF89A_SIGNATURE)
+        ? undefined
+        : "GIF signature does not match MIME";
+  }
+  return "Renderer MIME type is unsupported";
+}
+
+function hasSignature(data: Uint8Array, signature: ReadonlyArray<number>): boolean {
+  if (data.byteLength < signature.length) {
+    return false;
+  }
+  return signature.every((byte, index) => data[index] === byte);
+}
+
+function inspectUploadResult(
+  value: unknown,
+  rendererId: string,
+  filename: string,
+):
+  | {
+      readonly valid: true;
+      readonly fileId: string;
+      readonly receipt: UploadReceipt;
+    }
+  | { readonly valid: false; readonly receipt: UploadReceipt } {
+  try {
+    if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+      return { valid: false, receipt: unknownReceipt(rendererId, filename) };
+    }
+    const rawFileId = Reflect.get(value, "fileId");
+    const rawReceipt = Reflect.get(value, "receipt");
+    const fileId = normalizeFileId(rawFileId);
+    const receipt = normalizeReceipt(rawReceipt, rendererId, filename);
+    if (fileId === undefined || receipt === undefined) {
+      return {
+        valid: false,
+        receipt: receipt ?? unknownReceipt(rendererId, filename),
+      };
+    }
+    return { valid: true, fileId, receipt };
+  } catch {
+    return { valid: false, receipt: unknownReceipt(rendererId, filename) };
+  }
+}
+
+function normalizeFileId(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const normalized = value.trim();
+  return normalized.length <= SLACK_FILE_ID_MAX_CHARS && SLACK_FILE_ID_RE.test(normalized)
+    ? normalized
+    : undefined;
+}
+
+function normalizeReceipt(
+  value: unknown,
+  rendererId: string,
+  filename: string,
+): UploadReceipt | undefined {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+    return undefined;
+  }
+  try {
+    const kind = Reflect.get(value, "kind");
+    const provider = Reflect.get(value, "provider");
+    const phase = Reflect.get(value, "phase");
+    const fileIdValue = Reflect.get(value, "fileId");
+    const shared = Reflect.get(value, "shared");
+    const processing = Reflect.get(value, "processing");
+    const status = Reflect.get(value, "status");
+    const retryAfterMs = Reflect.get(value, "retryAfterMs");
+    const providerCode = Reflect.get(value, "providerCode");
+    const retrySafety = Reflect.get(value, "retrySafety");
+    const fileId = fileIdValue === undefined ? undefined : normalizeFileId(fileIdValue);
+    if (
+      kind !== "upload" ||
+      !isSafeMetadataToken(provider) ||
+      !isUploadPhase(phase) ||
+      (fileIdValue !== undefined && fileId === undefined) ||
+      typeof shared !== "boolean" ||
+      !isUploadProcessing(processing) ||
+      (status !== undefined && (!Number.isInteger(status) || status < 0)) ||
+      (retryAfterMs !== undefined && (!Number.isFinite(retryAfterMs) || retryAfterMs < 0)) ||
+      (providerCode !== undefined && !isSafeMetadataToken(providerCode)) ||
+      !isRetrySafety(retrySafety)
+    ) {
+      return undefined;
+    }
+    return Object.freeze({
+      kind,
+      provider,
+      rendererId,
+      filename,
+      phase,
+      fileId,
+      shared,
+      processing,
+      status,
+      retryAfterMs,
+      providerCode,
+      retrySafety,
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+function receiptFromUploadError(
+  error: unknown,
+  rendererId: string,
+  filename: string,
+): UploadReceipt {
+  if (error instanceof SlackUploadError) {
+    return (
+      normalizeReceipt(error.receipt, rendererId, filename) ?? unknownReceipt(rendererId, filename)
+    );
+  }
+  try {
+    const receipts = Reflect.get(error as object, "receipts");
+    if (Array.isArray(receipts)) {
+      for (const receipt of receipts) {
+        const normalized = normalizeReceipt(receipt, rendererId, filename);
+        if (normalized !== undefined) {
+          return normalized;
+        }
+      }
+    }
+  } catch {
+    // Unknown uploader errors receive a conservative receipt below.
+  }
+  return unknownReceipt(rendererId, filename);
+}
+
+function unknownReceipt(rendererId: string, filename: string): UploadReceipt {
+  return Object.freeze({
+    kind: "upload",
+    provider: "unknown",
+    rendererId,
+    filename,
+    phase: UploadPhase.Unknown,
+    fileId: undefined,
+    shared: false,
+    processing: UploadProcessing.Unverified,
+    status: undefined,
+    retryAfterMs: undefined,
+    providerCode: undefined,
+    retrySafety: RetrySafety.MayDuplicate,
+  });
+}
+
 function createFailure(
   ctx: ConversionContext,
   nodeType: string,
   from: string,
   reason: string,
-  code: string,
-  stage: string,
-  retryable: boolean,
-  rendererId: string,
-  sideEffect?: NonNullable<Degradation["details"]>["sideEffect"],
+  metadata: {
+    readonly code: string;
+    readonly stage: string;
+    readonly retryable: boolean;
+    readonly rendererId: string;
+  },
 ): Degradation {
   return {
     nodeType,
@@ -207,31 +499,13 @@ function createFailure(
     to: "skip",
     reason,
     path: ctx.path,
-    details: {
-      code,
-      stage,
-      retryable,
-      rendererId,
-      sideEffect,
-    },
+    details: metadata,
   };
 }
 
-function isValidSlackRendererImageUrl(imageUrl: string): boolean {
-  if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
-    return false;
-  }
-  try {
-    const url = new URL(imageUrl);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function rethrowNonDegradationError(error: unknown): void {
+function rethrowNonDegradationError(error: unknown, ctx: ConversionContext): void {
   if (error instanceof ConfigurationError || error instanceof OperationError) {
-    throw error;
+    throw attachReceipts(error, ctx.receipts.all());
   }
 }
 
@@ -260,16 +534,20 @@ function isStructuredRendererError(error: unknown): error is StructuredRendererE
   if (typeof error !== "object" || error === null) {
     return false;
   }
-  const code = "code" in error ? error.code : undefined;
-  const stage = "stage" in error ? error.stage : undefined;
-  const retryable = "retryable" in error ? error.retryable : undefined;
-  const rendererId = "rendererId" in error ? error.rendererId : undefined;
-  return (
-    isSafeMetadataToken(code) &&
-    isSafeMetadataToken(stage) &&
-    typeof retryable === "boolean" &&
-    (rendererId === undefined || isSafeMetadataToken(rendererId))
-  );
+  try {
+    const code = Reflect.get(error, "code");
+    const stage = Reflect.get(error, "stage");
+    const retryable = Reflect.get(error, "retryable");
+    const rendererId = Reflect.get(error, "rendererId");
+    return (
+      isSafeMetadataToken(code) &&
+      isSafeMetadataToken(stage) &&
+      typeof retryable === "boolean" &&
+      (rendererId === undefined || isSafeMetadataToken(rendererId))
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isSafeMetadataToken(value: unknown): value is string {
@@ -281,47 +559,28 @@ function isSafeMetadataToken(value: unknown): value is string {
   );
 }
 
-function isUrlRenderResult(
-  value: unknown,
-): value is { readonly kind: "url"; readonly imageUrl: string; readonly altText: string } {
+function isUploadPhase(value: unknown): value is UploadReceipt["phase"] {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    "kind" in value &&
-    value.kind === "url" &&
-    "imageUrl" in value &&
-    typeof value.imageUrl === "string" &&
-    "altText" in value &&
-    typeof value.altText === "string"
+    value === UploadPhase.Requested ||
+    value === UploadPhase.Allocated ||
+    value === UploadPhase.Uploaded ||
+    value === UploadPhase.Completed ||
+    value === UploadPhase.Shared ||
+    value === UploadPhase.Unknown
   );
 }
 
-function isBytesRenderResult(value: unknown): value is {
-  readonly kind: "bytes";
-  readonly data: Uint8Array;
-  readonly mimeType: "image/png" | "image/jpeg" | "image/gif";
-  readonly filename: string;
-  readonly altText: string;
-} {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("kind" in value) ||
-    value.kind !== "bytes" ||
-    !("data" in value) ||
-    !(value.data instanceof Uint8Array) ||
-    !("filename" in value) ||
-    typeof value.filename !== "string" ||
-    value.filename.trim().length === 0 ||
-    !("altText" in value) ||
-    typeof value.altText !== "string" ||
-    !("mimeType" in value)
-  ) {
-    return false;
-  }
+function isUploadProcessing(value: unknown): value is UploadReceipt["processing"] {
   return (
-    value.mimeType === "image/png" ||
-    value.mimeType === "image/jpeg" ||
-    value.mimeType === "image/gif"
+    value === UploadProcessing.NotRequested ||
+    value === UploadProcessing.Pending ||
+    value === UploadProcessing.Verified ||
+    value === UploadProcessing.Unverified
+  );
+}
+
+function isRetrySafety(value: unknown): value is UploadReceipt["retrySafety"] {
+  return (
+    value === RetrySafety.Never || value === RetrySafety.Safe || value === RetrySafety.MayDuplicate
   );
 }

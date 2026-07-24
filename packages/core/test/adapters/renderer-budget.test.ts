@@ -7,6 +7,7 @@ import type { NodeAdapter } from "../../src/adapters/node-adapter.js";
 import type { Block } from "../../src/blocks/types.js";
 import { ConversionContext } from "../../src/budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../../src/budget/recording-degradation-collector.js";
+import { RecordingReceiptCollector } from "../../src/budget/recording-receipt-collector.js";
 import { resolveConfig } from "../../src/converter/resolve-config.js";
 import { RemarkMarkdownParser } from "../../src/parsers/remark-markdown-parser.js";
 import { AdapterRegistry } from "../../src/registry/adapter-registry.js";
@@ -105,9 +106,11 @@ async function emitWithFirstClaimDenied(
         renderers: [renderer],
       },
       undefined,
+      { signal: undefined, deadlineMs: undefined },
     ),
     budget: new DenyFirstClaimBudgetLedger(),
     degradations,
+    receipts: new RecordingReceiptCollector(),
     definitions: new Map(),
     footnotes: new Map(),
     footnoteOrder: [],

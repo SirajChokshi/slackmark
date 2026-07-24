@@ -28,7 +28,6 @@ export interface DegradationDetails {
   readonly stage?: string | undefined;
   readonly retryable?: boolean | undefined;
   readonly rendererId?: string | undefined;
-  readonly sideEffect?: SlackUploadSideEffect | undefined;
 }
 
 /**
@@ -38,6 +37,7 @@ export interface ConversionResult {
   readonly blocks: ReadonlyArray<Block>;
   readonly text: string;
   readonly degradations: ReadonlyArray<Degradation>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
 /**
@@ -54,6 +54,7 @@ export interface ConversionMessage {
 export interface ConversionMessagesResult {
   readonly messages: ReadonlyArray<ConversionMessage>;
   readonly degradations: ReadonlyArray<Degradation>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
 export const OverflowMode = {
@@ -85,11 +86,13 @@ export type BytesImage = {
   readonly data: Uint8Array;
   readonly mimeType: "image/png" | "image/jpeg" | "image/gif";
   readonly filename: string;
+  readonly altText?: string | undefined;
 };
 
 export type UrlImage = {
   readonly kind: "url";
   readonly imageUrl: string;
+  readonly altText?: string | undefined;
 };
 
 export type RenderedImage = UrlImage | BytesImage;
@@ -117,51 +120,103 @@ export interface StructuredRendererError {
  * the buffered failures before text fallback. URL output must be an absolute
  * `http:` or `https:` URL within Slack's image URL limit.
  */
-export interface ImageRenderer {
+export const ImageRendererOutput = {
+  Url: "url",
+  Bytes: "bytes",
+  Both: "both",
+} as const;
+
+export type ImageRendererOutput = (typeof ImageRendererOutput)[keyof typeof ImageRendererOutput];
+
+export type RendererImage<TOutput extends ImageRendererOutput> = TOutput extends "url"
+  ? UrlImage
+  : TOutput extends "bytes"
+    ? BytesImage
+    : RenderedImage;
+
+export interface ImageRenderer<TOutput extends ImageRendererOutput = ImageRendererOutput> {
   /** Stable machine-readable renderer identity. */
   readonly id: string;
+  /** Declared output contract, enforced against every non-null result. */
+  readonly output: TOutput;
   /** Whether this renderer accepts the normalized language and request. */
   canRender(req: RenderRequest): boolean;
   /** Produce an image or return `null` to let the next renderer try. */
-  render(
-    req: RenderRequest,
-    control: OperationControl,
-  ): Promise<(RenderedImage & { readonly altText: string }) | null>;
+  render(req: RenderRequest, context: OperationContext): Promise<RendererImage<TOutput> | null>;
+}
+
+export type UrlImageRenderer = ImageRenderer<"url">;
+export type BytesImageRenderer = ImageRenderer<"bytes">;
+export type BothImageRenderer = ImageRenderer<"both">;
+
+/**
+ * Ergonomic high-level operation bounds.
+ */
+export interface OperationOptions {
+  readonly signal?: AbortSignal | undefined;
+  /** Relative milliseconds from call start. */
+  readonly timeoutMs?: number | undefined;
 }
 
 /**
- * Cancellation and absolute-deadline control passed to execution seams.
+ * Absolute context passed only to execution collaborators.
  */
-export interface OperationControl {
+export interface OperationContext {
   readonly signal: AbortSignal | undefined;
-  /** Absolute Unix deadline in milliseconds. */
   readonly deadlineMs: number | undefined;
 }
 
-export const SlackUploadSideEffectState = {
+export const UploadPhase = {
+  Requested: "requested",
   Allocated: "allocated",
   Uploaded: "uploaded",
   Completed: "completed",
   Shared: "shared",
+  Unknown: "unknown",
 } as const;
 
-export type SlackUploadSideEffectState =
-  (typeof SlackUploadSideEffectState)[keyof typeof SlackUploadSideEffectState];
+export type UploadPhase = (typeof UploadPhase)[keyof typeof UploadPhase];
 
-/**
- * Furthest irreversible Slack upload stage reached before a failure.
- */
-export interface SlackUploadSideEffect {
-  readonly state: SlackUploadSideEffectState;
-  readonly fileId: string;
-  readonly retryMayDuplicate: boolean;
+export const UploadProcessing = {
+  NotRequested: "not-requested",
+  Pending: "pending",
+  Verified: "verified",
+  Unverified: "unverified",
+} as const;
+
+export type UploadProcessing = (typeof UploadProcessing)[keyof typeof UploadProcessing];
+
+export const RetrySafety = {
+  Never: "never",
+  Safe: "safe",
+  MayDuplicate: "may-duplicate",
+} as const;
+
+export type RetrySafety = (typeof RetrySafety)[keyof typeof RetrySafety];
+
+export interface UploadReceipt {
+  readonly kind: "upload";
+  readonly provider: string;
+  readonly rendererId?: string | undefined;
+  readonly filename?: string | undefined;
+  readonly phase: UploadPhase;
+  readonly fileId?: string | undefined;
+  readonly shared: boolean;
+  readonly processing: UploadProcessing;
+  readonly status?: number | undefined;
+  readonly retryAfterMs?: number | undefined;
+  readonly providerCode?: string | undefined;
+  readonly retrySafety: RetrySafety;
 }
 
 /**
  * Uploads bytes-producing renderer output to Slack files API.
  */
 export interface SlackUploader {
-  upload(img: BytesImage, control: OperationControl): Promise<{ readonly fileId: string }>;
+  upload(
+    img: BytesImage,
+    context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }>;
 }
 
 /**
@@ -190,7 +245,8 @@ export interface ConvertOptions {
   readonly enableMath?: boolean | undefined;
   readonly enableFrontmatter?: boolean | undefined;
   readonly mentionResolvers?: MentionResolvers | undefined;
-  readonly control?: OperationControl | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly timeoutMs?: number | undefined;
 }
 
 /**
@@ -199,6 +255,11 @@ export interface ConvertOptions {
 export interface DegradationCollector {
   add(d: Degradation): void;
   all(): ReadonlyArray<Degradation>;
+}
+
+export interface ReceiptCollector {
+  add(receipt: UploadReceipt): void;
+  all(): ReadonlyArray<UploadReceipt>;
 }
 
 /**

@@ -51,9 +51,11 @@ declare class TextDecoder {
 
 interface URL {
   readonly origin: string;
+  readonly password: string;
   readonly pathname: string;
   readonly protocol: string;
   readonly searchParams: URLSearchParams;
+  readonly username: string;
 }
 
 interface URLSearchParams {

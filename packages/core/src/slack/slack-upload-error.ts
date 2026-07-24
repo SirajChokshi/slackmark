@@ -1,4 +1,4 @@
-import type { SlackUploadSideEffect } from "../types.js";
+import { RetrySafety, UploadPhase, UploadProcessing, type UploadReceipt } from "../types.js";
 
 export const SlackUploadStage = {
   GetUploadUrl: "get-upload-url",
@@ -16,7 +16,7 @@ export interface SlackUploadErrorDetails {
   readonly code?: string | undefined;
   readonly retryable?: boolean | undefined;
   readonly retryAfterMs?: number | undefined;
-  readonly sideEffect?: SlackUploadSideEffect | undefined;
+  readonly receipt?: UploadReceipt | undefined;
   readonly cause?: unknown;
 }
 
@@ -30,7 +30,8 @@ export class SlackUploadError extends Error {
   readonly code: string | undefined;
   readonly retryable: boolean;
   readonly retryAfterMs: number | undefined;
-  readonly sideEffect: SlackUploadSideEffect | undefined;
+  readonly receipt: UploadReceipt;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 
   constructor(message: string, details: SlackUploadErrorDetails) {
     super(message, details.cause !== undefined ? { cause: details.cause } : undefined);
@@ -40,7 +41,23 @@ export class SlackUploadError extends Error {
     this.code = details.code;
     this.retryable = details.retryable ?? isRetryable(details.status, details.code);
     this.retryAfterMs = details.retryAfterMs;
-    this.sideEffect = details.sideEffect;
+    this.receipt = Object.freeze(
+      details.receipt ?? {
+        kind: "upload",
+        provider: "slack",
+        phase: UploadPhase.Requested,
+        fileId: undefined,
+        shared: false,
+        processing: UploadProcessing.NotRequested,
+        status: details.status,
+        retryAfterMs: details.retryAfterMs,
+        providerCode: details.code,
+        retrySafety: isRetryable(details.status, details.code)
+          ? RetrySafety.Safe
+          : RetrySafety.Never,
+      },
+    );
+    this.receipts = Object.freeze([this.receipt]);
   }
 }
 
