@@ -90,7 +90,7 @@ describe("fuzz invariants", () => {
 
 class ThrowingRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "both";
+  readonly output: "url";
 
   constructor() {
     this.id = "throwing";
