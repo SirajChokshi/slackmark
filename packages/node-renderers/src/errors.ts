@@ -1,20 +1,17 @@
-import type { StructuredRendererError } from "slackmark";
+import { OperationError, type StructuredRendererError } from "slackmark";
 
 export const NodeRenderErrorCode = {
-  Aborted: "aborted",
   AssetMissing: "asset_missing",
   BrowserBinaryMissing: "browser_binary_missing",
   BrowserFailed: "browser_failed",
   CleanupFailed: "cleanup_failed",
   CloseFailed: "close_failed",
   ContextFailed: "context_failed",
-  Closed: "closed",
   DimensionLimit: "dimension_limit",
   OutputLimit: "output_limit",
   QueueFull: "queue_full",
   RenderFailed: "render_failed",
   SourceLimit: "source_limit",
-  Timeout: "timeout",
 } as const;
 
 export type NodeRenderErrorCode = (typeof NodeRenderErrorCode)[keyof typeof NodeRenderErrorCode];
@@ -58,8 +55,8 @@ export function normalizeNodeRenderError(
   message: string,
   stage = "render",
   retryable = false,
-): NodeRenderError {
-  return error instanceof NodeRenderError
+): NodeRenderError | OperationError {
+  return error instanceof NodeRenderError || error instanceof OperationError
     ? error
     : new NodeRenderError(code, message, { stage, retryable, cause: error });
 }

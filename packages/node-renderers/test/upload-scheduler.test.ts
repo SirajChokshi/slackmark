@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { BytesImage, OperationContext, SlackUploader } from "slackmark";
+import type { BytesImage, OperationControl, SlackUploader } from "slackmark";
 
 import { UploadScheduler } from "../src/upload-scheduler.js";
+
+const CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
 
 describe("UploadScheduler", () => {
   it("bounds active and pending uploads and aborts queued work", async () => {
@@ -10,21 +12,25 @@ describe("UploadScheduler", () => {
     const scheduler = new UploadScheduler({ concurrency: 1, maxQueueSize: 1 });
     const queuedController = new AbortController();
 
-    const first = scheduler.schedule(uploader, image("first.png"), {});
+    const first = scheduler.schedule(uploader, image("first.png"), CONTROL);
     await uploader.started;
     const queued = scheduler.schedule(uploader, image("queued.png"), {
       signal: queuedController.signal,
+      deadlineMs: undefined,
     });
-    await expect(scheduler.schedule(uploader, image("overflow.png"), {})).rejects.toMatchObject({
+    await expect(
+      scheduler.schedule(uploader, image("overflow.png"), CONTROL),
+    ).rejects.toMatchObject({
       code: "upload_queue_full",
       retryable: true,
     });
 
     queuedController.abort();
-    await expect(queued).rejects.toMatchObject({ code: "aborted" });
+    await expect(queued).rejects.toMatchObject({ code: "operation_aborted" });
     uploader.release();
     await expect(first).resolves.toMatchObject({ fileId: "F1" });
     expect(uploader.calls).toBe(1);
+    await scheduler.close(CONTROL);
   });
 
   it("releases an active slot when a custom uploader ignores cancellation", async () => {
@@ -32,13 +38,31 @@ describe("UploadScheduler", () => {
     const controller = new AbortController();
     const hung = scheduler.schedule(new NeverUploader(), image("hung.png"), {
       signal: controller.signal,
+      deadlineMs: undefined,
     });
     controller.abort();
 
-    await expect(hung).rejects.toMatchObject({ code: "aborted" });
+    await expect(hung).rejects.toMatchObject({ code: "operation_aborted" });
     await expect(
-      scheduler.schedule(new ImmediateUploader(), image("next.png"), {}),
+      scheduler.schedule(new ImmediateUploader(), image("next.png"), CONTROL),
     ).resolves.toMatchObject({ fileId: "F_NEXT" });
+    await scheduler.close(CONTROL);
+  });
+
+  it("rejects active, queued, and future uploads with typed shutdown", async () => {
+    const uploader = new BlockingUploader();
+    const scheduler = new UploadScheduler({ concurrency: 1, maxQueueSize: 1 });
+    const active = scheduler.schedule(uploader, image("active.png"), CONTROL);
+    await uploader.started;
+    const queued = scheduler.schedule(uploader, image("queued.png"), CONTROL);
+    const close = scheduler.close(CONTROL);
+
+    await expect(active).rejects.toMatchObject({ code: "operation_shutdown" });
+    await expect(queued).rejects.toMatchObject({ code: "operation_shutdown" });
+    await expect(close).resolves.toBeUndefined();
+    await expect(
+      scheduler.schedule(new ImmediateUploader(), image("late.png"), CONTROL),
+    ).rejects.toMatchObject({ code: "operation_shutdown" });
   });
 });
 
@@ -61,7 +85,7 @@ class BlockingUploader implements SlackUploader {
 
   async upload(
     _image: BytesImage,
-    _context?: OperationContext,
+    _control: OperationControl,
   ): Promise<{ readonly fileId: string }> {
     this.calls += 1;
     this.signalStarted();
@@ -75,13 +99,13 @@ class BlockingUploader implements SlackUploader {
 }
 
 class NeverUploader implements SlackUploader {
-  upload(_image: BytesImage, _context?: OperationContext): Promise<{ readonly fileId: string }> {
+  upload(_image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
     return new Promise<{ readonly fileId: string }>(() => {});
   }
 }
 
 class ImmediateUploader implements SlackUploader {
-  upload(_image: BytesImage, _context?: OperationContext): Promise<{ readonly fileId: string }> {
+  upload(_image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
     return Promise.resolve({ fileId: "F_NEXT" });
   }
 }

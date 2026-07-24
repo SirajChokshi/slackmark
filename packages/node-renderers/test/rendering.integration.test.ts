@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import {
-  ConfigurationError,
   createConverter,
   type BytesImage,
+  type OperationControl,
   type SlackUploader,
   validateBlocks,
 } from "slackmark";
@@ -23,7 +23,6 @@ import {
   type BrowserHandle,
   type BrowserLauncher,
   type KatexAssetLoader,
-  type PuppeteerOperationContext,
 } from "../src/puppeteer.js";
 import type { LaunchOptions, Page } from "puppeteer";
 
@@ -32,16 +31,19 @@ const CI_LAUNCH_OPTIONS = {
   // Production defaults remain sandboxed; this exception is test-runner only.
   args: ["--no-sandbox", "--disable-setuid-sandbox"],
 };
+const CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
 
 it("warms the high-level converter without Slack credentials", async () => {
   const converter = createNodeConverter({
     rendering: { launchOptions: CI_LAUNCH_OPTIONS },
   });
   try {
-    await expect(converter.warmup()).resolves.toBeUndefined();
-    await expect(converter.convert("# warm")).resolves.toMatchObject({ text: "warm" });
+    await expect(converter.warmup(CONTROL)).resolves.toBeUndefined();
+    await expect(converter.convert("# warm", { control: CONTROL })).resolves.toMatchObject({
+      text: "warm",
+    });
   } finally {
-    await converter.close();
+    await converter.close(CONTROL);
   }
 }, 60_000);
 
@@ -51,7 +53,6 @@ it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress",
     launchOptions: CI_LAUNCH_OPTIONS,
     concurrency: 2,
     maxQueueSize: 4,
-    perRenderTimeoutMs: 30_000,
   });
   const server = createServer((_request, response) => {
     serverRequests += 1;
@@ -73,7 +74,7 @@ it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress",
       } catch {
         return "blocked";
       }
-    });
+    }, deadlineControl(30_000));
     expect(navigation).toBe("blocked");
     expect(serverRequests).toBe(0);
 
@@ -92,7 +93,8 @@ it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress",
       ],
       uploader,
     });
-    const result = await converter.convert(`# Rendered locally
+    const result = await converter.convert(
+      `# Rendered locally
 
 \`\`\`mermaid
 flowchart LR
@@ -101,7 +103,9 @@ flowchart LR
 
 $$
 \\int_0^1 x^2\\,dx = \\frac{1}{3}
-$$`);
+$$`,
+      { control: deadlineControl(30_000) },
+    );
 
     validateBlocks(result.blocks);
     expect(result.degradations).toEqual([]);
@@ -129,7 +133,7 @@ $$`);
     );
   } finally {
     await closeServer(server);
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
@@ -159,26 +163,32 @@ it("locks Mermaid security limits and blocks diagram-selected resources", async 
     ];
     for (const selectedUrl of selectedUrls) {
       await renderer
-        .render({
-          lang: "mermaid",
-          source: `flowchart LR\nA@{ img: "${selectedUrl}", label: "blocked" }`,
-          altText: "blocked resource",
-        })
+        .render(
+          {
+            lang: "mermaid",
+            source: `flowchart LR\nA@{ img: "${selectedUrl}", label: "blocked" }`,
+            altText: "blocked resource",
+          },
+          deadlineControl(30_000),
+        )
         .catch(() => undefined);
     }
     expect(serverRequests).toBe(0);
 
     await expect(
-      renderer.render({
-        lang: "mermaid",
-        source:
-          '%%{init: {"maxEdges": 9999, "securityLevel": "loose", "suppressErrorRendering": false}}%%\nflowchart LR\nA-->B\nB-->C\nC-->D',
-        altText: "too many edges",
-      }),
+      renderer.render(
+        {
+          lang: "mermaid",
+          source:
+            '%%{init: {"maxEdges": 9999, "securityLevel": "loose", "suppressErrorRendering": false}}%%\nflowchart LR\nA-->B\nB-->C\nC-->D',
+          altText: "too many edges",
+        },
+        deadlineControl(30_000),
+      ),
     ).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
   } finally {
     await closeServer(server);
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
@@ -200,11 +210,14 @@ it("does not forward hostile Mermaid source to process output", async () => {
   Object.defineProperty(process.stderr, "write", { configurable: true, value: capture });
   try {
     await renderer
-      .render({
-        lang: "mermaid",
-        source: "TOP_SECRET_CONSOLE_OUTPUT !!! invalid mermaid",
-        altText: "invalid",
-      })
+      .render(
+        {
+          lang: "mermaid",
+          source: "TOP_SECRET_CONSOLE_OUTPUT !!! invalid mermaid",
+          altText: "invalid",
+        },
+        deadlineControl(30_000),
+      )
       .catch(() => undefined);
   } finally {
     Object.defineProperty(process.stdout, "write", {
@@ -215,7 +228,7 @@ it("does not forward hostile Mermaid source to process output", async () => {
       configurable: true,
       value: stderrWrite,
     });
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
   expect(captured.join("")).not.toContain("TOP_SECRET_CONSOLE_OUTPUT");
 }, 60_000);
@@ -224,7 +237,6 @@ it("does not start a render callback after browser startup times out", async () 
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
     launchOptions: CI_LAUNCH_OPTIONS,
-    perRenderTimeoutMs: 1,
   });
   let callbackRan = false;
 
@@ -232,10 +244,10 @@ it("does not start a render callback after browser startup times out", async () 
     await expect(
       runtime.run(async () => {
         callbackRan = true;
-      }),
-    ).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+      }, deadlineControl(1)),
+    ).rejects.toMatchObject({ code: "operation_deadline_exceeded" });
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
   expect(callbackRan).toBe(false);
 }, 60_000);
@@ -250,11 +262,14 @@ it("bounds KaTeX parsing inside the runtime without exposing source", async () =
 
   try {
     const error = await captureError(
-      renderer.render({
-        lang: "math",
-        source: secretSource,
-        altText: "invalid math",
-      }),
+      renderer.render(
+        {
+          lang: "math",
+          source: secretSource,
+          altText: "invalid math",
+        },
+        deadlineControl(30_000),
+      ),
     );
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.RenderFailed,
@@ -262,11 +277,11 @@ it("bounds KaTeX parsing inside the runtime without exposing source", async () =
     });
     expect(String(error)).not.toContain(secretSource);
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
-it("surfaces missing KaTeX assets as configuration errors", async () => {
+it("surfaces missing KaTeX assets as runtime renderer errors", async () => {
   const runtime = integrationRuntime();
   const assetError = new NodeRenderError(
     NodeRenderErrorCode.AssetMissing,
@@ -284,23 +299,26 @@ it("surfaces missing KaTeX assets as configuration errors", async () => {
 
   try {
     const error = await captureError(
-      renderer.render({
-        lang: "math",
-        source: "x^2",
-        altText: "math",
-      }),
+      renderer.render(
+        {
+          lang: "math",
+          source: "x^2",
+          altText: "math",
+        },
+        deadlineControl(30_000),
+      ),
     );
-    expect(error).toBeInstanceOf(ConfigurationError);
+    expect(error).toBeInstanceOf(NodeRenderError);
     expect(error).toMatchObject({
-      message: "KaTeX browser assets are unavailable",
-      cause: assetError,
+      message: "Unable to load local KaTeX assets",
     });
+    expect(error).toBe(assetError);
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
-it("drains active work, rejects queued work, and closes its context", async () => {
+it("shuts down active and queued work and closes its context", async () => {
   const runtime = integrationRuntime({ concurrency: 1 });
   const activeStarted = deferred();
   const releaseActive = deferred();
@@ -311,27 +329,18 @@ it("drains active work, rejects queued work, and closes its context", async () =
     activeStarted.resolve();
     await releaseActive.promise;
     return "active complete";
-  });
+  }, CONTROL);
   await activeStarted.promise;
-  const queued = runtime.run(async () => "queued");
-  let closeSettled = false;
-  const closing = runtime.close();
-  void closing.then(() => {
-    closeSettled = true;
-    return undefined;
-  });
+  const queued = runtime.run(async () => "queued", CONTROL);
+  const closing = runtime.close(deadlineControl(5_000));
 
-  await expect(queued).rejects.toMatchObject({ code: NodeRenderErrorCode.Closed });
-  await Promise.resolve();
-  expect(closeSettled).toBe(false);
-  expect(activePage?.isClosed()).toBe(false);
-
-  releaseActive.resolve();
-  await expect(active).resolves.toBe("active complete");
+  await expect(queued).rejects.toMatchObject({ code: "operation_shutdown" });
+  await expect(active).rejects.toMatchObject({ code: "operation_shutdown" });
   await expect(closing).resolves.toBeUndefined();
+  releaseActive.resolve();
   expect(activePage?.isClosed()).toBe(true);
-  await expect(runtime.run(async () => "late")).rejects.toMatchObject({
-    code: NodeRenderErrorCode.Closed,
+  await expect(runtime.run(async () => "late", CONTROL)).rejects.toMatchObject({
+    code: "operation_shutdown",
   });
 }, 60_000);
 
@@ -348,50 +357,53 @@ it("never exceeds configured render concurrency", async () => {
           maxActive = Math.max(maxActive, active);
           await wait(25);
           active -= 1;
-        }),
+        }, deadlineControl(30_000)),
       ),
     );
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
   expect(maxActive).toBe(2);
 }, 60_000);
 
 it("closes a timed-out render page and recovers the slot", async () => {
-  const runtime = integrationRuntime({ concurrency: 1, perRenderTimeoutMs: 1_000 });
+  const runtime = integrationRuntime({ concurrency: 1 });
   let timedOutPage: Page | undefined;
 
   try {
-    await runtime.run(async () => "warm");
+    await runtime.run(async () => "warm", deadlineControl(30_000));
     await expect(
       runtime.run(async (context) => {
         timedOutPage = await context.newPage();
         await timedOutPage.waitForFunction(() => false, { timeout: 0 });
-      }),
-    ).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+      }, deadlineControl(1_000)),
+    ).rejects.toMatchObject({ code: "operation_deadline_exceeded" });
 
     await waitUntil(() => timedOutPage?.isClosed() === true);
-    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+    await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
+      "recovered",
+    );
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
 it("cancels a never-settling custom job and recovers the slot", async () => {
   const runtime = integrationRuntime({
     concurrency: 1,
-    perRenderTimeoutMs: 500,
-    cleanupTimeoutMs: 500,
   });
 
   try {
-    await expect(runtime.run(async () => new Promise<void>(() => {}))).rejects.toMatchObject({
-      code: NodeRenderErrorCode.Timeout,
+    await expect(
+      runtime.run(async () => new Promise<void>(() => {}), deadlineControl(500)),
+    ).rejects.toMatchObject({
+      code: "operation_deadline_exceeded",
     });
-    await wait(600);
-    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+    await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
+      "recovered",
+    );
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
@@ -399,7 +411,6 @@ it("forces the browser when context cleanup never settles", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
     launchOptions: CI_LAUNCH_OPTIONS,
-    cleanupTimeoutMs: 25,
   });
 
   await expect(
@@ -407,12 +418,12 @@ it("forces the browser when context cleanup never settles", async () => {
       Object.defineProperty(context, "close", {
         value: (): Promise<void> => new Promise<void>(() => {}),
       });
-    }),
+    }, deadlineControl(30_000)),
   ).rejects.toMatchObject({
     code: NodeRenderErrorCode.CleanupFailed,
     stage: "context_cleanup",
   });
-  await expect(runtime.close()).resolves.toBeUndefined();
+  await expect(runtime.close(CONTROL)).resolves.toBeUndefined();
 }, 60_000);
 
 it("closes the page and recovers after render work throws", async () => {
@@ -424,12 +435,14 @@ it("closes the page and recovers after render work throws", async () => {
       runtime.run(async (context) => {
         failedPage = await context.newPage();
         throw new Error("synthetic screenshot failure");
-      }),
+      }, deadlineControl(30_000)),
     ).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
     expect(failedPage?.isClosed()).toBe(true);
-    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+    await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
+      "recovered",
+    );
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
@@ -438,19 +451,20 @@ it("relaunches Chromium after the shared browser disconnects", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher,
     launchOptions: CI_LAUNCH_OPTIONS,
-    perRenderTimeoutMs: 10_000,
   });
 
   try {
     await runtime
       .run(async (context) => {
         await context.browser().close();
-      })
+      }, deadlineControl(30_000))
       .catch(() => undefined);
-    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+    await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
+      "recovered",
+    );
     expect(launcher.launches).toBe(2);
   } finally {
-    await runtime.close();
+    await runtime.close(CONTROL);
   }
 }, 60_000);
 
@@ -461,7 +475,7 @@ class RecordingUploader implements SlackUploader {
     this.uploads = [];
   }
 
-  upload(image: BytesImage): Promise<{ readonly fileId: string }> {
+  upload(image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
     this.uploads.push(image);
     return Promise.resolve({ fileId: `F_RENDER_${String(this.uploads.length)}` });
   }
@@ -492,26 +506,26 @@ class CountingBrowserLauncher implements BrowserLauncher {
     this.launches = 0;
   }
 
-  launch(options: LaunchOptions, operation: PuppeteerOperationContext): Promise<BrowserHandle> {
+  launch(options: LaunchOptions, control: OperationControl): Promise<BrowserHandle> {
     this.launches += 1;
-    return this.launcher.launch(options, operation);
+    return this.launcher.launch(options, control);
   }
 }
 
 function integrationRuntime(
   options: {
     readonly concurrency?: number;
-    readonly perRenderTimeoutMs?: number;
-    readonly cleanupTimeoutMs?: number;
   } = {},
 ): PuppeteerRenderRuntime {
   return new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
     launchOptions: CI_LAUNCH_OPTIONS,
     concurrency: options.concurrency,
-    perRenderTimeoutMs: options.perRenderTimeoutMs ?? 10_000,
-    cleanupTimeoutMs: options.cleanupTimeoutMs,
   });
+}
+
+function deadlineControl(milliseconds: number): OperationControl {
+  return { signal: undefined, deadlineMs: Date.now() + milliseconds };
 }
 
 function deferred(): {

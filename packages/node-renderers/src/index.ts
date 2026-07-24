@@ -8,3 +8,13 @@ export type {
 
 export { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 export type { NodeRenderErrorOptions } from "./errors.js";
+
+export {
+  ConfigurationError,
+  OperationAbortedError,
+  OperationDeadlineExceededError,
+  OperationError,
+  OperationErrorCode,
+  OperationShutdownError,
+} from "slackmark";
+export type { OperationControl } from "slackmark";

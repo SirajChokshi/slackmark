@@ -1,8 +1,9 @@
 import type { HTTPRequest } from "puppeteer";
 import {
-  ConfigurationError,
+  OperationError,
   type BytesImage,
   type ImageRenderer,
+  type OperationControl,
   type RenderRequest,
 } from "slackmark";
 
@@ -59,7 +60,6 @@ export interface MermaidRendererOptions {
 
 export class MermaidRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "bytes";
   private readonly runtime: RenderRuntime;
   private readonly assets: MermaidAssetLoader;
   private readonly theme: MermaidTheme;
@@ -72,7 +72,6 @@ export class MermaidRenderer implements ImageRenderer {
 
   constructor(options: MermaidRendererOptions) {
     this.id = "mermaid";
-    this.output = "bytes";
     this.runtime = options.runtime;
     this.assets = options.assets;
     this.theme = options.theme ?? "default";
@@ -111,6 +110,7 @@ export class MermaidRenderer implements ImageRenderer {
 
   async render(
     request: RenderRequest,
+    control: OperationControl,
   ): Promise<(BytesImage & { readonly altText: string }) | null> {
     if (!this.canRender(request)) {
       return null;
@@ -119,104 +119,90 @@ export class MermaidRenderer implements ImageRenderer {
 
     let data: Uint8Array;
     try {
-      data = await this.runtime.run(
-        async (context) => {
-          const script = await this.assets.loadScript();
-          const page = await context.newPage();
-          await page.setRequestInterception(true);
-          page.on("request", blockRequest);
-          await page.setViewport({
-            width: DEFAULT_VIEWPORT_WIDTH,
-            height: DEFAULT_VIEWPORT_HEIGHT,
-            deviceScaleFactor: this.deviceScaleFactor,
-          });
-          await page.setContent(MERMAID_SHELL, { waitUntil: "domcontentloaded" });
-          await page.addScriptTag({ content: script });
-          await page.evaluate(
-            async (input) => {
-              const browserGlobal = globalThis as typeof globalThis & {
-                mermaid?: {
-                  initialize(config: Readonly<Record<string, unknown>>): void;
-                  parse(source: string, options: { suppressErrors: boolean }): Promise<unknown>;
-                  render(
-                    id: string,
-                    source: string,
-                    container: Element,
-                  ): Promise<{ readonly svg: string }>;
-                };
+      data = await this.runtime.run(async (context) => {
+        const script = await this.assets.loadScript();
+        const page = await context.newPage();
+        await page.setRequestInterception(true);
+        page.on("request", blockRequest);
+        await page.setViewport({
+          width: DEFAULT_VIEWPORT_WIDTH,
+          height: DEFAULT_VIEWPORT_HEIGHT,
+          deviceScaleFactor: this.deviceScaleFactor,
+        });
+        await page.setContent(MERMAID_SHELL, { waitUntil: "domcontentloaded" });
+        await page.addScriptTag({ content: script });
+        await page.evaluate(
+          async (input) => {
+            const browserGlobal = globalThis as typeof globalThis & {
+              mermaid?: {
+                initialize(config: Readonly<Record<string, unknown>>): void;
+                parse(source: string, options: { suppressErrors: boolean }): Promise<unknown>;
+                render(
+                  id: string,
+                  source: string,
+                  container: Element,
+                ): Promise<{ readonly svg: string }>;
               };
-              const mermaid = browserGlobal.mermaid;
-              const container = document.querySelector("#diagram");
-              if (mermaid === undefined || container === null) {
-                throw new Error("Mermaid browser harness failed to initialize");
-              }
-              mermaid.initialize({
-                deterministicIds: true,
-                deterministicIDSeed: "slackmark-node",
-                layout: "dagre",
-                logLevel: "fatal",
-                maxEdges: input.maxEdges,
-                maxTextSize: input.maxSourceChars,
-                secure: input.secureKeys,
-                securityLevel: "strict",
-                startOnLoad: false,
-                suppressErrorRendering: true,
-                theme: input.theme,
-              });
-              await mermaid.parse(input.source, { suppressErrors: false });
-              const rendered = await mermaid.render("slackmark-diagram", input.source, container);
-              container.innerHTML = rendered.svg;
-              document.body.style.background = input.backgroundColor;
-            },
-            {
-              source: request.source,
-              theme: this.theme,
-              backgroundColor: this.backgroundColor,
-              maxSourceChars: this.maxSourceChars,
-              maxEdges: this.maxEdges,
-              secureKeys: SECURE_MERMAID_KEYS,
-            },
+            };
+            const mermaid = browserGlobal.mermaid;
+            const container = document.querySelector("#diagram");
+            if (mermaid === undefined || container === null) {
+              throw new Error("Mermaid browser harness failed to initialize");
+            }
+            mermaid.initialize({
+              deterministicIds: true,
+              deterministicIDSeed: "slackmark-node",
+              layout: "dagre",
+              logLevel: "fatal",
+              maxEdges: input.maxEdges,
+              maxTextSize: input.maxSourceChars,
+              secure: input.secureKeys,
+              securityLevel: "strict",
+              startOnLoad: false,
+              suppressErrorRendering: true,
+              theme: input.theme,
+            });
+            await mermaid.parse(input.source, { suppressErrors: false });
+            const rendered = await mermaid.render("slackmark-diagram", input.source, container);
+            container.innerHTML = rendered.svg;
+            document.body.style.background = input.backgroundColor;
+          },
+          {
+            source: request.source,
+            theme: this.theme,
+            backgroundColor: this.backgroundColor,
+            maxSourceChars: this.maxSourceChars,
+            maxEdges: this.maxEdges,
+            secureKeys: SECURE_MERMAID_KEYS,
+          },
+        );
+        const element = await page.$("#diagram svg");
+        if (element === null) {
+          throw new Error("Mermaid produced no SVG");
+        }
+        const box = await element.boundingBox();
+        if (box === null) {
+          throw new Error("Mermaid SVG has no dimensions");
+        }
+        const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
+        const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
+        if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
+          throw new NodeRenderError(
+            NodeRenderErrorCode.DimensionLimit,
+            "Rendered Mermaid image exceeds configured dimensions",
+            { stage: "layout", retryable: false },
           );
-          const element = await page.$("#diagram svg");
-          if (element === null) {
-            throw new Error("Mermaid produced no SVG");
-          }
-          const box = await element.boundingBox();
-          if (box === null) {
-            throw new Error("Mermaid SVG has no dimensions");
-          }
-          const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
-          const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
-          if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
-            throw new NodeRenderError(
-              NodeRenderErrorCode.DimensionLimit,
-              "Rendered Mermaid image exceeds configured dimensions",
-              { stage: "layout", retryable: false },
-            );
-          }
-          return element.screenshot({
-            type: "png",
-            omitBackground: this.backgroundColor === "transparent",
-          });
-        },
-        { signal: request.signal, deadline: request.deadline },
-      );
+        }
+        return element.screenshot({
+          type: "png",
+          omitBackground: this.backgroundColor === "transparent",
+        });
+      }, control);
     } catch (error) {
+      if (error instanceof OperationError) {
+        throw error;
+      }
       if (error instanceof NodeRenderError) {
-        if (error.code === NodeRenderErrorCode.BrowserBinaryMissing) {
-          throw new ConfigurationError("Chromium executable is unavailable", {
-            code: "browser_binary_missing",
-            stage: "launch",
-            cause: error,
-          });
-        }
-        if (error.code === NodeRenderErrorCode.AssetMissing) {
-          throw new ConfigurationError("Mermaid browser assets are unavailable", {
-            code: "asset_missing",
-            stage: "asset_load",
-            cause: error,
-          });
-        }
         if (error.code !== NodeRenderErrorCode.RenderFailed) {
           throw error;
         }

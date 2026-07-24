@@ -1,10 +1,11 @@
 import {
   ConfigurationError,
+  OperationShutdownError,
   createConverter,
   type ConversionMessagesResult,
   type ConversionResult,
   type ConvertOptions,
-  type OperationContext,
+  type OperationControl,
   type SlackUploader,
   type SlackMarkConverter,
 } from "slackmark";
@@ -13,20 +14,18 @@ import type { LaunchOptions } from "puppeteer";
 import { KatexRenderer } from "./katex-renderer.js";
 import type { KatexRendererOptions } from "./katex-renderer.js";
 import { LocalKatexAssetLoader } from "./katex-assets.js";
-import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { LocalMermaidAssetLoader } from "./mermaid-assets.js";
 import { MermaidRenderer } from "./mermaid-renderer.js";
 import type { MermaidRendererOptions } from "./mermaid-renderer.js";
 import { PuppeteerBrowserLauncher, PuppeteerRenderRuntime } from "./puppeteer-render-runtime.js";
 import type { RenderRuntime } from "./puppeteer-render-runtime.js";
+import { OperationScope } from "./operation-control.js";
 import { ScheduledSlackUploader, UploadScheduler } from "./upload-scheduler.js";
 
-type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader" | "signal" | "deadline">;
-export type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "signal" | "deadline"> & {
+type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader" | "control">;
+export type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader" | "control"> & {
   readonly uploader?: SlackUploader | undefined;
-  readonly signal?: AbortSignal | undefined;
-  /** Whole-conversion deadline relative to call time, in milliseconds. */
-  readonly deadlineMs?: number | undefined;
+  readonly control: OperationControl;
 };
 
 export interface NodeRenderingOptions {
@@ -34,12 +33,6 @@ export interface NodeRenderingOptions {
   readonly concurrency?: number | undefined;
   /** Maximum browser jobs waiting for admission. Default: 32. */
   readonly maxQueueSize?: number | undefined;
-  /** Browser launch deadline in milliseconds. Default: 10,000. */
-  readonly launchTimeoutMs?: number | undefined;
-  /** Per-render deadline including queue wait, in milliseconds. Default: 10,000. */
-  readonly perRenderTimeoutMs?: number | undefined;
-  /** Context/browser cleanup deadline in milliseconds. Default: 2,000. */
-  readonly cleanupTimeoutMs?: number | undefined;
   /** Maximum concurrent Slack uploads across conversions. Default: 2. */
   readonly uploadConcurrency?: number | undefined;
   /** Maximum Slack uploads waiting for admission. Default: 16. */
@@ -53,30 +46,27 @@ export interface NodeRenderingOptions {
 export interface CreateNodeConverterOptions {
   readonly rendering?: NodeRenderingOptions | undefined;
   readonly conversionDefaults?: NodeConverterDefaults | undefined;
-  /** Optional default uploader; per-call uploader overrides it. */
-  readonly uploader?: SlackUploader | undefined;
 }
 
 /**
  * Reusable converter that owns its shared Chromium runtime.
  */
-export interface NodeConverter extends AsyncDisposable {
-  convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult>;
+export interface NodeConverter {
+  convert(markdown: string, options: NodeConvertOptions): Promise<ConversionResult>;
   convertToMessages(
     markdown: string,
-    options?: NodeConvertOptions,
+    options: NodeConvertOptions,
   ): Promise<ConversionMessagesResult>;
   /** Launch Chromium and load local renderer assets without converting Markdown. */
-  warmup(options?: OperationContext): Promise<void>;
-  close(): Promise<void>;
+  warmup(control: OperationControl): Promise<void>;
+  close(control: OperationControl): Promise<void>;
 }
 
 export interface ManagedNodeConverterDeps {
   readonly converter: SlackMarkConverter;
   readonly runtime: RenderRuntime;
-  readonly defaultUploader: SlackUploader | undefined;
   readonly uploadScheduler: UploadScheduler;
-  readonly warmupOperation: (context: OperationContext) => Promise<void>;
+  readonly warmupOperation: (control: OperationControl) => Promise<void>;
 }
 
 /**
@@ -86,9 +76,9 @@ export interface ManagedNodeConverterDeps {
 export class ManagedNodeConverter implements NodeConverter {
   private readonly converter: SlackMarkConverter;
   private readonly runtime: RenderRuntime;
-  private readonly defaultUploader: SlackUploader | undefined;
   private readonly uploadScheduler: UploadScheduler;
-  private readonly warmupOperation: (context: OperationContext) => Promise<void>;
+  private readonly warmupOperation: (control: OperationControl) => Promise<void>;
+  private readonly activeScopes: Set<OperationScope>;
   private readonly idleResolvers: Array<() => void>;
   private activeConversions: number;
   private closePromise: Promise<void> | undefined;
@@ -97,59 +87,74 @@ export class ManagedNodeConverter implements NodeConverter {
   constructor(deps: ManagedNodeConverterDeps) {
     this.converter = deps.converter;
     this.runtime = deps.runtime;
-    this.defaultUploader = deps.defaultUploader;
     this.uploadScheduler = deps.uploadScheduler;
     this.warmupOperation = deps.warmupOperation;
+    this.activeScopes = new Set();
     this.idleResolvers = [];
     this.activeConversions = 0;
     this.closePromise = undefined;
     this.closing = false;
   }
 
-  convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult> {
-    return this.runConversion(() => this.convertOne(markdown, options));
+  convert(markdown: string, options: NodeConvertOptions): Promise<ConversionResult> {
+    try {
+      validateNodeConvertOptions(options);
+      return this.runConversion(options.control, (control) =>
+        this.convertOne(markdown, options, control),
+      );
+    } catch (error) {
+      return Promise.reject(error);
+    }
   }
 
   convertToMessages(
     markdown: string,
-    options?: NodeConvertOptions,
+    options: NodeConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    return this.runConversion(() => this.convertMany(markdown, options));
+    try {
+      validateNodeConvertOptions(options);
+      return this.runConversion(options.control, (control) =>
+        this.convertMany(markdown, options, control),
+      );
+    } catch (error) {
+      return Promise.reject(error);
+    }
   }
 
-  warmup(options: OperationContext = {}): Promise<void> {
-    return this.runConversion(async () => {
-      try {
-        await this.warmupOperation(options);
-      } catch (error) {
-        throw setupError(error);
-      }
-    });
+  warmup(control: OperationControl): Promise<void> {
+    return this.runConversion(control, this.warmupOperation);
   }
 
-  close(): Promise<void> {
+  close(control: OperationControl): Promise<void> {
     if (this.closePromise !== undefined) {
       return this.closePromise;
     }
+    const closeScope = new OperationScope(control, "close");
     this.closing = true;
-    this.closePromise = this.finishClose();
+    for (const scope of this.activeScopes) {
+      scope.abortForShutdown("conversion");
+    }
+    this.closePromise = this.finishClose(closeScope).finally(() => {
+      closeScope.cleanup();
+    });
     return this.closePromise;
   }
 
-  [Symbol.asyncDispose](): Promise<void> {
-    return this.close();
-  }
-
-  private runConversion<T>(operation: () => Promise<T>): Promise<T> {
+  private runConversion<T>(
+    control: OperationControl,
+    operation: (scopedControl: OperationControl) => Promise<T>,
+  ): Promise<T> {
     if (this.closing) {
-      return Promise.reject(
-        new NodeRenderError(NodeRenderErrorCode.Closed, "Node converter is closed"),
-      );
+      return Promise.reject(new OperationShutdownError("conversion_admission"));
     }
+    const scope = new OperationScope(control, "conversion");
+    this.activeScopes.add(scope);
     this.activeConversions += 1;
     return Promise.resolve()
-      .then(operation)
+      .then(() => scope.race(operation(scope.control)))
       .finally(() => {
+        scope.cleanup();
+        this.activeScopes.delete(scope);
         this.activeConversions -= 1;
         if (this.activeConversions === 0) {
           for (const resolve of this.idleResolvers.splice(0)) {
@@ -161,35 +166,42 @@ export class ManagedNodeConverter implements NodeConverter {
 
   private async convertOne(
     markdown: string,
-    options: NodeConvertOptions | undefined,
+    options: NodeConvertOptions,
+    control: OperationControl,
   ): Promise<ConversionResult> {
-    const prepared = prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler);
-    try {
-      return await this.converter.convert(markdown, prepared.options);
-    } finally {
-      prepared.cleanup();
-    }
+    const prepared = prepareConversionOptions(options, control, this.uploadScheduler);
+    return this.converter.convert(markdown, prepared);
   }
 
   private async convertMany(
     markdown: string,
-    options: NodeConvertOptions | undefined,
+    options: NodeConvertOptions,
+    control: OperationControl,
   ): Promise<ConversionMessagesResult> {
-    const prepared = prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler);
-    try {
-      return await this.converter.convertToMessages(markdown, prepared.options);
-    } finally {
-      prepared.cleanup();
+    const prepared = prepareConversionOptions(options, control, this.uploadScheduler);
+    return this.converter.convertToMessages(markdown, prepared);
+  }
+
+  private async finishClose(closeScope: OperationScope): Promise<void> {
+    const results = await Promise.allSettled([
+      closeScope.race(this.waitForIdle()),
+      this.uploadScheduler.close(closeScope.control),
+      this.runtime.close(closeScope.control),
+    ]);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        throw result.reason;
+      }
     }
   }
 
-  private async finishClose(): Promise<void> {
-    if (this.activeConversions > 0) {
-      await new Promise<void>((resolve) => {
-        this.idleResolvers.push(resolve);
-      });
+  private waitForIdle(): Promise<void> {
+    if (this.activeConversions === 0) {
+      return Promise.resolve();
     }
-    await this.runtime.close();
+    return new Promise<void>((resolve) => {
+      this.idleResolvers.push(resolve);
+    });
   }
 }
 
@@ -205,9 +217,6 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
       launchOptions: options.rendering?.launchOptions,
       concurrency: options.rendering?.concurrency,
       maxQueueSize: options.rendering?.maxQueueSize,
-      launchTimeoutMs: options.rendering?.launchTimeoutMs,
-      perRenderTimeoutMs: options.rendering?.perRenderTimeoutMs,
-      cleanupTimeoutMs: options.rendering?.cleanupTimeoutMs,
     });
     const mermaidAssets = new LocalMermaidAssetLoader();
     const katexAssets = new LocalKatexAssetLoader();
@@ -235,16 +244,15 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
     return new ManagedNodeConverter({
       converter,
       runtime,
-      defaultUploader: options.uploader,
       uploadScheduler,
-      warmupOperation: async (context) => {
-        await Promise.all([
-          mermaidAssets.loadScript(),
-          katexAssets.loadScript(),
-          katexAssets.loadCss(),
-          runtime.warmup(context),
-        ]);
-      },
+      warmupOperation: (control) =>
+        runtime.run(async () => {
+          await Promise.all([
+            mermaidAssets.loadScript(),
+            katexAssets.loadScript(),
+            katexAssets.loadCss(),
+          ]);
+        }, control),
     });
   } catch (error) {
     if (error instanceof ConfigurationError) {
@@ -259,7 +267,7 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
 
 function validateNodeOptions(options: CreateNodeConverterOptions): void {
   assertPlainObject(options, "options");
-  validateKnownKeys(options, ["rendering", "conversionDefaults", "uploader"], "options");
+  validateKnownKeys(options, ["rendering", "conversionDefaults"], "options");
   if (options.rendering !== undefined) {
     assertPlainObject(options.rendering, "rendering");
     validateKnownKeys(
@@ -267,9 +275,6 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
       [
         "concurrency",
         "maxQueueSize",
-        "launchTimeoutMs",
-        "perRenderTimeoutMs",
-        "cleanupTimeoutMs",
         "uploadConcurrency",
         "maxPendingUploads",
         "launchOptions",
@@ -337,9 +342,6 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
 }
 
 function validateNodeConvertOptions(options: unknown): void {
-  if (options === undefined) {
-    return;
-  }
   if (!isPlainObject(options)) {
     throw new ConfigurationError("conversion options must be a plain object", {
       code: "invalid_option",
@@ -362,11 +364,16 @@ function validateNodeConvertOptions(options: unknown): void {
       "enableMath",
       "enableFrontmatter",
       "mentionResolvers",
-      "signal",
-      "deadlineMs",
+      "control",
     ],
     "conversion options",
   );
+  if (!("control" in options)) {
+    throw new ConfigurationError("conversion options must include OperationControl", {
+      code: "invalid_operation_control",
+      stage: "configuration",
+    });
+  }
 }
 
 function assertPlainObject(value: unknown, path: string): void {
@@ -383,64 +390,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function prepareConversionOptions(
-  options: NodeConvertOptions | undefined,
-  defaultUploader: SlackUploader | undefined,
+  options: NodeConvertOptions,
+  control: OperationControl,
   uploadScheduler: UploadScheduler,
-): {
-  readonly options: ConvertOptions;
-  cleanup(): void;
-} {
+): ConvertOptions {
   validateNodeConvertOptions(options);
-  const {
-    deadlineMs,
-    signal: callerSignal,
-    uploader: perCallUploader,
-    ...conversionOptions
-  } = options ?? {};
-  if (deadlineMs !== undefined && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
-    throw new ConfigurationError("deadlineMs must be positive", {
-      code: "invalid_deadline",
-      stage: "configuration",
-    });
-  }
-
-  const controller = new AbortController();
-  const abortFromCaller = (): void => {
-    controller.abort(callerSignal?.reason);
-  };
-  if (callerSignal?.aborted === true) {
-    abortFromCaller();
-  } else {
-    callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
-  }
-  const deadline = deadlineMs === undefined ? undefined : Date.now() + deadlineMs;
-  const timeout =
-    deadlineMs === undefined
-      ? undefined
-      : setTimeout(() => {
-          controller.abort(
-            new NodeRenderError(NodeRenderErrorCode.Timeout, "Conversion deadline exceeded", {
-              stage: "conversion",
-              retryable: true,
-            }),
-          );
-        }, deadlineMs);
-  const uploader = perCallUploader ?? defaultUploader;
-
+  const { control: _requestedControl, uploader, ...conversionOptions } = options;
   return {
-    options: {
-      ...conversionOptions,
-      uploader:
-        uploader === undefined ? undefined : new ScheduledSlackUploader(uploadScheduler, uploader),
-      signal: controller.signal,
-      deadline,
-    },
-    cleanup: (): void => {
-      if (timeout !== undefined) {
-        clearTimeout(timeout);
-      }
-      callerSignal?.removeEventListener("abort", abortFromCaller);
-    },
+    ...conversionOptions,
+    uploader:
+      uploader === undefined ? undefined : new ScheduledSlackUploader(uploadScheduler, uploader),
+    control,
   };
 }
 
@@ -454,24 +414,4 @@ function validateKnownKeys(value: object, allowed: ReadonlyArray<string>, label:
       });
     }
   }
-}
-
-function setupError(error: unknown): unknown {
-  if (error instanceof NodeRenderError) {
-    if (error.code === NodeRenderErrorCode.BrowserBinaryMissing) {
-      return new ConfigurationError("Chromium executable is unavailable", {
-        code: "browser_binary_missing",
-        stage: "launch",
-        cause: error,
-      });
-    }
-    if (error.code === NodeRenderErrorCode.AssetMissing) {
-      return new ConfigurationError("Renderer browser assets are unavailable", {
-        code: "asset_missing",
-        stage: "asset_load",
-        cause: error,
-      });
-    }
-  }
-  return error;
 }

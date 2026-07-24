@@ -1,23 +1,18 @@
 import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
-import type { OperationContext } from "slackmark";
+import { OperationError, OperationShutdownError, type OperationControl } from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
+import { OperationScope, raceWithControl } from "./operation-control.js";
 
 const DEFAULT_CONCURRENCY = 2;
 const DEFAULT_MAX_QUEUE_SIZE = 32;
-const DEFAULT_LAUNCH_TIMEOUT_MS = 10_000;
-const DEFAULT_RENDER_TIMEOUT_MS = 10_000;
-const DEFAULT_CLEANUP_TIMEOUT_MS = 2_000;
+const INTERNAL_LAUNCH_TIMEOUT_MS = 10_000;
+const INTERNAL_CLEANUP_TIMEOUT_MS = 2_000;
 const DENY_NETWORK_PROXY = "http://127.0.0.1:9";
-
-export interface PuppeteerOperationContext {
-  readonly signal: AbortSignal;
-  readonly deadline: number;
-}
 
 export type PuppeteerRenderJob<T> = (
   context: BrowserContext,
-  operation: PuppeteerOperationContext,
+  control: OperationControl,
 ) => Promise<T>;
 
 /**
@@ -35,16 +30,16 @@ export interface BrowserHandle {
  * Injectable browser-launch boundary.
  */
 export interface BrowserLauncher {
-  launch(options: LaunchOptions, operation: PuppeteerOperationContext): Promise<BrowserHandle>;
+  launch(options: LaunchOptions, control: OperationControl): Promise<BrowserHandle>;
 }
 
 /**
  * Shared execution boundary used by byte renderers.
  */
 export interface RenderRuntime {
-  run<T>(job: PuppeteerRenderJob<T>, context?: OperationContext): Promise<T>;
-  warmup(context?: OperationContext): Promise<void>;
-  close(): Promise<void>;
+  run<T>(job: PuppeteerRenderJob<T>, control: OperationControl): Promise<T>;
+  warmup(control: OperationControl): Promise<void>;
+  close(control: OperationControl): Promise<void>;
 }
 
 export interface PuppeteerRenderRuntimeOptions {
@@ -52,23 +47,11 @@ export interface PuppeteerRenderRuntimeOptions {
   readonly launchOptions?: LaunchOptions | undefined;
   readonly concurrency?: number | undefined;
   readonly maxQueueSize?: number | undefined;
-  readonly launchTimeoutMs?: number | undefined;
-  readonly perRenderTimeoutMs?: number | undefined;
-  readonly cleanupTimeoutMs?: number | undefined;
 }
 
 interface PendingJob {
   start(): void;
-  reject(error: NodeRenderError): void;
-}
-
-interface JobControl<T> {
-  isTimedOut(): boolean;
-  setTimeoutHandler(handler: () => void): void;
-  readonly operation: PuppeteerOperationContext;
-  resolve(value: T | PromiseLike<T>): void;
   reject(error: unknown): void;
-  clearTimeout(): void;
 }
 
 type JobOutcome<T> =
@@ -78,19 +61,20 @@ type JobOutcome<T> =
 /**
  * Lazy reusable Puppeteer browser with isolated contexts and a bounded FIFO queue.
  */
-export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
+export class PuppeteerRenderRuntime implements RenderRuntime {
   private readonly launcher: BrowserLauncher;
   private readonly launchOptions: LaunchOptions;
   private readonly concurrency: number;
   private readonly maxQueueSize: number;
-  private readonly launchTimeoutMs: number;
-  private readonly perRenderTimeoutMs: number;
-  private readonly cleanupTimeoutMs: number;
   private readonly contextOptions: BrowserContextOptions;
   private readonly pendingJobs: PendingJob[];
+  private readonly activeScopes: Set<OperationScope>;
   private readonly idleResolvers: Array<() => void>;
   private activeJobs: number;
   private browserPromise: Promise<BrowserHandle> | undefined;
+  private launchController: AbortController | undefined;
+  private forceClosePromise: Promise<void> | undefined;
+  private forceCloseRequested: boolean;
   private closePromise: Promise<void> | undefined;
   private closed: boolean;
 
@@ -103,9 +87,6 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     };
     this.concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
     this.maxQueueSize = options.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE;
-    this.launchTimeoutMs = options.launchTimeoutMs ?? DEFAULT_LAUNCH_TIMEOUT_MS;
-    this.perRenderTimeoutMs = options.perRenderTimeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
-    this.cleanupTimeoutMs = options.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS;
     this.contextOptions = {
       proxyServer: DENY_NETWORK_PROXY,
       // Chromium bypasses loopback implicitly unless this special token removes it.
@@ -113,293 +94,214 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       downloadBehavior: { policy: "deny" },
     };
     this.pendingJobs = [];
+    this.activeScopes = new Set();
     this.idleResolvers = [];
     this.activeJobs = 0;
     this.browserPromise = undefined;
+    this.launchController = undefined;
+    this.forceClosePromise = undefined;
+    this.forceCloseRequested = false;
     this.closePromise = undefined;
     this.closed = false;
 
     validatePositiveInteger(this.concurrency, "concurrency");
     validateNonNegativeInteger(this.maxQueueSize, "maxQueueSize");
-    validatePositiveFinite(this.launchTimeoutMs, "launchTimeoutMs");
-    validatePositiveFinite(this.perRenderTimeoutMs, "perRenderTimeoutMs");
-    validatePositiveFinite(this.cleanupTimeoutMs, "cleanupTimeoutMs");
   }
 
-  run<T>(job: PuppeteerRenderJob<T>, context: OperationContext = {}): Promise<T> {
+  run<T>(job: PuppeteerRenderJob<T>, control: OperationControl): Promise<T> {
     if (this.closed) {
-      return Promise.reject(
-        new NodeRenderError(NodeRenderErrorCode.Closed, "Render runtime is closed"),
-      );
+      return Promise.reject(new OperationShutdownError("render_admission"));
     }
     if (this.activeJobs >= this.concurrency && this.pendingJobs.length >= this.maxQueueSize) {
       return Promise.reject(
         new NodeRenderError(
           NodeRenderErrorCode.QueueFull,
           `Render queue is full (max ${String(this.maxQueueSize)} pending)`,
+          { stage: "admission", retryable: true },
         ),
-      );
-    }
-    if (context.signal?.aborted === true) {
-      return Promise.reject(
-        new NodeRenderError(NodeRenderErrorCode.Aborted, "Render operation aborted", {
-          stage: "admission",
-          retryable: true,
-          cause: context.signal.reason,
-        }),
       );
     }
 
     return new Promise<T>((resolve, reject) => {
+      const scope = new OperationScope(control, "render");
       let pending: PendingJob;
-      let timeoutHandler: (() => void) | undefined;
-      let timedOut = false;
-      let settled = false;
-      const controller = new AbortController();
-      const deadline = Math.min(
-        Date.now() + this.perRenderTimeoutMs,
-        context.deadline ?? Number.POSITIVE_INFINITY,
-      );
-      const remaining = Math.max(0, deadline - Date.now());
-
-      const expire = (error: NodeRenderError): void => {
-        timedOut = true;
-        const pendingIndex = this.pendingJobs.indexOf(pending);
-        if (pendingIndex >= 0) {
-          this.pendingJobs.splice(pendingIndex, 1);
+      const abortWhileQueued = (): void => {
+        const index = this.pendingJobs.indexOf(pending);
+        if (index >= 0) {
+          this.pendingJobs.splice(index, 1);
+          pending.reject(requireOperationError(scope.control));
         }
-        if (!settled) {
-          settled = true;
-          reject(error);
-        }
-        controller.abort(error);
-        timeoutHandler?.();
       };
-
-      const timeout = setTimeout(() => {
-        expire(
-          new NodeRenderError(NodeRenderErrorCode.Timeout, "Render deadline exceeded", {
-            stage: this.pendingJobs.includes(pending) ? "admission" : "render",
-            retryable: true,
-          }),
-        );
-      }, remaining);
-      const abortFromCaller = (): void => {
-        expire(
-          new NodeRenderError(NodeRenderErrorCode.Aborted, "Render operation aborted", {
-            stage: this.pendingJobs.includes(pending) ? "admission" : "render",
-            retryable: true,
-            cause: context.signal?.reason,
-          }),
-        );
-      };
-      const control: JobControl<T> = {
-        operation: { signal: controller.signal, deadline },
-        isTimedOut: (): boolean => timedOut,
-        setTimeoutHandler: (handler: () => void): void => {
-          timeoutHandler = handler;
-          if (timedOut) {
-            handler();
-          }
-        },
-        resolve: (value: T | PromiseLike<T>): void => {
-          if (!settled) {
-            settled = true;
-            resolve(value);
-          }
-        },
-        reject: (error: unknown): void => {
-          if (!settled) {
-            settled = true;
-            reject(error);
-          }
-        },
-        clearTimeout: (): void => {
-          clearTimeout(timeout);
-          context.signal?.removeEventListener("abort", abortFromCaller);
-        },
-      };
-      context.signal?.addEventListener("abort", abortFromCaller, { once: true });
       pending = {
         start: (): void => {
-          if (!timedOut && Date.now() < deadline) {
-            void this.executeManaged(job, control);
-          } else if (!timedOut) {
-            expire(
-              new NodeRenderError(NodeRenderErrorCode.Timeout, "Render deadline exceeded", {
-                stage: "admission",
-                retryable: true,
-              }),
-            );
-            this.finishJob();
-          }
+          scope.control.signal?.removeEventListener("abort", abortWhileQueued);
+          this.activeScopes.add(scope);
+          void this.executeManaged(job, scope).then(resolve, reject);
         },
-        reject: (error: NodeRenderError): void => {
-          control.clearTimeout();
-          control.reject(error);
+        reject: (error: unknown): void => {
+          scope.control.signal?.removeEventListener("abort", abortWhileQueued);
+          scope.cleanup();
+          reject(error);
         },
       };
+      if (scope.control.signal?.aborted === true) {
+        pending.reject(requireOperationError(scope.control));
+        return;
+      }
       if (this.activeJobs < this.concurrency) {
         this.activeJobs += 1;
         pending.start();
         return;
       }
+      scope.control.signal?.addEventListener("abort", abortWhileQueued, { once: true });
       this.pendingJobs.push(pending);
     });
   }
 
-  warmup(context: OperationContext = {}): Promise<void> {
-    return this.run(async () => undefined, context);
+  warmup(control: OperationControl): Promise<void> {
+    return this.run(async () => undefined, control);
   }
 
-  close(): Promise<void> {
+  close(control: OperationControl): Promise<void> {
     if (this.closePromise !== undefined) {
       return this.closePromise;
     }
+    const closeScope = new OperationScope(control, "browser_close");
     this.closed = true;
-    const closeError = new NodeRenderError(NodeRenderErrorCode.Closed, "Render runtime is closing");
+    const shutdownError = new OperationShutdownError("render");
     for (const pending of this.pendingJobs.splice(0)) {
-      pending.reject(closeError);
+      pending.reject(shutdownError);
     }
-    this.closePromise = this.finishClose();
+    for (const scope of this.activeScopes) {
+      scope.abortForShutdown("render");
+    }
+    this.launchController?.abort(shutdownError);
+    this.closePromise = this.finishClose(closeScope).finally(() => {
+      closeScope.cleanup();
+    });
     return this.closePromise;
   }
 
-  [Symbol.asyncDispose](): Promise<void> {
-    return this.close();
-  }
-
-  private async executeManaged<T>(
-    job: PuppeteerRenderJob<T>,
-    control: JobControl<T>,
-  ): Promise<void> {
+  private async executeManaged<T>(job: PuppeteerRenderJob<T>, scope: OperationScope): Promise<T> {
     let browser: BrowserHandle | undefined;
     let context: BrowserContext | undefined;
-    let contextClosePromise: Promise<void> | undefined;
     let outcome: JobOutcome<T> | undefined;
 
-    const closeContext = (): Promise<void> => {
-      if (context === undefined) {
-        return Promise.resolve();
-      }
-      contextClosePromise ??= cleanupWithDeadline(
-        context.close(),
-        this.cleanupTimeoutMs,
-        async () => {
-          await browser?.forceClose();
-          this.browserPromise = undefined;
-        },
-      );
-      return contextClosePromise;
-    };
-    control.setTimeoutHandler(() => {
-      // Browser operations normally reject as soon as their context closes.
-      // Keep the queue slot until the operation and this cleanup both settle.
-      void closeContext().catch(() => undefined);
-    });
-
     try {
-      browser = await this.getBrowser(control.operation);
-      if (control.isTimedOut()) {
-        return;
-      }
-      context = await raceWithSignal(
-        browser.createBrowserContext(this.contextOptions),
-        control.operation.signal,
-      );
-      if (control.isTimedOut()) {
-        return;
-      }
+      browser = await scope.race(this.getBrowser());
+      context = await scope.race(browser.createBrowserContext(this.contextOptions));
       outcome = {
         ok: true,
-        value: await raceWithSignal(job(context, control.operation), control.operation.signal),
+        value: await scope.race(job(context, scope.control)),
       };
     } catch (error) {
       outcome = { ok: false, error };
     } finally {
-      control.clearTimeout();
       try {
-        await closeContext();
+        await this.cleanupContext(context, scope);
       } catch (error) {
-        if (outcome?.ok !== false) {
+        if (outcome?.ok !== false || !(outcome.error instanceof OperationError)) {
           outcome = { ok: false, error };
         }
-      } finally {
-        this.finishJob();
       }
+      scope.cleanup();
+      this.activeScopes.delete(scope);
+      this.finishJob();
     }
 
-    if (control.isTimedOut() || outcome === undefined) {
-      return;
+    if (outcome === undefined) {
+      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "Browser rendering failed");
     }
     if (outcome.ok) {
-      control.resolve(outcome.value);
-    } else {
-      control.reject(
-        normalizeNodeRenderError(
-          outcome.error,
-          NodeRenderErrorCode.RenderFailed,
-          "Browser rendering failed",
-          "render",
-          true,
-        ),
-      );
+      return outcome.value;
     }
+    if (outcome.error instanceof OperationError) {
+      throw outcome.error;
+    }
+    throw normalizeNodeRenderError(
+      outcome.error,
+      NodeRenderErrorCode.RenderFailed,
+      "Browser rendering failed",
+      "render",
+      true,
+    );
   }
 
-  private getBrowser(operation: PuppeteerOperationContext): Promise<BrowserHandle> {
-    if (this.browserPromise === undefined) {
-      let tracked: Promise<BrowserHandle>;
-      const launchController = new AbortController();
-      const launchDeadline = Date.now() + this.launchTimeoutMs;
-      const launchOperation: PuppeteerOperationContext = {
-        signal: launchController.signal,
-        deadline: launchDeadline,
-      };
-      const launchTimeout = setTimeout(() => {
-        launchController.abort(
-          new NodeRenderError(NodeRenderErrorCode.Timeout, "Browser launch deadline exceeded", {
-            stage: "launch",
-            retryable: true,
-          }),
-        );
-      }, this.launchTimeoutMs);
-      const launched = this.launcher.launch(this.launchOptions, launchOperation);
-      void launched.then(
-        async (browser) => {
-          if (launchController.signal.aborted) {
-            await browser.forceClose();
-          }
-          return undefined;
-        },
-        () => undefined,
+  private async cleanupContext(
+    context: BrowserContext | undefined,
+    scope: OperationScope,
+  ): Promise<void> {
+    if (context === undefined) {
+      return;
+    }
+    const cleanup = context.close();
+    if (scope.control.signal?.aborted === true) {
+      void cleanup.catch(() => undefined);
+      await this.forceCloseBrowserOnce();
+      return;
+    }
+    await scope.race(
+      cleanupWithDeadline(cleanup, scope.control.deadlineMs, async () => {
+        await this.forceCloseBrowserOnce();
+      }),
+    );
+  }
+
+  private getBrowser(): Promise<BrowserHandle> {
+    if (this.browserPromise !== undefined) {
+      return this.browserPromise;
+    }
+    const launchController = new AbortController();
+    this.launchController = launchController;
+    const launchDeadlineMs = Date.now() + INTERNAL_LAUNCH_TIMEOUT_MS;
+    const launchControl: OperationControl = {
+      signal: launchController.signal,
+      deadlineMs: launchDeadlineMs,
+    };
+    const launchTimeout = setTimeout(() => {
+      launchController.abort(
+        new NodeRenderError(NodeRenderErrorCode.BrowserFailed, "Chromium launch failed", {
+          stage: "launch",
+          retryable: true,
+        }),
       );
-      tracked = raceWithSignal(launched, launchController.signal)
-        .then((browser) => {
-          clearTimeout(launchTimeout);
-          browser.on("disconnected", () => {
-            if (this.browserPromise === tracked) {
-              this.browserPromise = undefined;
-            }
-          });
-          return browser;
-        })
-        .catch((error: unknown) => {
-          clearTimeout(launchTimeout);
+    }, INTERNAL_LAUNCH_TIMEOUT_MS);
+    const launched = this.launcher.launch(this.launchOptions, launchControl);
+    void launched.then(
+      async (browser) => {
+        if (this.forceCloseRequested || launchController.signal.aborted) {
+          await this.forceCloseHandleOnce(browser);
+        }
+        return undefined;
+      },
+      () => undefined,
+    );
+    let tracked: Promise<BrowserHandle>;
+    tracked = raceWithControl(launched, launchControl)
+      .then((browser) => {
+        clearTimeout(launchTimeout);
+        browser.on("disconnected", () => {
           if (this.browserPromise === tracked) {
             this.browserPromise = undefined;
           }
-          throw normalizeNodeRenderError(
-            error,
-            NodeRenderErrorCode.BrowserFailed,
-            "Chromium launch failed",
-            "launch",
-            true,
-          );
         });
-      this.browserPromise = tracked;
-    }
-    return raceWithSignal(this.browserPromise, operation.signal);
+        return browser;
+      })
+      .catch((error: unknown) => {
+        clearTimeout(launchTimeout);
+        if (this.browserPromise === tracked) {
+          this.browserPromise = undefined;
+        }
+        throw normalizeNodeRenderError(
+          error,
+          NodeRenderErrorCode.BrowserFailed,
+          "Chromium launch failed",
+          "launch",
+          true,
+        );
+      });
+    this.browserPromise = tracked;
+    return tracked;
   }
 
   private finishJob(): void {
@@ -418,31 +320,51 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     }
   }
 
-  private async finishClose(): Promise<void> {
-    await this.waitForIdle();
-    const browserPromise = this.browserPromise;
-    if (browserPromise === undefined) {
-      return;
-    }
-    let browser: BrowserHandle;
+  private async finishClose(closeScope: OperationScope): Promise<void> {
     try {
-      browser = await browserPromise;
-    } catch {
-      return;
-    }
-    if (!browser.connected) {
-      return;
-    }
-    try {
-      await cleanupWithDeadline(browser.close(), this.cleanupTimeoutMs, () => browser.forceClose());
+      await closeScope.race(this.waitForIdle());
+      const browserPromise = this.browserPromise;
+      if (browserPromise === undefined) {
+        return;
+      }
+      let browser: BrowserHandle;
+      try {
+        browser = await closeScope.race(browserPromise);
+      } catch (error) {
+        if (error instanceof OperationShutdownError) {
+          return;
+        }
+        if (error instanceof OperationError) {
+          await this.forceCloseBrowserOnce();
+          throw error;
+        }
+        return;
+      }
+      if (!browser.connected) {
+        return;
+      }
+      try {
+        await closeScope.race(
+          cleanupWithDeadline(browser.close(), closeScope.control.deadlineMs, async () => {
+            await this.forceCloseBrowserOnce();
+          }),
+        );
+      } catch (error) {
+        await this.forceCloseBrowserOnce();
+        if (error instanceof OperationError) {
+          throw error;
+        }
+        throw new NodeRenderError(NodeRenderErrorCode.CloseFailed, "Chromium close failed", {
+          stage: "browser_close",
+          retryable: true,
+          cause: error,
+        });
+      }
     } catch (error) {
-      throw normalizeNodeRenderError(
-        error,
-        NodeRenderErrorCode.CloseFailed,
-        "Chromium close failed",
-        "browser_close",
-        true,
-      );
+      if (error instanceof OperationError) {
+        await this.forceCloseBrowserOnce();
+      }
+      throw error;
     }
   }
 
@@ -454,22 +376,44 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       this.idleResolvers.push(resolve);
     });
   }
+
+  private forceCloseBrowserOnce(): Promise<void> {
+    this.forceCloseRequested = true;
+    this.launchController?.abort(new OperationShutdownError("browser_close"));
+    const browserPromise = this.browserPromise;
+    if (browserPromise === undefined) {
+      return Promise.resolve();
+    }
+    return browserPromise.then(
+      (browser) => this.forceCloseHandleOnce(browser),
+      () => undefined,
+    );
+  }
+
+  private forceCloseHandleOnce(browser: BrowserHandle): Promise<void> {
+    this.forceClosePromise ??= browser.forceClose().catch((error: unknown) => {
+      throw new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Browser cleanup failed", {
+        stage: "browser_cleanup",
+        retryable: true,
+        cause: error,
+      });
+    });
+    return this.forceClosePromise;
+  }
 }
 
 /**
  * Default launcher used by the Node composition helper.
  */
 export class PuppeteerBrowserLauncher implements BrowserLauncher {
-  async launch(
-    options: LaunchOptions,
-    operation: PuppeteerOperationContext,
-  ): Promise<BrowserHandle> {
-    const timeout = Math.max(1, operation.deadline - Date.now());
+  async launch(options: LaunchOptions, control: OperationControl): Promise<BrowserHandle> {
+    const deadlineMs = control.deadlineMs ?? Date.now() + INTERNAL_LAUNCH_TIMEOUT_MS;
+    const timeout = Math.max(1, deadlineMs - Date.now());
     try {
       const { launch: launchPuppeteer } = await import("puppeteer");
-      const browser = await raceWithSignal(
+      const browser = await raceWithControl(
         launchPuppeteer({ ...options, timeout: Math.min(options.timeout ?? timeout, timeout) }),
-        operation.signal,
+        control,
       );
       return new PuppeteerBrowserHandle(browser);
     } catch (error) {
@@ -524,61 +468,35 @@ class PuppeteerBrowserHandle implements BrowserHandle {
   }
 }
 
-function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(abortReason(signal));
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      signal.removeEventListener("abort", onAbort);
-      reject(abortReason(signal));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    void promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-        return undefined;
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-        return undefined;
-      },
-    );
-  });
-}
-
-function abortReason(signal: AbortSignal): unknown {
-  return (
-    signal.reason ??
-    new NodeRenderError(NodeRenderErrorCode.Aborted, "Render operation aborted", {
-      stage: "render",
-      retryable: true,
-    })
-  );
-}
-
 function cleanupWithDeadline(
   cleanup: Promise<void>,
-  timeoutMs: number,
+  operationDeadlineMs: number | undefined,
   forceCleanup: () => Promise<void>,
 ): Promise<void> {
+  const deadlineMs = Math.min(
+    Date.now() + INTERNAL_CLEANUP_TIMEOUT_MS,
+    operationDeadlineMs ?? Number.POSITIVE_INFINITY,
+  );
   return new Promise<void>((resolve, reject) => {
     let settled = false;
-    const timeout = setTimeout(() => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      void forceCleanup().catch(() => undefined);
-      reject(
-        new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Cleanup deadline exceeded", {
-          stage: "context_cleanup",
-          retryable: true,
-        }),
-      );
-    }, timeoutMs);
+    const timeout = setTimeout(
+      () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        void forceCleanup().then(() => {
+          reject(
+            new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Cleanup deadline exceeded", {
+              stage: "context_cleanup",
+              retryable: true,
+            }),
+          );
+          return undefined;
+        }, reject);
+      },
+      Math.max(0, deadlineMs - Date.now()),
+    );
     void cleanup.then(
       () => {
         if (!settled) {
@@ -600,6 +518,14 @@ function cleanupWithDeadline(
   });
 }
 
+function requireOperationError(control: OperationControl): OperationError {
+  const signal = control.signal;
+  if (signal?.aborted === true && signal.reason instanceof OperationError) {
+    return signal.reason;
+  }
+  return new OperationShutdownError("render");
+}
+
 function validatePositiveInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value <= 0) {
     throw new RangeError(`${name} must be a positive integer`);
@@ -609,12 +535,6 @@ function validatePositiveInteger(value: number, name: string): void {
 function validateNonNegativeInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value < 0) {
     throw new RangeError(`${name} must be a non-negative integer`);
-  }
-}
-
-function validatePositiveFinite(value: number, name: string): void {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be positive`);
   }
 }
 

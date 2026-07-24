@@ -1,7 +1,7 @@
 # slackmark-node
 
-Render Mermaid diagrams and display math to PNG bytes in Node.js, upload them through
-Slack's external-file flow, and return native `slack_file` image blocks.
+Render Mermaid diagrams and display math to local PNGs, then upload them for native
+Slack `slack_file` image blocks. This package requires Node.js 22.12 or newer.
 
 ## Install
 
@@ -9,115 +9,95 @@ Slack's external-file flow, and return native `slack_file` image blocks.
 pnpm add slackmark slackmark-node
 ```
 
-Requires Node.js 22.12 or newer. Puppeteer downloads a compatible Chrome for Testing
-during installation. This package does not run in browsers, Workers, edge isolates, or
-Bun.
+Puppeteer downloads a compatible Chrome for Testing during installation.
 
-## Render and post agent Markdown
+## Convert agent Markdown
 
 ```ts
-import { WebClient } from "@slack/web-api";
-import { createNodeConverter } from "slackmark-node";
+import { FetchSlackUploader } from "slackmark/slack";
+import {
+  createNodeConverter,
+  type OperationControl,
+} from "slackmark-node";
 
-const client = new WebClient(process.env.SLACK_BOT_TOKEN);
-const slackmark = createNodeConverter({
-  slackToken: process.env.SLACK_BOT_TOKEN!,
-  upload: { channelId: "C012345" },
+const operation = (timeoutMs: number): OperationControl => ({
+  signal: undefined,
+  deadlineMs: Date.now() + timeoutMs,
 });
 
-try {
-  const result = await slackmark.convert(agentMarkdown);
+const converter = createNodeConverter();
+const uploader = new FetchSlackUploader({ token: slackBotToken });
 
-  await client.chat.postMessage({
-    channel: "C012345",
-    blocks: result.blocks,
-    text: result.text,
+try {
+  const result = await converter.convert(agentMarkdown, {
+    control: operation(30_000),
+    uploader,
   });
+  await postToSlack(result.blocks, result.text);
 } finally {
-  await slackmark.close();
+  await converter.close(operation(5_000));
 }
 ```
 
-Create one converter for a long-lived process and reuse it. Browser startup is lazy;
-Mermaid and KaTeX share one Chromium instance. `close()` is idempotent and also
-available through async disposal.
+The high-level converter owns exactly two renderers in order: Mermaid, then KaTeX.
+Provide Slack credentials only through the per-conversion uploader. Create one converter
+per long-lived process, reuse it concurrently, and call `close(control)` during shutdown.
+Call `warmup(control)` to launch Chromium and load both renderer asset sets through the
+same bounded render queue.
 
-The Slack token needs `files:write` and `files:read`. Supplying `channelId` shares each
-completed upload to that channel before conversion returns.
+`OperationControl.deadlineMs` is an absolute Unix timestamp. Caller abort, deadline, and
+shutdown failures are distinct typed exceptions. Content/render/upload failures remain
+node-scoped degradations with the original source falling back to preformatted text.
 
-## Low-level composition
+## Advanced composition
+
+Custom renderers use core's explicit composition API and Node subpaths:
 
 ```ts
 import { createConverter } from "slackmark";
-import { FetchSlackUploader } from "slackmark/slack";
+import { KatexRenderer, MermaidRenderer } from "slackmark-node/renderers";
 import {
-  KatexRenderer,
   LocalKatexAssetLoader,
-  MermaidCliRenderer,
+  LocalMermaidAssetLoader,
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
-} from "slackmark-node";
+} from "slackmark-node/puppeteer";
 
 const runtime = new PuppeteerRenderRuntime({
   launcher: new PuppeteerBrowserLauncher(),
-  concurrency: 2,
-  maxQueueSize: 32,
-  timeoutMs: 10_000,
 });
-
 const converter = createConverter({
   enableMath: true,
   renderers: [
-    new MermaidCliRenderer({ runtime }),
+    new MermaidRenderer({
+      runtime,
+      assets: new LocalMermaidAssetLoader(),
+    }),
     new KatexRenderer({
       runtime,
       assets: new LocalKatexAssetLoader(),
     }),
+    customRenderer,
   ],
-  uploader: new FetchSlackUploader({ token: slackBotToken }),
 });
-
-try {
-  const result = await converter.convert(markdown);
-} finally {
-  await runtime.close();
-}
 ```
 
-`BrowserLauncher`, `RenderRuntime`, and `KatexAssetLoader` are injectable boundaries for
-custom browser provisioning and tests.
+Pass the same `OperationControl` to core conversion and `runtime.close(control)`.
 
-## Safety and limits
+## Security and operations
 
-Inputs are treated as untrusted:
+- Mermaid runs with strict security and deterministic IDs.
+- KaTeX runs with `trust: false` and bounded macro expansion.
+- Each render gets an isolated browser context with browser egress denied.
+- Source size, edges, dimensions, PNG structure, output bytes, concurrency, and queue
+  depth are bounded.
+- `files:write` is required for Slack upload. Optional `files.info` polling also requires
+  `files:read`.
 
-- Mermaid uses strict security, deterministic IDs, and bounded source size.
-- KaTeX uses `trust: false`, bounded macro expansion, and bounded dimensions.
-- KaTeX CSS and fonts load from the installed package, not a CDN.
-- Browser network access is denied by default.
-- Every render gets an isolated browser context.
-- Concurrency, queue depth, timeout, source, image dimensions, and output bytes are
-  bounded.
-
-Set `render.networkPolicy` to `"allow"` only for trusted Mermaid that must load external
-assets. Deployment-level egress controls are still recommended.
-
-Renderer, browser, and upload errors become structured, node-scoped `degradations` in
-the conversion result. The original Mermaid or TeX source falls back to a preformatted
-block; other Markdown continues converting.
-
-## Serverless
-
-Warm instances may cache one converter in module scope. If the platform does not retain
-instances, create and close it inside each invocation and expect Chromium cold-start
-cost. Platforms with bundle limits can use the low-level `BrowserLauncher` seam with a
-compatible `puppeteer-core` and serverless Chromium setup.
-
-## First publish
-
-An npm owner may need to publish `slackmark-node@0.1.0` manually once before npm allows
-the repository's OIDC trusted publisher to be configured. Future releases use the
-monorepo's Changesets release workflow.
+Missing Chromium or renderer assets surface from `warmup(control)` or become structured
+rendering degradations during conversion. A full queue degrades the affected node and is
+retryable. Cleanup failures reject `close()` as `NodeRenderError` with
+`code: "cleanup_failed"`; do not treat them as caller aborts or deadlines.
 
 ## License
 

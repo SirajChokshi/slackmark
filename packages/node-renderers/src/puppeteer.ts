@@ -8,7 +8,6 @@ export { PuppeteerBrowserLauncher, PuppeteerRenderRuntime } from "./puppeteer-re
 export type {
   BrowserHandle,
   BrowserLauncher,
-  PuppeteerOperationContext,
   PuppeteerRenderJob,
   PuppeteerRenderRuntimeOptions,
   RenderRuntime,

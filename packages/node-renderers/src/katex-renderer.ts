@@ -1,7 +1,8 @@
 import {
-  ConfigurationError,
+  OperationError,
   type BytesImage,
   type ImageRenderer,
+  type OperationControl,
   type RenderRequest,
 } from "slackmark";
 
@@ -49,7 +50,6 @@ export interface KatexRendererOptions {
  */
 export class KatexRenderer implements ImageRenderer {
   readonly id: string;
-  readonly output: "bytes";
   private readonly runtime: RenderRuntime;
   private readonly assets: KatexAssetLoader;
   private readonly backgroundColor: string;
@@ -64,7 +64,6 @@ export class KatexRenderer implements ImageRenderer {
 
   constructor(options: KatexRendererOptions) {
     this.id = "katex";
-    this.output = "bytes";
     this.runtime = options.runtime;
     this.assets = options.assets;
     this.backgroundColor = options.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
@@ -110,6 +109,7 @@ export class KatexRenderer implements ImageRenderer {
 
   async render(
     request: RenderRequest,
+    control: OperationControl,
   ): Promise<(BytesImage & { readonly altText: string }) | null> {
     if (!this.canRender(request)) {
       return null;
@@ -118,107 +118,90 @@ export class KatexRenderer implements ImageRenderer {
 
     let data: Uint8Array;
     try {
-      data = await this.runtime.run(
-        async (context) => {
-          const script = await this.assets.loadScript();
-          const css = await this.assets.loadCss();
-          const page = await context.newPage();
-          await page.setViewport({
-            width: DEFAULT_VIEWPORT_WIDTH,
-            height: DEFAULT_VIEWPORT_HEIGHT,
-            deviceScaleFactor: this.deviceScaleFactor,
-          });
-          await page.setContent(KATEX_SHELL, { waitUntil: "domcontentloaded" });
-          await page.addStyleTag({ content: `${css}\n${KATEX_LAYOUT_CSS}` });
-          await page.addScriptTag({ content: script });
-          await page.$eval(
-            "body",
-            (body, backgroundColor) => {
-              body.style.background = backgroundColor;
-            },
-            this.backgroundColor,
-          );
-          await page.$eval(
-            "#math",
-            (container, values) => {
-              const browserGlobal = globalThis as typeof globalThis & {
-                katex?: {
-                  renderToString(
-                    source: string,
-                    options: Readonly<Record<string, unknown>>,
-                  ): string;
-                };
+      data = await this.runtime.run(async (context) => {
+        const script = await this.assets.loadScript();
+        const css = await this.assets.loadCss();
+        const page = await context.newPage();
+        await page.setViewport({
+          width: DEFAULT_VIEWPORT_WIDTH,
+          height: DEFAULT_VIEWPORT_HEIGHT,
+          deviceScaleFactor: this.deviceScaleFactor,
+        });
+        await page.setContent(KATEX_SHELL, { waitUntil: "domcontentloaded" });
+        await page.addStyleTag({ content: `${css}\n${KATEX_LAYOUT_CSS}` });
+        await page.addScriptTag({ content: script });
+        await page.$eval(
+          "body",
+          (body, backgroundColor) => {
+            body.style.background = backgroundColor;
+          },
+          this.backgroundColor,
+        );
+        await page.$eval(
+          "#math",
+          (container, values) => {
+            const browserGlobal = globalThis as typeof globalThis & {
+              katex?: {
+                renderToString(source: string, options: Readonly<Record<string, unknown>>): string;
               };
-              const katex = browserGlobal.katex;
-              if (katex === undefined) {
-                throw new Error("KaTeX browser harness failed to initialize");
-              }
-              container.innerHTML = katex.renderToString(values.source, {
-                displayMode: true,
-                globalGroup: false,
-                maxExpand: values.maxExpand,
-                maxSize: values.maxSize,
-                output: "html",
-                strict: "ignore",
-                throwOnError: true,
-                trust: false,
-              });
-              container.setAttribute(
-                "style",
-                `font-size:${String(values.fontSizePx)}px;padding:${String(values.paddingPx)}px`,
-              );
-            },
-            {
-              source: request.source,
-              maxExpand: this.maxExpand,
-              maxSize: this.maxSize,
-              fontSizePx: this.fontSizePx,
-              paddingPx: this.paddingPx,
-            },
-          );
-          await page.evaluate(async () => {
-            await document.fonts.ready;
-          });
-
-          const element = await page.$("#math");
-          if (element === null) {
-            throw new Error("KaTeX screenshot element is missing");
-          }
-          const box = await element.boundingBox();
-          if (box === null) {
-            throw new Error("KaTeX screenshot element has no dimensions");
-          }
-          const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
-          const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
-          if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
-            throw new NodeRenderError(
-              NodeRenderErrorCode.DimensionLimit,
-              `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
+            };
+            const katex = browserGlobal.katex;
+            if (katex === undefined) {
+              throw new Error("KaTeX browser harness failed to initialize");
+            }
+            container.innerHTML = katex.renderToString(values.source, {
+              displayMode: true,
+              globalGroup: false,
+              maxExpand: values.maxExpand,
+              maxSize: values.maxSize,
+              output: "html",
+              strict: "ignore",
+              throwOnError: true,
+              trust: false,
+            });
+            container.setAttribute(
+              "style",
+              `font-size:${String(values.fontSizePx)}px;padding:${String(values.paddingPx)}px`,
             );
-          }
-          return element.screenshot({
-            type: "png",
-            omitBackground: this.backgroundColor === "transparent",
-          });
-        },
-        { signal: request.signal, deadline: request.deadline },
-      );
+          },
+          {
+            source: request.source,
+            maxExpand: this.maxExpand,
+            maxSize: this.maxSize,
+            fontSizePx: this.fontSizePx,
+            paddingPx: this.paddingPx,
+          },
+        );
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+
+        const element = await page.$("#math");
+        if (element === null) {
+          throw new Error("KaTeX screenshot element is missing");
+        }
+        const box = await element.boundingBox();
+        if (box === null) {
+          throw new Error("KaTeX screenshot element has no dimensions");
+        }
+        const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
+        const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
+        if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
+          throw new NodeRenderError(
+            NodeRenderErrorCode.DimensionLimit,
+            `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
+          );
+        }
+        return element.screenshot({
+          type: "png",
+          omitBackground: this.backgroundColor === "transparent",
+        });
+      }, control);
     } catch (error) {
+      if (error instanceof OperationError) {
+        throw error;
+      }
       if (error instanceof NodeRenderError) {
-        if (error.code === NodeRenderErrorCode.BrowserBinaryMissing) {
-          throw new ConfigurationError("Chromium executable is unavailable", {
-            code: "browser_binary_missing",
-            stage: "launch",
-            cause: error,
-          });
-        }
-        if (error.code === NodeRenderErrorCode.AssetMissing) {
-          throw new ConfigurationError("KaTeX browser assets are unavailable", {
-            code: "asset_missing",
-            stage: "asset_load",
-            cause: error,
-          });
-        }
         const sanitizedRenderFailure =
           error.code === NodeRenderErrorCode.RenderFailed && error.cause === undefined;
         if (error.code !== NodeRenderErrorCode.RenderFailed || sanitizedRenderFailure) {
