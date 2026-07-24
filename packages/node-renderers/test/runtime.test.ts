@@ -1,7 +1,7 @@
 import type { BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 import { describe, expect, it } from "vitest";
 
-import type { OperationControl } from "slackmark";
+import type { OperationContext } from "slackmark";
 
 import { NodeRenderErrorCode } from "../src/errors.js";
 import {
@@ -10,7 +10,7 @@ import {
   type BrowserLauncher,
 } from "../src/puppeteer-render-runtime.js";
 
-const CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
+const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 
 describe("PuppeteerRenderRuntime", () => {
   it("bounds pending work and includes queue wait in the absolute deadline", async () => {
@@ -24,7 +24,7 @@ describe("PuppeteerRenderRuntime", () => {
 
     const first = runtime.run(async () => "first", control);
     const second = runtime.run(async () => "second", control);
-    await expect(runtime.run(async () => "third", CONTROL)).rejects.toMatchObject({
+    await expect(runtime.run(async () => "third", CONTEXT)).rejects.toMatchObject({
       code: NodeRenderErrorCode.QueueFull,
     });
     await Promise.all([
@@ -32,7 +32,7 @@ describe("PuppeteerRenderRuntime", () => {
       expect(second).rejects.toMatchObject({ code: "operation_deadline_exceeded" }),
     ]);
     expect(launcher.calls).toBe(1);
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   });
 
   it("sanitizes browser-launch failures", async () => {
@@ -41,14 +41,29 @@ describe("PuppeteerRenderRuntime", () => {
       launcher: new RejectingLauncher(launchCause),
     });
 
-    const error = await captureError(runtime.run(async () => "unused", CONTROL));
+    const error = await captureError(runtime.run(async () => "unused", CONTEXT));
 
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.BrowserFailed,
       message: "Chromium launch failed",
       cause: launchCause,
     });
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
+  });
+
+  it("classifies browser disconnects as retryable lifecycle failures", async () => {
+    const runtime = new PuppeteerRenderRuntime({
+      launcher: new StaticBrowserLauncher(
+        new ContextFailingBrowser(new Error("Target closed: disconnected")),
+      ),
+    });
+
+    await expect(runtime.run(async () => "unused", CONTEXT)).rejects.toMatchObject({
+      code: NodeRenderErrorCode.BrowserDisconnected,
+      stage: "browser",
+      retryable: true,
+    });
+    await runtime.close(CONTEXT);
   });
 
   it("normalizes browser close failures and preserves their cause", async () => {
@@ -57,11 +72,11 @@ describe("PuppeteerRenderRuntime", () => {
       launcher: new StaticBrowserLauncher(new CloseFailingBrowser(closeCause)),
     });
 
-    await expect(runtime.run(async () => "unused", CONTROL)).rejects.toMatchObject({
+    await expect(runtime.run(async () => "unused", CONTEXT)).rejects.toMatchObject({
       code: NodeRenderErrorCode.RenderFailed,
     });
-    const firstClose = runtime.close(CONTROL);
-    expect(runtime.close(CONTROL)).toBe(firstClose);
+    const firstClose = runtime.close(CONTEXT);
+    expect(runtime.close(CONTEXT)).toBe(firstClose);
     const error = await captureError(firstClose);
 
     expect(error).toMatchObject({
@@ -81,13 +96,13 @@ describe("PuppeteerRenderRuntime", () => {
       maxQueueSize: 1,
     });
 
-    const active = runtime.run(async () => "active", CONTROL);
-    const queued = runtime.run(async () => "queued", CONTROL);
-    const close = runtime.close(CONTROL);
+    const active = runtime.run(async () => "active", CONTEXT);
+    const queued = runtime.run(async () => "queued", CONTEXT);
+    const close = runtime.close(CONTEXT);
 
     await expect(queued).rejects.toMatchObject({ code: "operation_shutdown" });
     await expect(active).rejects.toMatchObject({ code: "operation_shutdown" });
-    await expect(runtime.run(async () => "late", CONTROL)).rejects.toMatchObject({
+    await expect(runtime.run(async () => "late", CONTEXT)).rejects.toMatchObject({
       code: "operation_shutdown",
     });
     await expect(close).resolves.toBeUndefined();
@@ -118,7 +133,7 @@ describe("PuppeteerRenderRuntime", () => {
     await expect(runtime.run(async () => "unreachable", deadlineControl(5))).rejects.toMatchObject({
       code: "operation_deadline_exceeded",
     });
-    await expect(settlesWithin(runtime.close(CONTROL), 100)).resolves.toBeUndefined();
+    await expect(settlesWithin(runtime.close(CONTEXT), 100)).resolves.toBeUndefined();
   });
 
   it("surfaces force-close cleanup failures", async () => {
@@ -126,11 +141,11 @@ describe("PuppeteerRenderRuntime", () => {
     const runtime = new PuppeteerRenderRuntime({
       launcher: new StaticBrowserLauncher(browser),
     });
-    await expect(runtime.run(async () => "unused", CONTROL)).rejects.toMatchObject({
+    await expect(runtime.run(async () => "unused", CONTEXT)).rejects.toMatchObject({
       code: NodeRenderErrorCode.RenderFailed,
     });
 
-    await expect(runtime.close(CONTROL)).rejects.toMatchObject({
+    await expect(runtime.close(CONTEXT)).rejects.toMatchObject({
       code: NodeRenderErrorCode.CleanupFailed,
       stage: "browser_cleanup",
     });
@@ -150,14 +165,14 @@ describe("PuppeteerRenderRuntime", () => {
       signal: controller.signal,
       deadlineMs: undefined,
     });
-    const second = runtime.run(async () => "second", CONTROL);
+    const second = runtime.run(async () => "second", CONTEXT);
     controller.abort();
 
     await expect(first).rejects.toMatchObject({ code: "operation_aborted" });
     await expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
     expect(launcher.calls).toBe(1);
     expect(browser.forceCloseCalls).toBe(0);
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   });
 });
 
@@ -168,7 +183,7 @@ class RejectingLauncher implements BrowserLauncher {
     this.error = error;
   }
 
-  launch(_options: LaunchOptions, _control: OperationControl): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _context: OperationContext): Promise<BrowserHandle> {
     return Promise.reject(this.error);
   }
 }
@@ -182,7 +197,7 @@ class SlowFailingLauncher implements BrowserLauncher {
     this.calls = 0;
   }
 
-  launch(_options: LaunchOptions, _control: OperationControl): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _context: OperationContext): Promise<BrowserHandle> {
     this.calls += 1;
     return new Promise<BrowserHandle>((_resolve, reject) => {
       setTimeout(() => {
@@ -193,7 +208,7 @@ class SlowFailingLauncher implements BrowserLauncher {
 }
 
 class NeverLauncher implements BrowserLauncher {
-  launch(_options: LaunchOptions, _control: OperationControl): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _context: OperationContext): Promise<BrowserHandle> {
     return new Promise<BrowserHandle>(() => {});
   }
 }
@@ -209,7 +224,7 @@ class DelayedBrowserLauncher implements BrowserLauncher {
     this.calls = 0;
   }
 
-  launch(_options: LaunchOptions, _control: OperationControl): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _context: OperationContext): Promise<BrowserHandle> {
     this.calls += 1;
     return new Promise<BrowserHandle>((resolve) => {
       setTimeout(() => {
@@ -226,7 +241,7 @@ class StaticBrowserLauncher implements BrowserLauncher {
     this.browser = browser;
   }
 
-  launch(_options: LaunchOptions, _control: OperationControl): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _context: OperationContext): Promise<BrowserHandle> {
     return Promise.resolve(this.browser);
   }
 }
@@ -283,14 +298,16 @@ class ForceFailingBrowser implements BrowserHandle {
 class ContextFailingBrowser implements BrowserHandle {
   readonly connected: boolean;
   forceCloseCalls: number;
+  private readonly error: Error;
 
-  constructor() {
+  constructor(error = new Error("context unavailable")) {
     this.connected = true;
     this.forceCloseCalls = 0;
+    this.error = error;
   }
 
   createBrowserContext(_options?: BrowserContextOptions): Promise<BrowserContext> {
-    return Promise.reject(new Error("context unavailable"));
+    return Promise.reject(this.error);
   }
 
   close(): Promise<void> {
@@ -305,7 +322,7 @@ class ContextFailingBrowser implements BrowserHandle {
   on(_event: "disconnected", _handler: () => void): void {}
 }
 
-function deadlineControl(milliseconds: number): OperationControl {
+function deadlineControl(milliseconds: number): OperationContext {
   return { signal: undefined, deadlineMs: Date.now() + milliseconds };
 }
 

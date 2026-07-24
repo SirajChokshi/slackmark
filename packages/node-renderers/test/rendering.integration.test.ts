@@ -6,10 +6,14 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import {
+  RetrySafety,
+  UploadPhase,
+  UploadProcessing,
   createConverter,
   type BytesImage,
-  type OperationControl,
+  type OperationContext,
   type SlackUploader,
+  type UploadReceipt,
   validateBlocks,
 } from "slackmark";
 
@@ -31,19 +35,19 @@ const CI_LAUNCH_OPTIONS = {
   // Production defaults remain sandboxed; this exception is test-runner only.
   args: ["--no-sandbox", "--disable-setuid-sandbox"],
 };
-const CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
+const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 
 it("warms the high-level converter without Slack credentials", async () => {
   const converter = createNodeConverter({
     rendering: { launchOptions: CI_LAUNCH_OPTIONS },
   });
   try {
-    await expect(converter.warmup(CONTROL)).resolves.toBeUndefined();
-    await expect(converter.convert("# warm", { control: CONTROL })).resolves.toMatchObject({
+    await expect(converter.warmup({ timeoutMs: 30_000 })).resolves.toBeUndefined();
+    await expect(converter.convert("# warm")).resolves.toMatchObject({
       text: "warm",
     });
   } finally {
-    await converter.close(CONTROL);
+    await converter.close();
   }
 }, 60_000);
 
@@ -104,7 +108,7 @@ flowchart LR
 $$
 \\int_0^1 x^2\\,dx = \\frac{1}{3}
 $$`,
-      { control: deadlineControl(30_000) },
+      { timeoutMs: 30_000 },
     );
 
     validateBlocks(result.blocks);
@@ -118,7 +122,8 @@ $$`,
     }
     expect(
       result.blocks.filter((block) => block.type === "image").map((block) => block.slack_file),
-    ).toEqual([{ id: "F_RENDER_1" }, { id: "F_RENDER_2" }]);
+    ).toEqual([{ id: "FRENDER1" }, { id: "FRENDER2" }]);
+    expect(result.receipts).toHaveLength(2);
 
     const artifactDirectory =
       process.env["SLACKMARK_ARTIFACT_DIR"] ??
@@ -133,7 +138,7 @@ $$`,
     );
   } finally {
     await closeServer(server);
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
@@ -188,7 +193,7 @@ it("locks Mermaid security limits and blocks diagram-selected resources", async 
     ).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
   } finally {
     await closeServer(server);
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
@@ -228,7 +233,7 @@ it("does not forward hostile Mermaid source to process output", async () => {
       configurable: true,
       value: stderrWrite,
     });
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
   expect(captured.join("")).not.toContain("TOP_SECRET_CONSOLE_OUTPUT");
 }, 60_000);
@@ -247,7 +252,7 @@ it("does not start a render callback after browser startup times out", async () 
       }, deadlineControl(1)),
     ).rejects.toMatchObject({ code: "operation_deadline_exceeded" });
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
   expect(callbackRan).toBe(false);
 }, 60_000);
@@ -277,7 +282,7 @@ it("bounds KaTeX parsing inside the runtime without exposing source", async () =
     });
     expect(String(error)).not.toContain(secretSource);
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
@@ -314,7 +319,7 @@ it("surfaces missing KaTeX assets as runtime renderer errors", async () => {
     });
     expect(error).toBe(assetError);
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
@@ -329,17 +334,18 @@ it("shuts down active and queued work and closes its context", async () => {
     activeStarted.resolve();
     await releaseActive.promise;
     return "active complete";
-  }, CONTROL);
+  }, CONTEXT);
   await activeStarted.promise;
-  const queued = runtime.run(async () => "queued", CONTROL);
+  const queued = runtime.run(async () => "queued", CONTEXT);
   const closing = runtime.close(deadlineControl(5_000));
 
   await expect(queued).rejects.toMatchObject({ code: "operation_shutdown" });
   await expect(active).rejects.toMatchObject({ code: "operation_shutdown" });
-  await expect(closing).resolves.toBeUndefined();
+  expect(runtime.status().active).toBe(1);
   releaseActive.resolve();
+  await expect(closing).resolves.toBeUndefined();
   expect(activePage?.isClosed()).toBe(true);
-  await expect(runtime.run(async () => "late", CONTROL)).rejects.toMatchObject({
+  await expect(runtime.run(async () => "late", CONTEXT)).rejects.toMatchObject({
     code: "operation_shutdown",
   });
 }, 60_000);
@@ -361,7 +367,7 @@ it("never exceeds configured render concurrency", async () => {
       ),
     );
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
   expect(maxActive).toBe(2);
 }, 60_000);
@@ -384,27 +390,31 @@ it("closes a timed-out render page and recovers the slot", async () => {
       "recovered",
     );
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
-it("cancels a never-settling custom job and recovers the slot", async () => {
+it("retains a timed-out custom job slot until its underlying promise settles", async () => {
   const runtime = integrationRuntime({
     concurrency: 1,
   });
+  const release = deferred();
 
-  try {
-    await expect(
-      runtime.run(async () => new Promise<void>(() => {}), deadlineControl(500)),
-    ).rejects.toMatchObject({
-      code: "operation_deadline_exceeded",
-    });
-    await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
-      "recovered",
-    );
-  } finally {
-    await runtime.close(CONTROL);
-  }
+  await expect(
+    runtime.run(async () => release.promise, deadlineControl(500)),
+  ).rejects.toMatchObject({
+    code: "operation_deadline_exceeded",
+  });
+  expect(runtime.status()).toMatchObject({ active: 1, queued: 0 });
+  const queued = runtime.run(async () => "queued", deadlineControl(30_000));
+  const queuedShutdown = captureError(queued);
+  await expect(runtime.close(deadlineControl(50), "cancel")).rejects.toMatchObject({
+    code: "operation_deadline_exceeded",
+  });
+  expect(await queuedShutdown).toMatchObject({ code: "operation_shutdown" });
+  expect(runtime.status().active).toBe(1);
+  release.resolve();
+  await waitUntil(() => runtime.status().active === 0);
 }, 60_000);
 
 it("force-closes each current browser when repeated context cleanup hangs", async () => {
@@ -428,7 +438,7 @@ it("force-closes each current browser when repeated context cleanup hangs", asyn
     expect(launcher.handles).toHaveLength(attempt);
     expect(launcher.handles[attempt - 1]?.forceCloseCalls).toBe(1);
   }
-  await expect(runtime.close(CONTROL)).resolves.toBeUndefined();
+  await expect(runtime.close(CONTEXT)).resolves.toBeUndefined();
 }, 60_000);
 
 it("closes the page and recovers after render work throws", async () => {
@@ -447,7 +457,7 @@ it("closes the page and recovers after render work throws", async () => {
       "recovered",
     );
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
@@ -469,7 +479,7 @@ it("relaunches Chromium after the shared browser disconnects", async () => {
     );
     expect(launcher.launches).toBe(2);
   } finally {
-    await runtime.close(CONTROL);
+    await runtime.close(CONTEXT);
   }
 }, 60_000);
 
@@ -480,9 +490,24 @@ class RecordingUploader implements SlackUploader {
     this.uploads = [];
   }
 
-  upload(image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
+  upload(
+    image: BytesImage,
+    _context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
     this.uploads.push(image);
-    return Promise.resolve({ fileId: `F_RENDER_${String(this.uploads.length)}` });
+    const fileId = `FRENDER${String(this.uploads.length)}`;
+    return Promise.resolve({
+      fileId,
+      receipt: {
+        kind: "upload",
+        provider: "test",
+        phase: UploadPhase.Completed,
+        fileId,
+        shared: false,
+        processing: UploadProcessing.NotRequested,
+        retrySafety: RetrySafety.Never,
+      },
+    });
   }
 }
 
@@ -513,9 +538,9 @@ class CountingBrowserLauncher implements BrowserLauncher {
     this.launches = 0;
   }
 
-  async launch(options: LaunchOptions, control: OperationControl): Promise<BrowserHandle> {
+  async launch(options: LaunchOptions, context: OperationContext): Promise<BrowserHandle> {
     this.launches += 1;
-    const browser = await this.launcher.launch(options, control);
+    const browser = await this.launcher.launch(options, context);
     const handle = new CountingBrowserHandle(browser);
     this.handles.push(handle);
     return handle;
@@ -567,7 +592,7 @@ function integrationRuntime(
   });
 }
 
-function deadlineControl(milliseconds: number): OperationControl {
+function deadlineControl(milliseconds: number): OperationContext {
   return { signal: undefined, deadlineMs: Date.now() + milliseconds };
 }
 

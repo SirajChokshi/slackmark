@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { OperationControl, RenderRequest } from "slackmark";
+import type { OperationContext, RenderRequest } from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
@@ -9,18 +9,23 @@ import { KatexRenderer } from "../src/katex-renderer.js";
 import { LocalKatexAssetLoader } from "../src/katex-assets.js";
 import type { MermaidAssetLoader } from "../src/mermaid-assets.js";
 import { MermaidRenderer } from "../src/mermaid-renderer.js";
-import type { PuppeteerRenderJob, RenderRuntime } from "../src/puppeteer-render-runtime.js";
+import type {
+  PuppeteerRenderJob,
+  RenderRuntime,
+  WorkQueueStatus,
+} from "../src/puppeteer-render-runtime.js";
 
-const CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
+const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 
 describe("MermaidRenderer", () => {
   it("accepts only normalized Mermaid requests without starting the runtime", async () => {
     const runtime = new RejectingRuntime();
     const renderer = new MermaidRenderer({ runtime, assets: new FakeMermaidAssets() });
 
+    expect(renderer.output).toBe("bytes");
     expect(renderer.canRender(request(" MERMAID ", "flowchart LR"))).toBe(true);
     expect(renderer.canRender(request("dot", "digraph {}"))).toBe(false);
-    await expect(renderer.render(request("dot", "digraph {}"), CONTROL)).resolves.toBeNull();
+    await expect(renderer.render(request("dot", "digraph {}"), CONTEXT)).resolves.toBeNull();
     expect(runtime.calls).toBe(0);
   });
 
@@ -32,7 +37,7 @@ describe("MermaidRenderer", () => {
       maxSourceChars: 4,
     });
 
-    await expect(renderer.render(request("mermaid", "12345"), CONTROL)).rejects.toMatchObject({
+    await expect(renderer.render(request("mermaid", "12345"), CONTEXT)).rejects.toMatchObject({
       name: "NodeRenderError",
       code: NodeRenderErrorCode.SourceLimit,
     });
@@ -62,7 +67,7 @@ describe("MermaidRenderer", () => {
     );
     const renderer = new MermaidRenderer({ runtime, assets: new FakeMermaidAssets() });
 
-    const error = await captureError(renderer.render(request("mermaid", secretSource), CONTROL));
+    const error = await captureError(renderer.render(request("mermaid", secretSource), CONTEXT));
 
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.RenderFailed,
@@ -86,7 +91,7 @@ describe("MermaidRenderer", () => {
       assets: new FakeMermaidAssets(),
     });
 
-    const error = await captureError(renderer.render(request("mermaid", "flowchart LR"), CONTROL));
+    const error = await captureError(renderer.render(request("mermaid", "flowchart LR"), CONTEXT));
 
     expect(error).toBeInstanceOf(NodeRenderError);
     expect(error).toMatchObject({
@@ -104,10 +109,11 @@ describe("KatexRenderer", () => {
       assets: new FakeKatexAssets(),
     });
 
+    expect(renderer.output).toBe("bytes");
     for (const language of ["katex", "latex", "math", "tex", " TEX "]) {
       expect(renderer.canRender(request(language, "x"))).toBe(true);
     }
-    await expect(renderer.render(request("mermaid", "x"), CONTROL)).resolves.toBeNull();
+    await expect(renderer.render(request("mermaid", "x"), CONTEXT)).resolves.toBeNull();
     expect(runtime.calls).toBe(0);
   });
 
@@ -119,7 +125,7 @@ describe("KatexRenderer", () => {
       maxSourceChars: 3,
     });
 
-    await expect(renderer.render(request("math", "1234"), CONTROL)).rejects.toMatchObject({
+    await expect(renderer.render(request("math", "1234"), CONTEXT)).rejects.toMatchObject({
       code: NodeRenderErrorCode.SourceLimit,
     });
     expect(runtime.calls).toBe(0);
@@ -136,7 +142,7 @@ describe("KatexRenderer", () => {
       assets: new FakeKatexAssets(),
     });
 
-    const error = await captureError(renderer.render(request("math", "x^2"), CONTROL));
+    const error = await captureError(renderer.render(request("math", "x^2"), CONTEXT));
 
     expect(error).toBeInstanceOf(NodeRenderError);
     expect(error).toMatchObject({
@@ -216,17 +222,21 @@ class RejectingRuntime implements RenderRuntime {
     this.calls = 0;
   }
 
-  run<T>(_job: PuppeteerRenderJob<T>, _control: OperationControl): Promise<T> {
+  run<T>(_job: PuppeteerRenderJob<T>, _context: OperationContext): Promise<T> {
     this.calls += 1;
     return Promise.reject(this.error);
   }
 
-  close(_control: OperationControl): Promise<void> {
+  close(_context: OperationContext): Promise<void> {
     return Promise.resolve();
   }
 
-  warmup(_control: OperationControl): Promise<void> {
+  warmup(_context: OperationContext): Promise<void> {
     return Promise.resolve();
+  }
+
+  status(): WorkQueueStatus {
+    return { accepting: true, active: 0, queued: 0, retainedBytes: 0 };
   }
 }
 

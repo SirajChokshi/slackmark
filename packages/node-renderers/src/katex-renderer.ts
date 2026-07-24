@@ -1,8 +1,8 @@
 import {
   OperationError,
   type BytesImage,
-  type ImageRenderer,
-  type OperationControl,
+  type BytesImageRenderer,
+  type OperationContext,
   type RenderRequest,
 } from "slackmark";
 
@@ -48,8 +48,9 @@ export interface KatexRendererOptions {
 /**
  * Renders display TeX with KaTeX, local fonts, and an isolated browser screenshot.
  */
-export class KatexRenderer implements ImageRenderer {
+export class KatexRenderer implements BytesImageRenderer {
   readonly id: string;
+  readonly output: "bytes";
   private readonly runtime: RenderRuntime;
   private readonly assets: KatexAssetLoader;
   private readonly backgroundColor: string;
@@ -64,6 +65,7 @@ export class KatexRenderer implements ImageRenderer {
 
   constructor(options: KatexRendererOptions) {
     this.id = "katex";
+    this.output = "bytes";
     this.runtime = options.runtime;
     this.assets = options.assets;
     this.backgroundColor = options.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
@@ -107,10 +109,7 @@ export class KatexRenderer implements ImageRenderer {
     return KATEX_LANGUAGES.has(request.lang.trim().toLowerCase());
   }
 
-  async render(
-    request: RenderRequest,
-    control: OperationControl,
-  ): Promise<(BytesImage & { readonly altText: string }) | null> {
+  async render(request: RenderRequest, context: OperationContext): Promise<BytesImage | null> {
     if (!this.canRender(request)) {
       return null;
     }
@@ -196,7 +195,7 @@ export class KatexRenderer implements ImageRenderer {
           type: "png",
           omitBackground: this.backgroundColor === "transparent",
         });
-      }, control);
+      }, context);
     } catch (error) {
       if (error instanceof OperationError) {
         throw error;

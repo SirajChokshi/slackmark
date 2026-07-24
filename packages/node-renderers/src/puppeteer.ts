@@ -8,7 +8,9 @@ export { PuppeteerBrowserLauncher, PuppeteerRenderRuntime } from "./puppeteer-re
 export type {
   BrowserHandle,
   BrowserLauncher,
+  CloseBehavior,
   PuppeteerRenderJob,
   PuppeteerRenderRuntimeOptions,
   RenderRuntime,
+  WorkQueueStatus,
 } from "./puppeteer-render-runtime.js";

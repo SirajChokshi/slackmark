@@ -1,216 +1,319 @@
 import {
   ConfigurationError,
+  OperationDeadlineExceededError,
   OperationShutdownError,
+  attachReceipts,
   createConverter,
   type ConversionMessagesResult,
   type ConversionResult,
   type ConvertOptions,
-  type OperationControl,
-  type SlackUploader,
+  type ImageRenderer,
+  type OperationContext,
+  type OperationOptions,
   type SlackMarkConverter,
+  type SlackUploader,
+  type UploadReceipt,
 } from "slackmark";
 import type { LaunchOptions } from "puppeteer";
 
+import { LocalKatexAssetLoader } from "./katex-assets.js";
 import { KatexRenderer } from "./katex-renderer.js";
 import type { KatexRendererOptions } from "./katex-renderer.js";
-import { LocalKatexAssetLoader } from "./katex-assets.js";
 import { LocalMermaidAssetLoader } from "./mermaid-assets.js";
 import { MermaidRenderer } from "./mermaid-renderer.js";
 import type { MermaidRendererOptions } from "./mermaid-renderer.js";
-import { PuppeteerBrowserLauncher, PuppeteerRenderRuntime } from "./puppeteer-render-runtime.js";
-import type { RenderRuntime } from "./puppeteer-render-runtime.js";
-import { OperationScope } from "./operation-control.js";
+import { NodeShutdownTimeoutError } from "./errors.js";
+import { createOperationScope, isPlainObject, type OperationScope } from "./operation-control.js";
+import {
+  PuppeteerBrowserLauncher,
+  PuppeteerRenderRuntime,
+  type CloseBehavior,
+  type RenderRuntime,
+} from "./puppeteer-render-runtime.js";
+import { NodeConverterState, type NodeConverterStatus } from "./status.js";
 import { ScheduledSlackUploader, UploadScheduler } from "./upload-scheduler.js";
 
-type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader" | "control">;
-export type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader" | "control"> & {
-  readonly uploader?: SlackUploader | undefined;
-  readonly control: OperationControl;
-};
+const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
+const CORE_OPTION_KEYS = [
+  "capabilities",
+  "capabilityOverrides",
+  "overflow",
+  "strategy",
+  "enableMath",
+  "enableFrontmatter",
+  "mentionResolvers",
+] as const;
+
+type NodeConversionDefaults = Omit<
+  ConvertOptions,
+  "renderers" | "uploader" | "signal" | "timeoutMs"
+>;
 
 export interface NodeRenderingOptions {
-  /** Maximum concurrent browser render jobs. Default: 2. */
   readonly concurrency?: number | undefined;
-  /** Maximum browser jobs waiting for admission. Default: 32. */
   readonly maxQueueSize?: number | undefined;
-  /** Maximum concurrent Slack uploads across conversions. Default: 2. */
-  readonly uploadConcurrency?: number | undefined;
-  /** Maximum Slack uploads waiting for admission. Default: 16. */
-  readonly maxPendingUploads?: number | undefined;
-  /** Puppeteer launch options; changing sandbox/network flags affects security. */
   readonly launchOptions?: LaunchOptions | undefined;
   readonly mermaid?: Omit<MermaidRendererOptions, "runtime" | "assets"> | undefined;
   readonly math?: Omit<KatexRendererOptions, "runtime" | "assets"> | undefined;
 }
 
-export interface CreateNodeConverterOptions {
-  readonly rendering?: NodeRenderingOptions | undefined;
-  readonly conversionDefaults?: NodeConverterDefaults | undefined;
+export interface NodeUploadOptions {
+  readonly concurrency?: number | undefined;
+  readonly maxQueueSize?: number | undefined;
 }
 
-/**
- * Reusable converter that owns its shared Chromium runtime.
- */
-export interface NodeConverter {
-  convert(markdown: string, options: NodeConvertOptions): Promise<ConversionResult>;
+export interface CreateNodeConverterOptions extends NodeConversionDefaults {
+  readonly rendering?: NodeRenderingOptions | undefined;
+  readonly upload?: NodeUploadOptions | undefined;
+  readonly additionalRenderers?: ReadonlyArray<ImageRenderer> | undefined;
+  readonly uploader?: SlackUploader | undefined;
+}
+
+export type NodeConvertOptions = NodeConversionDefaults &
+  OperationOptions & {
+    readonly uploader?: SlackUploader | undefined;
+  };
+
+export interface NodeCloseOptions extends OperationOptions {
+  readonly behavior?: CloseBehavior | undefined;
+}
+
+export interface NodeConverter extends AsyncDisposable {
+  convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult>;
   convertToMessages(
     markdown: string,
-    options: NodeConvertOptions,
+    options?: NodeConvertOptions,
   ): Promise<ConversionMessagesResult>;
-  /** Launch Chromium and load local renderer assets without converting Markdown. */
-  warmup(control: OperationControl): Promise<void>;
-  close(control: OperationControl): Promise<void>;
+  warmup(options?: OperationOptions): Promise<void>;
+  close(options?: NodeCloseOptions): Promise<void>;
+  status(): NodeConverterStatus;
 }
 
 export interface ManagedNodeConverterDeps {
   readonly converter: SlackMarkConverter;
   readonly runtime: RenderRuntime;
+  readonly defaultUploader: SlackUploader | undefined;
   readonly uploadScheduler: UploadScheduler;
-  readonly warmupOperation: (control: OperationControl) => Promise<void>;
+  readonly warmupOperation: (operation: OperationContext) => Promise<void>;
 }
 
-/**
- * Resource-owning implementation returned by {@link createNodeConverter}.
- * Exported from this module for tests, but not from the package entrypoint.
- */
 export class ManagedNodeConverter implements NodeConverter {
   private readonly converter: SlackMarkConverter;
   private readonly runtime: RenderRuntime;
+  private readonly defaultUploader: SlackUploader | undefined;
   private readonly uploadScheduler: UploadScheduler;
-  private readonly warmupOperation: (control: OperationControl) => Promise<void>;
+  private readonly warmupOperation: (operation: OperationContext) => Promise<void>;
   private readonly activeScopes: Set<OperationScope>;
   private readonly idleResolvers: Array<() => void>;
-  private activeConversions: number;
+  private readonly knownReceipts: UploadReceipt[];
+  private activeOperations: number;
   private closePromise: Promise<void> | undefined;
-  private closing: boolean;
+  private state: NodeConverterStatus["state"];
 
   constructor(deps: ManagedNodeConverterDeps) {
     this.converter = deps.converter;
     this.runtime = deps.runtime;
+    this.defaultUploader = deps.defaultUploader;
     this.uploadScheduler = deps.uploadScheduler;
     this.warmupOperation = deps.warmupOperation;
     this.activeScopes = new Set();
     this.idleResolvers = [];
-    this.activeConversions = 0;
+    this.knownReceipts = [];
+    this.activeOperations = 0;
     this.closePromise = undefined;
-    this.closing = false;
+    this.state = NodeConverterState.Open;
   }
 
-  convert(markdown: string, options: NodeConvertOptions): Promise<ConversionResult> {
+  convert(markdown: string, options: NodeConvertOptions = {}): Promise<ConversionResult> {
     try {
       validateNodeConvertOptions(options);
-      return this.runConversion(options.control, (control) =>
-        this.convertOne(markdown, options, control),
+      return this.runTracked(
+        { signal: options.signal, timeoutMs: options.timeoutMs },
+        (operation) =>
+          this.converter.convertWithContext(
+            markdown,
+            prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler),
+            operation,
+          ),
       );
     } catch (error) {
-      return Promise.reject(error);
+      return Promise.reject(normalizeConfigurationError(error));
     }
   }
 
   convertToMessages(
     markdown: string,
-    options: NodeConvertOptions,
+    options: NodeConvertOptions = {},
   ): Promise<ConversionMessagesResult> {
     try {
       validateNodeConvertOptions(options);
-      return this.runConversion(options.control, (control) =>
-        this.convertMany(markdown, options, control),
+      return this.runTracked(
+        { signal: options.signal, timeoutMs: options.timeoutMs },
+        (operation) =>
+          this.converter.convertToMessagesWithContext(
+            markdown,
+            prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler),
+            operation,
+          ),
       );
     } catch (error) {
-      return Promise.reject(error);
+      return Promise.reject(normalizeConfigurationError(error));
     }
   }
 
-  warmup(control: OperationControl): Promise<void> {
-    return this.runConversion(control, this.warmupOperation);
+  warmup(options: OperationOptions = {}): Promise<void> {
+    try {
+      return this.runTracked(options, this.warmupOperation);
+    } catch (error) {
+      return Promise.reject(normalizeConfigurationError(error));
+    }
   }
 
-  close(control: OperationControl): Promise<void> {
+  close(options: NodeCloseOptions = {}): Promise<void> {
     if (this.closePromise !== undefined) {
       return this.closePromise;
     }
-    const closeScope = new OperationScope(control, "close");
-    this.closing = true;
-    for (const scope of this.activeScopes) {
-      scope.abortForShutdown("conversion");
+    let behavior: CloseBehavior;
+    let scope: OperationScope;
+    try {
+      validateCloseOptions(options);
+      behavior = options.behavior ?? "drain";
+      scope = createOperationScope(
+        {
+          signal: options.signal,
+          timeoutMs: options.timeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS,
+        },
+        "close",
+      );
+    } catch (error) {
+      throw normalizeConfigurationError(error);
     }
-    this.closePromise = this.finishClose(closeScope).finally(() => {
-      closeScope.cleanup();
-    });
+    this.state = NodeConverterState.Closing;
+    if (behavior === "cancel") {
+      for (const active of this.activeScopes) {
+        active.abortForShutdown("conversion");
+      }
+    }
+    this.closePromise = this.finishClose(scope, behavior);
     return this.closePromise;
   }
 
-  private runConversion<T>(
-    control: OperationControl,
-    operation: (scopedControl: OperationControl) => Promise<T>,
+  status(): NodeConverterStatus {
+    return Object.freeze({
+      state: this.state,
+      activeOperations: this.activeOperations,
+      render: this.runtime.status(),
+      upload: this.uploadScheduler.status(),
+    });
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close({ behavior: "cancel", timeoutMs: DEFAULT_CLOSE_TIMEOUT_MS });
+  }
+
+  private runTracked<T>(
+    options: OperationOptions,
+    operation: (context: OperationContext) => Promise<T>,
   ): Promise<T> {
-    if (this.closing) {
-      return Promise.reject(new OperationShutdownError("conversion_admission"));
+    if (this.state !== NodeConverterState.Open) {
+      return Promise.reject(
+        attachReceipts(new OperationShutdownError("conversion_admission"), this.receipts()),
+      );
     }
-    const scope = new OperationScope(control, "conversion");
+    const scope = createOperationScope(options, "conversion");
     this.activeScopes.add(scope);
-    this.activeConversions += 1;
-    return Promise.resolve()
-      .then(() => scope.race(operation(scope.control)))
-      .finally(() => {
-        scope.cleanup();
-        this.activeScopes.delete(scope);
-        this.activeConversions -= 1;
-        if (this.activeConversions === 0) {
-          for (const resolve of this.idleResolvers.splice(0)) {
-            resolve();
-          }
-        }
-      });
+    this.activeOperations += 1;
+    const underlying = Promise.resolve().then(() => operation(scope.context));
+    void underlying.then(
+      (value) => {
+        this.recordReceipts(value);
+        this.finishTracked(scope);
+        return undefined;
+      },
+      (error: unknown) => {
+        this.recordReceipts(error);
+        this.finishTracked(scope);
+        return undefined;
+      },
+    );
+    return scope.race(underlying);
   }
 
-  private async convertOne(
-    markdown: string,
-    options: NodeConvertOptions,
-    control: OperationControl,
-  ): Promise<ConversionResult> {
-    const prepared = prepareConversionOptions(options, control, this.uploadScheduler);
-    return this.converter.convert(markdown, prepared);
-  }
-
-  private async convertMany(
-    markdown: string,
-    options: NodeConvertOptions,
-    control: OperationControl,
-  ): Promise<ConversionMessagesResult> {
-    const prepared = prepareConversionOptions(options, control, this.uploadScheduler);
-    return this.converter.convertToMessages(markdown, prepared);
-  }
-
-  private async finishClose(closeScope: OperationScope): Promise<void> {
-    const results = await Promise.allSettled([
-      closeScope.race(this.waitForIdle()),
-      this.uploadScheduler.close(closeScope.control),
-      this.runtime.close(closeScope.control),
-    ]);
-    for (const result of results) {
-      if (result.status === "rejected") {
-        throw result.reason;
+  private finishTracked(scope: OperationScope): void {
+    scope.cleanup();
+    this.activeScopes.delete(scope);
+    this.activeOperations -= 1;
+    if (this.activeOperations === 0) {
+      for (const resolve of this.idleResolvers.splice(0)) {
+        resolve();
       }
     }
   }
 
+  private async finishClose(scope: OperationScope, behavior: CloseBehavior): Promise<void> {
+    try {
+      await scope.race(this.waitForIdle());
+      await Promise.all([
+        this.uploadScheduler.close(scope.context, behavior),
+        this.runtime.close(scope.context, behavior),
+      ]);
+      this.state = NodeConverterState.Closed;
+    } catch (error) {
+      for (const active of this.activeScopes) {
+        active.abortForShutdown("conversion");
+      }
+      const cleanupContext: OperationContext = {
+        signal: undefined,
+        deadlineMs: Date.now() + DEFAULT_CLOSE_TIMEOUT_MS,
+      };
+      void Promise.allSettled([
+        this.uploadScheduler.close(cleanupContext, "cancel"),
+        this.runtime.close(cleanupContext, "cancel"),
+      ]);
+      if (error instanceof OperationDeadlineExceededError) {
+        throw new NodeShutdownTimeoutError(this.status(), this.receipts());
+      }
+      throw attachReceipts(error, this.receipts());
+    } finally {
+      scope.cleanup();
+    }
+  }
+
   private waitForIdle(): Promise<void> {
-    if (this.activeConversions === 0) {
+    if (this.activeOperations === 0) {
       return Promise.resolve();
     }
     return new Promise<void>((resolve) => {
       this.idleResolvers.push(resolve);
     });
   }
+
+  private recordReceipts(value: unknown): void {
+    if (typeof value !== "object" || value === null) {
+      return;
+    }
+    try {
+      const receipts = Reflect.get(value, "receipts");
+      if (Array.isArray(receipts)) {
+        for (const receipt of receipts) {
+          if (isUploadReceipt(receipt)) {
+            this.knownReceipts.push(Object.freeze({ ...receipt }));
+          }
+        }
+      }
+    } catch {
+      // Unknown collaborator errors may expose throwing getters.
+    }
+  }
+
+  private receipts(): ReadonlyArray<UploadReceipt> {
+    return Object.freeze([...this.knownReceipts]);
+  }
 }
 
-/**
- * Compose local Mermaid/KaTeX renderers, Slack upload, and core conversion.
- */
 export function createNodeConverter(options: CreateNodeConverterOptions = {}): NodeConverter {
   try {
-    validateNodeOptions(options);
+    validateNodeFactoryOptions(options);
     const launcher = new PuppeteerBrowserLauncher();
     const runtime = new PuppeteerRenderRuntime({
       launcher,
@@ -220,7 +323,7 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
     });
     const mermaidAssets = new LocalMermaidAssetLoader();
     const katexAssets = new LocalKatexAssetLoader();
-    const renderers = [
+    const builtInRenderers: ReadonlyArray<ImageRenderer> = [
       new MermaidRenderer({
         ...options.rendering?.mermaid,
         runtime,
@@ -232,27 +335,30 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
         assets: katexAssets,
       }),
     ];
+    const additionalRenderers = Object.freeze([...(options.additionalRenderers ?? [])]);
+    validateRendererIdentities(builtInRenderers, additionalRenderers);
     const converter = createConverter({
-      ...options.conversionDefaults,
-      enableMath: options.conversionDefaults?.enableMath ?? true,
-      renderers,
+      ...pickConversionDefaults(options),
+      enableMath: options.enableMath ?? true,
+      renderers: [...builtInRenderers, ...additionalRenderers],
     });
     const uploadScheduler = new UploadScheduler({
-      concurrency: options.rendering?.uploadConcurrency ?? 2,
-      maxQueueSize: options.rendering?.maxPendingUploads ?? 16,
+      concurrency: options.upload?.concurrency ?? 2,
+      maxQueueSize: options.upload?.maxQueueSize ?? 16,
     });
     return new ManagedNodeConverter({
       converter,
       runtime,
+      defaultUploader: options.uploader,
       uploadScheduler,
-      warmupOperation: (control) =>
+      warmupOperation: (operation) =>
         runtime.run(async () => {
           await Promise.all([
             mermaidAssets.loadScript(),
             katexAssets.loadScript(),
             katexAssets.loadCss(),
           ]);
-        }, control),
+        }, operation),
     });
   } catch (error) {
     if (error instanceof ConfigurationError) {
@@ -260,32 +366,58 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
     }
     const detail = error instanceof Error ? `: ${error.message}` : "";
     throw new ConfigurationError(`Invalid slackmark-node configuration${detail}`, {
+      code: "invalid_node_configuration",
+      stage: "configuration",
       cause: error,
     });
   }
 }
 
-function validateNodeOptions(options: CreateNodeConverterOptions): void {
-  assertPlainObject(options, "options");
-  validateKnownKeys(options, ["rendering", "conversionDefaults"], "options");
+function prepareConversionOptions(
+  options: NodeConvertOptions,
+  defaultUploader: SlackUploader | undefined,
+  scheduler: UploadScheduler,
+): ConvertOptions {
+  const uploader = options.uploader ?? defaultUploader;
+  return {
+    ...pickConversionDefaults(options),
+    uploader: uploader === undefined ? undefined : new ScheduledSlackUploader(scheduler, uploader),
+  };
+}
+
+function pickConversionDefaults(options: NodeConversionDefaults): NodeConversionDefaults {
+  return {
+    capabilities: options.capabilities,
+    capabilityOverrides: options.capabilityOverrides,
+    overflow: options.overflow,
+    strategy: options.strategy,
+    enableMath: options.enableMath,
+    enableFrontmatter: options.enableFrontmatter,
+    mentionResolvers: options.mentionResolvers,
+  };
+}
+
+function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
+  validateKnownPlainObject(
+    options,
+    [...CORE_OPTION_KEYS, "rendering", "upload", "additionalRenderers", "uploader"],
+    "options",
+  );
   if (options.rendering !== undefined) {
-    assertPlainObject(options.rendering, "rendering");
-    validateKnownKeys(
+    validateKnownPlainObject(
       options.rendering,
-      [
-        "concurrency",
-        "maxQueueSize",
-        "uploadConcurrency",
-        "maxPendingUploads",
-        "launchOptions",
-        "mermaid",
-        "math",
-      ],
+      ["concurrency", "maxQueueSize", "launchOptions", "mermaid", "math"],
       "rendering",
     );
+    if (options.rendering.launchOptions !== undefined) {
+      validateKnownPlainObject(
+        options.rendering.launchOptions,
+        Object.keys(options.rendering.launchOptions),
+        "rendering.launchOptions",
+      );
+    }
     if (options.rendering.mermaid !== undefined) {
-      assertPlainObject(options.rendering.mermaid, "rendering.mermaid");
-      validateKnownKeys(
+      validateKnownPlainObject(
         options.rendering.mermaid,
         [
           "theme",
@@ -301,8 +433,7 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
       );
     }
     if (options.rendering.math !== undefined) {
-      assertPlainObject(options.rendering.math, "rendering.math");
-      validateKnownKeys(
+      validateKnownPlainObject(
         options.rendering.math,
         [
           "backgroundColor",
@@ -319,94 +450,55 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
         "rendering.math",
       );
     }
-    if (options.rendering.launchOptions !== undefined) {
-      assertPlainObject(options.rendering.launchOptions, "rendering.launchOptions");
-    }
   }
-  if (options.conversionDefaults !== undefined) {
-    assertPlainObject(options.conversionDefaults, "conversionDefaults");
-    validateKnownKeys(
-      options.conversionDefaults,
-      [
-        "capabilities",
-        "capabilityOverrides",
-        "overflow",
-        "strategy",
-        "enableMath",
-        "enableFrontmatter",
-        "mentionResolvers",
-      ],
-      "conversionDefaults",
-    );
+  if (options.upload !== undefined) {
+    validateKnownPlainObject(options.upload, ["concurrency", "maxQueueSize"], "upload");
   }
-}
-
-function validateNodeConvertOptions(options: unknown): void {
-  if (!isPlainObject(options)) {
-    throw new ConfigurationError("conversion options must be a plain object", {
-      code: "invalid_option",
+  if (options.additionalRenderers !== undefined && !Array.isArray(options.additionalRenderers)) {
+    throw new ConfigurationError("additionalRenderers must be an array", {
+      code: "invalid_renderer",
       stage: "configuration",
     });
   }
-  if ("renderers" in options) {
-    throw new ConfigurationError(
-      "NodeConverter owns renderers; configure custom renderers with slackmark.createConverter()",
-    );
-  }
-  validateKnownKeys(
+  validateUploader(options.uploader);
+}
+
+function validateNodeConvertOptions(options: NodeConvertOptions): void {
+  validateKnownPlainObject(
     options,
-    [
-      "capabilities",
-      "capabilityOverrides",
-      "overflow",
-      "strategy",
-      "uploader",
-      "enableMath",
-      "enableFrontmatter",
-      "mentionResolvers",
-      "control",
-    ],
+    [...CORE_OPTION_KEYS, "uploader", "signal", "timeoutMs"],
     "conversion options",
   );
-  if (!("control" in options)) {
-    throw new ConfigurationError("conversion options must include OperationControl", {
-      code: "invalid_operation_control",
+  validateUploader(options.uploader);
+}
+
+function validateCloseOptions(options: NodeCloseOptions): void {
+  validateKnownPlainObject(options, ["behavior", "signal", "timeoutMs"], "close options");
+  if (
+    options.behavior !== undefined &&
+    options.behavior !== "drain" &&
+    options.behavior !== "cancel"
+  ) {
+    throw new ConfigurationError('close.behavior must be "drain" or "cancel"', {
+      code: "invalid_close_behavior",
       stage: "configuration",
     });
   }
 }
 
-function assertPlainObject(value: unknown, path: string): void {
+function validateKnownPlainObject(
+  value: unknown,
+  allowed: ReadonlyArray<string>,
+  label: string,
+): void {
   if (!isPlainObject(value)) {
-    throw new ConfigurationError(`${path} must be a plain object`, {
+    throw new ConfigurationError(`${label} must be a plain object`, {
       code: "invalid_option",
       stage: "configuration",
     });
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function prepareConversionOptions(
-  options: NodeConvertOptions,
-  control: OperationControl,
-  uploadScheduler: UploadScheduler,
-): ConvertOptions {
-  validateNodeConvertOptions(options);
-  const { control: _requestedControl, uploader, ...conversionOptions } = options;
-  return {
-    ...conversionOptions,
-    uploader:
-      uploader === undefined ? undefined : new ScheduledSlackUploader(uploadScheduler, uploader),
-    control,
-  };
-}
-
-function validateKnownKeys(value: object, allowed: ReadonlyArray<string>, label: string): void {
   const allowedKeys = new Set(allowed);
-  for (const key of Object.keys(value)) {
+  for (const key of Object.keys(value as object)) {
     if (!allowedKeys.has(key)) {
       throw new ConfigurationError(`Unknown ${label} option: ${key}`, {
         code: "invalid_option",
@@ -414,4 +506,87 @@ function validateKnownKeys(value: object, allowed: ReadonlyArray<string>, label:
       });
     }
   }
+}
+
+function validateUploader(uploader: SlackUploader | undefined): void {
+  if (uploader === undefined) {
+    return;
+  }
+  try {
+    if (
+      (typeof uploader !== "object" && typeof uploader !== "function") ||
+      uploader === null ||
+      typeof Reflect.get(uploader, "upload") !== "function"
+    ) {
+      throw new TypeError("upload must be a function");
+    }
+  } catch (cause) {
+    throw new ConfigurationError("uploader is invalid", {
+      code: "invalid_uploader",
+      stage: "configuration",
+      cause,
+    });
+  }
+}
+
+function validateRendererIdentities(
+  builtIns: ReadonlyArray<ImageRenderer>,
+  additional: ReadonlyArray<ImageRenderer>,
+): void {
+  const ids = new Set<string>();
+  for (const renderer of [...builtIns, ...additional]) {
+    let id: unknown;
+    let output: unknown;
+    let canRender: unknown;
+    let render: unknown;
+    try {
+      id = Reflect.get(renderer as object, "id");
+      output = Reflect.get(renderer as object, "output");
+      canRender = Reflect.get(renderer as object, "canRender");
+      render = Reflect.get(renderer as object, "render");
+    } catch (cause) {
+      throw new ConfigurationError("Renderer id could not be read", {
+        code: "invalid_renderer",
+        stage: "configuration",
+        cause,
+      });
+    }
+    if (
+      typeof id !== "string" ||
+      id.length === 0 ||
+      (output !== "url" && output !== "bytes" && output !== "both") ||
+      typeof canRender !== "function" ||
+      typeof render !== "function"
+    ) {
+      throw new ConfigurationError("Renderer descriptor is invalid", {
+        code: "invalid_renderer",
+        stage: "configuration",
+      });
+    }
+    if (ids.has(id)) {
+      throw new ConfigurationError(`Duplicate renderer id: ${id}`, {
+        code: "duplicate_renderer_id",
+        stage: "configuration",
+      });
+    }
+    ids.add(id);
+  }
+}
+
+function isUploadReceipt(value: unknown): value is UploadReceipt {
+  try {
+    return typeof value === "object" && value !== null && Reflect.get(value, "kind") === "upload";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeConfigurationError(error: unknown): unknown {
+  return error instanceof ConfigurationError
+    ? error
+    : new ConfigurationError("Node converter options could not be read", {
+        code: "invalid_option",
+        stage: "configuration",
+        cause: error,
+      });
 }

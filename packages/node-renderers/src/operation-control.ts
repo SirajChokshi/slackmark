@@ -4,46 +4,48 @@ import {
   OperationDeadlineExceededError,
   OperationError,
   OperationShutdownError,
-  type OperationControl,
+  type OperationContext,
+  type OperationOptions,
 } from "slackmark";
 
 export class OperationScope {
-  readonly control: OperationControl;
-  private readonly callerSignal: AbortSignal | undefined;
+  readonly context: OperationContext;
+  private readonly parentSignal: AbortSignal | undefined;
   private readonly controller: AbortController;
-  private readonly abortFromCaller: () => void;
+  private readonly abortFromParent: () => void;
   private readonly deadlineTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(control: OperationControl, stage: string) {
-    validateOperationControl(control);
-    this.callerSignal = control.signal;
+  constructor(context: OperationContext, stage: string) {
+    this.parentSignal = context.signal;
     this.controller = new AbortController();
-    this.abortFromCaller = (): void => {
-      const reason = this.callerSignal?.reason;
+    this.abortFromParent = (): void => {
+      const reason = this.parentSignal?.reason;
       this.controller.abort(
         reason instanceof OperationError
           ? reason
           : new OperationAbortedError(stage, { cause: reason }),
       );
     };
-    if (this.callerSignal?.aborted === true) {
-      this.abortFromCaller();
+    if (this.parentSignal?.aborted === true) {
+      this.abortFromParent();
     } else {
-      this.callerSignal?.addEventListener("abort", this.abortFromCaller, { once: true });
+      this.parentSignal?.addEventListener("abort", this.abortFromParent, {
+        once: true,
+      });
     }
-    if (control.deadlineMs === undefined) {
+    if (context.deadlineMs === undefined) {
       this.deadlineTimer = undefined;
-    } else if (control.deadlineMs <= Date.now()) {
+    } else if (context.deadlineMs <= Date.now()) {
       this.deadlineTimer = undefined;
       this.controller.abort(new OperationDeadlineExceededError(stage));
     } else {
       this.deadlineTimer = setTimeout(() => {
         this.controller.abort(new OperationDeadlineExceededError(stage));
-      }, control.deadlineMs - Date.now());
+      }, context.deadlineMs - Date.now());
     }
-    this.control = Object.freeze({
+    this.context = Object.freeze({
       signal: this.controller.signal,
-      deadlineMs: control.deadlineMs,
+      deadlineMs: context.deadlineMs,
     });
   }
 
@@ -52,19 +54,33 @@ export class OperationScope {
   }
 
   race<T>(promise: Promise<T>): Promise<T> {
-    return raceWithControl(promise, this.control);
+    return raceWithContext(promise, this.context);
   }
 
   cleanup(): void {
     if (this.deadlineTimer !== undefined) {
       clearTimeout(this.deadlineTimer);
     }
-    this.callerSignal?.removeEventListener("abort", this.abortFromCaller);
+    this.parentSignal?.removeEventListener("abort", this.abortFromParent);
   }
 }
 
-export function raceWithControl<T>(promise: Promise<T>, control: OperationControl): Promise<T> {
-  const signal = control.signal;
+export function createOperationScope(
+  options: OperationOptions = {},
+  stage: string,
+): OperationScope {
+  validateOperationOptions(options);
+  return new OperationScope(
+    {
+      signal: options.signal,
+      deadlineMs: options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs,
+    },
+    stage,
+  );
+}
+
+export function raceWithContext<T>(promise: Promise<T>, context: OperationContext): Promise<T> {
+  const signal = context.signal;
   if (signal?.aborted === true) {
     return Promise.reject(signal.reason ?? new OperationAbortedError("operation"));
   }
@@ -95,40 +111,48 @@ export function operationReason(signal: AbortSignal): OperationError {
     : new OperationAbortedError("operation", { cause: signal.reason });
 }
 
-function validateOperationControl(control: OperationControl): void {
-  if (typeof control !== "object" || control === null || Array.isArray(control)) {
-    throw new ConfigurationError("OperationControl must be a plain object", {
-      code: "invalid_operation_control",
+function validateOperationOptions(options: OperationOptions): void {
+  if (!isPlainObject(options)) {
+    throw new ConfigurationError("Operation options must be a plain object", {
+      code: "invalid_operation_options",
       stage: "configuration",
     });
   }
-  if (!("signal" in control) || !("deadlineMs" in control)) {
-    throw new ConfigurationError(
-      "OperationControl must include signal and deadlineMs (use undefined explicitly)",
-      {
-        code: "invalid_operation_control",
+  for (const key of Object.keys(options)) {
+    if (key !== "signal" && key !== "timeoutMs") {
+      throw new ConfigurationError(`Unknown operation option: ${key}`, {
+        code: "invalid_operation_options",
         stage: "configuration",
-      },
-    );
+      });
+    }
   }
   if (
-    control.signal !== undefined &&
-    (typeof control.signal !== "object" ||
-      control.signal === null ||
-      typeof control.signal.addEventListener !== "function")
+    options.signal !== undefined &&
+    (typeof options.signal !== "object" ||
+      options.signal === null ||
+      typeof options.signal.addEventListener !== "function" ||
+      typeof options.signal.removeEventListener !== "function")
   ) {
-    throw new ConfigurationError("OperationControl.signal must be an AbortSignal or undefined", {
-      code: "invalid_operation_control",
+    throw new ConfigurationError("signal must be an AbortSignal", {
+      code: "invalid_signal",
       stage: "configuration",
     });
   }
   if (
-    control.deadlineMs !== undefined &&
-    (!Number.isFinite(control.deadlineMs) || control.deadlineMs <= 0)
+    options.timeoutMs !== undefined &&
+    (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)
   ) {
-    throw new ConfigurationError("OperationControl.deadlineMs must be an absolute timestamp", {
-      code: "invalid_operation_control",
+    throw new ConfigurationError("timeoutMs must be positive", {
+      code: "invalid_timeout",
       stage: "configuration",
     });
   }
+}
+
+export function isPlainObject(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }

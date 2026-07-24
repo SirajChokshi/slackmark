@@ -1,243 +1,219 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ConfigurationError,
+  RetrySafety,
+  UploadPhase,
+  UploadProcessing,
   createConverter,
   type BytesImage,
-  type ImageRenderer,
+  type BytesImageRenderer,
   type MarkdownParser,
-  type OperationControl,
+  type OperationContext,
   type ParserOptions,
   type RenderRequest,
   type SlackUploader,
+  type UploadReceipt,
+  type UrlImageRenderer,
 } from "slackmark";
 
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
-import type { PuppeteerRenderJob, RenderRuntime } from "../src/puppeteer-render-runtime.js";
+import type {
+  CloseBehavior,
+  PuppeteerRenderJob,
+  RenderRuntime,
+  WorkQueueStatus,
+} from "../src/puppeteer-render-runtime.js";
 import { UploadScheduler } from "../src/upload-scheduler.js";
 
-const CONTROL: OperationControl = { signal: undefined, deadlineMs: undefined };
-
 describe("createNodeConverter", () => {
-  it("converts plain Markdown without eager browser startup", async () => {
+  it("keeps first use ergonomic and browser startup lazy", async () => {
     const converter = createNodeConverter();
-    try {
-      const result = await converter.convert("# Hello **Slack**", { control: CONTROL });
-      expect(result.blocks.length).toBeGreaterThan(0);
-      expect(result.text).toContain("Hello Slack");
-    } finally {
-      await converter.close(CONTROL);
-    }
-  });
+    const result = await converter.convert("# Hello **Slack**");
 
-  it("rejects conversion after close with typed shutdown", async () => {
-    const converter = createNodeConverter();
-    await converter.close(CONTROL);
-
-    await expect(converter.convert("$$\nx^2\n$$", { control: CONTROL })).rejects.toMatchObject({
-      name: "OperationShutdownError",
-      code: "operation_shutdown",
-      stage: "conversion_admission",
+    expect(result.text).toContain("Hello Slack");
+    expect(result.receipts).toEqual([]);
+    expect(converter.status()).toMatchObject({
+      state: "open",
+      activeOperations: 0,
     });
-    await expect(
-      converter.convertToMessages("# closed", { control: CONTROL }),
-    ).rejects.toMatchObject({
-      code: "operation_shutdown",
+    await converter.close();
+    expect(converter.status().state).toBe("closed");
+  });
+
+  it("appends additional renderers in order while preserving built-ins", async () => {
+    const calls: string[] = [];
+    const converter = createNodeConverter({
+      additionalRenderers: [
+        new RecordingUrlRenderer("first", calls, null),
+        new RecordingUrlRenderer("second", calls, "https://images.example.test/dot.png"),
+      ],
     });
-  });
 
-  it("closes idempotently before the browser starts", async () => {
-    const converter = createNodeConverter();
-    const first = converter.close(CONTROL);
-    const second = converter.close(CONTROL);
-
-    expect(second).toBe(first);
-    await expect(first).resolves.toBeUndefined();
-  });
-
-  it("wraps invalid renderer limits as typed configuration errors", () => {
-    const error = captureThrownError(() =>
-      createNodeConverter({
-        rendering: { concurrency: 0 },
+    const custom = await converter.convert("```dot\ndigraph {}\n```");
+    expect(calls).toEqual(["first", "second"]);
+    expect(custom.blocks).toContainEqual(
+      expect.objectContaining({
+        type: "image",
+        image_url: "https://images.example.test/dot.png",
       }),
     );
 
-    expect(error).toBeInstanceOf(ConfigurationError);
-    expect(error).toMatchObject({
-      name: "ConfigurationError",
-      message: "Invalid slackmark-node configuration: concurrency must be a positive integer",
-      cause: expect.any(RangeError),
-    });
+    calls.length = 0;
+    const native = await converter.convert('```mermaid\npie\n"A" : 1\n```');
+    expect(native.blocks[0]?.type).toBe("data_visualization");
+    expect(calls).toEqual([]);
+    await converter.close();
   });
 
-  it("fails closed on unknown factory and conversion options", async () => {
-    const factoryError = captureThrownError(() =>
+  it("rejects collisions with built-ins and between additional renderers", () => {
+    expect(() =>
       createNodeConverter({
-        // @ts-expect-error The happy-path factory does not accept uploaders.
-        uploader: new RecordingUploader("F_DEFAULT"),
+        additionalRenderers: [
+          new RecordingUrlRenderer("mermaid", [], "https://images.example.test/a.png"),
+        ],
       }),
-    );
-    expect(factoryError).toMatchObject({
-      name: "ConfigurationError",
-      code: "invalid_option",
-      message: "Unknown options option: uploader",
+    ).toThrow(expect.objectContaining({ code: "duplicate_renderer_id" }));
+
+    expect(() =>
+      createNodeConverter({
+        additionalRenderers: [
+          new RecordingUrlRenderer("same", [], null),
+          new RecordingUrlRenderer("same", [], null),
+        ],
+      }),
+    ).toThrow(expect.objectContaining({ code: "duplicate_renderer_id" }));
+  });
+
+  it("uses direct factory defaults, upload group, and per-call uploader precedence", async () => {
+    const factoryUploader = new RecordingUploader("FDEFAULT1");
+    const callUploader = new RecordingUploader("FCALL123");
+    const converter = createNodeConverter({
+      capabilities: "latest",
+      upload: { concurrency: 1, maxQueueSize: 2 },
+      uploader: factoryUploader,
+      additionalRenderers: [new ByteRenderer("dot")],
     });
 
-    const converter = createNodeConverter();
-    try {
-      await expect(
-        converter.convert("# unsafe override", {
-          control: CONTROL,
-          // @ts-expect-error Custom renderer composition uses slackmark.createConverter().
-          renderers: [],
-        }),
-      ).rejects.toMatchObject({
-        name: "ConfigurationError",
-        message:
-          "NodeConverter owns renderers; configure custom renderers with slackmark.createConverter()",
-      });
-      await expect(
-        // @ts-expect-error OperationControl is mandatory.
-        converter.convert("# missing control", {}),
-      ).rejects.toMatchObject({
-        code: "invalid_operation_control",
-      });
-    } finally {
-      await converter.close(CONTROL);
-    }
+    const first = await converter.convert("```dot\nx\n```");
+    const second = await converter.convert("```dot\ny\n```", {
+      uploader: callUploader,
+    });
+
+    expect(JSON.stringify(first.blocks)).toContain("FDEFAULT1");
+    expect(JSON.stringify(second.blocks)).toContain("FCALL123");
+    expect(factoryUploader.uploads).toHaveLength(1);
+    expect(callUploader.uploads).toHaveLength(1);
+    expect(first.receipts).toHaveLength(1);
+    await converter.close();
   });
 
-  it("rejects primitive, array, nested, and enum option mistakes", () => {
-    const operations: ReadonlyArray<{
-      readonly run: () => unknown;
-      readonly message: string;
-    }> = [
-      {
-        // @ts-expect-error Runtime validation for JavaScript.
-        run: () => createNodeConverter({ rendering: 42 }),
-        message: "rendering must be a plain object",
-      },
-      {
-        // @ts-expect-error Runtime validation for JavaScript.
-        run: () => createNodeConverter({ rendering: { mermaid: [] } }),
-        message: "rendering.mermaid must be a plain object",
-      },
-      {
-        // @ts-expect-error Runtime validation for JavaScript.
-        run: () => createNodeConverter({ conversionDefaults: [] }),
-        message: "conversionDefaults must be a plain object",
-      },
-      {
-        // @ts-expect-error Runtime validation for JavaScript.
-        run: () => createNodeConverter({ rendering: { mermaid: { theme: "bogus" } } }),
-        message:
-          "Invalid slackmark-node configuration: theme must be base, dark, default, forest, or neutral",
-      },
-      {
-        // @ts-expect-error Runtime validation for JavaScript.
-        run: () => createNodeConverter({ rendering: { math: { fontSize: 20 } } }),
-        message: "Unknown rendering.math option: fontSize",
-      },
-    ];
-
-    for (const operation of operations) {
-      const error = captureThrownError(operation.run);
-      expect(error).toMatchObject({ message: operation.message });
-    }
+  it("rejects legacy nesting and misplaced upload scheduling options", () => {
+    expect(() =>
+      createNodeConverter({
+        // @ts-expect-error Unreleased legacy surface is rejected at runtime.
+        conversionDefaults: { capabilities: "latest" },
+      }),
+    ).toThrow(/Unknown options option: conversionDefaults/u);
+    expect(() =>
+      createNodeConverter({
+        // @ts-expect-error Upload scheduling belongs under upload.
+        rendering: { uploadConcurrency: 2 },
+      }),
+    ).toThrow(/Unknown rendering option: uploadConcurrency/u);
   });
 
-  it("aborts active conversion on close and rejects future admission", async () => {
+  it("rejects malformed prototypes and collaborator getters", () => {
+    expect(() =>
+      createNodeConverter(
+        // @ts-expect-error Runtime defense for JavaScript callers.
+        new Date(),
+      ),
+    ).toThrow(/plain object/u);
+    expect(() =>
+      createNodeConverter({
+        uploader: new ThrowingUploaderDescriptor(),
+      }),
+    ).toThrow(expect.objectContaining({ code: "invalid_uploader" }));
+  });
+
+  it("rejects caller timeout promptly but retains accounting until parsing settles", async () => {
     const parser = new BlockingParser();
     const runtime = new RecordingRuntime();
     const converter = managedConverter(createConverter({ parser }), runtime);
-    const conversion = converter.convert("in flight", { control: CONTROL });
+    const conversion = converter.convert("blocked", { timeoutMs: 5 });
     await parser.started;
 
-    const firstClose = converter.close(CONTROL);
-    const secondClose = converter.close(CONTROL);
-
-    expect(secondClose).toBe(firstClose);
     await expect(conversion).rejects.toMatchObject({
-      name: "OperationShutdownError",
-      code: "operation_shutdown",
+      name: "OperationDeadlineExceededError",
     });
-    await expect(firstClose).resolves.toBeUndefined();
-    expect(runtime.closeCalls).toBe(1);
-    await expect(converter.convert("# too late", { control: CONTROL })).rejects.toMatchObject({
+    expect(converter.status().activeOperations).toBe(1);
+    parser.release();
+    await waitUntil(() => converter.status().activeOperations === 0);
+    await converter.close();
+  });
+
+  it("drains by default, rejects new work, and reports status", async () => {
+    const parser = new BlockingParser();
+    const runtime = new RecordingRuntime();
+    const converter = managedConverter(createConverter({ parser }), runtime);
+    const conversion = converter.convert("drain");
+    await parser.started;
+    const close = converter.close({ timeoutMs: 1_000 });
+
+    expect(converter.status()).toMatchObject({
+      state: "closing",
+      activeOperations: 1,
+    });
+    await expect(converter.convert("late")).rejects.toMatchObject({
       code: "operation_shutdown",
     });
     parser.release();
+    await expect(conversion).resolves.toMatchObject({ text: "drain" });
+    await expect(close).resolves.toBeUndefined();
+    expect(converter.status().state).toBe("closed");
+    expect(runtime.closeBehaviors).toEqual(["drain"]);
   });
 
-  it("uses only the uploader provided for that conversion", async () => {
-    const runtime = new RecordingRuntime();
-    const uploader = new RecordingUploader("F_CALL");
-    const converter = managedConverter(
-      createConverter({
-        enableMath: true,
-        renderers: [new ByteRenderer()],
-      }),
-      runtime,
-    );
-
-    const result = await converter.convert("$$\nx^2\n$$", {
-      control: CONTROL,
-      uploader,
-    });
-
-    expect(uploader.uploads).toHaveLength(1);
-    expect(JSON.stringify(result.blocks)).toContain("F_CALL");
-    await converter.close(CONTROL);
-  });
-
-  it("enforces one absolute deadline across the whole conversion", async () => {
+  it("cancel requests cooperative stop but shutdown timeout reports retained work", async () => {
     const parser = new BlockingParser();
     const converter = managedConverter(createConverter({ parser }), new RecordingRuntime());
-    const deadlineControl: OperationControl = {
-      signal: undefined,
-      deadlineMs: Date.now() + 5,
-    };
+    const conversion = converter.convert("cancel");
+    const cancelled = captureError(conversion);
+    await parser.started;
 
-    await expect(
-      converter.convert("never parsed", { control: deadlineControl }),
-    ).rejects.toMatchObject({
-      name: "OperationDeadlineExceededError",
-      code: "operation_deadline_exceeded",
-      stage: "conversion",
+    const closeError = await captureError(converter.close({ behavior: "cancel", timeoutMs: 10 }));
+    expect(await cancelled).toMatchObject({ code: "operation_shutdown" });
+    expect(closeError).toMatchObject({
+      name: "NodeShutdownTimeoutError",
+      code: "shutdown_timeout",
+      status: expect.objectContaining({ activeOperations: 1 }),
     });
+
     parser.release();
-    await converter.close(CONTROL);
+    await waitUntil(() => converter.status().activeOperations === 0);
   });
 
-  it("distinguishes caller abort from deadline and shutdown", async () => {
-    const controller = new AbortController();
-    controller.abort("private reason");
-    const converter = createNodeConverter();
-
-    await expect(
-      converter.convert("# aborted", {
-        control: { signal: controller.signal, deadlineMs: undefined },
-      }),
-    ).rejects.toMatchObject({
-      name: "OperationAbortedError",
-      code: "operation_aborted",
-    });
-    await converter.close(CONTROL);
-  });
-
-  it("surfaces close cleanup failures", async () => {
+  it("surfaces cleanup errors with known receipts", async () => {
     const runtime = new RecordingRuntime(
       new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "cleanup failed", {
         stage: "browser_cleanup",
         retryable: true,
       }),
     );
-    const converter = managedConverter(createConverter(), runtime);
+    const converter = managedConverter(
+      createConverter({
+        renderers: [new ByteRenderer("dot")],
+        uploader: new RecordingUploader("FRECEIPT1"),
+      }),
+      runtime,
+    );
+    await converter.convert("```dot\nx\n```");
 
-    await expect(converter.close(CONTROL)).rejects.toMatchObject({
+    const error = await captureError(converter.close());
+    expect(error).toMatchObject({
       code: NodeRenderErrorCode.CleanupFailed,
-      stage: "browser_cleanup",
+      receipts: [expect.objectContaining({ fileId: "FRECEIPT1" })],
     });
   });
 });
@@ -249,31 +225,36 @@ function managedConverter(
   return new ManagedNodeConverter({
     converter,
     runtime,
+    defaultUploader: undefined,
     uploadScheduler: new UploadScheduler({ concurrency: 1, maxQueueSize: 1 }),
-    warmupOperation: (control) => runtime.warmup(control),
+    warmupOperation: (operation) => runtime.warmup(operation),
   });
 }
 
 class RecordingRuntime implements RenderRuntime {
   readonly closeError: Error | undefined;
-  closeCalls: number;
+  readonly closeBehaviors: CloseBehavior[];
 
   constructor(closeError?: Error) {
     this.closeError = closeError;
-    this.closeCalls = 0;
+    this.closeBehaviors = [];
   }
 
-  run<T>(_job: PuppeteerRenderJob<T>, _control: OperationControl): Promise<T> {
+  run<T>(_job: PuppeteerRenderJob<T>, _operation: OperationContext): Promise<T> {
     return Promise.reject(new Error("Unexpected render"));
   }
 
-  warmup(_control: OperationControl): Promise<void> {
+  warmup(_operation: OperationContext): Promise<void> {
     return Promise.resolve();
   }
 
-  close(_control: OperationControl): Promise<void> {
-    this.closeCalls += 1;
+  close(_operation: OperationContext, behavior: CloseBehavior = "cancel"): Promise<void> {
+    this.closeBehaviors.push(behavior);
     return this.closeError === undefined ? Promise.resolve() : Promise.reject(this.closeError);
+  }
+
+  status(): WorkQueueStatus {
+    return { accepting: true, active: 0, queued: 0, retainedBytes: 0 };
   }
 }
 
@@ -314,27 +295,55 @@ class BlockingParser implements MarkdownParser {
   }
 }
 
-class ByteRenderer implements ImageRenderer {
+class RecordingUrlRenderer implements UrlImageRenderer {
   readonly id: string;
+  readonly output: "url";
+  private readonly calls: string[];
+  private readonly imageUrl: string | null;
 
-  constructor() {
-    this.id = "test-bytes";
+  constructor(id: string, calls: string[], imageUrl: string | null) {
+    this.id = id;
+    this.output = "url";
+    this.calls = calls;
+    this.imageUrl = imageUrl;
   }
 
   canRender(request: RenderRequest): boolean {
-    return request.lang === "math";
+    return request.lang === "dot";
   }
 
   render(
-    request: RenderRequest,
-    _control: OperationControl,
-  ): Promise<({ readonly altText: string } & BytesImage) | null> {
+    _request: RenderRequest,
+    _operation: OperationContext,
+  ): Promise<{ readonly kind: "url"; readonly imageUrl: string } | null> {
+    this.calls.push(this.id);
+    return Promise.resolve(
+      this.imageUrl === null ? null : { kind: "url", imageUrl: this.imageUrl },
+    );
+  }
+}
+
+class ByteRenderer implements BytesImageRenderer {
+  readonly id: string;
+  readonly output: "bytes";
+  private readonly language: string;
+
+  constructor(language: string) {
+    this.id = `${language}-bytes`;
+    this.output = "bytes";
+    this.language = language;
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === this.language;
+  }
+
+  render(_request: RenderRequest, _operation: OperationContext): Promise<BytesImage> {
     return Promise.resolve({
       kind: "bytes",
-      data: new Uint8Array([137, 80, 78, 71]),
+      data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
       mimeType: "image/png",
-      filename: "math.png",
-      altText: request.altText,
+      filename: "rendered.png",
     });
   }
 }
@@ -348,10 +357,34 @@ class RecordingUploader implements SlackUploader {
     this.uploads = [];
   }
 
-  upload(image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
+  upload(
+    image: BytesImage,
+    _operation: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
     this.uploads.push(image);
-    return Promise.resolve({ fileId: this.fileId });
+    return Promise.resolve({
+      fileId: this.fileId,
+      receipt: uploadReceipt(this.fileId),
+    });
   }
+}
+
+class ThrowingUploaderDescriptor implements SlackUploader {
+  get upload(): SlackUploader["upload"] {
+    throw new Error("getter failed");
+  }
+}
+
+function uploadReceipt(fileId: string): UploadReceipt {
+  return {
+    kind: "upload",
+    provider: "test",
+    phase: UploadPhase.Completed,
+    fileId,
+    shared: false,
+    processing: UploadProcessing.NotRequested,
+    retrySafety: RetrySafety.Never,
+  };
 }
 
 function deferred(): {
@@ -370,11 +403,23 @@ function deferred(): {
   };
 }
 
-function captureThrownError(operation: () => unknown): unknown {
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (condition()) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5);
+    });
+  }
+  throw new Error("Condition did not become true");
+}
+
+async function captureError(promise: Promise<unknown>): Promise<unknown> {
   try {
-    operation();
+    await promise;
   } catch (error) {
     return error;
   }
-  throw new Error("Expected operation to throw");
+  throw new Error("Expected promise to reject");
 }

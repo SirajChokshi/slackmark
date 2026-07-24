@@ -1,8 +1,11 @@
-import { OperationError, type StructuredRendererError } from "slackmark";
+import { OperationError, type StructuredRendererError, type UploadReceipt } from "slackmark";
+
+import type { NodeConverterStatus } from "./status.js";
 
 export const NodeRenderErrorCode = {
   AssetMissing: "asset_missing",
   BrowserBinaryMissing: "browser_binary_missing",
+  BrowserDisconnected: "browser_disconnected",
   BrowserFailed: "browser_failed",
   CleanupFailed: "cleanup_failed",
   CloseFailed: "close_failed",
@@ -21,6 +24,25 @@ export interface NodeRenderErrorOptions {
   readonly retryable: boolean;
   readonly rendererId?: string | undefined;
   readonly cause?: unknown;
+}
+
+export class NodeShutdownTimeoutError extends Error {
+  override readonly name: string;
+  readonly code: "shutdown_timeout";
+  readonly stage: "close";
+  readonly retryable: true;
+  readonly status: NodeConverterStatus;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
+
+  constructor(status: NodeConverterStatus, receipts: ReadonlyArray<UploadReceipt>) {
+    super("Node converter shutdown timed out");
+    this.name = "NodeShutdownTimeoutError";
+    this.code = "shutdown_timeout";
+    this.stage = "close";
+    this.retryable = true;
+    this.status = status;
+    this.receipts = Object.freeze([...receipts]);
+  }
 }
 
 /**

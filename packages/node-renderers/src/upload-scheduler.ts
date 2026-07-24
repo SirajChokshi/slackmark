@@ -1,12 +1,13 @@
 import {
   OperationShutdownError,
   type BytesImage,
-  type OperationControl,
+  type OperationContext,
   type SlackUploader,
 } from "slackmark";
 import { SlackUploadError, SlackUploadStage } from "slackmark/slack";
 
-import { OperationScope, operationReason } from "./operation-control.js";
+import { OperationScope, operationReason, raceWithContext } from "./operation-control.js";
+import type { CloseBehavior, WorkQueueStatus } from "./puppeteer-render-runtime.js";
 
 export interface UploadSchedulerOptions {
   readonly concurrency: number;
@@ -25,8 +26,10 @@ export class UploadScheduler {
   private readonly activeScopes: Set<OperationScope>;
   private readonly idleResolvers: Array<() => void>;
   private active: number;
+  private retainedBytes: number;
   private closePromise: Promise<void> | undefined;
-  private closed: boolean;
+  private closeBehavior: CloseBehavior | undefined;
+  private accepting: boolean;
 
   constructor(options: UploadSchedulerOptions) {
     this.concurrency = options.concurrency;
@@ -35,57 +38,56 @@ export class UploadScheduler {
     this.activeScopes = new Set();
     this.idleResolvers = [];
     this.active = 0;
+    this.retainedBytes = 0;
     this.closePromise = undefined;
-    this.closed = false;
-    validatePositiveInteger(this.concurrency, "uploadConcurrency");
-    validateNonNegativeInteger(this.maxQueueSize, "maxPendingUploads");
+    this.closeBehavior = undefined;
+    this.accepting = true;
+    validatePositiveInteger(this.concurrency, "upload.concurrency");
+    validateNonNegativeInteger(this.maxQueueSize, "upload.maxQueueSize");
   }
 
   schedule(
     uploader: SlackUploader,
     image: BytesImage,
-    control: OperationControl,
+    operation: OperationContext,
   ): ReturnType<SlackUploader["upload"]> {
-    if (this.closed) {
+    if (!this.accepting) {
       return Promise.reject(new OperationShutdownError("upload_admission"));
     }
     if (this.active >= this.concurrency && this.pending.length >= this.maxQueueSize) {
       return Promise.reject(queueError());
     }
-    return new Promise((resolve, reject) => {
+    let scope: OperationScope;
+    try {
+      scope = new OperationScope(operation, "upload");
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    this.retainedBytes += image.data.byteLength;
+    return new Promise<Awaited<ReturnType<SlackUploader["upload"]>>>((resolve, reject) => {
       let pending: PendingUpload;
-      const scope = new OperationScope(control, "upload");
-      const abort = (): void => {
+      const abortWhileQueued = (): void => {
         const index = this.pending.indexOf(pending);
         if (index >= 0) {
           this.pending.splice(index, 1);
-          scope.cleanup();
-          reject(operationReason(requireSignal(scope.control)));
+          pending.reject(operationReason(requireSignal(scope.context)));
         }
       };
       pending = {
         start: (): void => {
-          scope.control.signal?.removeEventListener("abort", abort);
+          scope.context.signal?.removeEventListener("abort", abortWhileQueued);
           this.activeScopes.add(scope);
-          void scope
-            .race(uploader.upload(image, scope.control))
-            .then(resolve, reject)
-            .finally(() => {
-              scope.cleanup();
-              this.activeScopes.delete(scope);
-              this.active -= 1;
-              this.startNext();
-              this.resolveIdle();
-            });
+          this.startUnderlying(uploader, image, scope, resolve, reject);
         },
         reject: (error: unknown): void => {
-          scope.control.signal?.removeEventListener("abort", abort);
+          scope.context.signal?.removeEventListener("abort", abortWhileQueued);
           scope.cleanup();
+          this.retainedBytes -= image.data.byteLength;
           reject(error);
         },
       };
-      if (scope.control.signal?.aborted === true) {
-        pending.reject(operationReason(requireSignal(scope.control)));
+      if (scope.context.signal?.aborted === true) {
+        pending.reject(operationReason(requireSignal(scope.context)));
         return;
       }
       if (this.active < this.concurrency) {
@@ -93,57 +95,105 @@ export class UploadScheduler {
         pending.start();
         return;
       }
-      scope.control.signal?.addEventListener("abort", abort, { once: true });
+      scope.context.signal?.addEventListener("abort", abortWhileQueued, { once: true });
       this.pending.push(pending);
     });
   }
 
-  close(control: OperationControl): Promise<void> {
+  close(operation: OperationContext, behavior: CloseBehavior = "cancel"): Promise<void> {
     if (this.closePromise !== undefined) {
       return this.closePromise;
     }
-    this.closed = true;
-    const shutdownError = new OperationShutdownError("upload");
-    for (const pending of this.pending.splice(0)) {
-      pending.reject(shutdownError);
+    const closeScope = new OperationScope(operation, "upload_close");
+    this.accepting = false;
+    this.closeBehavior = behavior;
+    if (behavior === "cancel") {
+      const shutdown = new OperationShutdownError("upload");
+      for (const pending of this.pending.splice(0)) {
+        pending.reject(shutdown);
+      }
+      for (const scope of this.activeScopes) {
+        scope.abortForShutdown("upload");
+      }
     }
-    for (const scope of this.activeScopes) {
-      scope.abortForShutdown("upload");
-    }
-    const closeScope = new OperationScope(control, "upload_close");
-    this.closePromise = closeScope.race(this.waitForIdle()).finally(() => {
-      closeScope.cleanup();
-    });
+    this.closePromise = raceWithContext(this.waitForIdle(), closeScope.context)
+      .catch((error: unknown) => {
+        this.closeBehavior = "cancel";
+        const shutdown = new OperationShutdownError("upload");
+        for (const pending of this.pending.splice(0)) {
+          pending.reject(shutdown);
+        }
+        for (const scope of this.activeScopes) {
+          scope.abortForShutdown("upload");
+        }
+        throw error;
+      })
+      .finally(() => {
+        closeScope.cleanup();
+      });
     return this.closePromise;
   }
 
-  private startNext(): void {
-    if (this.closed) {
-      return;
-    }
+  status(): WorkQueueStatus {
+    return Object.freeze({
+      accepting: this.accepting,
+      active: this.active,
+      queued: this.pending.length,
+      retainedBytes: this.retainedBytes,
+    });
+  }
+
+  private startUnderlying(
+    uploader: SlackUploader,
+    image: BytesImage,
+    scope: OperationScope,
+    resolve: (
+      value:
+        | Awaited<ReturnType<SlackUploader["upload"]>>
+        | PromiseLike<Awaited<ReturnType<SlackUploader["upload"]>>>,
+    ) => void,
+    reject: (reason?: unknown) => void,
+  ): void {
+    const underlying = Promise.resolve().then(() => uploader.upload(image, scope.context));
+    void scope.race(underlying).then(resolve, reject);
+    void underlying.then(
+      () => {
+        this.finishUnderlying(scope, image.data.byteLength);
+        return undefined;
+      },
+      () => {
+        this.finishUnderlying(scope, image.data.byteLength);
+        return undefined;
+      },
+    );
+  }
+
+  private finishUnderlying(scope: OperationScope, byteLength: number): void {
+    scope.cleanup();
+    this.activeScopes.delete(scope);
+    this.active -= 1;
+    this.retainedBytes -= byteLength;
     const next = this.pending.shift();
-    if (next !== undefined) {
+    if (next !== undefined && this.closeBehavior !== "cancel") {
       this.active += 1;
       next.start();
+    } else if (next !== undefined) {
+      next.reject(new OperationShutdownError("upload"));
+    }
+    if (this.active === 0 && this.pending.length === 0) {
+      for (const resolve of this.idleResolvers.splice(0)) {
+        resolve();
+      }
     }
   }
 
   private waitForIdle(): Promise<void> {
-    if (this.active === 0) {
+    if (this.active === 0 && this.pending.length === 0) {
       return Promise.resolve();
     }
     return new Promise<void>((resolve) => {
       this.idleResolvers.push(resolve);
     });
-  }
-
-  private resolveIdle(): void {
-    if (this.active !== 0) {
-      return;
-    }
-    for (const resolve of this.idleResolvers.splice(0)) {
-      resolve();
-    }
   }
 }
 
@@ -156,8 +206,8 @@ export class ScheduledSlackUploader implements SlackUploader {
     this.uploader = uploader;
   }
 
-  upload(image: BytesImage, control: OperationControl): ReturnType<SlackUploader["upload"]> {
-    return this.scheduler.schedule(this.uploader, image, control);
+  upload(image: BytesImage, operation: OperationContext): ReturnType<SlackUploader["upload"]> {
+    return this.scheduler.schedule(this.uploader, image, operation);
   }
 }
 
@@ -169,11 +219,11 @@ function queueError(): SlackUploadError {
   });
 }
 
-function requireSignal(control: OperationControl): AbortSignal {
-  if (control.signal === undefined) {
-    throw new Error("Operation scope must provide a signal");
+function requireSignal(operation: OperationContext): AbortSignal {
+  if (operation.signal === undefined) {
+    throw new OperationShutdownError("upload");
   }
-  return control.signal;
+  return operation.signal;
 }
 
 function validatePositiveInteger(value: number, name: string): void {

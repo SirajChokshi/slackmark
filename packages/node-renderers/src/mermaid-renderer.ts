@@ -2,8 +2,8 @@ import type { HTTPRequest } from "puppeteer";
 import {
   OperationError,
   type BytesImage,
-  type ImageRenderer,
-  type OperationControl,
+  type BytesImageRenderer,
+  type OperationContext,
   type RenderRequest,
 } from "slackmark";
 
@@ -58,8 +58,9 @@ export interface MermaidRendererOptions {
   readonly maxHeight?: number | undefined;
 }
 
-export class MermaidRenderer implements ImageRenderer {
+export class MermaidRenderer implements BytesImageRenderer {
   readonly id: string;
+  readonly output: "bytes";
   private readonly runtime: RenderRuntime;
   private readonly assets: MermaidAssetLoader;
   private readonly theme: MermaidTheme;
@@ -72,6 +73,7 @@ export class MermaidRenderer implements ImageRenderer {
 
   constructor(options: MermaidRendererOptions) {
     this.id = "mermaid";
+    this.output = "bytes";
     this.runtime = options.runtime;
     this.assets = options.assets;
     this.theme = options.theme ?? "default";
@@ -108,10 +110,7 @@ export class MermaidRenderer implements ImageRenderer {
     return request.lang.trim().toLowerCase() === "mermaid";
   }
 
-  async render(
-    request: RenderRequest,
-    control: OperationControl,
-  ): Promise<(BytesImage & { readonly altText: string }) | null> {
+  async render(request: RenderRequest, context: OperationContext): Promise<BytesImage | null> {
     if (!this.canRender(request)) {
       return null;
     }
@@ -197,7 +196,7 @@ export class MermaidRenderer implements ImageRenderer {
           type: "png",
           omitBackground: this.backgroundColor === "transparent",
         });
-      }, control);
+      }, context);
     } catch (error) {
       if (error instanceof OperationError) {
         throw error;
