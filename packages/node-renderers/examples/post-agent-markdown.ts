@@ -25,11 +25,32 @@ export interface PreparedAgentPost {
 
 export class AgentPostError extends Error {
   readonly prepared: PreparedAgentPost;
+  readonly ambiguous: boolean;
+  readonly providerCode: string | undefined;
 
   constructor(prepared: PreparedAgentPost, options: { readonly cause: unknown }) {
     super("Slack post failed", { cause: options.cause });
     this.name = "AgentPostError";
     this.prepared = prepared;
+    const outcome = readSlackOutcome(options.cause);
+    this.ambiguous = outcome.ambiguous;
+    this.providerCode = outcome.providerCode;
+  }
+}
+
+function readSlackOutcome(cause: unknown): {
+  readonly ambiguous: boolean;
+  readonly providerCode: string | undefined;
+} {
+  try {
+    const data = Reflect.get(cause as object, "data");
+    const providerCode =
+      typeof data === "object" && data !== null && typeof Reflect.get(data, "error") === "string"
+        ? (Reflect.get(data, "error") as string)
+        : undefined;
+    return { ambiguous: providerCode === undefined, providerCode };
+  } catch {
+    return { ambiguous: true, providerCode: undefined };
   }
 }
 

@@ -31,7 +31,10 @@ await postPrepared(prepared, { timeoutMs: 10_000 });
 
 On post failure, return or throw this exact envelope. Retry posting it only—never
 reconvert. Persist `prepared -> posted` only when the application needs crash recovery;
-slackmark does not provide an outbox, worker, database, or posting API.
+that persistence does not make Slack posting idempotent. A definite Slack rejection may
+retry by app policy. Timeout/lost-response failure is ambiguous: reconcile with
+application correlation or accept duplicate-message risk. slackmark does not provide an
+outbox, worker, database, or posting API.
 
 Scopes:
 
@@ -57,6 +60,9 @@ Receipts record phase, file ID, sharing, processing, status, `Retry-After`, prov
 and retry safety. `may-duplicate` requires reconciliation; `never` means reuse the
 completed result. A polling failure after completion returns
 `processing: "unverified"` and never triggers replacement upload.
+
+Posting retryability is separate from upload `retrySafety`, and both are separate from
+whether conversion errors are retryable.
 
 Do not broadly log receipts or source-bearing URLs. Files complete without `channelId`,
 but rendering that private ID for viewers remains externally unverified for this release.

@@ -50,6 +50,27 @@ interface PreparedBatch {
   readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
+class BatchPostError extends Error {
+  readonly prepared: PreparedBatch;
+  readonly failedIndex: number;
+  readonly failedPayload: unknown;
+  readonly ambiguous: boolean;
+
+  constructor(
+    prepared: PreparedBatch,
+    failedIndex: number,
+    failedPayload: unknown,
+    cause: unknown,
+    ambiguous: boolean,
+  ) {
+    super("chat.postMessage failed", { cause });
+    this.prepared = prepared;
+    this.failedIndex = failedIndex;
+    this.failedPayload = failedPayload;
+    this.ambiguous = ambiguous;
+  }
+}
+
 const { messages, degradations, receipts } = await convertToMessages(longMarkdown, {
   overflow: "split",
 });
@@ -57,31 +78,50 @@ const prepared: PreparedBatch = { channel, messages, receipts };
 
 let threadTs: string | undefined;
 // botToken and channel as in Getting started.
-for (const message of prepared.messages) {
-  const response = await fetch("https://slack.com/api/chat.postMessage", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      authorization: `Bearer ${botToken}`,
-    },
-    body: JSON.stringify({
-      channel: prepared.channel,
-      blocks: message.blocks,
-      text: message.text,
-      thread_ts: threadTs, // keep continuation messages in one thread
-    }),
-  });
-  const payload = await response.json();
-  if (!payload.ok) {
-    // Stop: continuing would post later chunks out of order / out of thread.
-    throw Object.assign(new Error("chat.postMessage failed"), {
-      prepared,
-      threadTs,
+for (const [index, message] of prepared.messages.entries()) {
+  const failedPayload = {
+    channel: prepared.channel,
+    blocks: message.blocks,
+    text: message.text,
+    thread_ts: threadTs, // keep continuation messages in one thread
+  };
+  try {
+    const response = await fetch("https://slack.com/api/chat.postMessage", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        authorization: `Bearer ${botToken}`,
+      },
+      body: JSON.stringify(failedPayload),
+      signal: AbortSignal.timeout(10_000),
     });
+    const payload: unknown = await response.json();
+    if (
+      !response.ok ||
+      typeof payload !== "object" ||
+      payload === null ||
+      !("ok" in payload) ||
+      payload.ok !== true
+    ) {
+      throw new BatchPostError(
+        prepared,
+        index,
+        failedPayload,
+        new Error("Slack rejected chat.postMessage"),
+        false,
+      );
+    }
+    const responseTs = "ts" in payload && typeof payload.ts === "string" ? payload.ts : undefined;
+    threadTs ??= responseTs;
+  } catch (cause) {
+    if (cause instanceof BatchPostError) throw cause;
+    throw new BatchPostError(prepared, index, failedPayload, cause, true);
   }
-  threadTs ??= payload.ts;
 }
 ```
+
+Retry only the failed prepared payload. An ambiguous timeout can duplicate that message;
+reconcile before retrying when duplicates are unacceptable.
 
 Each message carries its own `blocks` and notification `text`;
 `degradations` covers the whole conversion. When output actually splits, a

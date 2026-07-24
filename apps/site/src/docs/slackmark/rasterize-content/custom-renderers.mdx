@@ -162,5 +162,7 @@ function requiredEnvironment(name: string): string {
 ```
 
 Errors expose only fixed codes/stages, never endpoint responses or source. Core performs
-its own MIME/magic/size checks after this renderer. Full replacement remains
+its own MIME/magic/size checks after this renderer. The PlantUML source is POSTed outside
+the process to the configured service; endpoint authentication, trust, retention, and
+logging are application-owned even though only returned image bytes go to Slack. Full replacement remains
 `slackmark.createConverter()`; no Puppeteer graph rebuild is needed for extension.

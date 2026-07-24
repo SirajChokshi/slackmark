@@ -80,11 +80,13 @@ code can require proof of validation in its signature.
 
 ## What throws and what never does
 
-| Input                                                                      | Behavior                                             |
-| -------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Any markdown, however hostile                                              | Never throws — degrades with records                 |
-| Invalid option values (unknown preset, bad `overflow` / `strategy` string) | Throws `ConfigurationError` when the conversion runs |
-| Limit violation in `validateBlocks`                                        | Throws with path-annotated issues                    |
+| Input                                                              | Behavior                               |
+| ------------------------------------------------------------------ | -------------------------------------- |
+| Hostile Markdown with valid configuration/default collaborators    | Returns valid output plus degradations |
+| Content selects byte output without uploader and no later recovery | Rejects terminal `ConfigurationError`  |
+| Invalid options or custom collaborator contract/runtime failure    | Rejects typed `ConfigurationError`     |
+| Caller abort, timeout, or shutdown                                 | Rejects typed operation error          |
+| Limit violation in `validateBlocks`                                | Throws with path-annotated issues      |
 
-Configuration errors are deliberate fail-fast programmer errors; markdown
-content can never crash a conversion.
+Configuration errors are deliberate fail-fast programmer errors. Default universal
+conversion is total for content only within its valid configuration boundary.

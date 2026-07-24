@@ -27,10 +27,17 @@ The lazy factory owns local Mermaid and KaTeX plus one shared Chromium runtime.
 | `additionalRenderers`         | `[]`    | Appended after local Mermaid and KaTeX   |
 | `uploader`                    | —       | Optional default; per-call uploader wins |
 
+At the 10 MiB per-image limit, default upload admission can retain up to 180 MiB
+(2 active + 16 queued). This is a queue buffer bound, not a process, request, or workflow
+memory bound.
+
 Normal core fields are direct factory options; there is no `conversionDefaults` wrapper.
 Upload scheduling is separate from browser rendering. Duplicate renderer IDs—including
 collisions with `mermaid` or `katex`—throw `ConfigurationError`.
 Factory and per-call uploaders are borrowed; closing the converter never closes them.
+Factories and exported low-level constructors validate owned options synchronously.
+Async `convert`, `convertToMessages`, `warmup`, and `close` reject their promises with
+`ConfigurationError` for invalid call options.
 
 ## Calls
 
@@ -55,6 +62,9 @@ const result = await converter.convert(markdown, {
 `signal` and relative `timeoutMs` are optional. They cannot be reusable factory defaults.
 `convertToMessages` accepts the same options. `warmup({ signal?, timeoutMs? })` uses the
 same bounded render queue. Convert and warmup have no default timeout.
+
+Warmup launches a browser/context and loads Mermaid/KaTeX assets. It performs no
+render/screenshot, upload, post, or Slack visibility proof.
 
 ## Close and status
 
@@ -87,11 +97,21 @@ interface NodeConverterStatus {
 }
 ```
 
-The first close call wins and its promise is reused. Success ends at `closed`; timeout or
-cleanup failure ends permanently at `close-failed`, even if counters later reach zero.
+The first valid close call wins and its promise is reused. Success ends at `closed`;
+timeout or cleanup failure ends permanently at `close-failed`, even if counters later reach zero.
 Admission remains closed. Default `close()` is drain/5 seconds; async disposal is
 cancel/5 seconds. Internal browser launch and cleanup ceilings are 10 seconds and
 2 seconds.
+
+Counter invariants:
+
+- `activeOperations` includes prompt-timed-out conversions until underlying settlement;
+- render `active` covers browser launch, job, and context cleanup;
+- upload `active` counts invoked uploader calls;
+- upload `retainedBytes` includes active and queued image buffers;
+- each queue's `accepting` is local admission state, not service health;
+- `closed` has zero counters; `close-failed` is terminal historical state even when
+  counters later reach zero.
 
 ## Errors and receipts
 
@@ -115,3 +135,6 @@ errors expose a frozen `receipts` snapshot plus
 `settledReceipts: Promise<ReadonlyArray<UploadReceipt>>` for final receipts from that
 operation. The promise never rejects, can remain pending when a collaborator never
 settles, and callers may bound how long they wait.
+
+Only `NodeShutdownTimeoutError` includes a `status` snapshot. Ordinary
+`NodeRenderError` cleanup failures do not.

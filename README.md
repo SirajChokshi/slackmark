@@ -12,6 +12,7 @@ Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs by 
 | Package | Path | npm name | Purpose |
 | --- | --- | --- | --- |
 | SlackMark | [`packages/core`](./packages/core) | `slackmark` | Compile slackmark (e.g. LLM outputs) to Slack Block Kit |
+| Node image rendering | [`packages/node-renderers`](./packages/node-renderers) | `slackmark-node` | Local Mermaid/KaTeX images ([Rasterize content](https://blockkit-git-main-siraj.vercel.app/slackmark/docs/rasterize-content/overview)) |
 | React Block Kit renderer | [`packages/react-renderer`](./packages/react-renderer) | `react-blockkit` | Render any Block Kit JSON in React |
 | Static site | [`apps/site`](./apps/site) | private | Exercise both packages independently and together |
 | Visual parity harness | [`apps/visual-tests`](./apps/visual-tests) | private | Playwright suite against Block Kit Builder goldens |
@@ -61,7 +62,10 @@ chart per message beyond the library's two-chart budget) and an
 confirming Slack renders the literal `:name:` fallback that liberal shortcode
 conversion relies on).
 
-See [`packages/core/README.md`](./packages/core/README.md) for conversion and
+See [`packages/core/README.md`](./packages/core/README.md) for conversion;
+[`slackmark-node`](./packages/node-renderers) or the rendered
+[Rasterize content guide](https://blockkit-git-main-siraj.vercel.app/slackmark/docs/rasterize-content/overview)
+for local images; and
 [`packages/react-renderer/README.md`](./packages/react-renderer/README.md) for
 preview rendering. The Waku site is documented in
 [`apps/site/README.md`](./apps/site/README.md). Lint rule mapping:

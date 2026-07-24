@@ -40,9 +40,16 @@ interface PreparedPost {
 
 class PostError extends Error {
   readonly prepared: PreparedPost;
-  constructor(prepared: PreparedPost) {
-    super("chat.postMessage failed");
+  readonly ambiguous: boolean;
+  readonly status: number | undefined;
+  constructor(
+    prepared: PreparedPost,
+    options: { readonly cause: unknown; readonly ambiguous: boolean; readonly status?: number },
+  ) {
+    super("chat.postMessage failed", { cause: options.cause });
     this.prepared = prepared;
+    this.ambiguous = options.ambiguous;
+    this.status = options.status;
   }
 }
 
@@ -97,36 +104,47 @@ export async function postMarkdown(markdown: string, botToken: string, channel: 
     receipts: result.receipts,
   };
 
-  const response = await fetch("https://slack.com/api/chat.postMessage", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      authorization: `Bearer ${botToken}`,
-    },
-    body: JSON.stringify({
-      channel: prepared.channel,
-      blocks: prepared.blocks,
-      text: prepared.text,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-
-  const payload: unknown = await response.json();
-  if (
-    !response.ok ||
-    typeof payload !== "object" ||
-    payload === null ||
-    !("ok" in payload) ||
-    payload.ok !== true
-  ) {
-    throw new PostError(prepared);
+  try {
+    const response = await fetch("https://slack.com/api/chat.postMessage", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        authorization: `Bearer ${botToken}`,
+      },
+      body: JSON.stringify({
+        channel: prepared.channel,
+        blocks: prepared.blocks,
+        text: prepared.text,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const payload: unknown = await response.json();
+    if (
+      !response.ok ||
+      typeof payload !== "object" ||
+      payload === null ||
+      !("ok" in payload) ||
+      payload.ok !== true
+    ) {
+      throw new PostError(prepared, {
+        cause: new Error("Slack rejected chat.postMessage"),
+        ambiguous: false,
+        status: response.status,
+      });
+    }
+  } catch (cause) {
+    if (cause instanceof PostError) throw cause;
+    throw new PostError(prepared, { cause, ambiguous: true });
   }
   return prepared;
 }
 ```
 
 Always send `text` alongside `blocks` — Slack uses it for push notifications.
-On failure, retry posting the error's exact `prepared` envelope, not conversion.
+On failure, retain the exact `prepared` envelope. Definite Slack rejection may retry by
+app policy. Timeout/lost-response failure is ambiguous and can duplicate the message;
+reconcile or accept that risk. Reusing the envelope prevents re-upload, not duplicate
+`chat.postMessage`.
 The posting flow itself is portable across Workers, Bun, Deno, and Node; how
 you inject the token is the only runtime-specific part.
 

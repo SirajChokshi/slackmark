@@ -94,7 +94,8 @@ invalid-result failure with a conservative receipt.
 | Valid bytes + uploader success                   | `slack_file.id` block               | None                                             | Immutable upload receipt                    |
 | Ordinary renderer/upload failure                 | Next renderer, then readable source | Buffered; emitted only on terminal fallback      | Upload effects remain receipts              |
 | Bytes without uploader                           | Later renderer may recover          | None on recovery                                 | Terminal `ConfigurationError` if no success |
-| Invalid descriptor/result/capability             | Next renderer                       | Safe validation degradation on terminal fallback | Receipt retained if upload ran              |
+| Invalid renderer descriptor                      | Stop at construction/configuration  | None                                             | `ConfigurationError`                        |
+| Malformed runtime capability/result              | Next renderer                       | Safe validation degradation on terminal fallback | Receipt retained if upload ran              |
 | Configuration, abort, deadline, shutdown         | Stop conversion                     | Never a degradation                              | Typed top-level error with known receipts   |
 
 Core never fetches renderer URLs. HTTPS/no credentials/Slack length are construction

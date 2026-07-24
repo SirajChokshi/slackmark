@@ -19,7 +19,8 @@ try {
   if (
     result.receipts.length !== 1 ||
     result.receipts[0]?.phase !== "completed" ||
-    result.receipts[0].processing !== "verified"
+    result.receipts[0].processing !== "verified" ||
+    result.receipts[0].shared !== false
   ) {
     throw new Error("Probe did not verify exactly one completed private upload");
   }
@@ -42,7 +43,7 @@ try {
   if (response["ok"] !== true || typeof timestamp !== "string") {
     throw new Error("Slack did not confirm exactly one posted message");
   }
-  process.stdout.write(`${JSON.stringify({ channel, timestamp, fileId: blockFileId })}\n`);
+  process.stdout.write(`${JSON.stringify({ channel, timestamp })}\n`);
 } finally {
   await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }

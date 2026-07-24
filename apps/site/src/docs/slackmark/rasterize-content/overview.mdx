@@ -1,7 +1,7 @@
 ---
 title: Rasterize content
 order: 1
-description: Render Mermaid and display math, upload images, and prepare a retry-safe Slack post.
+description: Render Mermaid and display math, upload images, and prepare an app-owned Slack post.
 ---
 
 # Rasterize content
@@ -12,6 +12,14 @@ pnpm add slackmark slackmark-node
 
 Requires Node.js 22.12+. This complete flow uses standard `fetch`; install a Slack SDK
 only if your app otherwise needs it.
+
+Create a bot with `chat:write` and `files:write`, invite it to the channel, save the code
+below as `render-and-post.mts`, then run:
+
+```bash
+SLACK_BOT_TOKEN=xoxb-… SLACK_CHANNEL_ID=C… \
+  node --experimental-strip-types render-and-post.mts
+```
 
 ```ts
 // snippet: compile
@@ -29,11 +37,18 @@ interface PreparedSlackPost {
 
 class SlackPostError extends Error {
   readonly prepared: PreparedSlackPost;
+  readonly ambiguous: boolean;
+  readonly status: number | undefined;
 
-  constructor(message: string, prepared: PreparedSlackPost) {
-    super(message);
+  constructor(
+    prepared: PreparedSlackPost,
+    options: { readonly cause: unknown; readonly ambiguous: boolean; readonly status?: number },
+  ) {
+    super("chat.postMessage failed", { cause: options.cause });
     this.name = "SlackPostError";
     this.prepared = prepared;
+    this.ambiguous = options.ambiguous;
+    this.status = options.status;
   }
 }
 
@@ -82,29 +97,38 @@ async function postPrepared(
   prepared: PreparedSlackPost,
   timeoutMs: number,
 ): Promise<void> {
-  const response = await fetch("https://slack.com/api/chat.postMessage", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${botToken}`,
-      "content-type": "application/json; charset=utf-8",
-    },
-    body: JSON.stringify({
-      channel: prepared.channel,
-      thread_ts: prepared.threadTs,
-      blocks: prepared.blocks,
-      text: prepared.text,
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const payload: unknown = await response.json();
-  if (
-    !response.ok ||
-    typeof payload !== "object" ||
-    payload === null ||
-    !("ok" in payload) ||
-    payload.ok !== true
-  ) {
-    throw new SlackPostError("chat.postMessage failed", prepared);
+  try {
+    const response = await fetch("https://slack.com/api/chat.postMessage", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${botToken}`,
+        "content-type": "application/json; charset=utf-8",
+      },
+      body: JSON.stringify({
+        channel: prepared.channel,
+        thread_ts: prepared.threadTs,
+        blocks: prepared.blocks,
+        text: prepared.text,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const payload: unknown = await response.json();
+    if (
+      !response.ok ||
+      typeof payload !== "object" ||
+      payload === null ||
+      !("ok" in payload) ||
+      payload.ok !== true
+    ) {
+      throw new SlackPostError(prepared, {
+        cause: new Error("Slack rejected chat.postMessage"),
+        ambiguous: false,
+        status: response.status,
+      });
+    }
+  } catch (cause) {
+    if (cause instanceof SlackPostError) throw cause;
+    throw new SlackPostError(prepared, { cause, ambiguous: true });
   }
 }
 
@@ -115,10 +139,14 @@ function requiredEnvironment(name: string): string {
 }
 ```
 
-On post failure, the thrown error retains the exact prepared envelope. Retry
-`postPrepared` with that envelope; never reconvert or re-upload. Durable
+On post failure, the thrown error retains the exact prepared envelope. Reusing it prevents
+image re-upload, but Slack offers no `chat.postMessage` idempotency: an ambiguous timeout
+or lost response may already have posted, so reconcile with application correlation or
+accept duplicate-message risk. A definite Slack rejection can retry by application
+policy. Never reconvert. Durable
 `prepared -> posted` persistence is optional and belongs to the application when crash
-recovery is required—slackmark has no outbox or posting workflow.
+recovery is required; it does not create Slack idempotency. slackmark has no outbox or
+posting workflow.
 
 Do not broadly log receipts or source-bearing image URLs. Receipts may contain private
 file IDs.

@@ -73,10 +73,12 @@ High-level `timeoutMs` is relative to each call. `signal` is optional. Internall
 become one absolute `OperationContext` for renderers and uploaders.
 
 - Do not retry source, dimension, output, or invalid-result failures.
-- Retry queue pressure, deadline, 429, 5xx, and transport failures with bounded backoff.
-- Use receipt `retrySafety`: never retry `"never"`; reconcile `"may-duplicate"` first.
-- After message-post failure, reuse the same blocks/text and receipts; never reconvert.
+- Conversion `retryable` metadata and upload receipt `retrySafety` are different signals.
+  Never retry upload when safety is `"never"`; reconcile `"may-duplicate"` first.
+- A definite message-post rejection may retry prepared payload by app policy. An
+  ambiguous timeout/lost response requires reconciliation or accepted duplicate risk.
 - A completed upload with `processing: "unverified"` is not a reason to upload again.
+- `NodeShutdownTimeoutError` and `close-failed` are terminal for that converter instance.
 
 Prompt operation errors contain a frozen receipt snapshot. `settledReceipts` provides
 eventual final receipts for that operation, never rejects, and can remain pending if a

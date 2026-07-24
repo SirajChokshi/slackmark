@@ -50,9 +50,7 @@ try {
   if (result.blocks.filter((block) => block.type === "image").length !== 2) {
     throw new Error("Expected Mermaid and display math image blocks");
   }
-  process.stdout.write(
-    `${JSON.stringify({ blocks: result.blocks, text: result.text, receipts: result.receipts })}\n`,
-  );
+  process.stdout.write(`${JSON.stringify({ blocks: result.blocks, text: result.text })}\n`);
 } finally {
   await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }

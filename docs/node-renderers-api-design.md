@@ -40,6 +40,8 @@ interface OperationContext {
 Caller timeout rejects promptly. Cancellation is cooperative: arbitrary JavaScript
 promises cannot be killed. Render/upload slots and retained upload bytes remain accounted
 until the underlying promise settles; sync throws follow the same settlement path.
+Each operation clones external typed abort reasons into a fresh carrier, so shared
+signals or collaborator error instances cannot cross-contaminate receipts.
 
 ## Renderer contract
 
@@ -109,6 +111,7 @@ Completed operation receipts are not retained on the long-lived converter.
 
 Polling failure after completion returns the completed file with
 `processing: "unverified"`; it never triggers replacement rendering/upload.
+One absolute polling deadline bounds every file-info request, body read, and sleep.
 
 ## Lifecycle
 
@@ -123,7 +126,8 @@ Close stops admission immediately. Drain waits for accepted underlying work. Can
 signals accepted work and still tracks it until settlement. Timeout raises
 `NodeShutdownTimeoutError` with known receipts and a status snapshot. `status()` exposes
 state, active/queued work, and retained upload bytes. Async disposal uses a finite cancel
-timeout. The first close promise wins; failure leaves terminal `close-failed` state.
+timeout. The first valid close promise wins; failure leaves terminal `close-failed`
+state.
 
 Browser launch accounting follows the raw launcher promise. A prompt timeout cannot
 permit an overlapping replacement launch; abandoned late success is force-closed once,
