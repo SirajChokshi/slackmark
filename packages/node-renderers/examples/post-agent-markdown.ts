@@ -13,9 +13,9 @@ const slackmark = createNodeConverter({
 
 try {
   const { blocks, text } = await slackmark.convert(agentMarkdown);
-  await slack.chat.postMessage({
+  await slack.apiCall("chat.postMessage", {
     channel,
-    blocks: [...blocks],
+    blocks,
     text,
   });
 } finally {

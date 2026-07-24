@@ -37,11 +37,7 @@ const slackmark = createNodeConverter({
 
 try {
   const { blocks, text } = await slackmark.convert(agentMarkdown);
-  await slack.chat.postMessage({
-    channel: "C012345",
-    blocks: [...blocks],
-    text,
-  });
+  await slack.apiCall("chat.postMessage", { channel: "C012345", blocks, text });
 } finally {
   await slackmark.close();
 }
