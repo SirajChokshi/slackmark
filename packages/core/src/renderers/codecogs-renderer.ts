@@ -26,8 +26,10 @@ export class CodeCogsRenderer implements UrlImageRenderer {
     const validated = snapshotRendererOptions(options, ["baseUrl", "dpi"], "CodeCogsRenderer");
     this.id = "codecogs";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_CODECOGS_BASE_URL);
-    this.dpi = validated.dpi ?? DEFAULT_CODECOGS_DPI;
+    this.baseUrl = normalizeBaseUrl(
+      validated.baseUrl === undefined ? DEFAULT_CODECOGS_BASE_URL : validated.baseUrl,
+    );
+    this.dpi = validated.dpi === undefined ? DEFAULT_CODECOGS_DPI : validated.dpi;
 
     if (!Number.isInteger(this.dpi) || this.dpi <= 0) {
       throw invalidRendererOptions("dpi must be a positive integer");

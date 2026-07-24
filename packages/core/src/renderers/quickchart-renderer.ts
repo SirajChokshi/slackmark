@@ -45,11 +45,19 @@ export class QuickChartRenderer implements UrlImageRenderer {
     );
     this.id = "quickchart";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_QUICKCHART_BASE_URL);
-    this.width = validated.width ?? DEFAULT_QUICKCHART_WIDTH;
-    this.height = validated.height ?? DEFAULT_QUICKCHART_HEIGHT;
-    this.backgroundColor = validated.backgroundColor ?? DEFAULT_QUICKCHART_BACKGROUND;
-    this.devicePixelRatio = validated.devicePixelRatio ?? DEFAULT_QUICKCHART_DEVICE_PIXEL_RATIO;
+    this.baseUrl = normalizeBaseUrl(
+      validated.baseUrl === undefined ? DEFAULT_QUICKCHART_BASE_URL : validated.baseUrl,
+    );
+    this.width = validated.width === undefined ? DEFAULT_QUICKCHART_WIDTH : validated.width;
+    this.height = validated.height === undefined ? DEFAULT_QUICKCHART_HEIGHT : validated.height;
+    this.backgroundColor =
+      validated.backgroundColor === undefined
+        ? DEFAULT_QUICKCHART_BACKGROUND
+        : validated.backgroundColor;
+    this.devicePixelRatio =
+      validated.devicePixelRatio === undefined
+        ? DEFAULT_QUICKCHART_DEVICE_PIXEL_RATIO
+        : validated.devicePixelRatio;
 
     if (!Number.isInteger(this.width) || this.width <= 0) {
       throw invalidRendererOptions("width must be a positive integer");

@@ -13,14 +13,19 @@ import {
 describe("converter runtime boundaries", () => {
   it.each([
     { capabilities: { tableBlock: "yes" } },
+    { capabilities: null },
     { capabilityOverrides: null },
+    { overflow: null },
     { overflow: "invalid" },
+    { strategy: null },
     { strategy: "invalid" },
     { renderers: null },
     { renderers: new Set() },
     { uploader: null },
     { enableMath: "yes" },
+    { enableMath: null },
     { enableFrontmatter: 1 },
+    { enableFrontmatter: null },
     { mentionResolvers: null },
   ])("validates all factory defaults synchronously", (options) => {
     expect(() => createConverter(options as never)).toThrow(

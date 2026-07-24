@@ -44,9 +44,12 @@ export class MermaidInkRenderer implements UrlImageRenderer {
     );
     this.id = "mermaid-ink";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_MERMAID_INK_BASE_URL);
-    this.theme = validated.theme ?? "default";
-    this.bgColor = validated.bgColor ?? DEFAULT_MERMAID_INK_BACKGROUND;
+    this.baseUrl = normalizeBaseUrl(
+      validated.baseUrl === undefined ? DEFAULT_MERMAID_INK_BASE_URL : validated.baseUrl,
+    );
+    this.theme = validated.theme === undefined ? "default" : validated.theme;
+    this.bgColor =
+      validated.bgColor === undefined ? DEFAULT_MERMAID_INK_BACKGROUND : validated.bgColor;
     if (
       !["default", "neutral", "dark", "forest"].includes(this.theme) ||
       typeof this.bgColor !== "string" ||

@@ -95,7 +95,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     const configuredDefaults: ConvertOptions = {
       capabilities: options.capabilities,
       capabilityOverrides: options.capabilityOverrides,
-      overflow: options.overflow ?? OverflowMode.Degrade,
+      overflow: options.overflow === undefined ? OverflowMode.Degrade : options.overflow,
       strategy: options.strategy,
       renderers: resolveRendererDescriptors(options.renderers),
       uploader: options.uploader,

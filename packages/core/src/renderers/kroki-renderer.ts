@@ -67,7 +67,9 @@ export class KrokiRenderer implements UrlImageRenderer {
     );
     this.id = "kroki";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_KROKI_BASE_URL);
+    this.baseUrl = normalizeBaseUrl(
+      validated.baseUrl === undefined ? DEFAULT_KROKI_BASE_URL : validated.baseUrl,
+    );
     this.diagramTypes = Object.freeze({
       ...KROKI_DIAGRAM_TYPES,
       ...validateDiagramTypes(validated.diagramTypes),
