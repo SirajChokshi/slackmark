@@ -36,7 +36,7 @@ class LocalUploader implements SlackUploader {
 const converter = createNodeConverter();
 try {
   const result = await converter.convert(
-    "```mermaid\nflowchart LR\nA-->B\n```\n\n$$\nx^2 + y^2 = z^2\n$$",
+    "~~~mermaid\nflowchart LR\nA-->B\n~~~\n\n$$\nx^2 + y^2 = z^2\n$$",
     { uploader: new LocalUploader() },
   );
   process.stdout.write(`${JSON.stringify(result, undefined, 2)}\n`);

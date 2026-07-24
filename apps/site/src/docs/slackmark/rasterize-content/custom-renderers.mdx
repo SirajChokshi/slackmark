@@ -33,7 +33,7 @@ const plantUmlRenderer: ImageRenderer = {
 };
 
 const converter = createConverter({ renderers: [plantUmlRenderer] });
-const result = await converter.convert("```plantuml\nAlice -> Bob: hello\n```");
+const result = await converter.convert("~~~plantuml\nAlice -> Bob: hello\n~~~");
 process.stdout.write(`${JSON.stringify(result)}\n`);
 ````
 
