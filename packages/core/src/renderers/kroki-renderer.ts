@@ -2,6 +2,7 @@ import { IMAGE_URL_MAX_CHARS } from "../constants.js";
 import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
 import { deflateBase64Url } from "./encoding.js";
+import { invalidRendererOptions, snapshotRendererOptions } from "./renderer-options.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
 const DEFAULT_KROKI_BASE_URL = "https://kroki.io";
@@ -59,12 +60,17 @@ export class KrokiRenderer implements UrlImageRenderer {
   private readonly diagramTypes: Readonly<Record<string, string>>;
 
   constructor(options: KrokiRendererOptions = {}) {
+    const validated = snapshotRendererOptions(
+      options,
+      ["baseUrl", "diagramTypes"],
+      "KrokiRenderer",
+    );
     this.id = "kroki";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_KROKI_BASE_URL);
+    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_KROKI_BASE_URL);
     this.diagramTypes = Object.freeze({
       ...KROKI_DIAGRAM_TYPES,
-      ...options.diagramTypes,
+      ...validateDiagramTypes(validated.diagramTypes),
     });
   }
 
@@ -91,4 +97,25 @@ export class KrokiRenderer implements UrlImageRenderer {
       altText: req.altText,
     };
   }
+}
+
+function validateDiagramTypes(
+  value: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> {
+  if (value === undefined) {
+    return {};
+  }
+  let keys: ReadonlyArray<string>;
+  try {
+    keys = Object.keys(value);
+  } catch (cause) {
+    throw invalidRendererOptions("KrokiRenderer.diagramTypes could not be inspected", cause);
+  }
+  const snapshot = snapshotRendererOptions(value, keys, "KrokiRenderer.diagramTypes");
+  for (const [language, diagramType] of Object.entries(snapshot)) {
+    if (language.length === 0 || typeof diagramType !== "string" || diagramType.length === 0) {
+      throw invalidRendererOptions("KrokiRenderer.diagramTypes values must be nonempty strings");
+    }
+  }
+  return snapshot;
 }

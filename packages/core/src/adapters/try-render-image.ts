@@ -7,7 +7,13 @@ import {
   RENDERED_IMAGE_MAX_BYTES,
   SLACK_FILE_ID_MAX_CHARS,
 } from "../constants.js";
-import { ConfigurationError, OperationError, attachReceipts } from "../errors.js";
+import {
+  ConfigurationError,
+  OperationError,
+  attachReceipts,
+  cloneConfigurationError,
+  cloneOperationError,
+} from "../errors.js";
 import { SlackUploadError } from "../slack/slack-upload-error.js";
 import {
   RetrySafety,
@@ -598,8 +604,19 @@ function createFailure(
 }
 
 function rethrowNonDegradationError(error: unknown, ctx: ConversionContext): void {
-  if (error instanceof ConfigurationError || error instanceof OperationError) {
-    throw attachReceipts(error, ctx.receipts.all(), ctx.receipts.settled());
+  if (error instanceof ConfigurationError) {
+    throw attachReceipts(
+      cloneConfigurationError(error),
+      ctx.receipts.all(),
+      ctx.receipts.settled(),
+    );
+  }
+  if (error instanceof OperationError) {
+    throw attachReceipts(
+      cloneOperationError(error, "renderer"),
+      ctx.receipts.all(),
+      ctx.receipts.settled(),
+    );
   }
 }
 

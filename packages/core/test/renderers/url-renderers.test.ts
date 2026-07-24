@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ConfigurationError } from "../../src/errors.js";
 import {
   CodeCogsRenderer,
   KrokiRenderer,
@@ -38,6 +39,33 @@ describe("KrokiRenderer", () => {
   it("declines URLs over Slack's image_url limit", async () => {
     const image = await new KrokiRenderer().render(request("mermaid", noisySource()), CONTEXT);
     expect(image).toBeNull();
+  });
+});
+
+describe("hosted renderer option validation", () => {
+  it.each([
+    () => new KrokiRenderer(null as never),
+    () => new KrokiRenderer(new Date() as never),
+    () => new KrokiRenderer({ unknown: true } as never),
+    () => new KrokiRenderer({ baseUrl: "http://kroki.invalid" }),
+    () => new KrokiRenderer({ baseUrl: " https://kroki.invalid " }),
+    () => new KrokiRenderer({ diagramTypes: { plantuml: 42 } as never }),
+    () => new MermaidInkRenderer({ theme: "unknown" as never }),
+    () => new MermaidInkRenderer({ bgColor: 42 as never }),
+    () => new QuickChartRenderer({ width: "500" as never }),
+    () => new QuickChartRenderer({ backgroundColor: 42 as never }),
+    () => new CodeCogsRenderer({ dpi: "200" as never }),
+  ])("rejects malformed owned options synchronously", (create) => {
+    expect(create).toThrow(ConfigurationError);
+  });
+
+  it("normalizes throwing option getters to ConfigurationError", () => {
+    const options = {
+      get baseUrl(): never {
+        throw new Error("baseUrl getter");
+      },
+    };
+    expect(() => new KrokiRenderer(options)).toThrow(ConfigurationError);
   });
 });
 

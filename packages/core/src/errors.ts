@@ -1,6 +1,7 @@
 import type { UploadReceipt } from "./receipts.js";
 
 const RECEIPT_SNAPSHOT_LOCK = Symbol("slackmark.receiptSnapshotLock");
+const OPERATION_ERROR_CARRIER = Symbol("slackmark.operationErrorCarrier");
 
 /**
  * Programmer/configuration error thrown only from the composition root.
@@ -99,6 +100,48 @@ export class OperationShutdownError extends OperationError {
     super("Operation interrupted by shutdown", OperationErrorCode.Shutdown, stage, true, options);
     this.name = "OperationShutdownError";
   }
+}
+
+export function cloneOperationError(error: OperationError, fallbackStage: string): OperationError {
+  const stage = error.stage.length > 0 ? error.stage : fallbackStage;
+  const options: OperationErrorOptions = {
+    cause: error,
+    receipts: error.receipts,
+    settledReceipts: error.settledReceipts,
+  };
+  let cloned: OperationError;
+  switch (error.code) {
+    case OperationErrorCode.Aborted:
+      cloned = new OperationAbortedError(stage, options);
+      break;
+    case OperationErrorCode.DeadlineExceeded:
+      cloned = new OperationDeadlineExceededError(stage, options);
+      break;
+    case OperationErrorCode.Shutdown:
+      cloned = new OperationShutdownError(stage, options);
+      break;
+  }
+  Reflect.defineProperty(cloned, OPERATION_ERROR_CARRIER, {
+    configurable: false,
+    enumerable: false,
+    value: true,
+    writable: false,
+  });
+  return cloned;
+}
+
+export function isOperationErrorCarrier(error: OperationError): boolean {
+  return Reflect.get(error, OPERATION_ERROR_CARRIER) === true;
+}
+
+export function cloneConfigurationError(error: ConfigurationError): ConfigurationError {
+  return new ConfigurationError(error.message, {
+    code: error.code,
+    stage: error.stage,
+    cause: error,
+    receipts: error.receipts,
+    settledReceipts: error.settledReceipts,
+  });
 }
 
 export function attachReceipts(

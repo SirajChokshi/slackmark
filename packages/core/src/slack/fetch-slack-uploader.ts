@@ -280,14 +280,32 @@ export class FetchSlackUploader implements SlackUploader {
     control: OperationContext,
   ): Promise<void> {
     const startedAt = this.clock();
+    const pollDeadlineMs = startedAt + this.pollTimeoutMs;
+    const pollOwnsDeadline =
+      control.deadlineMs === undefined || pollDeadlineMs < control.deadlineMs;
+    const pollContext: OperationContext = {
+      signal: control.signal,
+      deadlineMs: Math.min(control.deadlineMs ?? Number.POSITIVE_INFINITY, pollDeadlineMs),
+    };
 
     for (let attempt = 1; attempt <= this.pollMaxAttempts; attempt += 1) {
-      const payload = await this.callSlackApi(
-        "files.info",
-        encodeForm([["file", fileId]]),
-        SlackUploadStage.FileInfo,
-        control,
-      );
+      if (this.clock() >= pollDeadlineMs) {
+        throw processingTimeout(receipt, attempt - 1);
+      }
+      let payload: Record<string, unknown>;
+      try {
+        payload = await this.callSlackApi(
+          "files.info",
+          encodeForm([["file", fileId]]),
+          SlackUploadStage.FileInfo,
+          pollContext,
+        );
+      } catch (error) {
+        if (pollOwnsDeadline && error instanceof OperationDeadlineExceededError) {
+          throw processingTimeout(receipt, attempt);
+        }
+        throw error;
+      }
       if (isProcessedImageFile(payload["file"])) {
         return;
       }
@@ -296,7 +314,19 @@ export class FetchSlackUploader implements SlackUploader {
         throw processingTimeout(receipt, attempt);
       }
 
-      await controlledSleep(this.sleep, this.pollIntervalMs, control, this.clock);
+      try {
+        await controlledSleep(
+          this.sleep,
+          Math.min(this.pollIntervalMs, Math.max(0, pollDeadlineMs - this.clock())),
+          pollContext,
+          this.clock,
+        );
+      } catch (error) {
+        if (pollOwnsDeadline && error instanceof OperationDeadlineExceededError) {
+          throw processingTimeout(receipt, attempt);
+        }
+        throw error;
+      }
 
       if (this.clock() - startedAt >= this.pollTimeoutMs) {
         throw processingTimeout(receipt, attempt);

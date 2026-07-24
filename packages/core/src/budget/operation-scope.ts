@@ -3,6 +3,7 @@ import {
   OperationAbortedError,
   OperationDeadlineExceededError,
   OperationError,
+  cloneOperationError,
 } from "../errors.js";
 import type { OperationContext, OperationOptions } from "../types.js";
 
@@ -19,7 +20,7 @@ export function createOperationScope(options: OperationOptions, stage: string): 
     const reason = options.signal?.reason;
     controller.abort(
       reason instanceof OperationError
-        ? reason
+        ? cloneOperationError(reason, stage)
         : new OperationAbortedError(stage, { cause: reason }),
     );
   };

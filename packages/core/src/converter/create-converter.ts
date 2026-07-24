@@ -29,7 +29,7 @@ import type {
 import { OverflowMode } from "../types.js";
 
 import { SlackMarkConverter } from "./slackmark-converter.js";
-import { resolveRendererDescriptors } from "./resolve-config.js";
+import { resolveConfig, resolveRendererDescriptors } from "./resolve-config.js";
 
 const CREATE_OPTION_KEYS: ReadonlySet<string> = new Set([
   "capabilities",
@@ -92,7 +92,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     const registry = new AdapterRegistry([...adapters, ...builtIns]);
     const assembler = new MessageAssembler({ plainText });
 
-    const defaultOptions: ConvertOptions = {
+    const configuredDefaults: ConvertOptions = {
       capabilities: options.capabilities,
       capabilityOverrides: options.capabilityOverrides,
       overflow: options.overflow ?? OverflowMode.Degrade,
@@ -102,6 +102,20 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       enableMath: options.enableMath,
       enableFrontmatter: options.enableFrontmatter,
       mentionResolvers: options.mentionResolvers,
+    };
+    const resolvedDefaults = resolveConfig(configuredDefaults, undefined, {
+      signal: undefined,
+      deadlineMs: undefined,
+    });
+    const defaultOptions: ConvertOptions = {
+      capabilities: resolvedDefaults.capabilities,
+      overflow: resolvedDefaults.overflow,
+      strategy: resolvedDefaults.strategy,
+      renderers: resolvedDefaults.renderers,
+      uploader: resolvedDefaults.uploader,
+      enableMath: resolvedDefaults.enableMath,
+      enableFrontmatter: resolvedDefaults.enableFrontmatter,
+      mentionResolvers: resolvedDefaults.mentionResolvers,
     };
 
     return new SlackMarkConverter({

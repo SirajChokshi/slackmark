@@ -1,6 +1,7 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
 import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
+import { invalidRendererOptions, snapshotRendererOptions } from "./renderer-options.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
 const DEFAULT_QUICKCHART_BASE_URL = "https://quickchart.io";
@@ -37,22 +38,30 @@ export class QuickChartRenderer implements UrlImageRenderer {
   private readonly devicePixelRatio: number;
 
   constructor(options: QuickChartRendererOptions = {}) {
+    const validated = snapshotRendererOptions(
+      options,
+      ["baseUrl", "width", "height", "backgroundColor", "devicePixelRatio"],
+      "QuickChartRenderer",
+    );
     this.id = "quickchart";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_QUICKCHART_BASE_URL);
-    this.width = options.width ?? DEFAULT_QUICKCHART_WIDTH;
-    this.height = options.height ?? DEFAULT_QUICKCHART_HEIGHT;
-    this.backgroundColor = options.backgroundColor ?? DEFAULT_QUICKCHART_BACKGROUND;
-    this.devicePixelRatio = options.devicePixelRatio ?? DEFAULT_QUICKCHART_DEVICE_PIXEL_RATIO;
+    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_QUICKCHART_BASE_URL);
+    this.width = validated.width ?? DEFAULT_QUICKCHART_WIDTH;
+    this.height = validated.height ?? DEFAULT_QUICKCHART_HEIGHT;
+    this.backgroundColor = validated.backgroundColor ?? DEFAULT_QUICKCHART_BACKGROUND;
+    this.devicePixelRatio = validated.devicePixelRatio ?? DEFAULT_QUICKCHART_DEVICE_PIXEL_RATIO;
 
     if (!Number.isInteger(this.width) || this.width <= 0) {
-      throw new RangeError("width must be a positive integer");
+      throw invalidRendererOptions("width must be a positive integer");
     }
     if (!Number.isInteger(this.height) || this.height <= 0) {
-      throw new RangeError("height must be a positive integer");
+      throw invalidRendererOptions("height must be a positive integer");
     }
     if (!Number.isFinite(this.devicePixelRatio) || this.devicePixelRatio <= 0) {
-      throw new RangeError("devicePixelRatio must be positive");
+      throw invalidRendererOptions("devicePixelRatio must be positive");
+    }
+    if (typeof this.backgroundColor !== "string" || this.backgroundColor.length === 0) {
+      throw invalidRendererOptions("backgroundColor must be a nonempty string");
     }
   }
 

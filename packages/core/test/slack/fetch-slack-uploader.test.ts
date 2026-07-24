@@ -428,7 +428,93 @@ describe("FetchSlackUploader", () => {
       },
     });
     expect(fake.calls.filter((call) => call.input === FILE_INFO_URL)).toHaveLength(2);
-    expect(time.sleeps).toEqual([10, 10]);
+    expect(time.sleeps).toEqual([10, 5]);
+  });
+
+  it("bounds a slow files.info request by the absolute poll deadline", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      requestTimeoutMs: 1_000,
+      waitForProcessing: true,
+      poll: { timeoutMs: 10 },
+      fetch: (input, init) => {
+        if (input !== FILE_INFO_URL) {
+          return fake.request(input, init);
+        }
+        return new Promise<SlackFetchResponse>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("poll request aborted")), {
+            once: true,
+          });
+        });
+      },
+    });
+
+    const startedAt = Date.now();
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
+      receipt: {
+        processing: "unverified",
+        providerCode: "processing_timeout",
+      },
+    });
+    expect(Date.now() - startedAt).toBeLessThan(100);
+  });
+
+  it("bounds a slow files.info body read by the absolute poll deadline", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      neverJsonResponse(),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      requestTimeoutMs: 1_000,
+      waitForProcessing: true,
+      poll: { timeoutMs: 10 },
+      fetch: (input, init) => fake.request(input, init),
+    });
+
+    const startedAt = Date.now();
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
+      receipt: {
+        processing: "unverified",
+        providerCode: "processing_timeout",
+      },
+    });
+    expect(Date.now() - startedAt).toBeLessThan(100);
+  });
+
+  it("bounds a slow poll sleep by the absolute poll deadline", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      unprocessedFileResponse(),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      waitForProcessing: true,
+      poll: {
+        intervalMs: 1_000,
+        timeoutMs: 10,
+        sleep: () => new Promise<void>(() => {}),
+      },
+      fetch: (input, init) => fake.request(input, init),
+    });
+
+    const startedAt = Date.now();
+    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
+      receipt: {
+        processing: "unverified",
+        providerCode: "processing_timeout",
+      },
+    });
+    expect(Date.now() - startedAt).toBeLessThan(100);
   });
 });
 

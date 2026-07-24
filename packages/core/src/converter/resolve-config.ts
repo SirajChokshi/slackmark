@@ -10,6 +10,7 @@ import {
   type OperationContext,
   type OperationOptions,
   type RenderRequest,
+  type SlackUploader,
 } from "../types.js";
 
 const RENDERER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
@@ -54,21 +55,42 @@ export function resolveConfig(
   overrides: ConvertOptions | undefined,
   operation: OperationContext,
 ): ResolvedConfig {
+  validateOwnedOptionValues(defaults);
   if (overrides !== undefined) {
     validatePlainOptions(overrides, CONVERT_OPTION_KEYS, "conversion options");
   }
+  let overrideSnapshot: ConvertOptions | undefined;
+  try {
+    overrideSnapshot = overrides === undefined ? undefined : { ...overrides };
+  } catch (cause) {
+    throw new ConfigurationError("Conversion options could not be read", {
+      code: "invalid_options",
+      stage: "configuration",
+      cause,
+    });
+  }
+  validateOwnedOptionValues(overrideSnapshot);
   let merged: ConvertOptions;
   try {
     merged = {
       ...defaults,
-      ...overrides,
+      ...overrideSnapshot,
       capabilityOverrides: {
         ...defaults.capabilityOverrides,
-        ...overrides?.capabilityOverrides,
+        ...overrideSnapshot?.capabilityOverrides,
       },
-      renderers: overrides?.renderers ?? defaults.renderers,
-      uploader: overrides?.uploader ?? defaults.uploader,
-      mentionResolvers: overrides?.mentionResolvers ?? defaults.mentionResolvers,
+      renderers:
+        overrideSnapshot !== undefined && Object.hasOwn(overrideSnapshot, "renderers")
+          ? overrideSnapshot.renderers
+          : defaults.renderers,
+      uploader:
+        overrideSnapshot !== undefined && Object.hasOwn(overrideSnapshot, "uploader")
+          ? overrideSnapshot.uploader
+          : defaults.uploader,
+      mentionResolvers:
+        overrideSnapshot !== undefined && Object.hasOwn(overrideSnapshot, "mentionResolvers")
+          ? overrideSnapshot.mentionResolvers
+          : defaults.mentionResolvers,
     };
   } catch (cause) {
     throw new ConfigurationError("Conversion options could not be read", {
@@ -94,23 +116,7 @@ export function resolveConfig(
   }
 
   const renderers = resolveRendererDescriptors(merged.renderers);
-  if (merged.uploader !== undefined) {
-    try {
-      if (
-        (typeof merged.uploader !== "object" && typeof merged.uploader !== "function") ||
-        merged.uploader === null ||
-        typeof Reflect.get(merged.uploader, "upload") !== "function"
-      ) {
-        throw new TypeError("upload must be a function");
-      }
-    } catch (cause) {
-      throw new ConfigurationError("uploader is invalid", {
-        code: "invalid_uploader",
-        stage: "configuration",
-        cause,
-      });
-    }
-  }
+  validateUploader(merged.uploader);
   if (merged.enableMath !== undefined && typeof merged.enableMath !== "boolean") {
     throw new ConfigurationError("enableMath must be boolean", {
       code: "invalid_option",
@@ -194,6 +200,12 @@ function resolveMentionResolvers(
 export function resolveRendererDescriptors(
   configured: ReadonlyArray<ImageRenderer> | undefined,
 ): ReadonlyArray<ImageRenderer> {
+  if (configured !== undefined && !Array.isArray(configured)) {
+    throw new ConfigurationError("renderers must be an array", {
+      code: "invalid_renderer",
+      stage: "configuration",
+    });
+  }
   let inputRenderers: ReadonlyArray<ImageRenderer>;
   try {
     inputRenderers = Object.freeze([...(configured ?? [])]);
@@ -255,6 +267,63 @@ export function resolveRendererDescriptors(
     );
   }
   return Object.freeze(resolvedRenderers);
+}
+
+function validateOwnedOptionValues(options: ConvertOptions | undefined): void {
+  if (options === undefined) {
+    return;
+  }
+  resolveCapabilities(options.capabilities, options.capabilityOverrides);
+  if (
+    options.overflow !== undefined &&
+    options.overflow !== OverflowMode.Degrade &&
+    options.overflow !== OverflowMode.Split
+  ) {
+    throw new ConfigurationError('Invalid overflow mode; use "degrade" or "split".');
+  }
+  if (
+    options.strategy !== undefined &&
+    options.strategy !== ConversionStrategy.RichTextFirst &&
+    options.strategy !== ConversionStrategy.MarkdownBlock
+  ) {
+    throw new ConfigurationError('Invalid strategy; use "rich-text-first" or "markdown-block".');
+  }
+  resolveRendererDescriptors(options.renderers);
+  validateUploader(options.uploader);
+  if (options.enableMath !== undefined && typeof options.enableMath !== "boolean") {
+    throw new ConfigurationError("enableMath must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (options.enableFrontmatter !== undefined && typeof options.enableFrontmatter !== "boolean") {
+    throw new ConfigurationError("enableFrontmatter must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  resolveMentionResolvers(options.mentionResolvers);
+}
+
+function validateUploader(uploader: SlackUploader | undefined): void {
+  if (uploader === undefined) {
+    return;
+  }
+  try {
+    if (
+      (typeof uploader !== "object" && typeof uploader !== "function") ||
+      uploader === null ||
+      typeof Reflect.get(uploader, "upload") !== "function"
+    ) {
+      throw new TypeError("upload must be a function");
+    }
+  } catch (cause) {
+    throw new ConfigurationError("uploader is invalid", {
+      code: "invalid_uploader",
+      stage: "configuration",
+      cause,
+    });
+  }
 }
 
 function validatePlainOptions(

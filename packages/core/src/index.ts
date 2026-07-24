@@ -57,6 +57,9 @@ export {
   OperationErrorCode,
   OperationShutdownError,
   attachReceipts,
+  cloneConfigurationError,
+  cloneOperationError,
+  isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "./errors.js";
 export type { OperationErrorOptions } from "./errors.js";

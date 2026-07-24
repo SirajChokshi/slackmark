@@ -13,6 +13,23 @@ import {
 describe("converter runtime boundaries", () => {
   it.each([
     { capabilities: { tableBlock: "yes" } },
+    { capabilityOverrides: null },
+    { overflow: "invalid" },
+    { strategy: "invalid" },
+    { renderers: null },
+    { renderers: new Set() },
+    { uploader: null },
+    { enableMath: "yes" },
+    { enableFrontmatter: 1 },
+    { mentionResolvers: null },
+  ])("validates all factory defaults synchronously", (options) => {
+    expect(() => createConverter(options as never)).toThrow(
+      expect.objectContaining({ name: "ConfigurationError" }),
+    );
+  });
+
+  it.each([
+    { capabilities: { tableBlock: "yes" } },
     { capabilities: { unknown: true } },
     { capabilities: new Date() },
     { capabilityOverrides: { markdownBlock: 1 } },
@@ -35,6 +52,29 @@ describe("converter runtime boundaries", () => {
 
     expect(error).toBeInstanceOf(ConfigurationError);
     expect(String(error)).not.toContain("toJSON escaped");
+  });
+
+  it.each([
+    null,
+    new Date(),
+    Object.create({ inherited: true }),
+    { unknown: true },
+    { overflow: "invalid" },
+    { renderers: null },
+    { uploader: null },
+    { mentionResolvers: null },
+    { capabilityOverrides: null },
+  ])("validates original convert options before forcing overflow", async (options) => {
+    await expect(convert("# invalid", options as never)).rejects.toBeInstanceOf(ConfigurationError);
+  });
+
+  it("normalizes throwing conversion option getters", async () => {
+    const options = {
+      get overflow(): never {
+        throw new Error("overflow getter");
+      },
+    };
+    await expect(convert("# invalid", options)).rejects.toBeInstanceOf(ConfigurationError);
   });
 
   it("normalizes injected parser runtime failures", async () => {

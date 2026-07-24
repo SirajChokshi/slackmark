@@ -2,6 +2,7 @@ import { IMAGE_URL_MAX_CHARS } from "../constants.js";
 import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
 import { deflateBase64Url } from "./encoding.js";
+import { invalidRendererOptions, snapshotRendererOptions } from "./renderer-options.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
 const DEFAULT_MERMAID_INK_BASE_URL = "https://mermaid.ink";
@@ -36,11 +37,23 @@ export class MermaidInkRenderer implements UrlImageRenderer {
   private readonly bgColor: string;
 
   constructor(options: MermaidInkRendererOptions = {}) {
+    const validated = snapshotRendererOptions(
+      options,
+      ["baseUrl", "theme", "bgColor"],
+      "MermaidInkRenderer",
+    );
     this.id = "mermaid-ink";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_MERMAID_INK_BASE_URL);
-    this.theme = options.theme ?? "default";
-    this.bgColor = options.bgColor ?? DEFAULT_MERMAID_INK_BACKGROUND;
+    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_MERMAID_INK_BASE_URL);
+    this.theme = validated.theme ?? "default";
+    this.bgColor = validated.bgColor ?? DEFAULT_MERMAID_INK_BACKGROUND;
+    if (
+      !["default", "neutral", "dark", "forest"].includes(this.theme) ||
+      typeof this.bgColor !== "string" ||
+      this.bgColor.length === 0
+    ) {
+      throw invalidRendererOptions("MermaidInkRenderer theme or bgColor is invalid");
+    }
   }
 
   canRender(req: RenderRequest): boolean {

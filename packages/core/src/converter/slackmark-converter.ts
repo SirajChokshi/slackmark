@@ -18,6 +18,9 @@ import {
   ConfigurationError,
   OperationError,
   attachReceipts,
+  cloneConfigurationError,
+  cloneOperationError,
+  isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "../errors.js";
 import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
@@ -67,6 +70,11 @@ export class SlackMarkConverter {
    * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
+    readOperationOptions(options);
+    resolveConfig(this.defaultOptions, options, {
+      signal: undefined,
+      deadlineMs: undefined,
+    });
     let singleOptions: ConvertOptions;
     try {
       singleOptions = { ...options, overflow: OverflowMode.Degrade };
@@ -243,8 +251,13 @@ export class SlackMarkConverter {
         receipts: receipts.all(),
       };
     } catch (err) {
-      if (err instanceof ConfigurationError || err instanceof OperationError) {
-        throw err;
+      if (err instanceof ConfigurationError) {
+        throw cloneConfigurationError(err);
+      }
+      if (err instanceof OperationError) {
+        throw err === operation.signal?.reason || isOperationErrorCarrier(err)
+          ? err
+          : cloneOperationError(err, "conversion");
       }
       // User markdown must never throw — degrade to a single section.
       degradations.add({

@@ -528,6 +528,67 @@ describe("renderer failure truthfulness", () => {
     blocker.release();
     await expect(error.settledReceipts).resolves.toHaveLength(1);
   });
+
+  it("isolates concurrent operations sharing one exported abort reason", async () => {
+    const controller = new AbortController();
+    const sharedReason = new OperationAbortedError("shared");
+    const firstBlocker = new BlockingRenderer("first-blocker");
+    const secondBlocker = new BlockingRenderer("second-blocker");
+    const firstPromise = captureError(
+      convert("```dot\nx\n```", {
+        signal: controller.signal,
+        renderers: [bytesRenderer("first-upload"), firstBlocker],
+        uploader: new ReceiptFailingUploader("FFIRST1"),
+      }),
+    );
+    const secondPromise = captureError(
+      convert("```dot\nx\n```", {
+        signal: controller.signal,
+        renderers: [bytesRenderer("second-upload"), secondBlocker],
+        uploader: new ReceiptFailingUploader("FSECOND1"),
+      }),
+    );
+    await Promise.all([firstBlocker.started, secondBlocker.started]);
+    controller.abort(sharedReason);
+
+    const first = (await firstPromise) as OperationError;
+    const second = (await secondPromise) as OperationError;
+    expect(first).not.toBe(second);
+    expect(first).not.toBe(sharedReason);
+    expect(second).not.toBe(sharedReason);
+    expect(first.cause).toBe(sharedReason);
+    expect(second.cause).toBe(sharedReason);
+    expect(first.receipts.map((receipt) => receipt.fileId)).toEqual(["FFIRST1"]);
+    expect(second.receipts.map((receipt) => receipt.fileId)).toEqual(["FSECOND1"]);
+    expect(sharedReason.receipts).toEqual([]);
+
+    firstBlocker.release();
+    secondBlocker.release();
+    await Promise.all([first.settledReceipts, second.settledReceipts]);
+  });
+
+  it("clones a collaborator-reused typed error for every conversion", async () => {
+    const shared = new OperationAbortedError("shared-renderer");
+    const renderer = new FakeImageRenderer({
+      id: "shared-error-renderer",
+      lang: "dot",
+      output: "url",
+      error: shared,
+    });
+    const [first, second] = await Promise.all([
+      captureError(convert("```dot\nx\n```", { renderers: [renderer] })),
+      captureError(convert("```dot\ny\n```", { renderers: [renderer] })),
+    ]);
+
+    expect(first).toBeInstanceOf(OperationAbortedError);
+    expect(second).toBeInstanceOf(OperationAbortedError);
+    expect(first).not.toBe(second);
+    expect(first).not.toBe(shared);
+    expect(second).not.toBe(shared);
+    expect((first as Error).cause).toBe(shared);
+    expect((second as Error).cause).toBe(shared);
+    expect(shared.receipts).toEqual([]);
+  });
 });
 
 class ThrowingDescriptorRenderer implements ImageRenderer<"url"> {
@@ -581,6 +642,12 @@ class ThrowingUrlResult {
 }
 
 class ReceiptFailingUploader implements SlackUploader {
+  private readonly fileId: string;
+
+  constructor(fileId = "FRECEIPT1") {
+    this.fileId = fileId;
+  }
+
   upload(
     _image: BytesImage,
     _context: OperationContext,
@@ -590,7 +657,7 @@ class ReceiptFailingUploader implements SlackUploader {
         stage: SlackUploadStage.UploadBytes,
         code: "http_503",
         status: 503,
-        receipt: uploadReceipt(),
+        receipt: uploadReceipt(this.fileId),
       }),
     );
   }
@@ -692,16 +759,25 @@ class DeferredUploader implements SlackUploader {
 class BlockingRenderer implements ImageRenderer<"url"> {
   readonly id: string;
   readonly output: "url";
+  readonly started: Promise<void>;
   private readonly promise: Promise<null>;
+  private readonly signalStarted: () => void;
   private readonly resolvePromise: () => void;
 
-  constructor() {
+  constructor(id = "blocking") {
+    let startRender: (() => void) | undefined;
     let resolveRender: (() => void) | undefined;
-    this.id = "blocking";
+    this.id = id;
     this.output = "url";
+    this.started = new Promise((resolve) => {
+      startRender = resolve;
+    });
     this.promise = new Promise((resolve) => {
       resolveRender = (): void => resolve(null);
     });
+    this.signalStarted = (): void => {
+      startRender?.();
+    };
     this.resolvePromise = (): void => {
       resolveRender?.();
     };
@@ -712,6 +788,7 @@ class BlockingRenderer implements ImageRenderer<"url"> {
   }
 
   render(): Promise<null> {
+    this.signalStarted();
     return this.promise;
   }
 

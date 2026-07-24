@@ -1,6 +1,7 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
 import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
+import { invalidRendererOptions, snapshotRendererOptions } from "./renderer-options.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
 const DEFAULT_CODECOGS_BASE_URL = "https://latex.codecogs.com";
@@ -22,13 +23,14 @@ export class CodeCogsRenderer implements UrlImageRenderer {
   private readonly dpi: number;
 
   constructor(options: CodeCogsRendererOptions = {}) {
+    const validated = snapshotRendererOptions(options, ["baseUrl", "dpi"], "CodeCogsRenderer");
     this.id = "codecogs";
     this.output = "url";
-    this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_CODECOGS_BASE_URL);
-    this.dpi = options.dpi ?? DEFAULT_CODECOGS_DPI;
+    this.baseUrl = normalizeBaseUrl(validated.baseUrl ?? DEFAULT_CODECOGS_BASE_URL);
+    this.dpi = validated.dpi ?? DEFAULT_CODECOGS_DPI;
 
     if (!Number.isInteger(this.dpi) || this.dpi <= 0) {
-      throw new RangeError("dpi must be a positive integer");
+      throw invalidRendererOptions("dpi must be a positive integer");
     }
   }
 
