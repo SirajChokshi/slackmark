@@ -46,6 +46,14 @@ interface PendingJob {
   reject(error: NodeRenderError): void;
 }
 
+interface JobControl<T> {
+  isTimedOut(): boolean;
+  setTimeoutHandler(handler: () => void): void;
+  resolve(value: T | PromiseLike<T>): void;
+  reject(error: unknown): void;
+  clearTimeout(): void;
+}
+
 type JobOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: unknown };
@@ -113,11 +121,62 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     }
 
     return new Promise<T>((resolve, reject) => {
-      const pending: PendingJob = {
-        start: (): void => {
-          void this.execute(job).then(resolve, reject);
+      let pending: PendingJob;
+      let timeoutHandler: (() => void) | undefined;
+      let timedOut = false;
+      let settled = false;
+
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        const pendingIndex = this.pendingJobs.indexOf(pending);
+        if (pendingIndex >= 0) {
+          this.pendingJobs.splice(pendingIndex, 1);
+        }
+        if (!settled) {
+          settled = true;
+          reject(
+            new NodeRenderError(
+              NodeRenderErrorCode.Timeout,
+              `Render timed out after ${String(this.timeoutMs)}ms`,
+            ),
+          );
+        }
+        timeoutHandler?.();
+      }, this.timeoutMs);
+      const control: JobControl<T> = {
+        isTimedOut: (): boolean => timedOut,
+        setTimeoutHandler: (handler: () => void): void => {
+          timeoutHandler = handler;
+          if (timedOut) {
+            handler();
+          }
         },
-        reject,
+        resolve: (value: T | PromiseLike<T>): void => {
+          if (!settled) {
+            settled = true;
+            resolve(value);
+          }
+        },
+        reject: (error: unknown): void => {
+          if (!settled) {
+            settled = true;
+            reject(error);
+          }
+        },
+        clearTimeout: (): void => {
+          clearTimeout(timeout);
+        },
+      };
+      pending = {
+        start: (): void => {
+          if (!timedOut) {
+            void this.executeManaged(job, control);
+          }
+        },
+        reject: (error: NodeRenderError): void => {
+          control.clearTimeout();
+          control.reject(error);
+        },
       };
       if (this.activeJobs < this.concurrency) {
         this.activeJobs += 1;
@@ -145,22 +204,10 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     return this.close();
   }
 
-  private execute<T>(job: BrowserRenderJob<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      void this.executeManaged(job, resolve, reject);
-    });
-  }
-
-  private async executeManaged<T>(
-    job: BrowserRenderJob<T>,
-    resolve: (value: T | PromiseLike<T>) => void,
-    reject: (reason?: unknown) => void,
-  ): Promise<void> {
+  private async executeManaged<T>(job: BrowserRenderJob<T>, control: JobControl<T>): Promise<void> {
     let context: BrowserContext | undefined;
     let contextClosePromise: Promise<void> | undefined;
     let outcome: JobOutcome<T> | undefined;
-    let callerSettled = false;
-    let timedOut = false;
 
     const closeContext = (): Promise<void> => {
       if (context === undefined) {
@@ -169,36 +216,26 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       contextClosePromise ??= context.close();
       return contextClosePromise;
     };
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      if (!callerSettled) {
-        callerSettled = true;
-        reject(
-          new NodeRenderError(
-            NodeRenderErrorCode.Timeout,
-            `Render timed out after ${String(this.timeoutMs)}ms`,
-          ),
-        );
-      }
+    control.setTimeoutHandler(() => {
       // Browser operations normally reject as soon as their context closes.
       // Keep the queue slot until the operation and this cleanup both settle.
       void closeContext().catch(() => undefined);
-    }, this.timeoutMs);
+    });
 
     try {
       const browser = await this.getBrowser();
-      if (timedOut) {
+      if (control.isTimedOut()) {
         return;
       }
       context = await browser.createBrowserContext(this.contextOptions);
-      if (timedOut) {
+      if (control.isTimedOut()) {
         return;
       }
       outcome = { ok: true, value: await job(context) };
     } catch (error) {
       outcome = { ok: false, error };
     } finally {
-      clearTimeout(timeout);
+      control.clearTimeout();
       try {
         await closeContext();
       } catch (error) {
@@ -210,14 +247,13 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       }
     }
 
-    if (callerSettled || outcome === undefined) {
+    if (control.isTimedOut() || outcome === undefined) {
       return;
     }
-    callerSettled = true;
     if (outcome.ok) {
-      resolve(outcome.value);
+      control.resolve(outcome.value);
     } else {
-      reject(
+      control.reject(
         normalizeNodeRenderError(
           outcome.error,
           NodeRenderErrorCode.RenderFailed,

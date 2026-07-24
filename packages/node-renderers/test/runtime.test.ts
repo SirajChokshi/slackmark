@@ -5,7 +5,7 @@ import { NodeRenderErrorCode } from "../src/errors.js";
 import { PuppeteerRenderRuntime, type BrowserLauncher } from "../src/puppeteer-render-runtime.js";
 
 describe("PuppeteerRenderRuntime", () => {
-  it("bounds pending work and times out browser startup", async () => {
+  it("bounds pending work and includes queue wait in the timeout", async () => {
     const launcher = new SlowFailingLauncher(50);
     const runtime = new PuppeteerRenderRuntime({
       launcher,
@@ -19,13 +19,15 @@ describe("PuppeteerRenderRuntime", () => {
     await expect(runtime.run(async () => "third")).rejects.toMatchObject({
       code: NodeRenderErrorCode.QueueFull,
     });
-    await expect(first).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
+    await Promise.all([
+      expect(first).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout }),
+      expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout }),
+    ]);
     await wait(15);
     expect(launcher.calls).toBe(1);
-    await expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.Timeout });
-    expect(launcher.calls).toBe(2);
 
     await wait(60);
+    expect(launcher.calls).toBe(1);
     await runtime.close();
   });
 
