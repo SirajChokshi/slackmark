@@ -265,7 +265,12 @@ function rendererFailureMetadata(
   error: unknown,
   fallbackRendererId: string,
   fallback: Omit<StructuredRendererError, "rendererId">,
-): Required<StructuredRendererError> {
+): {
+  readonly code: string;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly rendererId: string;
+} {
   if (isStructuredRendererError(error)) {
     return {
       code: error.code,

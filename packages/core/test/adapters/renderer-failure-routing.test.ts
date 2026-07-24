@@ -286,7 +286,7 @@ describe("renderer failure truthfulness", () => {
     await expect(
       convert("```dot\ndigraph { a -> b }\n```", {
         renderers: [new SlowUrlRenderer()],
-        deadline: Date.now() + 1,
+        deadline: Date.now() + 50,
       }),
     ).rejects.toMatchObject({
       name: "OperationAbortedError",
@@ -303,7 +303,7 @@ describe("renderer failure truthfulness", () => {
           }),
         ],
         uploader: new SlowUploader(),
-        deadline: Date.now() + 1,
+        deadline: Date.now() + 50,
       }),
     ).rejects.toMatchObject({
       name: "OperationAbortedError",
@@ -413,7 +413,7 @@ class SlowUrlRenderer implements ImageRenderer {
   async render(
     request: RenderRequest,
   ): Promise<{ readonly kind: "url"; readonly imageUrl: string; readonly altText: string }> {
-    await wait(10);
+    await wait(150);
     return { kind: "url", imageUrl: VALID_IMAGE_URL, altText: request.altText };
   }
 }
@@ -423,7 +423,7 @@ class SlowUploader implements SlackUploader {
     _image: BytesImage,
     _context?: OperationContext,
   ): Promise<{ readonly fileId: string }> {
-    await wait(10);
+    await wait(150);
     return { fileId: "F_SLOW" };
   }
 }
