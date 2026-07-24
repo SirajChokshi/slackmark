@@ -90,6 +90,17 @@ export type UrlImage = {
 export type RenderedImage = UrlImage | BytesImage;
 
 /**
+ * Safe machine-readable renderer failure metadata. Implementations must keep
+ * untrusted source and collaborator messages out of these fields.
+ */
+export interface StructuredRendererError {
+  readonly code: string;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly rendererId?: string | undefined;
+}
+
+/**
  * Pluggable image renderer for Mermaid fences that cannot become native
  * charts, display math, and generic code fences.
  *

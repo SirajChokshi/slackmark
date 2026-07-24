@@ -5,6 +5,13 @@ import { ConfigurationError } from "../../src/errors.js";
 import { convert } from "../../src/index.js";
 import { SlackUploadError, SlackUploadStage } from "../../src/slack.js";
 import type { ConversionResult } from "../../src/types.js";
+import type {
+  BytesImage,
+  ImageRenderer,
+  OperationContext,
+  RenderRequest,
+  SlackUploader,
+} from "../../src/types.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
 import { FakeUploader } from "../fakes/fake-uploader.js";
@@ -202,6 +209,108 @@ describe("renderer failure truthfulness", () => {
     expect(result.degradations).toEqual([]);
   });
 
+  it("allows output both to return a URL without an uploader", async () => {
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          output: "both",
+          result: urlResult(VALID_IMAGE_URL),
+        }),
+      ],
+    });
+
+    expect(requireImageUrl(result)).toBe(VALID_IMAGE_URL);
+  });
+
+  it("requires an uploader when output both actually returns bytes", async () => {
+    await expect(
+      convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [
+          new FakeImageRenderer({
+            lang: "dot",
+            output: "both",
+            result: bytesResult(),
+          }),
+        ],
+      }),
+    ).rejects.toMatchObject({
+      code: "bytes_uploader_missing",
+      stage: "upload",
+    });
+  });
+
+  it("preserves validated structured renderer metadata", async () => {
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          error: new StructuredTestError(),
+        }),
+      ],
+    });
+
+    expect(failureDegradations(result)).toContainEqual(
+      expect.objectContaining({
+        code: "dimension_limit",
+        stage: "layout",
+        retryable: false,
+        rendererId: "structured-test",
+        reason: "Renderer failed",
+      }),
+    );
+  });
+
+  it("keeps unknown renderer errors on safe fallback metadata", async () => {
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          error: new Error("TOP_SECRET_UNKNOWN_ERROR"),
+        }),
+      ],
+    });
+
+    expect(failureDegradations(result)).toContainEqual(
+      expect.objectContaining({
+        code: "renderer_failed",
+        stage: "render",
+        retryable: true,
+        rendererId: "fake",
+      }),
+    );
+    expect(JSON.stringify(result.degradations)).not.toContain("TOP_SECRET_UNKNOWN_ERROR");
+  });
+
+  it("rejects when the conversion deadline expires during render or upload", async () => {
+    await expect(
+      convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [new SlowUrlRenderer()],
+        deadline: Date.now() + 1,
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationAbortedError",
+      stage: "render",
+    });
+
+    await expect(
+      convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [
+          new FakeImageRenderer({
+            lang: "dot",
+            output: "bytes",
+            result: bytesResult(),
+          }),
+        ],
+        uploader: new SlowUploader(),
+        deadline: Date.now() + 1,
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationAbortedError",
+      stage: "upload",
+    });
+  });
+
   it("propagates typed renderer and uploader configuration failures", async () => {
     const rendererError = new ConfigurationError("renderer setup is invalid");
     await expect(
@@ -273,6 +382,52 @@ describe("renderer failure truthfulness", () => {
   });
 });
 
+class StructuredTestError extends Error {
+  readonly code: string;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly rendererId: string;
+
+  constructor() {
+    super("private structured details");
+    this.code = "dimension_limit";
+    this.stage = "layout";
+    this.retryable = false;
+    this.rendererId = "structured-test";
+  }
+}
+
+class SlowUrlRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
+
+  constructor() {
+    this.id = "slow-url";
+    this.output = "url";
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === "dot";
+  }
+
+  async render(
+    request: RenderRequest,
+  ): Promise<{ readonly kind: "url"; readonly imageUrl: string; readonly altText: string }> {
+    await wait(10);
+    return { kind: "url", imageUrl: VALID_IMAGE_URL, altText: request.altText };
+  }
+}
+
+class SlowUploader implements SlackUploader {
+  async upload(
+    _image: BytesImage,
+    _context?: OperationContext,
+  ): Promise<{ readonly fileId: string }> {
+    await wait(10);
+    return { fileId: "F_SLOW" };
+  }
+}
+
 function urlResult(imageUrl: string): {
   readonly kind: "url";
   readonly imageUrl: string;
@@ -315,4 +470,10 @@ function hasPreformattedBlock(result: ConversionResult): boolean {
       block.type === "rich_text" &&
       block.elements.some((element) => element.type === "rich_text_preformatted"),
   );
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
 }

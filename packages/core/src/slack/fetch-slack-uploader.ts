@@ -258,25 +258,27 @@ export class FetchSlackUploader implements SlackUploader {
         signal: stageSignal.signal,
       });
     } catch (cause) {
+      stageSignal.cleanup();
       throw new SlackUploadError("Slack API request failed", {
         stage,
         code: stageSignal.code(),
         cause,
       });
-    } finally {
-      stageSignal.cleanup();
     }
 
     let payload: unknown;
     try {
-      payload = await response.json();
+      payload = await raceWithSignal(response.json(), stageSignal.signal);
     } catch (cause) {
+      const signalCode = stageSignal.code();
       throw new SlackUploadError("Slack API returned invalid JSON", {
         stage,
         status: response.status,
-        code: "invalid_json",
+        code: signalCode === "fetch_failed" ? "invalid_json" : signalCode,
         cause,
       });
+    } finally {
+      stageSignal.cleanup();
     }
 
     const slackCode = getSlackErrorCode(payload);
@@ -431,6 +433,31 @@ function abortableSleep(
       () => {
         signal.removeEventListener("abort", onAbort);
         resolve();
+        return undefined;
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+        return undefined;
+      },
+    );
+  });
+}
+
+function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(signal.reason);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      signal.removeEventListener("abort", onAbort);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    void promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
         return undefined;
       },
       (error: unknown) => {

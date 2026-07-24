@@ -130,6 +130,47 @@ describe("FetchSlackUploader", () => {
     });
   });
 
+  it("keeps allocation, completion, and polling JSON reads inside stage deadlines", async () => {
+    const cases = [
+      {
+        responses: [neverJsonResponse()],
+        stage: SlackUploadStage.GetUploadUrl,
+        waitForProcessing: false,
+      },
+      {
+        responses: [uploadTargetResponse(), rawResponse(200), neverJsonResponse()],
+        stage: SlackUploadStage.CompleteUpload,
+        waitForProcessing: false,
+      },
+      {
+        responses: [
+          uploadTargetResponse(),
+          rawResponse(200),
+          slackResponse({ ok: true }),
+          neverJsonResponse(),
+        ],
+        stage: SlackUploadStage.FileInfo,
+        waitForProcessing: true,
+      },
+    ] as const;
+
+    for (const item of cases) {
+      const fake = new FakeSlackFetch([...item.responses]);
+      const uploader = new FetchSlackUploader({
+        token: "xoxb-test",
+        requestTimeoutMs: 5,
+        waitForProcessing: item.waitForProcessing,
+        fetch: (input, init) => fake.request(input, init),
+      });
+
+      await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+        stage: item.stage,
+        code: "request_timeout",
+        retryable: true,
+      });
+    }
+  });
+
   it("throws a typed get-upload-url error when Slack rejects allocation", async () => {
     const fake = new FakeSlackFetch([slackResponse({ ok: false, error: "invalid_auth" })]);
     const uploader = uploaderWith(fake);
@@ -390,6 +431,14 @@ function slackResponse(payload: unknown): SlackFetchResponse {
 
 function rawResponse(status: number): SlackFetchResponse {
   return new FakeResponse(status, undefined);
+}
+
+function neverJsonResponse(): SlackFetchResponse {
+  return {
+    ok: true,
+    status: 200,
+    json: () => new Promise<unknown>(() => {}),
+  };
 }
 
 function parseForm(body: string | Uint8Array | undefined): Readonly<Record<string, string>> {

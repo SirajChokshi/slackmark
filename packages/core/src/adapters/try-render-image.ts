@@ -3,9 +3,17 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
 import { ConfigurationError, OperationAbortedError } from "../errors.js";
 import { SlackUploadError } from "../slack/slack-upload-error.js";
-import type { Degradation, ImageRenderer, RenderRequest, SlackUploader } from "../types.js";
+import type {
+  Degradation,
+  ImageRenderer,
+  RenderRequest,
+  SlackUploader,
+  StructuredRendererError,
+} from "../types.js";
 
 import { clampImageText } from "./inline.js";
+
+const SAFE_METADATA_RE = /^[a-z0-9][a-z0-9._-]*$/u;
 
 /**
  * Try configured renderers in order and turn the first successful result into
@@ -23,22 +31,28 @@ export async function tryRenderImage(
   };
   const pendingFailures: Degradation[] = [];
   for (const renderer of ctx.config.renderers) {
-    throwIfAborted(renderRequest);
+    throwIfOperationCancelled(renderRequest, "admission");
     let canRender: boolean;
     try {
       canRender = renderer.canRender(renderRequest);
     } catch (error) {
       rethrowConfigurationError(error);
+      throwIfOperationCancelled(renderRequest, "capability");
+      const metadata = rendererFailureMetadata(error, renderer.id, {
+        code: "renderer_capability_failed",
+        stage: "capability",
+        retryable: false,
+      });
       pendingFailures.push(
         createFailure(
           ctx,
           nodeType,
           "image.canRender",
           "Renderer capability check failed",
-          "renderer_capability_failed",
-          "capability",
-          false,
-          renderer.id,
+          metadata.code,
+          metadata.stage,
+          metadata.retryable,
+          metadata.rendererId,
         ),
       );
       continue;
@@ -46,7 +60,7 @@ export async function tryRenderImage(
     if (!canRender) {
       continue;
     }
-    if (ctx.config.uploader === undefined && renderer.output !== "url") {
+    if (ctx.config.uploader === undefined && renderer.output === "bytes") {
       throw new ConfigurationError("Bytes renderer requires an uploader", {
         code: "bytes_uploader_missing",
         stage: "upload",
@@ -58,20 +72,27 @@ export async function tryRenderImage(
       result = await renderer.render(renderRequest);
     } catch (error) {
       rethrowConfigurationError(error);
+      throwIfOperationCancelled(renderRequest, "render");
+      const metadata = rendererFailureMetadata(error, renderer.id, {
+        code: "renderer_failed",
+        stage: "render",
+        retryable: true,
+      });
       pendingFailures.push(
         createFailure(
           ctx,
           nodeType,
           "image.render",
           "Renderer failed",
-          "renderer_failed",
-          "render",
-          true,
-          renderer.id,
+          metadata.code,
+          metadata.stage,
+          metadata.retryable,
+          metadata.rendererId,
         ),
       );
       continue;
     }
+    throwIfOperationCancelled(renderRequest, "render");
     if (result === null) {
       continue;
     }
@@ -134,6 +155,7 @@ export async function tryRenderImage(
       });
     } catch (error) {
       rethrowConfigurationError(error);
+      throwIfOperationCancelled(renderRequest, "upload");
       if (error instanceof SlackUploadError && isPermanentSlackConfigurationError(error)) {
         throw new ConfigurationError("Slack upload configuration was rejected", {
           code: slackConfigurationCode(error.code),
@@ -158,6 +180,7 @@ export async function tryRenderImage(
       );
       continue;
     }
+    throwIfOperationCancelled(renderRequest, "upload");
     if (uploaded.fileId.trim().length === 0) {
       pendingFailures.push(
         createFailure(
@@ -229,10 +252,54 @@ function rethrowConfigurationError(error: unknown): void {
   }
 }
 
-function throwIfAborted(request: RenderRequest): void {
+function throwIfOperationCancelled(request: RenderRequest, stage: string): void {
   if (request.signal?.aborted === true) {
-    throw new OperationAbortedError("admission", { cause: request.signal.reason });
+    throw new OperationAbortedError(stage, { cause: request.signal.reason });
   }
+  if (request.deadline !== undefined && Date.now() >= request.deadline) {
+    throw new OperationAbortedError(stage);
+  }
+}
+
+function rendererFailureMetadata(
+  error: unknown,
+  fallbackRendererId: string,
+  fallback: Omit<StructuredRendererError, "rendererId">,
+): Required<StructuredRendererError> {
+  if (isStructuredRendererError(error)) {
+    return {
+      code: error.code,
+      stage: error.stage,
+      retryable: error.retryable,
+      rendererId: error.rendererId ?? fallbackRendererId,
+    };
+  }
+  return { ...fallback, rendererId: fallbackRendererId };
+}
+
+function isStructuredRendererError(error: unknown): error is StructuredRendererError {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const code = "code" in error ? error.code : undefined;
+  const stage = "stage" in error ? error.stage : undefined;
+  const retryable = "retryable" in error ? error.retryable : undefined;
+  const rendererId = "rendererId" in error ? error.rendererId : undefined;
+  return (
+    isSafeMetadataToken(code) &&
+    isSafeMetadataToken(stage) &&
+    typeof retryable === "boolean" &&
+    (rendererId === undefined || isSafeMetadataToken(rendererId))
+  );
+}
+
+function isSafeMetadataToken(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 64 &&
+    SAFE_METADATA_RE.test(value)
+  );
 }
 
 function isUrlRenderResult(

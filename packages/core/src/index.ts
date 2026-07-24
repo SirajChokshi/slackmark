@@ -68,6 +68,7 @@ export type {
   SlackUploadOutcome,
   RenderRequest,
   RenderedImage,
+  StructuredRendererError,
   BytesImage,
   UrlImage,
   PlainTextRenderer,
