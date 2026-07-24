@@ -360,6 +360,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
           if (operation.signal.aborted) {
             await browser.forceClose();
           }
+          return undefined;
         },
         () => undefined,
       );
@@ -525,10 +526,12 @@ function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T>
       (value) => {
         signal.removeEventListener("abort", onAbort);
         resolve(value);
+        return undefined;
       },
       (error: unknown) => {
         signal.removeEventListener("abort", onAbort);
         reject(error);
+        return undefined;
       },
     );
   });
@@ -571,6 +574,7 @@ function cleanupWithDeadline(
           clearTimeout(timeout);
           resolve();
         }
+        return undefined;
       },
       (error: unknown) => {
         if (!settled) {
@@ -578,6 +582,7 @@ function cleanupWithDeadline(
           clearTimeout(timeout);
           reject(error);
         }
+        return undefined;
       },
     );
   });

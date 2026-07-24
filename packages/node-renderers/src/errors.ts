@@ -34,19 +34,16 @@ export class NodeRenderError extends Error {
   constructor(
     code: NodeRenderErrorCode,
     message: string,
-    options: NodeRenderErrorOptions | unknown = {
+    options: NodeRenderErrorOptions = {
       stage: "render",
       retryable: false,
     },
   ) {
-    const normalized = isNodeRenderErrorOptions(options)
-      ? options
-      : { stage: "render", retryable: false, cause: options };
-    super(message, normalized.cause === undefined ? undefined : { cause: normalized.cause });
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = "NodeRenderError";
     this.code = code;
-    this.stage = normalized.stage;
-    this.retryable = normalized.retryable;
+    this.stage = options.stage;
+    this.retryable = options.retryable;
   }
 }
 
@@ -60,15 +57,4 @@ export function normalizeNodeRenderError(
   return error instanceof NodeRenderError
     ? error
     : new NodeRenderError(code, message, { stage, retryable, cause: error });
-}
-
-function isNodeRenderErrorOptions(value: unknown): value is NodeRenderErrorOptions {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "stage" in value &&
-    typeof value.stage === "string" &&
-    "retryable" in value &&
-    typeof value.retryable === "boolean"
-  );
 }

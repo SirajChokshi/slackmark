@@ -233,7 +233,11 @@ it("surfaces missing KaTeX assets as configuration errors", async () => {
   const assetError = new NodeRenderError(
     NodeRenderErrorCode.AssetMissing,
     "Unable to load local KaTeX assets",
-    new Error("font file missing"),
+    {
+      stage: "asset_load",
+      retryable: false,
+      cause: new Error("font file missing"),
+    },
   );
   const renderer = new KatexRenderer({
     runtime,

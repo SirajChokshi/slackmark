@@ -52,11 +52,11 @@ describe("MermaidRenderer", () => {
   it("does not expose Mermaid source through a render failure cause", async () => {
     const secretSource = "flowchart LR\nsecret[TOP_SECRET_SOURCE]";
     const runtime = new RejectingRuntime(
-      new NodeRenderError(
-        NodeRenderErrorCode.RenderFailed,
-        "Browser rendering failed",
-        new Error(`Mermaid rejected ${secretSource}`),
-      ),
+      new NodeRenderError(NodeRenderErrorCode.RenderFailed, "Browser rendering failed", {
+        stage: "render",
+        retryable: false,
+        cause: new Error(`Mermaid rejected ${secretSource}`),
+      }),
     );
     const renderer = new MermaidRenderer({ runtime, assets: new FakeMermaidAssets() });
 
