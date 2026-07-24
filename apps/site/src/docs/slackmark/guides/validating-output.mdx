@@ -13,23 +13,24 @@ output.
 
 ## Degradation records
 
-`convert()` never throws on markdown input. Instead, anything that could not
-render natively — a fallback, truncation, omission, or substitution — appends a
-structured record (`{ nodeType, from, to, reason, path }` — see the
+With valid configuration and default collaborators, unsupported Markdown does not throw.
+Fallback, truncation, omission, or substitution appends a structured record
+(`{ nodeType, from, to, reason, path }` — see the
 [Degradation reference](/slackmark/docs/reference/conversion-result) for the
-full shape). A useful production pattern is to log them with the message
-metadata:
+full shape). Configuration and operation errors still reject. A useful production
+pattern is to log degradations with message metadata:
 
 ```ts
 import { convert } from "slackmark";
 
-const { blocks, text, degradations } = await convert(modelOutput);
+const { blocks, text, degradations, receipts } = await convert(modelOutput);
 
 if (degradations.length > 0) {
   logger.info({ channel, degradations }, `conversion degraded ${degradations.length} node(s)`);
 }
 
-await postMessage({ channel, blocks, text }); // your chat.postMessage helper
+const prepared = { channel, blocks, text, receipts };
+await postMessage(prepared); // on failure, retry this exact envelope only
 ```
 
 Degradations are ordinary and expected — a level-5 heading or a 25-column
@@ -49,11 +50,12 @@ call. It throws with a list of path-annotated issues when a limit is violated:
 ```ts
 import { convert, validateBlocks } from "slackmark";
 
-const { blocks, text } = await convert(markdown);
+const { blocks, text, receipts } = await convert(markdown);
 
 const validated = validateBlocks(blocks);
 
-await postMessage({ channel, blocks: validated, text });
+const prepared = { channel, blocks: validated, text, receipts };
+await postMessage(prepared); // retain prepared on failure
 ```
 
 Scope it correctly: the input type is slackmark's `Block` union, and only

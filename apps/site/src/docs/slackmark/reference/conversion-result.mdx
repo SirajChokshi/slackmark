@@ -113,6 +113,10 @@ interface UploadReceipt {
 Receipts are independent from content fallback and survive later renderer success,
 fallback, and typed errors when known.
 
+Prompt operation/shutdown errors carry a frozen `receipts` snapshot and a non-rejecting
+`settledReceipts` promise tied to that operation. It resolves after underlying
+collaborators settle and may remain pending forever for a never-settling collaborator.
+
 ## Block
 
 `blocks` entries are typed by the exported `Block` union — `rich_text`,

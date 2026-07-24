@@ -17,9 +17,9 @@ function convertToMessages(
 function createConverter(options?: CreateConverterOptions): SlackMarkConverter;
 ```
 
-- `convert` — markdown in, one message out (`blocks`, `text`, `degradations`).
-  Overflow always degrades so the result is a single postable message. Never
-  throws on markdown input.
+- `convert` — markdown in, one message out (`blocks`, `text`, `degradations`,
+  `receipts`). With valid options/default collaborators, unsupported Markdown falls back;
+  configuration and operation failures reject.
 - `convertToMessages` — same input, but with `overflow: "split"` long content
   becomes multiple messages, split between blocks. Without that option it
   returns a single degraded message. See

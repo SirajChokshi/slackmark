@@ -103,6 +103,10 @@ Each upload receipt preserves:
 Receipts survive later renderer success, source fallback, and typed errors when known.
 They are sensitive operational data because they may contain private file IDs.
 
+Prompt errors expose a frozen snapshot plus a non-rejecting `settledReceipts` promise
+owned by that operation. Final multiplicity preserves distinct identical attempts.
+Completed operation receipts are not retained on the long-lived converter.
+
 Polling failure after completion returns the completed file with
 `processing: "unverified"`; it never triggers replacement rendering/upload.
 
@@ -119,7 +123,11 @@ Close stops admission immediately. Drain waits for accepted underlying work. Can
 signals accepted work and still tracks it until settlement. Timeout raises
 `NodeShutdownTimeoutError` with known receipts and a status snapshot. `status()` exposes
 state, active/queued work, and retained upload bytes. Async disposal uses a finite cancel
-timeout.
+timeout. The first close promise wins; failure leaves terminal `close-failed` state.
+
+Browser launch accounting follows the raw launcher promise. A prompt timeout cannot
+permit an overlapping replacement launch; abandoned late success is force-closed once,
+and never-settling launch makes bounded close fail truthfully.
 
 ## Security
 
@@ -131,6 +139,8 @@ timeout.
 - PNG structure/dimensions/output limits checked before upload.
 - Browser disconnects are retryable on a fresh browser; context close is requested
   immediately on cancellation.
+- Immediate or timed-out context cleanup invalidates and force-closes the matching
+  browser; `NodeRenderStage` keeps launch/create/layout/output/cleanup stages distinct.
 
 ## Conformance and release gates
 

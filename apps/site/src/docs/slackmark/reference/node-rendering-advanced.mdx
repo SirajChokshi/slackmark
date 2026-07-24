@@ -1,66 +1,106 @@
 ---
 title: ImageRenderer API
 order: 26
-description: Correlated renderer outputs, runtime validation, and advanced replacement composition.
+description: Normative renderer, uploader, receipt, routing, and error contracts.
 ---
 
 # ImageRenderer API
 
 ```ts
-// snippet: fragment — public renderer contract
-interface ImageRenderer<TOutput extends "url" | "bytes" | "both"> {
+// snippet: fragment — normative public declarations
+interface RenderRequest {
+  readonly lang: string;
+  readonly source: string;
+  readonly altText: string;
+}
+
+interface UrlImage {
+  readonly kind: "url";
+  readonly imageUrl: string;
+  readonly altText?: string;
+}
+
+interface BytesImage {
+  readonly kind: "bytes";
+  readonly data: Uint8Array;
+  readonly mimeType: "image/png" | "image/jpeg" | "image/gif";
+  readonly filename: string;
+  readonly altText?: string;
+}
+
+type RendererOutput = "url" | "bytes" | "both";
+type RendererImage<T extends RendererOutput> = T extends "url"
+  ? UrlImage
+  : T extends "bytes"
+    ? BytesImage
+    : UrlImage | BytesImage;
+
+interface OperationContext {
+  readonly signal: AbortSignal | undefined;
+  readonly deadlineMs: number | undefined;
+}
+
+interface ImageRenderer<TOutput extends RendererOutput> {
   readonly id: string;
   readonly output: TOutput;
   canRender(request: RenderRequest): boolean;
   render(request: RenderRequest, context: OperationContext): Promise<RendererImage<TOutput> | null>;
 }
+
+type UrlImageRenderer = ImageRenderer<"url">;
+type BytesImageRenderer = ImageRenderer<"bytes">;
+type BothImageRenderer = ImageRenderer<"both">;
+
+interface SlackUploader {
+  upload(
+    image: BytesImage,
+    context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }>;
+}
+
+interface UploadReceipt {
+  readonly kind: "upload";
+  readonly provider: string;
+  readonly rendererId?: string;
+  readonly filename?: string;
+  readonly phase: "requested" | "allocated" | "uploaded" | "completed" | "shared" | "unknown";
+  readonly fileId?: string;
+  readonly shared: boolean;
+  readonly processing: "not-requested" | "pending" | "verified" | "unverified";
+  readonly status?: number;
+  readonly retryAfterMs?: number;
+  readonly providerCode?: string;
+  readonly retrySafety: "never" | "safe" | "may-duplicate";
+}
 ```
 
-Aliases preserve output correlation:
+Renderer IDs match `^[a-z0-9][a-z0-9._-]{0,63}$` and are unique at converter
+construction. Fenced languages are trimmed and lowercased; display math uses `math`.
+`canRender` is immediate and must return an exact boolean—thenables are invalid and are
+observed only to prevent unhandled rejection. `render` runs later with the operation
+context. Result alt text overrides the request default only when present.
 
-- `UrlImageRenderer`
-- `BytesImageRenderer`
-- `BothImageRenderer`
+Uploader file IDs are trimmed and must match `^[A-Z][A-Z0-9]{1,254}$`. A receipt file ID
+must match the returned ID; an omitted receipt ID is enriched. Mismatch is a local
+invalid-result failure with a conservative receipt.
 
-`RenderRequest` contains `lang`, `source`, and default `altText`. Result `altText` is an
-optional override. `canRender` is synchronous and receives no cancellation metadata;
-execution receives the internal absolute `OperationContext`.
+## Normative routing matrix
 
-Core snapshots and validates renderer descriptors safely, rejects duplicate IDs, and
-enforces returned `kind` against `output`. Result getters, HTTPS URLs, byte signatures,
-10 MiB size, MIME consistency, filenames, uploader results, and file IDs are validated
-before Block Kit output.
+| Condition                                        | Next/output                         | Degradation                                      | Receipt / throw                             |
+| ------------------------------------------------ | ----------------------------------- | ------------------------------------------------ | ------------------------------------------- |
+| Mermaid `pie` / `xychart-beta` accepted natively | Native chart before image renderers | Capability/limit fallback only                   | No receipt                                  |
+| `canRender === false` or `render === null`       | Next renderer                       | None                                             | None                                        |
+| Valid HTTPS URL                                  | `image_url` block                   | None                                             | No receipt; Slack fetches later             |
+| Valid bytes + uploader success                   | `slack_file.id` block               | None                                             | Immutable upload receipt                    |
+| Ordinary renderer/upload failure                 | Next renderer, then readable source | Buffered; emitted only on terminal fallback      | Upload effects remain receipts              |
+| Bytes without uploader                           | Later renderer may recover          | None on recovery                                 | Terminal `ConfigurationError` if no success |
+| Invalid descriptor/result/capability             | Next renderer                       | Safe validation degradation on terminal fallback | Receipt retained if upload ran              |
+| Configuration, abort, deadline, shutdown         | Stop conversion                     | Never a degradation                              | Typed top-level error with known receipts   |
 
-Return `null` for a silent decline. Failed attempts are buffered; a later success removes
-their degradations but never removes upload receipts.
+Core never fetches renderer URLs. HTTPS/no credentials/Slack length are construction
+validation only; Slack's later fetch can still fail and produces no conversion receipt.
 
-## Extension versus replacement
-
-Use `createNodeConverter({ additionalRenderers })` for normal extension. It preserves
-local Mermaid/KaTeX and does not require constructing Puppeteer collaborators.
-
-Use universal `slackmark.createConverter()` only for complete replacement. Built-in Node
-renderers are exported from `slackmark-node/renderers`; advanced runtime and asset seams
-are exported from `slackmark-node/puppeteer`.
-
-## Direct render execution
-
-```ts
-// snippet: fragment — assumes a configured runtime and asset loader
-const renderer = new MermaidRenderer({ runtime, assets });
-const controller = new AbortController();
-const image = await renderer.render(
-  {
-    lang: "mermaid",
-    source: "flowchart LR\nA-->B",
-    altText: "flowchart",
-  },
-  {
-    signal: controller.signal,
-    deadlineMs: Date.now() + 15_000,
-  },
-);
-```
-
-Absolute deadlines appear only at this advanced collaborator seam. High-level converter
-calls use relative `timeoutMs`.
+Use `createNodeConverter({ additionalRenderers })` for extension. Universal
+`slackmark.createConverter()` is the complete-replacement API. Puppeteer-specific
+renderers/runtime/assets remain in `slackmark-node/renderers` and
+`slackmark-node/puppeteer`.

@@ -30,6 +30,7 @@ The lazy factory owns local Mermaid and KaTeX plus one shared Chromium runtime.
 Normal core fields are direct factory options; there is no `conversionDefaults` wrapper.
 Upload scheduling is separate from browser rendering. Duplicate renderer IDs—including
 collisions with `mermaid` or `katex`—throw `ConfigurationError`.
+Factory and per-call uploaders are borrowed; closing the converter never closes them.
 
 ## Calls
 
@@ -53,7 +54,7 @@ const result = await converter.convert(markdown, {
 
 `signal` and relative `timeoutMs` are optional. They cannot be reusable factory defaults.
 `convertToMessages` accepts the same options. `warmup({ signal?, timeoutMs? })` uses the
-same bounded render queue.
+same bounded render queue. Convert and warmup have no default timeout.
 
 ## Close and status
 
@@ -69,7 +70,7 @@ collaborator promises remain tracked.
 ```ts
 // snippet: fragment — status shape
 interface NodeConverterStatus {
-  readonly state: "open" | "closing" | "closed";
+  readonly state: "open" | "closing" | "closed" | "close-failed";
   readonly activeOperations: number;
   readonly render: {
     readonly accepting: boolean;
@@ -86,8 +87,11 @@ interface NodeConverterStatus {
 }
 ```
 
-`NodeShutdownTimeoutError` includes this snapshot and known receipts. Async disposal uses
-a finite cancel timeout.
+The first close call wins and its promise is reused. Success ends at `closed`; timeout or
+cleanup failure ends permanently at `close-failed`, even if counters later reach zero.
+Admission remains closed. Default `close()` is drain/5 seconds; async disposal is
+cancel/5 seconds. Internal browser launch and cleanup ceilings are 10 seconds and
+2 seconds.
 
 ## Errors and receipts
 
@@ -99,5 +103,15 @@ a finite cancel timeout.
 - `NodeRenderError`: browser/asset/render/cleanup failure; browser disconnect is
   retryable on a fresh browser.
 
+`NodeRenderStage` is closed to `admission`, `asset_load`, `browser`,
+`browser_launch`, `browser_cleanup`, `browser_close`, `context_create`,
+`context_cleanup`, `layout`, `output_validation`, `render`, and
+`source_validation`. Custom universal `StructuredRendererError` stages remain open
+strings.
+
 Operational errors are never degradations. `degradations` describe content changes.
-`receipts` preserve upload effects and can also be attached to thrown errors.
+`receipts` preserve upload effects and can also be attached to thrown errors. Prompt
+errors expose a frozen `receipts` snapshot plus
+`settledReceipts: Promise<ReadonlyArray<UploadReceipt>>` for final receipts from that
+operation. The promise never rejects, can remain pending when a collaborator never
+settles, and callers may bound how long they wait.

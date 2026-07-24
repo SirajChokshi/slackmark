@@ -29,14 +29,31 @@ Runs on Cloudflare Workers, Bun, Deno, and Node (20.19+ within Node 20, or
 ## Convert
 
 ```ts
-import { convert } from "slackmark";
+import { convert, type Block, type UploadReceipt } from "slackmark";
+
+interface PreparedPost {
+  readonly channel: string;
+  readonly blocks: ReadonlyArray<Block>;
+  readonly text: string;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
+}
+
+class PostError extends Error {
+  readonly prepared: PreparedPost;
+  constructor(prepared: PreparedPost) {
+    super("chat.postMessage failed");
+    this.prepared = prepared;
+  }
+}
 
 const { blocks, text, degradations, receipts } = await convert(
   "# Deploy finished\n\nAll **32** checks passed.",
 );
 ```
 
-`convert()` never throws on markdown input. The result has three parts:
+With valid options and default collaborators, Markdown content does not throw; unsupported
+content falls back. Configuration, operation, or injected collaborator failures are
+typed errors. The result has four parts:
 
 | Field          | Type              | What it is                                                         |
 | -------------- | ----------------- | ------------------------------------------------------------------ |
@@ -72,11 +89,13 @@ import { convert } from "slackmark";
 // provides secrets (process.env on Node/Bun, an env binding on Workers).
 // channel: a channel the bot has joined, e.g. "C0123456789".
 export async function postMarkdown(markdown: string, botToken: string, channel: string) {
-  const { blocks, text, degradations } = await convert(markdown);
-
-  if (degradations.length > 0) {
-    console.warn("conversion degraded:", degradations);
-  }
+  const result = await convert(markdown);
+  const prepared: PreparedPost = {
+    channel,
+    blocks: result.blocks,
+    text: result.text,
+    receipts: result.receipts,
+  };
 
   const response = await fetch("https://slack.com/api/chat.postMessage", {
     method: "POST",
@@ -84,18 +103,30 @@ export async function postMarkdown(markdown: string, botToken: string, channel: 
       "content-type": "application/json; charset=utf-8",
       authorization: `Bearer ${botToken}`,
     },
-    body: JSON.stringify({ channel, blocks, text }),
+    body: JSON.stringify({
+      channel: prepared.channel,
+      blocks: prepared.blocks,
+      text: prepared.text,
+    }),
+    signal: AbortSignal.timeout(10_000),
   });
 
-  const payload = await response.json();
-  if (!payload.ok) {
-    throw new Error(`chat.postMessage failed: ${payload.error}`);
+  const payload: unknown = await response.json();
+  if (
+    !response.ok ||
+    typeof payload !== "object" ||
+    payload === null ||
+    !("ok" in payload) ||
+    payload.ok !== true
+  ) {
+    throw new PostError(prepared);
   }
-  return payload;
+  return prepared;
 }
 ```
 
 Always send `text` alongside `blocks` — Slack uses it for push notifications.
+On failure, retry posting the error's exact `prepared` envelope, not conversion.
 The posting flow itself is portable across Workers, Bun, Deno, and Node; how
 you inject the token is the only runtime-specific part.
 

@@ -23,12 +23,26 @@ try {
   ) {
     throw new Error("Probe did not verify exactly one completed private upload");
   }
+  const images = result.blocks.filter((block) => block.type === "image");
+  const image = images[0];
+  const receipt = result.receipts[0];
+  const blockFileId =
+    image?.type === "image" && image.slack_file !== undefined && "id" in image.slack_file
+      ? image.slack_file.id
+      : undefined;
+  if (images.length !== 1 || blockFileId === undefined || blockFileId !== receipt.fileId) {
+    throw new Error("Image block file ID does not match the upload receipt");
+  }
   const response = await slack.apiCall("chat.postMessage", {
     channel,
     blocks: result.blocks,
     text: result.text,
   });
-  process.stdout.write(`${JSON.stringify(response)}\n`);
+  const timestamp = Reflect.get(response, "ts");
+  if (response["ok"] !== true || typeof timestamp !== "string") {
+    throw new Error("Slack did not confirm exactly one posted message");
+  }
+  process.stdout.write(`${JSON.stringify({ channel, timestamp, fileId: blockFileId })}\n`);
 } finally {
   await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }

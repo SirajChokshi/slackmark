@@ -76,3 +76,15 @@ Exactly two external checks block the first release:
    `files.info` processing (`file: false` is not success), and posts the resulting
    `slack_file.id` block. It passes only with one completed, processing-verified receipt,
    no degradations, and a Slack-accepted message.
+
+   Record the emitted channel/timestamp and confirm:
+
+   - the block file ID exactly equals the receipt file ID;
+   - exactly one message was posted;
+   - rendered pixels are visible both to the posting principal and an ordinary
+     non-owner channel member;
+   - client/platform and both viewer roles are recorded with a screenshot or signed
+     attestation;
+   - whether any extra file-share message appeared (none is expected without
+     `channelId`);
+   - the test message and private file are removed afterward.

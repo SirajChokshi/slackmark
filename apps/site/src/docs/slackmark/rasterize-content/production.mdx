@@ -37,6 +37,10 @@ export async function shutdown(): Promise<void> {
 Register `shutdown` with a framework hook that awaits returned promises. Do not fire and
 forget `close()`.
 
+Shutdown order is application-owned: stop ingress, settle or cancel request/post work,
+then close the converter. Preserve both the primary and close errors (for example with
+`AggregateError`) instead of allowing `finally` to hide one.
+
 `close` rejects new operations immediately:
 
 - `drain` lets accepted work finish;
@@ -48,8 +52,20 @@ JavaScript cannot kill an arbitrary promise. Renderer/upload slots and retained 
 bytes remain in `status()` until the underlying collaborator settles. Async disposal uses
 a finite cancel timeout.
 
-Warm serverless instances may cache one converter. One-shot functions should close it in
-`finally` and budget for browser startup.
+`status()` is accounting, not a health signal.
+
+## Deployment lifetimes
+
+- **Long-lived service:** one converter per process; warm once; close during awaited
+  shutdown.
+- **Warm-cached serverless:** cache the converter outside the handler and do not close it
+  after each invocation.
+- **True one-shot:** create once inside the invocation, close once in `finally`, and
+  budget for every Chromium cold start.
+
+The application owns ingress byte/concurrency limits, maximum split messages, render/file
+attempts, total uploads, and post policy. slackmark intentionally does not impose global
+workflow quotas.
 
 ## Timeouts and retry
 
@@ -61,6 +77,10 @@ become one absolute `OperationContext` for renderers and uploaders.
 - Use receipt `retrySafety`: never retry `"never"`; reconcile `"may-duplicate"` first.
 - After message-post failure, reuse the same blocks/text and receipts; never reconvert.
 - A completed upload with `processing: "unverified"` is not a reason to upload again.
+
+Prompt operation errors contain a frozen receipt snapshot. `settledReceipts` provides
+eventual final receipts for that operation, never rejects, and can remain pending if a
+collaborator never settles; bound waiting with application policy.
 
 See [Node converter](/slackmark/docs/reference/create-node-converter) for lifecycle
 errors and status fields.

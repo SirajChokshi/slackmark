@@ -1,7 +1,7 @@
 ---
 title: Rasterize content
 order: 1
-description: Render Mermaid, display math, and custom fences as Slack image blocks.
+description: Render Mermaid and display math, upload images, and prepare a retry-safe Slack post.
 ---
 
 # Rasterize content
@@ -10,49 +10,119 @@ description: Render Mermaid, display math, and custom fences as Slack image bloc
 pnpm add slackmark slackmark-node
 ```
 
-`slackmark-node` requires Node.js 22.12 or newer. Puppeteer downloads its compatible
-browser during installation.
+Requires Node.js 22.12+. This complete flow uses standard `fetch`; install a Slack SDK
+only if your app otherwise needs it.
 
 ```ts
 // snippet: compile
 import { FetchSlackUploader } from "slackmark/slack";
+import type { Block, UploadReceipt } from "slackmark";
 import { createNodeConverter } from "slackmark-node";
 
-declare const slackBotToken: string;
-declare const agentMarkdown: string;
-
-const converter = createNodeConverter({
-  uploader: new FetchSlackUploader({ token: slackBotToken }),
-});
-
-try {
-  const result = await converter.convert(agentMarkdown, { timeoutMs: 30_000 });
-  process.stdout.write(`${JSON.stringify(result.blocks)}\n`);
-  securelyStore(result.receipts);
-} finally {
-  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
+interface PreparedSlackPost {
+  readonly channel: string;
+  readonly threadTs?: string;
+  readonly blocks: ReadonlyArray<Block>;
+  readonly text: string;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
-function securelyStore(receipts: unknown): void {
-  void receipts;
+class SlackPostError extends Error {
+  readonly prepared: PreparedSlackPost;
+
+  constructor(message: string, prepared: PreparedSlackPost) {
+    super(message);
+    this.name = "SlackPostError";
+    this.prepared = prepared;
+  }
+}
+
+const token = requiredEnvironment("SLACK_BOT_TOKEN");
+const channel = requiredEnvironment("SLACK_CHANNEL_ID");
+const converter = createNodeConverter({
+  uploader: new FetchSlackUploader({ token }),
+});
+const markdown = `# Report
+
+\`\`\`mermaid
+flowchart LR
+  Agent --> Slack
+\`\`\`
+
+$$
+\\int_0^1 x^2\\,dx = \\frac{1}{3}
+$$`;
+
+let primaryError: unknown;
+try {
+  const result = await converter.convert(markdown, { timeoutMs: 30_000 });
+  const prepared: PreparedSlackPost = {
+    channel,
+    blocks: result.blocks,
+    text: result.text,
+    receipts: result.receipts,
+  };
+  await postPrepared(token, prepared, 10_000);
+} catch (error) {
+  primaryError = error;
+  throw error;
+} finally {
+  try {
+    await converter.close({ behavior: "drain", timeoutMs: 5_000 });
+  } catch (closeError) {
+    if (primaryError !== undefined) {
+      throw new AggregateError([primaryError, closeError], "Operation and close both failed");
+    }
+    throw closeError;
+  }
+}
+
+async function postPrepared(
+  botToken: string,
+  prepared: PreparedSlackPost,
+  timeoutMs: number,
+): Promise<void> {
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${botToken}`,
+      "content-type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({
+      channel: prepared.channel,
+      thread_ts: prepared.threadTs,
+      blocks: prepared.blocks,
+      text: prepared.text,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const payload: unknown = await response.json();
+  if (
+    !response.ok ||
+    typeof payload !== "object" ||
+    payload === null ||
+    !("ok" in payload) ||
+    payload.ok !== true
+  ) {
+    throw new SlackPostError("chat.postMessage failed", prepared);
+  }
+}
+
+function requiredEnvironment(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim().length === 0) throw new Error(`${name} required`);
+  return value;
 }
 ```
 
-The built-in order is local Mermaid, then local KaTeX. Native Slack Mermaid charts run
-before both. `additionalRenderers` extends that list without replacing built-ins.
+On post failure, the thrown error retains the exact prepared envelope. Retry
+`postPrepared` with that envelope; never reconvert or re-upload. Durable
+`prepared -> posted` persistence is optional and belongs to the application when crash
+recovery is required—slackmark has no outbox or posting workflow.
 
-Renderers return an HTTPS URL or validated PNG/JPEG/GIF bytes. Bytes need an uploader;
-the check is deferred until a renderer actually returns bytes, so a later URL renderer
-can recover. If no renderer succeeds, readable source remains.
+Do not broadly log receipts or source-bearing image URLs. Receipts may contain private
+file IDs.
 
-`degradations` describe content fallback. `receipts` separately preserve upload effects,
-including failed attempts hidden by later success. Receipts may contain sensitive file
-IDs.
-
-Next:
-
-- [Mermaid](/slackmark/docs/rasterize-content/mermaid)
-- [Math](/slackmark/docs/rasterize-content/math)
-- [Custom renderers](/slackmark/docs/rasterize-content/custom-renderers)
-- [Upload to Slack](/slackmark/docs/rasterize-content/upload-to-slack)
-- [Production](/slackmark/docs/rasterize-content/production)
+Next: [Custom renderers](/slackmark/docs/rasterize-content/custom-renderers),
+[Upload to Slack](/slackmark/docs/rasterize-content/upload-to-slack), and
+[Production](/slackmark/docs/rasterize-content/production).

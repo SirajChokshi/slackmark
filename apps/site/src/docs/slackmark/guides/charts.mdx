@@ -63,7 +63,8 @@ const converter = createConverter({
 `MermaidInkRenderer` and `KrokiRenderer` compose public image URLs containing
 the encoded diagram source — Slack fetches the image, core still performs no
 network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
-`baseUrl` to point at a self-hosted deployment:
+`baseUrl` to point at a self-hosted deployment. Slack must be able to fetch it
+anonymously; self-hosting does not remove source egress in the URL:
 
 ```ts
 import { KrokiRenderer } from "slackmark/renderers";
@@ -73,7 +74,8 @@ new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });
 
 A renderer that produces image _bytes_ instead of a URL additionally needs an
 uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
-external upload flow (token scopes `files:write` + `files:read`).
+external upload flow (`files:write`; add `files:read` only when processing polling is
+enabled).
 
 The same renderer list handles other fenced languages. `KrokiRenderer` accepts
 PlantUML, D2, Graphviz, and its other supported aliases; `QuickChartRenderer`

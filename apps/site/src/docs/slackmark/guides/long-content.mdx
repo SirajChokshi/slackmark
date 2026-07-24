@@ -42,15 +42,22 @@ messages as needed, splitting between blocks (never inside a table or code
 block):
 
 ```ts
-import { convertToMessages } from "slackmark";
+import { convertToMessages, type ConversionMessage, type UploadReceipt } from "slackmark";
 
-const { messages, degradations } = await convertToMessages(longMarkdown, {
+interface PreparedBatch {
+  readonly channel: string;
+  readonly messages: ReadonlyArray<ConversionMessage>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
+}
+
+const { messages, degradations, receipts } = await convertToMessages(longMarkdown, {
   overflow: "split",
 });
+const prepared: PreparedBatch = { channel, messages, receipts };
 
 let threadTs: string | undefined;
 // botToken and channel as in Getting started.
-for (const message of messages) {
+for (const message of prepared.messages) {
   const response = await fetch("https://slack.com/api/chat.postMessage", {
     method: "POST",
     headers: {
@@ -58,7 +65,7 @@ for (const message of messages) {
       authorization: `Bearer ${botToken}`,
     },
     body: JSON.stringify({
-      channel,
+      channel: prepared.channel,
       blocks: message.blocks,
       text: message.text,
       thread_ts: threadTs, // keep continuation messages in one thread
@@ -67,7 +74,10 @@ for (const message of messages) {
   const payload = await response.json();
   if (!payload.ok) {
     // Stop: continuing would post later chunks out of order / out of thread.
-    throw new Error(`chat.postMessage failed: ${payload.error}`);
+    throw Object.assign(new Error("chat.postMessage failed"), {
+      prepared,
+      threadTs,
+    });
   }
   threadTs ??= payload.ts;
 }

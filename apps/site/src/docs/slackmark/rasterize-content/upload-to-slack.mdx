@@ -1,74 +1,62 @@
 ---
 title: Upload to Slack
 order: 5
-description: Upload rendered bytes, post Slack blocks, and handle receipts safely.
+description: Prepare app-owned Slack posts and apply receipt-aware retry rules.
 ---
 
 # Upload to Slack
 
-Local rendering needs no credentials. Byte images need an uploader because Block Kit
-cannot embed raw bytes.
-
-Install `@slack/web-api` separately only if this process uses the official client to
-post messages.
+The application owns posting. Build the complete envelope before the first post attempt:
 
 ```ts
-// snippet: compile
-import { WebClient } from "@slack/web-api";
-import { FetchSlackUploader } from "slackmark/slack";
-import { createNodeConverter } from "slackmark-node";
-
-const token = requiredEnvironment("SLACK_BOT_TOKEN");
-const channel = requiredEnvironment("SLACK_CHANNEL_ID");
-const slack = new WebClient(token);
-const converter = createNodeConverter({
-  uploader: new FetchSlackUploader({ token }),
-});
-
-export async function postAgentMarkdown(markdown: string): Promise<void> {
-  const result = await converter.convert(markdown, { timeoutMs: 30_000 });
-  await slack.apiCall("chat.postMessage", {
-    channel,
-    blocks: result.blocks,
-    text: result.text,
-  });
-  securelyStore(result.receipts);
+// snippet: fragment — prepared application envelope
+interface PreparedSlackPost {
+  readonly channel: string;
+  readonly threadTs?: string;
+  readonly blocks: ConversionResult["blocks"];
+  readonly text: string;
+  readonly receipts: ConversionResult["receipts"];
 }
 
-export async function closeRasterizer(): Promise<void> {
-  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
-}
-
-function securelyStore(receipts: unknown): void {
-  void receipts;
-}
-
-function requiredEnvironment(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value.trim().length === 0) throw new Error(`${name} required`);
-  return value;
-}
+const result = await converter.convert(markdown, { timeoutMs: 30_000 });
+const prepared: PreparedSlackPost = {
+  channel,
+  threadTs,
+  blocks: result.blocks,
+  text: result.text,
+  receipts: result.receipts,
+};
+await postPrepared(prepared, { timeoutMs: 10_000 });
 ```
+
+On post failure, return or throw this exact envelope. Retry posting it only—never
+reconvert. Persist `prepared -> posted` only when the application needs crash recovery;
+slackmark does not provide an outbox, worker, database, or posting API.
 
 Scopes:
 
-- `files:write` for the external upload flow;
-- `chat:write` for posting;
-- `files:read` only when `waitForProcessing: true`.
+- `files:write`: default external upload flow;
+- `files:read`: only with `waitForProcessing: true`;
+- `chat:write`: application posting.
 
-The default uploader stages are `files.getUploadURLExternal`, byte upload, then
-`files.completeUploadExternal`. Files complete privately unless `channelId` is explicitly
-configured. Processing polling is off by default.
+`FetchSlackUploader` defaults:
 
-Every attempt that can have external effects produces an immutable receipt. It records
-phase, file ID, sharing, processing verification, HTTP status, `Retry-After`, provider
-code, and retry safety:
+| Option                                  | Default                     |
+| --------------------------------------- | --------------------------- |
+| Per-stage request timeout               | 10 seconds                  |
+| Processing polling                      | off                         |
+| Poll interval / attempts / total window | 250 ms / 20 / 30 seconds    |
+| `channelId`                             | absent (private completion) |
+| Retry / idempotency / orphan cleanup    | none                        |
 
-- `safe`: retrying the upload will not duplicate an allocated file;
-- `may-duplicate`: reconcile the file ID before retrying;
-- `never`: reuse the completed result; do not upload again.
+Stages are admission, upload-URL allocation, byte upload, completion, and optional file
+info. Admission rejection has phase `requested` and retry safety `safe` because the
+uploader was never invoked.
 
-If optional processing polling fails after completion, conversion keeps the image and
-returns `processing: "unverified"`. It does not invoke a replacement renderer or upload.
-If posting fails, retry the same `{ blocks, text }`, not conversion. Treat receipts as
-sensitive operational data because they can contain private file IDs.
+Receipts record phase, file ID, sharing, processing, status, `Retry-After`, provider code,
+and retry safety. `may-duplicate` requires reconciliation; `never` means reuse the
+completed result. A polling failure after completion returns
+`processing: "unverified"` and never triggers replacement upload.
+
+Do not broadly log receipts or source-bearing URLs. Files complete without `channelId`,
+but rendering that private ID for viewers remains externally unverified for this release.
