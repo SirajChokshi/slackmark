@@ -23,28 +23,28 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
   h1: ({ children }) => (
     <Heading
       as="h1"
-      className="font-display m-0 text-[clamp(1.8rem,3.5vw,2.4rem)] font-[650] tracking-tight text-ink"
+      className="font-display m-0 text-3xl font-[650] tracking-tight text-ink lg:text-4xl"
     >
       {children}
     </Heading>
   ),
   h2: ({ children }) => (
-    <Heading as="h2" className="mt-10 mb-3 text-[15px] font-bold tracking-tight text-ink">
+    <Heading as="h2" className="mt-10 mb-3 text-base font-bold tracking-tight text-ink">
       {children}
     </Heading>
   ),
   h3: ({ children }) => (
-    <Heading as="h3" className="mt-8 mb-2 text-[14px] font-bold tracking-tight text-ink">
+    <Heading as="h3" className="mt-8 mb-2 text-sm font-bold tracking-tight text-ink">
       {children}
     </Heading>
   ),
   h4: ({ children }) => (
-    <Heading as="h4" className="mt-6 mb-2 text-[13px] font-bold tracking-tight text-ink">
+    <Heading as="h4" className="mt-6 mb-2 text-xs font-bold tracking-tight text-ink">
       {children}
     </Heading>
   ),
   p: ({ children }) => (
-    <p className="mt-3 mb-0 text-[15px] leading-relaxed text-muted">{children}</p>
+    <p className="mt-3 mb-0 text-base leading-relaxed text-muted">{children}</p>
   ),
   a: ({ children, href }) => (
     <a
@@ -57,23 +57,23 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
     </a>
   ),
   ul: ({ children }) => (
-    <ul className="mt-3 mb-0 grid list-disc gap-2 pl-5 text-[15px] text-ink/90">{children}</ul>
+    <ul className="mt-3 mb-0 grid list-disc gap-2 pl-5 text-base text-ink/90">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="mt-3 mb-0 grid list-decimal gap-2 pl-5 text-[15px] text-ink/90">{children}</ol>
+    <ol className="mt-3 mb-0 grid list-decimal gap-2 pl-5 text-base text-ink/90">{children}</ol>
   ),
   li: ({ children }) => <li className="leading-relaxed">{children}</li>,
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
   em: ({ children }) => <em className="italic">{children}</em>,
   blockquote: ({ children }) => (
-    <blockquote className="mt-4 mb-0 border-l-2 border-soft pl-4 text-[15px] text-muted">
+    <blockquote className="mt-4 mb-0 border-l-2 border-soft pl-4 text-base text-muted">
       {children}
     </blockquote>
   ),
   hr: () => <hr className="my-10 border-0 border-t border-soft" />,
   table: ({ children }) => (
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full border-collapse text-left text-[14px] text-ink">{children}</table>
+      <table className="w-full border-collapse text-left text-sm text-ink">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead className="border-b border-soft text-muted">{children}</thead>,
@@ -89,17 +89,13 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
     const isBlock = typeof className === "string" && className.includes("language-");
     if (isBlock) {
       return (
-        <code
-          className={className ? `font-mono text-[13px] ${className}` : "font-mono text-[13px]"}
-        >
+        <code className={className ? `font-mono text-sm ${className}` : "font-mono text-sm"}>
           {children}
         </code>
       );
     }
     return (
-      <code className="rounded bg-panel px-1.5 py-0.5 font-mono text-[13px] text-ink">
-        {children}
-      </code>
+      <code className="rounded bg-panel px-1.5 py-0.5 font-mono text-sm text-ink">{children}</code>
     );
   },
 };

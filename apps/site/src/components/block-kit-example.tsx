@@ -64,7 +64,7 @@ export function BlockKitExample({
       {showActions ? (
         <div
           aria-live="polite"
-          className="border-t border-soft bg-panel px-4 py-2 font-mono text-[12px] text-muted"
+          className="border-t border-soft bg-panel px-4 py-2 font-mono text-xs text-muted"
         >
           {lastAction === undefined
             ? "Interact with the message above — the BlockKitAction appears here."
@@ -72,10 +72,10 @@ export function BlockKitExample({
         </div>
       ) : null}
       <details className="border-t border-soft bg-panel">
-        <summary className="cursor-pointer px-4 py-2 text-[12px] font-medium text-muted select-none hover:text-ink">
+        <summary className="cursor-pointer px-4 py-2 text-xs font-medium text-muted select-none hover:text-ink">
           View payload JSON
         </summary>
-        <pre className="m-0 overflow-x-auto border-t border-soft px-4 py-3 font-mono text-[12px] leading-relaxed text-ink">
+        <pre className="m-0 overflow-x-auto border-t border-soft px-4 py-3 font-mono text-xs leading-relaxed text-ink">
           {payloadJson(data)}
         </pre>
       </details>
