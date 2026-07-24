@@ -1,3 +1,5 @@
+import type { StructuredRendererError } from "slackmark";
+
 export const NodeRenderErrorCode = {
   Aborted: "aborted",
   AssetMissing: "asset_missing",
@@ -20,16 +22,18 @@ export type NodeRenderErrorCode = (typeof NodeRenderErrorCode)[keyof typeof Node
 export interface NodeRenderErrorOptions {
   readonly stage: string;
   readonly retryable: boolean;
+  readonly rendererId?: string | undefined;
   readonly cause?: unknown;
 }
 
 /**
  * Sanitized failure from the Node rendering boundary.
  */
-export class NodeRenderError extends Error {
+export class NodeRenderError extends Error implements StructuredRendererError {
   readonly code: NodeRenderErrorCode;
   readonly stage: string;
   readonly retryable: boolean;
+  readonly rendererId: string | undefined;
 
   constructor(
     code: NodeRenderErrorCode,
@@ -44,6 +48,7 @@ export class NodeRenderError extends Error {
     this.code = code;
     this.stage = options.stage;
     this.retryable = options.retryable;
+    this.rendererId = options.rendererId;
   }
 }
 

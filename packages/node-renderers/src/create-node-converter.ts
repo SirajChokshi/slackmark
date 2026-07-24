@@ -258,8 +258,10 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
 }
 
 function validateNodeOptions(options: CreateNodeConverterOptions): void {
+  assertPlainObject(options, "options");
   validateKnownKeys(options, ["rendering", "conversionDefaults", "uploader"], "options");
   if (options.rendering !== undefined) {
+    assertPlainObject(options.rendering, "rendering");
     validateKnownKeys(
       options.rendering,
       [
@@ -277,6 +279,7 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
       "rendering",
     );
     if (options.rendering.mermaid !== undefined) {
+      assertPlainObject(options.rendering.mermaid, "rendering.mermaid");
       validateKnownKeys(
         options.rendering.mermaid,
         [
@@ -293,6 +296,7 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
       );
     }
     if (options.rendering.math !== undefined) {
+      assertPlainObject(options.rendering.math, "rendering.math");
       validateKnownKeys(
         options.rendering.math,
         [
@@ -310,8 +314,12 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
         "rendering.math",
       );
     }
+    if (options.rendering.launchOptions !== undefined) {
+      assertPlainObject(options.rendering.launchOptions, "rendering.launchOptions");
+    }
   }
   if (options.conversionDefaults !== undefined) {
+    assertPlainObject(options.conversionDefaults, "conversionDefaults");
     validateKnownKeys(
       options.conversionDefaults,
       [
@@ -332,9 +340,7 @@ function validateNodeConvertOptions(options: unknown): void {
   if (options === undefined) {
     return;
   }
-  if (typeof options !== "object" || options === null) {
-    throw new ConfigurationError("Node conversion options must be an object");
-  }
+  assertPlainObject(options, "conversion options");
   if ("renderers" in options) {
     throw new ConfigurationError(
       "NodeConverter owns renderers; configure custom renderers with slackmark.createConverter()",
@@ -356,6 +362,15 @@ function validateNodeConvertOptions(options: unknown): void {
     ],
     "conversion options",
   );
+}
+
+function assertPlainObject(value: unknown, path: string): asserts value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ConfigurationError(`${path} must be a plain object`, {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
 }
 
 function prepareConversionOptions(

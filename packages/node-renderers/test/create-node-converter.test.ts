@@ -81,6 +81,55 @@ describe("createNodeConverter", () => {
     });
   });
 
+  it("rejects primitive, array, null, nested, and enum option mistakes", () => {
+    const operations: ReadonlyArray<{
+      readonly run: () => unknown;
+      readonly message: string;
+    }> = [
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ rendering: 42 }),
+        message: "rendering must be a plain object",
+      },
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ rendering: null }),
+        message: "rendering must be a plain object",
+      },
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ rendering: { mermaid: [] } }),
+        message: "rendering.mermaid must be a plain object",
+      },
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ rendering: { math: 42 } }),
+        message: "rendering.math must be a plain object",
+      },
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ conversionDefaults: [] }),
+        message: "conversionDefaults must be a plain object",
+      },
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ rendering: { mermaid: { theme: "bogus" } } }),
+        message:
+          "Invalid slackmark-node configuration: theme must be base, dark, default, forest, or neutral",
+      },
+      {
+        // @ts-expect-error Runtime validation for JavaScript.
+        run: () => createNodeConverter({ rendering: { mermaid: { maxEdge: 1 } } }),
+        message: "Unknown rendering.mermaid option: maxEdge",
+      },
+    ];
+
+    for (const operation of operations) {
+      const error = captureThrownError(operation.run);
+      expect(error).toMatchObject({ message: operation.message });
+    }
+  });
+
   it("rejects JavaScript attempts to replace owned per-call collaborators", async () => {
     const converter = createNodeConverter();
 
@@ -159,6 +208,46 @@ describe("createNodeConverter", () => {
     expect(JSON.stringify(first.blocks)).toContain("F_DEFAULT");
     expect(JSON.stringify(second.blocks)).toContain("F_CALL");
     await converter.close();
+  });
+
+  it("rejects when deadlineMs expires during the final render or upload", async () => {
+    const runtime = new RecordingRuntime();
+    const scheduler = new UploadScheduler({ concurrency: 1, maxQueueSize: 1 });
+    const renderConverter = new ManagedNodeConverter({
+      converter: createConverter({ renderers: [new SlowUrlRenderer()] }),
+      runtime,
+      defaultUploader: undefined,
+      uploadScheduler: scheduler,
+      warmupOperation: (context) => runtime.warmup(context),
+    });
+    await expect(
+      renderConverter.convert("```dot\ndigraph { a -> b }\n```", { deadlineMs: 50 }),
+    ).rejects.toMatchObject({
+      name: "OperationAbortedError",
+      stage: "render",
+    });
+    await renderConverter.close();
+
+    const uploadConverter = new ManagedNodeConverter({
+      converter: createConverter({
+        enableMath: true,
+        renderers: [new ByteRenderer()],
+      }),
+      runtime: new RecordingRuntime(),
+      defaultUploader: undefined,
+      uploadScheduler: scheduler,
+      warmupOperation: () => Promise.resolve(),
+    });
+    await expect(
+      uploadConverter.convert("$$\nx^2\n$$", {
+        uploader: new SlowRecordingUploader(),
+        deadlineMs: 50,
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationAbortedError",
+      stage: "upload",
+    });
+    await uploadConverter.close();
   });
 });
 
@@ -259,6 +348,43 @@ class RecordingUploader implements SlackUploader {
   }
 }
 
+class SlowRecordingUploader implements SlackUploader {
+  async upload(
+    _image: BytesImage,
+    _context?: OperationContext,
+  ): Promise<{ readonly fileId: string }> {
+    await wait(150);
+    return { fileId: "F_SLOW" };
+  }
+}
+
+class SlowUrlRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
+
+  constructor() {
+    this.id = "slow-url";
+    this.output = "url";
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === "dot";
+  }
+
+  async render(request: RenderRequest): Promise<{
+    readonly kind: "url";
+    readonly imageUrl: string;
+    readonly altText: string;
+  }> {
+    await wait(150);
+    return {
+      kind: "url",
+      imageUrl: "https://example.com/slow.png",
+      altText: request.altText,
+    };
+  }
+}
+
 function deferred(): {
   readonly promise: Promise<void>;
   readonly resolve: () => void;
@@ -273,6 +399,12 @@ function deferred(): {
       resolvePromise?.();
     },
   };
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
 }
 
 function captureThrownError(operation: () => unknown): unknown {

@@ -36,6 +36,13 @@ const SECURE_MERMAID_KEYS = [
 ];
 
 export type MermaidTheme = "base" | "dark" | "default" | "forest" | "neutral";
+const MERMAID_THEMES: ReadonlySet<string> = new Set([
+  "base",
+  "dark",
+  "default",
+  "forest",
+  "neutral",
+]);
 
 export interface MermaidRendererOptions {
   readonly runtime: RenderRuntime;
@@ -89,6 +96,7 @@ export class MermaidRenderer implements ImageRenderer {
       String(this.imageLimits.maxHeight),
     ].join(":");
     validateOptions({
+      theme: this.theme,
       backgroundColor: this.backgroundColor,
       deviceScaleFactor: this.deviceScaleFactor,
       maxSourceChars: this.maxSourceChars,
@@ -234,12 +242,16 @@ function blockRequest(request: HTTPRequest): void {
 }
 
 function validateOptions(renderer: {
+  readonly theme: MermaidTheme;
   readonly backgroundColor: string;
   readonly deviceScaleFactor: number;
   readonly maxSourceChars: number;
   readonly maxEdges: number;
   readonly imageLimits: ImageLimits;
 }): void {
+  if (!MERMAID_THEMES.has(renderer.theme)) {
+    throw new RangeError("theme must be base, dark, default, forest, or neutral");
+  }
   if (renderer.backgroundColor.length === 0) {
     throw new RangeError("backgroundColor must not be empty");
   }
