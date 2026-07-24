@@ -1,0 +1,58 @@
+---
+title: Upload to Slack
+order: 5
+description: Turn rendered PNG bytes into private Slack file IDs and post the returned blocks.
+---
+
+# Upload to Slack
+
+Local rendering needs no Slack token. Uploading does: Block Kit cannot embed PNG bytes,
+so a `SlackUploader` turns bytes into a `slack_file` ID.
+
+```ts
+// snippet: compile
+import { WebClient } from "@slack/web-api";
+import { FetchSlackUploader } from "slackmark/slack";
+import { createNodeConverter } from "slackmark-node";
+
+const token = requiredEnvironment("SLACK_BOT_TOKEN");
+const channel = requiredEnvironment("SLACK_CHANNEL_ID");
+const slack = new WebClient(token);
+const uploader = new FetchSlackUploader({ token });
+const converter = createNodeConverter();
+
+export async function postAgentMarkdown(markdown: string): Promise<void> {
+  const result = await converter.convert(markdown, { uploader });
+  if (result.degradations.length > 0) {
+    process.stderr.write(`${JSON.stringify(result.degradations)}\n`);
+  }
+  await slack.apiCall("chat.postMessage", {
+    channel,
+    blocks: result.blocks,
+    text: result.text,
+  });
+}
+
+export const closeRasterizer = (): Promise<void> => converter.close();
+
+function requiredEnvironment(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim().length === 0) throw new Error(`${name} required`);
+  return value;
+}
+```
+
+`FetchSlackUploader` needs `files:write`. Optional `files.info` polling additionally
+needs `files:read`. Posting needs `chat:write`.
+
+Files complete privately by default. If posting fails after conversion, retry the same
+`{ blocks, text }`; do not reconvert, because reconversion can upload duplicates. A
+failure after allocation can leave a private file; structured upload outcomes report
+the safe file ID and completed stages where available.
+
+Private completed file IDs in `slack_file` blocks have not been verified in a live Slack
+workspace for this draft. This remains a release blocker. Maintainers can run:
+
+```bash
+SLACK_BOT_TOKEN=… SLACK_CHANNEL_ID=… pnpm --filter slackmark-node probe:slack-file
+```

@@ -1,10 +1,10 @@
 ---
-title: createNodeConverter
+title: Node converter
 order: 24
 description: Node converter options, per-call uploader and cancellation, lifecycle, defaults, and error taxonomy.
 ---
 
-# createNodeConverter
+# Node converter
 
 ```ts
 // snippet: fragment — public signature
@@ -34,6 +34,9 @@ shared Chromium runtime. It does not own Slack credentials.
 Unknown keys and enum values throw `ConfigurationError`; unrecognized network-policy
 options fail closed.
 
+Renderer-specific defaults are listed under
+[Built-in Node renderers](/slackmark/docs/reference/node-renderers).
+
 ## Per-call options
 
 ```ts
@@ -47,6 +50,13 @@ const result = await converter.convert(markdown, {
 
 Per-call uploaders override the factory default. Renderer replacement is rejected; use
 the advanced composition API when custom renderers are required.
+
+| Per-call field         | Unit/default     | Effect                                                       |
+| ---------------------- | ---------------- | ------------------------------------------------------------ |
+| `uploader`             | factory default  | Materializes PNG bytes as Slack file IDs                     |
+| `signal`               | —                | Cancels conversion, rendering, upload requests, and queues   |
+| `deadlineMs`           | milliseconds / — | Whole-conversion deadline from call time                     |
+| Core conversion fields | core defaults    | Capabilities, overflow, strategy, math/frontmatter, mentions |
 
 ## Methods
 
@@ -67,6 +77,20 @@ browser binaries, missing local assets, or permanent Slack auth/scope/channel fa
 `NodeRenderError` carries stable `code`, `stage`, and `retryable` fields for admission,
 launch, context creation, rendering, cleanup, and close.
 
+| Code                                              | Typical stage           | Retryable                   |
+| ------------------------------------------------- | ----------------------- | --------------------------- |
+| `aborted`                                         | admission/render        | yes                         |
+| `timeout`                                         | admission/launch/render | yes                         |
+| `queue_full`                                      | admission               | yes                         |
+| `browser_binary_missing`                          | launch                  | no                          |
+| `browser_failed`, `context_failed`                | launch/context          | yes                         |
+| `render_failed`                                   | render                  | depends on source/operation |
+| `cleanup_failed`, `close_failed`                  | cleanup/close           | yes                         |
+| `source_limit`, `dimension_limit`, `output_limit` | validation/layout       | no                          |
+| `asset_missing`                                   | asset load              | no                          |
+| `closed`                                          | lifecycle               | no                          |
+
 User-source, pressure, timeout, and transient upload failures become terminal structured
-degradations with `code`, `stage`, `retryable`, and `rendererId`. Arbitrary collaborator
-messages are never copied into the JSON result.
+degradations with `code`, `stage`, `retryable`, `rendererId`, and optional safe
+`uploadOutcome` (`fileId`, allocated, bytes accepted, completed, shared, duplicate risk).
+Arbitrary collaborator messages are never copied into the JSON result.

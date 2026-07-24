@@ -1,0 +1,52 @@
+---
+title: Custom renderers
+order: 4
+description: Rasterize any fenced language by implementing the universal ImageRenderer interface.
+---
+
+# Custom renderers
+
+A custom renderer can handle any fenced language:
+
+````md
+```plantuml
+Alice -> Bob: hello
+```
+````
+
+Implement `ImageRenderer` and add it to core's renderer list:
+
+````ts
+// snippet: compile
+import { createConverter, type ImageRenderer } from "slackmark";
+
+const plantUmlRenderer: ImageRenderer = {
+  id: "plantuml-service",
+  output: "url",
+  canRender: (request) => request.lang === "plantuml",
+  render: async (request) => {
+    const url = new URL("https://diagrams.example.com/render");
+    url.searchParams.set("language", "plantuml");
+    url.searchParams.set("source", request.source);
+    return { kind: "url", imageUrl: url.href, altText: request.altText };
+  },
+};
+
+const converter = createConverter({ renderers: [plantUmlRenderer] });
+const result = await converter.convert("```plantuml\nAlice -> Bob: hello\n```");
+process.stdout.write(`${JSON.stringify(result)}\n`);
+````
+
+The example assumes an HTTPS service you operate and sends source to it. For sensitive
+content, use a local bytes renderer in Node instead.
+
+`canRender` is the language gate. Return `null` to decline after inspection. Declare
+`output` as `"url"`, `"bytes"`, or `"both"`. Bytes require a `SlackUploader` during
+conversion.
+
+Renderer attempts are tried in order. A later success discards earlier attempt failures.
+If every matching renderer fails, slackmark keeps the fenced source and reports terminal
+degradations with safe codes and stages.
+
+See [Custom renderer API](/slackmark/docs/reference/node-rendering-advanced) for local
+bytes rendering and Puppeteer composition.

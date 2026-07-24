@@ -37,17 +37,17 @@ Result shapes are documented in
 Every option is optional. Each of these values can be set once as a
 `createConverter` default or per call (per-call wins).
 
-| Option                | Type                                      | Default             | Effect                                                                                                                        |
-| --------------------- | ----------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities`        | preset name \| flags \| partial flags     | `"latest"`          | Which Slack block types the destination supports ([presets](/slackmark/docs/reference/capability-presets))                    |
-| `capabilityOverrides` | partial flags                             | —                   | Flag-level overrides applied on top of `capabilities`                                                                         |
-| `overflow`            | `"degrade"` \| `"split"`                  | `"degrade"`         | Truncate to one message, or split into several (`convertToMessages` only)                                                     |
-| `strategy`            | `"rich-text-first"` \| `"markdown-block"` | `"rich-text-first"` | Full block mapping, or raw markdown in `markdown` blocks                                                                      |
-| `renderers`           | `ImageRenderer[]`                         | `[]`                | Ordered image renderers for Mermaid, display math, and code fences ([guide](/slackmark/docs/guides/render-diagrams-and-math)) |
-| `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                                  |
-| `enableMath`          | `boolean`                                 | `false`             | Parse `$…$` / `$$…$$`; display math is offered to renderers, inline math stays code-styled                                    |
-| `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                                             |
-| `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens))                |
+| Option                | Type                                      | Default             | Effect                                                                                                         |
+| --------------------- | ----------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `capabilities`        | preset name \| flags \| partial flags     | `"latest"`          | Which Slack block types the destination supports ([presets](/slackmark/docs/reference/capability-presets))     |
+| `capabilityOverrides` | partial flags                             | —                   | Flag-level overrides applied on top of `capabilities`                                                          |
+| `overflow`            | `"degrade"` \| `"split"`                  | `"degrade"`         | Truncate to one message, or split into several (`convertToMessages` only)                                      |
+| `strategy`            | `"rich-text-first"` \| `"markdown-block"` | `"rich-text-first"` | Full block mapping, or raw markdown in `markdown` blocks                                                       |
+| `renderers`           | `ImageRenderer[]`                         | `[]`                | Ordered image renderers for any fenced language ([guide](/slackmark/docs/rasterize-content/overview))          |
+| `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                   |
+| `enableMath`          | `boolean`                                 | `false`             | Parse `$…$` / `$$…$$`; display math is offered to renderers, inline math stays code-styled                     |
+| `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
+| `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
 
 Three option values throw `ConfigurationError` (TypeScript rejects them
 statically; the runtime guards protect JavaScript callers). Options are
@@ -75,12 +75,12 @@ These are extension and testing seams; typical use never needs them.
 The package entry exports the conversion API; two optional subpaths carry
 network-facing implementations:
 
-| Import path           | Exports                                                                                                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slackmark`           | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types                             |
-| `slackmark/renderers` | Hosted URL renderers: Mermaid Ink, Kroki (Mermaid and other diagrams), CodeCogs (math), and QuickChart (Chart.js)                                              |
-| `slackmark/slack`     | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                                                |
-| `slackmark-node`      | Node-only Mermaid CLI and KaTeX byte renderers, shared Puppeteer runtime, and `createNodeConverter` ([guide](/slackmark/docs/guides/render-diagrams-and-math)) |
+| Import path           | Exports                                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slackmark`           | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types                    |
+| `slackmark/renderers` | Hosted URL renderers: Mermaid Ink, Kroki (Mermaid and other diagrams), CodeCogs (math), and QuickChart (Chart.js)                                     |
+| `slackmark/slack`     | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                                       |
+| `slackmark-node`      | Node-only Mermaid and KaTeX byte renderers, shared Puppeteer runtime, and `createNodeConverter` ([guide](/slackmark/docs/rasterize-content/overview)) |
 
 Deep imports (`slackmark/dist/...`) are unsupported.
 

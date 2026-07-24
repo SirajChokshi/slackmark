@@ -1,0 +1,36 @@
+---
+title: Mermaid
+order: 2
+description: Rasterize Mermaid fences locally with the built-in Mermaid renderer.
+---
+
+# Mermaid
+
+`slackmark-node` handles `mermaid` fences automatically:
+
+````md
+```mermaid
+flowchart LR
+  Agent --> Review
+  Review --> Slack
+```
+````
+
+Mermaid `pie` and `xychart-beta` prefer Slack's native chart block. Flowcharts, sequence
+diagrams, state diagrams, and other Mermaid forms use the built-in `MermaidRenderer`.
+
+The renderer:
+
+- loads the pinned Mermaid browser bundle from installed package bytes;
+- uses strict security and a fixed edge limit;
+- blocks external URLs, files, workers, downloads, and WebSockets;
+- checks dimensions before taking a PNG screenshot.
+
+Rendering returns PNG bytes. During conversion those bytes are passed to the configured
+uploader. Without an uploader, a matching byte renderer is a configuration error.
+
+Invalid Mermaid and render limits stay local to the fence. The result contains the
+original source as preformatted text plus a structured degradation.
+
+For themes and limits, see [Built-in renderers](/slackmark/docs/reference/node-renderers).
+For Chromium setup, see [Production](/slackmark/docs/rasterize-content/production).

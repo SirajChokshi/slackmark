@@ -1,0 +1,57 @@
+---
+title: Rasterize content
+order: 1
+description: Turn fenced Markdown into image blocks with built-in or custom renderers.
+---
+
+# Rasterize content
+
+Rasterization turns fenced Markdown into Slack image blocks.
+
+1. A fence has a language: `mermaid`, `math`, `plantuml`, or anything else.
+2. Each configured renderer says which languages it handles.
+3. A renderer returns an HTTPS image URL or PNG bytes.
+4. PNG bytes need an uploader to become a Slack `slack_file` ID.
+5. If rendering or upload fails, slackmark keeps readable source and reports a
+   degradation.
+
+Mermaid and display math are built into `slackmark-node`. Custom renderers can handle any
+other fenced language.
+
+## Try it without Slack credentials
+
+````ts
+// snippet: compile
+import type { BytesImage, OperationContext, SlackUploader } from "slackmark";
+import { createNodeConverter } from "slackmark-node";
+
+class LocalUploader implements SlackUploader {
+  private next = 0;
+  upload(_image: BytesImage, _context?: OperationContext): Promise<{ readonly fileId: string }> {
+    this.next += 1;
+    return Promise.resolve({ fileId: `F_LOCAL_${String(this.next)}` });
+  }
+}
+
+const converter = createNodeConverter();
+try {
+  const result = await converter.convert(
+    "```mermaid\nflowchart LR\nA-->B\n```\n\n$$\nx^2 + y^2 = z^2\n$$",
+    { uploader: new LocalUploader() },
+  );
+  process.stdout.write(`${JSON.stringify(result, undefined, 2)}\n`);
+} finally {
+  await converter.close();
+}
+````
+
+The uploader above only demonstrates the payload shape. In Slack, use
+`FetchSlackUploader` or your own `SlackUploader`.
+
+Next:
+
+- [Mermaid](/slackmark/docs/rasterize-content/mermaid)
+- [Math](/slackmark/docs/rasterize-content/math)
+- [Custom renderers](/slackmark/docs/rasterize-content/custom-renderers)
+- [Upload to Slack](/slackmark/docs/rasterize-content/upload-to-slack)
+- [Production](/slackmark/docs/rasterize-content/production)

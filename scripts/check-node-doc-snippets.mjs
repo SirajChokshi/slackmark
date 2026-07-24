@@ -7,8 +7,10 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TARGETS = [
   "packages/node-renderers/README.md",
-  "apps/site/src/docs/slackmark/guides/render-diagrams-and-math.mdx",
-  "apps/site/src/docs/slackmark/guides/deploy-node-rendering.mdx",
+  "apps/site/src/docs/slackmark/rasterize-content/overview.mdx",
+  "apps/site/src/docs/slackmark/rasterize-content/custom-renderers.mdx",
+  "apps/site/src/docs/slackmark/rasterize-content/upload-to-slack.mdx",
+  "apps/site/src/docs/slackmark/rasterize-content/production.mdx",
   "apps/site/src/docs/slackmark/reference/create-node-converter.mdx",
   "apps/site/src/docs/slackmark/reference/node-rendering-advanced.mdx",
 ];
@@ -33,7 +35,7 @@ for (const target of TARGETS) {
   }
 }
 
-const temporary = await mkdtemp(path.join(ROOT, ".node-doc-snippets-"));
+const temporary = await mkdtemp(path.join(ROOT, "packages/node-renderers/.node-doc-snippets-"));
 try {
   const files = [];
   for (const [index, snippet] of snippets.entries()) {

@@ -1,0 +1,29 @@
+---
+title: Math
+order: 3
+description: Rasterize display math locally with the built-in KaTeX renderer.
+---
+
+# Math
+
+Enable math parsing and write a display formula:
+
+```md
+$$
+\int_0^1 x^2\,dx = \frac{1}{3}
+$$
+```
+
+`createNodeConverter()` enables display-math parsing by default. The built-in
+`KatexRenderer` loads KaTeX JavaScript, CSS, and fonts from installed package bytes,
+renders inside the isolated browser context, checks dimensions, and returns a PNG.
+
+Inline `$x^2$` stays code-styled text. Rasterizing inline formulas would break sentence
+flow, so only display math becomes an image.
+
+KaTeX runs with `trust: false`, bounded macro expansion, bounded source, and bounded
+element size. Invalid formulas and render limits keep readable TeX in the Slack result
+and add a structured degradation.
+
+For font size, padding, background, and limits, see
+[Built-in renderers](/slackmark/docs/reference/node-renderers).
