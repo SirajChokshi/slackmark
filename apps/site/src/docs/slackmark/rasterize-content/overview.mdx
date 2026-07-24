@@ -1,56 +1,53 @@
 ---
 title: Rasterize content
 order: 1
-description: Turn fenced Markdown into image blocks with built-in or custom renderers.
+description: Render Mermaid, display math, and custom fences as Slack image blocks.
 ---
 
 # Rasterize content
 
-Rasterization turns fenced Markdown into Slack image blocks.
+```bash
+pnpm add slackmark slackmark-node
+```
 
-1. A fence has a language: `mermaid`, `math`, `plantuml`, or anything else.
-2. Each configured renderer says which languages it handles.
-3. A renderer returns an HTTPS image URL or PNG bytes.
-4. PNG bytes need an uploader to become a Slack `slack_file` ID.
-5. If rendering or upload fails, slackmark keeps readable source and reports a
-   degradation.
-
-Mermaid and display math are built into `slackmark-node`. Custom renderers can handle any
-other fenced language.
-
-## Try it without Slack credentials
+`slackmark-node` requires Node.js 22.12 or newer. Puppeteer downloads its compatible
+browser during installation.
 
 ```ts
 // snippet: compile
-import type { BytesImage, OperationControl, SlackUploader } from "slackmark";
+import { FetchSlackUploader } from "slackmark/slack";
 import { createNodeConverter } from "slackmark-node";
 
-class LocalUploader implements SlackUploader {
-  private next = 0;
-  upload(_image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
-    this.next += 1;
-    return Promise.resolve({ fileId: `F_LOCAL_${String(this.next)}` });
-  }
+declare const slackBotToken: string;
+declare const agentMarkdown: string;
+
+const converter = createNodeConverter({
+  uploader: new FetchSlackUploader({ token: slackBotToken }),
+});
+
+try {
+  const result = await converter.convert(agentMarkdown, { timeoutMs: 30_000 });
+  process.stdout.write(`${JSON.stringify(result.blocks)}\n`);
+  securelyStore(result.receipts);
+} finally {
+  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }
 
-const operation = (timeoutMs: number): OperationControl => ({
-  signal: undefined,
-  deadlineMs: Date.now() + timeoutMs,
-});
-const converter = createNodeConverter();
-try {
-  const result = await converter.convert(
-    "~~~mermaid\nflowchart LR\nA-->B\n~~~\n\n$$\nx^2 + y^2 = z^2\n$$",
-    { control: operation(30_000), uploader: new LocalUploader() },
-  );
-  process.stdout.write(`${JSON.stringify(result, undefined, 2)}\n`);
-} finally {
-  await converter.close(operation(5_000));
+function securelyStore(receipts: unknown): void {
+  void receipts;
 }
 ```
 
-The uploader above only demonstrates the payload shape. In Slack, use
-`FetchSlackUploader` or your own `SlackUploader`.
+The built-in order is local Mermaid, then local KaTeX. Native Slack Mermaid charts run
+before both. `additionalRenderers` extends that list without replacing built-ins.
+
+Renderers return an HTTPS URL or validated PNG/JPEG/GIF bytes. Bytes need an uploader;
+the check is deferred until a renderer actually returns bytes, so a later URL renderer
+can recover. If no renderer succeeds, readable source remains.
+
+`degradations` describe content fallback. `receipts` separately preserve upload effects,
+including failed attempts hidden by later success. Receipts may contain sensitive file
+IDs.
 
 Next:
 

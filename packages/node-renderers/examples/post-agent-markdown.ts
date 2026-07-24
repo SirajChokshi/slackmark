@@ -1,25 +1,20 @@
 import { WebClient } from "@slack/web-api";
 import { FetchSlackUploader } from "slackmark/slack";
-import { createNodeConverter, type OperationControl } from "slackmark-node";
+import { createNodeConverter } from "slackmark-node";
 
 const token = requiredEnvironment("SLACK_BOT_TOKEN");
 const channel = requiredEnvironment("SLACK_CHANNEL_ID");
 const slack = new WebClient(token);
 const uploader = new FetchSlackUploader({ token });
 const converter = createNodeConverter({
+  capabilities: "latest",
   rendering: { concurrency: 2 },
-  conversionDefaults: { capabilities: "latest" },
-});
-const operation = (timeoutMs: number): OperationControl => ({
-  signal: undefined,
-  deadlineMs: Date.now() + timeoutMs,
+  upload: { concurrency: 2 },
+  uploader,
 });
 
 export async function postAgentMarkdown(markdown: string): Promise<void> {
-  const result = await converter.convert(markdown, {
-    control: operation(30_000),
-    uploader,
-  });
+  const result = await converter.convert(markdown, { timeoutMs: 30_000 });
   if (result.degradations.length > 0) {
     process.stderr.write(`${JSON.stringify(result.degradations)}\n`);
   }
@@ -31,7 +26,7 @@ export async function postAgentMarkdown(markdown: string): Promise<void> {
 }
 
 export function shutdownNodeRendering(): Promise<void> {
-  return converter.close(operation(5_000));
+  return converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }
 
 function requiredEnvironment(name: string): string {

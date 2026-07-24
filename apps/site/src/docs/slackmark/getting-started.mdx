@@ -31,18 +31,19 @@ Runs on Cloudflare Workers, Bun, Deno, and Node (20.19+ within Node 20, or
 ```ts
 import { convert } from "slackmark";
 
-const { blocks, text, degradations } = await convert(
+const { blocks, text, degradations, receipts } = await convert(
   "# Deploy finished\n\nAll **32** checks passed.",
 );
 ```
 
 `convert()` never throws on markdown input. The result has three parts:
 
-| Field          | Type            | What it is                                                         |
-| -------------- | --------------- | ------------------------------------------------------------------ |
-| `blocks`       | `Block[]`       | Block Kit JSON, ready for the `blocks` field of `chat.postMessage` |
-| `text`         | `string`        | Plain-text fallback for notifications and screen readers           |
-| `degradations` | `Degradation[]` | Records of anything that fell back or was truncated                |
+| Field          | Type              | What it is                                                         |
+| -------------- | ----------------- | ------------------------------------------------------------------ |
+| `blocks`       | `Block[]`         | Block Kit JSON, ready for the `blocks` field of `chat.postMessage` |
+| `text`         | `string`          | Plain-text fallback for notifications and screen readers           |
+| `degradations` | `Degradation[]`   | Records of anything that fell back or was truncated                |
+| `receipts`     | `UploadReceipt[]` | External upload effects; empty unless an uploader ran              |
 
 <ConvertExample
   previewHeight={210}

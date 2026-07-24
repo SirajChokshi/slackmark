@@ -1,75 +1,66 @@
 ---
 title: Production
 order: 6
-description: Run Chromium-backed rasterization in long-lived services and serverless functions.
+description: Operate Chromium-backed rasterization with bounded lifecycle and truthful cancellation.
 ---
 
 # Production
 
-## Install Chromium
+## Chromium
 
-Puppeteer 25 downloads Chrome and Chrome Headless Shell by default. Rasterization uses
-Headless Shell, and the browser cache can consume several hundred megabytes. Cache
-Puppeteer's browser directory in CI.
+Puppeteer downloads Chrome and Chrome Headless Shell. Cache its browser directory in CI.
+Containers need Chromium's shared libraries and a usable sandbox. Use `--no-sandbox`
+only when equivalent host/container isolation exists.
 
-If install scripts are disabled, install the pinned browser explicitly. A system or
-serverless Chromium can be selected with `rendering.launchOptions.executablePath`; a
-custom launcher does not remove the package's Puppeteer dependency.
+A system or serverless Chromium can be selected with
+`rendering.launchOptions.executablePath`. Workers, browsers, edge isolates, and Bun
+cannot run `slackmark-node`; universal `slackmark` remains portable there.
 
-Linux containers need Chromium's shared libraries and a usable sandbox. Use
-`--no-sandbox` only when equivalent host or container isolation exists.
-
-## Choose a lifetime
-
-Long-lived service:
+## Long-lived process
 
 ```ts
 // snippet: compile
-import { createNodeConverter, type OperationControl } from "slackmark-node";
+import { createNodeConverter } from "slackmark-node";
 
-const operation = (timeoutMs: number): OperationControl => ({
-  signal: undefined,
-  deadlineMs: Date.now() + timeoutMs,
+const converter = createNodeConverter({
+  rendering: { concurrency: 2, maxQueueSize: 32 },
+  upload: { concurrency: 2, maxQueueSize: 16 },
 });
-const converter = createNodeConverter();
-await converter.warmup(operation(30_000));
 
-process.once("SIGTERM", () => {
-  void converter.close(operation(5_000)).then(
-    () => process.exit(0),
-    () => process.exit(1),
-  );
-});
+await converter.warmup({ timeoutMs: 30_000 });
+
+export async function shutdown(): Promise<void> {
+  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
+}
 ```
 
-Create one converter per process. `warmup(control)` catches missing browser/assets before
-traffic. `close(control)` stops admission, rejects queued work, cancels active work, and
-force-closes Chromium if graceful cleanup misses the absolute deadline.
+Register `shutdown` with a framework hook that awaits returned promises. Do not fire and
+forget `close()`.
 
-For warm serverless instances, cache the converter in module scope and do not close it
-after each request. A strict one-shot function may create and close inside one
-invocation, but pays browser startup every time. Workers, browsers, edge isolates, and
-Bun are unsupported.
+`close` rejects new operations immediately:
 
-## Cancellation and limits
+- `drain` lets accepted work finish;
+- `cancel` signals accepted work to stop cooperatively;
+- timeout returns `NodeShutdownTimeoutError` with a `status()` snapshot and known
+  receipts.
 
-Pass one `OperationControl` per conversion. Its `deadlineMs` is an absolute Unix
-timestamp, not a relative duration. Cancellation reaches browser admission, rendering,
-Slack request bodies, optional polling, and upload queues.
+JavaScript cannot kill an arbitrary promise. Renderer/upload slots and retained upload
+bytes remain in `status()` until the underlying collaborator settles. Async disposal uses
+a finite cancel timeout.
 
-Defaults: two active renders, 32 queued renders, two active uploads, and 16 queued
-uploads. Mermaid edge/source limits and both renderers' dimension/PNG limits apply
-before output is accepted. Internal launch and cleanup ceilings prevent resource hangs;
-the caller controls the end-to-end deadline.
+Warm serverless instances may cache one converter. One-shot functions should close it in
+`finally` and budget for browser startup.
 
-## Retry
+## Timeouts and retry
 
-- Do not retry source or size-limit degradations.
-- Retry queue pressure, deadline, shutdown, 429, 5xx, and transport failures with
-  bounded backoff.
-- After a post failure, reuse the same `{ blocks, text }`; never reconvert.
-- A partial upload side effect may include a private file ID and its furthest monotonic
-  state; automatic cleanup is not provided.
+High-level `timeoutMs` is relative to each call. `signal` is optional. Internally those
+become one absolute `OperationContext` for renderers and uploaders.
 
-See the [Node converter reference](/slackmark/docs/reference/create-node-converter) for
-all options and errors.
+- Do not retry source, dimension, output, or invalid-result failures.
+- Retry queue pressure, deadline, 429, 5xx, and transport failures with bounded backoff.
+- Use receipt `retrySafety`: never retry `"never"`; reconcile `"may-duplicate"` first.
+- After message-post failure, reuse the same blocks/text and receipts; never reconvert.
+- A completed upload with `processing: "unverified"` is not a reason to upload again.
+
+See [Node converter](/slackmark/docs/reference/create-node-converter) for lifecycle
+errors and status fields.

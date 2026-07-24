@@ -74,5 +74,5 @@ Exactly two external checks block the first release:
    Use a test app with `files:write`, `files:read`, and `chat:write`. The probe uses
    `createNodeConverter` plus `FetchSlackUploader` without `channel_id`, waits through
    `files.info` processing (`file: false` is not success), and posts the resulting
-   `slack_file.id` block. It passes only when there are no degradations and Slack accepts
-   the message.
+   `slack_file.id` block. It passes only with one completed, processing-verified receipt,
+   no degradations, and a Slack-accepted message.

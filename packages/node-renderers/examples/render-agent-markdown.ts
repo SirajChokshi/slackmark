@@ -1,4 +1,12 @@
-import type { BytesImage, OperationControl, SlackUploader } from "slackmark";
+import {
+  RetrySafety,
+  UploadPhase,
+  UploadProcessing,
+  type BytesImage,
+  type OperationContext,
+  type SlackUploader,
+  type UploadReceipt,
+} from "slackmark";
 import { createNodeConverter } from "slackmark-node";
 
 class ExampleUploader implements SlackUploader {
@@ -8,27 +16,43 @@ class ExampleUploader implements SlackUploader {
     this.files = 0;
   }
 
-  upload(_image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
+  upload(
+    _image: BytesImage,
+    _context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
     this.files += 1;
-    return Promise.resolve({ fileId: `F_EXAMPLE_${String(this.files)}` });
+    const fileId = `FEXAMPLE${String(this.files)}`;
+    return Promise.resolve({
+      fileId,
+      receipt: {
+        kind: "upload",
+        provider: "example",
+        phase: UploadPhase.Completed,
+        fileId,
+        shared: false,
+        processing: UploadProcessing.NotRequested,
+        retrySafety: RetrySafety.Never,
+      },
+    });
   }
 }
 
 const converter = createNodeConverter();
-const operation = (timeoutMs: number): OperationControl => ({
-  signal: undefined,
-  deadlineMs: Date.now() + timeoutMs,
-});
 
 try {
   const result = await converter.convert(
     "```mermaid\nflowchart LR\n  Agent --> Slack\n```\n\n$$\nx^2 + y^2 = z^2\n$$",
-    { control: operation(30_000), uploader: new ExampleUploader() },
+    { timeoutMs: 30_000, uploader: new ExampleUploader() },
   );
   if (result.degradations.length > 0) {
     throw new Error(`Example degraded: ${JSON.stringify(result.degradations)}`);
   }
-  process.stdout.write(`${JSON.stringify({ blocks: result.blocks, text: result.text })}\n`);
+  if (result.blocks.filter((block) => block.type === "image").length !== 2) {
+    throw new Error("Expected Mermaid and display math image blocks");
+  }
+  process.stdout.write(
+    `${JSON.stringify({ blocks: result.blocks, text: result.text, receipts: result.receipts })}\n`,
+  );
 } finally {
-  await converter.close(operation(5_000));
+  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }

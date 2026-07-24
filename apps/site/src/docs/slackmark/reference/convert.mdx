@@ -34,8 +34,8 @@ Result shapes are documented in
 
 ## ConvertOptions
 
-Every option is optional. Each of these values can be set once as a
-`createConverter` default or per call (per-call wins).
+Every option is optional. Content options can be set as `createConverter` defaults or per
+call. `signal` and `timeoutMs` are per-call only.
 
 | Option                | Type                                      | Default             | Effect                                                                                                         |
 | --------------------- | ----------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,8 @@ Every option is optional. Each of these values can be set once as a
 | `strategy`            | `"rich-text-first"` \| `"markdown-block"` | `"rich-text-first"` | Full block mapping, or raw markdown in `markdown` blocks                                                       |
 | `renderers`           | `ImageRenderer[]`                         | `[]`                | Ordered image renderers for any fenced language ([guide](/slackmark/docs/rasterize-content/overview))          |
 | `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                   |
-| `control`             | `OperationControl`                        | —                   | Signal and absolute deadline passed to renderer/upload execution seams                                         |
+| `signal`              | `AbortSignal`                             | —                   | Optional caller cancellation                                                                                   |
+| `timeoutMs`           | `number`                                  | —                   | Relative operation timeout; converted internally to one absolute collaborator context                          |
 | `enableMath`          | `boolean`                                 | `false`             | Parse `$…$` / `$$…$$`; display math is offered to renderers, inline math stays code-styled                     |
 | `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
 | `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |

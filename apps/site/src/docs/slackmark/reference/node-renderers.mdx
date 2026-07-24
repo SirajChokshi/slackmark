@@ -46,4 +46,5 @@ KaTeX JavaScript, CSS, and fonts load from installed package bytes. Parsing and 
 run inside the cancellable browser context with `trust: false`.
 
 Both renderers receive source metadata in `RenderRequest` and cancellation/deadline
-state separately in the mandatory `OperationControl` argument.
+state separately in the internal `OperationContext` argument. Both declare
+`output: "bytes"`.

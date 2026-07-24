@@ -2,178 +2,143 @@
 
 Status: implemented in the draft PR stack on 2026-07-24.
 
-## Decision summary
+## Decisions
 
-- Publish the Node-only package as `slackmark-node`; keep `slackmark` universal.
-- Use `mermaid@11.16.0` directly in a slackmark-owned browser harness. Do not call
-  `@mermaid-js/mermaid-cli` internals.
-- Use `katex@0.18.1` inside the same isolated browser boundary.
-- Use `puppeteer@25.3.0` and one lazy shared browser with isolated contexts.
-- Keep Satori rejected: reproducing Mermaid and KaTeX browser layout/fonts in an
-  SVG/JSX renderer adds a second layout system without removing the hard font and
-  compatibility problems.
+- `slackmark` remains universal; Node rendering ships as `slackmark-node`.
+- Local Mermaid uses `mermaid@11.16.0` in a controlled browser harness, not Mermaid CLI
+  internals.
+- Math uses `katex@0.18.1`; both share `puppeteer@25.3.0`.
+- Satori remains rejected because it would add a second layout/font system without
+  matching Mermaid and KaTeX browser output.
 
-Mermaid and KaTeX are MIT licensed; Puppeteer is Apache-2.0. Deployed Chrome binaries
-have their own distribution terms and platform dependencies. The package records
-third-party notices and requires Node.js 22.12 or newer.
+Mermaid and KaTeX are MIT; Puppeteer is Apache-2.0. Chrome binaries retain their own
+distribution/platform requirements.
 
-## Core contract
-
-`RenderRequest` is data only:
+## High-level operation API
 
 ```ts
-interface RenderRequest {
-  readonly lang: string;
-  readonly source: string;
-  readonly altText: string;
+interface OperationOptions {
+  readonly signal?: AbortSignal;
+  /** Relative milliseconds from call start. */
+  readonly timeoutMs?: number;
 }
 ```
 
-Cancellation and deadlines enter only at execution seams:
+`convert`, `convertToMessages`, `warmup`, and `close` accept optional relative operation
+options. Callers never construct absolute timestamps or write explicit `undefined`
+fields. Signal/timeout are not reusable factory defaults.
+
+Node orchestration converts these values once to an internal collaborator context:
 
 ```ts
-interface OperationControl {
+interface OperationContext {
   readonly signal: AbortSignal | undefined;
-  readonly deadlineMs: number | undefined; // absolute Unix timestamp
+  readonly deadlineMs: number | undefined;
 }
+```
 
-interface ImageRenderer {
+Caller timeout rejects promptly. Cancellation is cooperative: arbitrary JavaScript
+promises cannot be killed. Render/upload slots and retained upload bytes remain accounted
+until the underlying promise settles; sync throws follow the same settlement path.
+
+## Renderer contract
+
+```ts
+interface ImageRenderer<TOutput extends "url" | "bytes" | "both"> {
   readonly id: string;
+  readonly output: TOutput;
   canRender(request: RenderRequest): boolean;
   render(
     request: RenderRequest,
-    control: OperationControl,
-  ): Promise<(RenderedImage & { readonly altText: string }) | null>;
-}
-
-interface SlackUploader {
-  upload(
-    image: BytesImage,
-    control: OperationControl,
-  ): Promise<{ readonly fileId: string }>;
+    context: OperationContext,
+  ): Promise<RendererImage<TOutput> | null>;
 }
 ```
 
-Renderers do not predeclare output capability. Core validates the returned discriminated
-union at runtime. A byte result without an uploader does not reject configuration: core
-records that attempt, continues the renderer chain, and falls back to readable source if
-nothing succeeds.
+`UrlImageRenderer`, `BytesImageRenderer`, and `BothImageRenderer` preserve return-kind
+correlation. Core snapshots descriptors, catches throwing getters, rejects duplicate
+effective IDs, and enforces every non-null result against `output`.
 
-Renderer attempts are ordered. `null` is a silent decline. Failures are buffered and
-discarded when a later renderer succeeds; only a terminal fallback emits them.
+Result `altText` is an optional override; request alt text is the default. URL results
+must be absolute HTTPS, contain no credentials, and fit Slack's length limit. Byte
+results must be nonempty, at most 10 MiB, have matching PNG/JPEG/GIF magic and MIME, and
+use a safe filename.
 
-`Degradation` keeps its five primary fields stable. Optional machine metadata is nested:
+Missing uploader handling is deferred until a valid byte result exists. `null` and later
+URL renderers may recover. If no renderer succeeds after a valid byte result, conversion
+throws terminal `ConfigurationError`.
 
-```ts
-interface DegradationDetails {
-  readonly code?: string;
-  readonly stage?: string;
-  readonly retryable?: boolean;
-  readonly rendererId?: string;
-  readonly sideEffect?: {
-    readonly state: "allocated" | "uploaded" | "completed" | "shared";
-    readonly fileId: string;
-    readonly retryMayDuplicate: boolean;
-  };
-}
-```
-
-The upload state is monotonic and represents the furthest irreversible step. Caller
-abort, absolute-deadline expiry, and shutdown are typed operational exceptions and never
-degradations. `ConfigurationError` is reserved for caller/programmer misuse; Slack auth,
-transport, and service failures are not reclassified as configuration errors.
-
-Renderer arrays are cloned and frozen during option resolution. Core contains no Node
-built-ins or browser dependencies.
-
-## High-level Node API
+## Node extension API
 
 ```ts
 const converter = createNodeConverter({
-  rendering: {
-    concurrency: 2,
-    maxQueueSize: 32,
-    uploadConcurrency: 2,
-    maxPendingUploads: 16,
-  },
-});
-
-const result = await converter.convert(markdown, {
-  control: {
-    signal,
-    deadlineMs: Date.now() + 30_000,
-  },
-  uploader,
-});
-
-await converter.close({
-  signal: undefined,
-  deadlineMs: Date.now() + 5_000,
+  capabilities: "latest",
+  rendering: { concurrency: 2, maxQueueSize: 32 },
+  upload: { concurrency: 2, maxQueueSize: 16 },
+  additionalRenderers: [plantUmlRenderer],
+  uploader: defaultUploader,
 });
 ```
 
-The factory owns exactly `[MermaidRenderer, KatexRenderer]`. It accepts neither an
-uploader nor custom renderers. Credentials are per conversion. Custom composition uses
-`slackmark.createConverter()` plus `slackmark-node/renderers` and
-`slackmark-node/puppeteer`.
+Effective order is native Slack Mermaid charts, local Mermaid, local KaTeX, then
+`additionalRenderers`. Additional IDs may not collide with built-ins or each other.
+Per-call uploader wins over the optional factory uploader. The factory never owns or
+posts through a Slack client. Full replacement remains
+`slackmark.createConverter({ renderers })`.
 
-The package root exports the creator, happy-path types, and public errors. Advanced
-renderers and Puppeteer seams stay on subpaths.
+## Receipts
 
-## Lifecycle and load invariants
+`ConversionResult` and `ConversionMessagesResult` contain immutable `receipts`.
+Degradations only describe content fallback, truncation, omission, or substitution.
 
-- `warmup(control)` launches Chromium and loads Mermaid/KaTeX assets through the same
-  bounded FIFO render scheduler used by normal jobs.
-- Render and upload queues have bounded admission and FIFO order.
-- One absolute `OperationControl` spans parsing, queue wait, rendering, and upload.
-- `close(control)` is idempotent. It stops admission, rejects queued work with typed
-  shutdown, aborts active work, bounds cleanup, and force-closes the browser at most once.
-- Caller abort, deadline, shutdown, and cleanup failure remain distinguishable.
-- A hung custom renderer/uploader cannot retain a scheduler slot after its control fires.
+Each upload receipt preserves:
 
-## Browser and content security
+- provider, renderer, and filename;
+- phase (`requested`, `allocated`, `uploaded`, `completed`, `shared`, or `unknown`);
+- file ID and sharing state;
+- processing (`not-requested`, `pending`, `verified`, or `unverified`);
+- HTTP status, `Retry-After`, and provider code;
+- retry safety (`never`, `safe`, or `may-duplicate`).
 
-- Every job gets a new browser context.
-- Context proxy settings deny external egress, including loopback bypass.
-- Mermaid uses strict security, fixed secure keys, deterministic IDs, source/edge limits,
-  CSP, request interception, and no console forwarding.
-- KaTeX uses local script/CSS/font bytes, `trust: false`, bounded expansion/size, and
-  browser-side parsing so cancellation can stop CPU-heavy work.
-- Both paths validate source length, pixel dimensions, PNG signature/IHDR, and output
-  byte count.
-- Deterministic filenames derive from source plus rendering options.
+Receipts survive later renderer success, source fallback, and typed errors when known.
+They are sensitive operational data because they may contain private file IDs.
 
-## Slack upload behavior
+Polling failure after completion returns the completed file with
+`processing: "unverified"`; it never triggers replacement rendering/upload.
 
-`FetchSlackUploader` implements Slack's external upload flow:
+## Lifecycle
 
-1. `files.getUploadURLExternal`
-2. byte upload
-3. `files.completeUploadExternal`
-4. optional `files.info` processing poll
+```ts
+await converter.close({
+  behavior: "drain", // or "cancel"
+  timeoutMs: 5_000,
+});
+```
 
-Each request and JSON body read is bounded. `files.info` with `file: false` means “not
-processed” and never success. Upload concurrency is bounded separately from rendering.
-The happy path does not pass `channel_id`; posting the returned Block Kit message is a
-separate action.
+Close stops admission immediately. Drain waits for accepted underlying work. Cancel
+signals accepted work and still tracks it until settlement. Timeout raises
+`NodeShutdownTimeoutError` with known receipts and a status snapshot. `status()` exposes
+state, active/queued work, and retained upload bytes. Async disposal uses a finite cancel
+timeout.
 
-## Deployment
+## Security
 
-Long-lived services should create one converter per process, optionally warm it, and
-close it on shutdown. Warm serverless instances may cache the converter; one-shot
-functions pay browser startup and need sufficient memory, writable cache space, and
-Chromium shared libraries. Workers, edge isolates, browsers, and Bun are unsupported by
-`slackmark-node`; universal `slackmark` remains portable to those runtimes.
+- Isolated browser context per render.
+- Browser egress denied by proxy and request interception.
+- Mermaid strict security, fixed secure keys, deterministic IDs, source/edge limits, no
+  console forwarding.
+- KaTeX local assets, `trust: false`, bounded expansion/size, browser-side parsing.
+- PNG structure/dimensions/output limits checked before upload.
+- Browser disconnects are retryable on a fresh browser; context close is requested
+  immediately on cancellation.
 
-## Release gates
+## Conformance and release gates
 
-Exactly two external blockers remain:
+CI executes built `slackmark` artifacts under Node, Bun, Deno, workerd, and a browser
+bundler. Missing fixtures/runtimes fail; there is no skip path.
 
-1. Bootstrap the first npm publish of `slackmark-node` before configuring OIDC Trusted
-   Publisher.
-2. Run the live private-file probe against a real Slack workspace and confirm that the
-   shipped no-`channel_id` upload path renders its returned `slack_file.id` block.
+Two external release blockers remain:
 
-All other gates are automated: core universal/fuzz tests, Node unit and real-Chromium
-integration tests, docs links and compiled snippets, example typecheck/smoke, packed
-consumer typecheck, publint, and ESM type-resolution checks.
+1. bootstrap the first npm publish before OIDC Trusted Publisher setup;
+2. run the private-file Slack probe and confirm the no-`channel_id` `slack_file.id` path
+   renders in a real workspace.

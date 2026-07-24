@@ -1,92 +1,54 @@
 ---
 title: ImageRenderer API
 order: 26
-description: ImageRenderer, OperationControl, custom composition, and Puppeteer runtime subpaths.
+description: Correlated renderer outputs, runtime validation, and advanced replacement composition.
 ---
 
 # ImageRenderer API
 
-Use `createNodeConverter()` for built-in Mermaid and math. Use core's explicit
-composition API for custom renderers, browser provisioning, or asset policy.
-
-## Interface
-
 ```ts
-// snippet: fragment — public ImageRenderer contract
-interface ImageRenderer {
+// snippet: fragment — public renderer contract
+interface ImageRenderer<TOutput extends "url" | "bytes" | "both"> {
   readonly id: string;
+  readonly output: TOutput;
   canRender(request: RenderRequest): boolean;
-  render(
-    request: RenderRequest,
-    control: OperationControl,
-  ): Promise<(RenderedImage & { readonly altText: string }) | null>;
+  render(request: RenderRequest, context: OperationContext): Promise<RendererImage<TOutput> | null>;
 }
 ```
 
-`RenderRequest` contains only `lang`, `source`, and `altText`. `canRender` is a cheap,
-synchronous language/content check. Execution control is passed only to `render`.
-Return `null` for a silent decline. Return `{ kind: "url", imageUrl }` or
-`{ kind: "bytes", data, mimeType, filename }`; slackmark validates the result at runtime.
+Aliases preserve output correlation:
 
-Renderer attempts run in configuration order. Failed attempts are buffered and discarded
-if a later renderer succeeds. An all-failed chain records safe metadata under
-`Degradation.details` and keeps readable source.
+- `UrlImageRenderer`
+- `BytesImageRenderer`
+- `BothImageRenderer`
 
-## Subpaths
+`RenderRequest` contains `lang`, `source`, and default `altText`. Result `altText` is an
+optional override. `canRender` is synchronous and receives no cancellation metadata;
+execution receives the internal absolute `OperationContext`.
 
-| Import                     | Purpose                                              |
-| -------------------------- | ---------------------------------------------------- |
-| `slackmark-node/renderers` | `MermaidRenderer`, `KatexRenderer`, renderer options |
-| `slackmark-node/puppeteer` | Runtime, launcher, and local asset-loader seams      |
+Core snapshots and validates renderer descriptors safely, rejects duplicate IDs, and
+enforces returned `kind` against `output`. Result getters, HTTPS URLs, byte signatures,
+10 MiB size, MIME consistency, filenames, uploader results, and file IDs are validated
+before Block Kit output.
 
-## Custom composition
+Return `null` for a silent decline. Failed attempts are buffered; a later success removes
+their degradations but never removes upload receipts.
 
-```ts
-// snippet: fragment — assumes customRenderer and uploader from the application
-import { createConverter } from "slackmark";
-import { KatexRenderer, MermaidRenderer } from "slackmark-node/renderers";
-import {
-  LocalKatexAssetLoader,
-  LocalMermaidAssetLoader,
-  PuppeteerBrowserLauncher,
-  PuppeteerRenderRuntime,
-} from "slackmark-node/puppeteer";
+## Extension versus replacement
 
-const runtime = new PuppeteerRenderRuntime({
-  launcher: new PuppeteerBrowserLauncher(),
-  concurrency: 2,
-});
+Use `createNodeConverter({ additionalRenderers })` for normal extension. It preserves
+local Mermaid/KaTeX and does not require constructing Puppeteer collaborators.
 
-const converter = createConverter({
-  enableMath: true,
-  renderers: [
-    new MermaidRenderer({
-      runtime,
-      assets: new LocalMermaidAssetLoader(),
-    }),
-    new KatexRenderer({
-      runtime,
-      assets: new LocalKatexAssetLoader(),
-    }),
-    customRenderer,
-  ],
-  uploader,
-});
-```
+Use universal `slackmark.createConverter()` only for complete replacement. Built-in Node
+renderers are exported from `slackmark-node/renderers`; advanced runtime and asset seams
+are exported from `slackmark-node/puppeteer`.
 
-Pass an `OperationControl` through core conversion so every renderer and uploader sees
-the same absolute deadline. Call `runtime.close(control)` during shutdown. Runtime close
-rejects queued work with `OperationShutdownError`, aborts active work, and bounds browser
-cleanup by the supplied control plus an internal hard ceiling.
-
-## Render-only PNG bytes
+## Direct render execution
 
 ```ts
-// snippet: fragment — continues the runtime/assets setup above
-const renderer = new MermaidRenderer({
-  runtime,
-  assets: new LocalMermaidAssetLoader(),
-});
+// snippet: fragment — assumes a configured runtime and asset loader
+const renderer = new MermaidRenderer({ runtime, assets });
+const controller = new AbortController();
 const image = await renderer.render(
   {
     lang: "mermaid",
@@ -94,11 +56,11 @@ const image = await renderer.render(
     altText: "flowchart",
   },
   {
-    signal: undefined,
+    signal: controller.signal,
     deadlineMs: Date.now() + 15_000,
   },
 );
 ```
 
-Rendering needs no Slack credentials. The result is a `BytesImage` or `null`; the caller
-owns runtime cleanup.
+Absolute deadlines appear only at this advanced collaborator seam. High-level converter
+calls use relative `timeoutMs`.

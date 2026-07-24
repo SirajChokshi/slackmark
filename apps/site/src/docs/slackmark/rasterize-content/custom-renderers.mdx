@@ -1,51 +1,99 @@
 ---
 title: Custom renderers
 order: 4
-description: Rasterize any fenced language by implementing the universal ImageRenderer interface.
+description: Extend the built-in Mermaid and math renderers with URL or byte renderers.
 ---
 
 # Custom renderers
 
-A custom renderer can handle any fenced language:
+`additionalRenderers` runs after local Mermaid and KaTeX, preserving the built-ins.
 
-````md
-```plantuml
-Alice -> Bob: hello
-```
-````
-
-Implement `ImageRenderer` and add it to core's renderer list:
+## PlantUML URL with Kroki
 
 ```ts
 // snippet: compile
-import { createConverter, type ImageRenderer } from "slackmark";
+import { KrokiRenderer } from "slackmark/renderers";
+import { createNodeConverter } from "slackmark-node";
 
-const plantUmlRenderer: ImageRenderer = {
-  id: "plantuml-service",
-  canRender: (request) => request.lang === "plantuml",
-  render: async (request, _control) => {
-    const url = new URL("https://diagrams.example.com/render");
-    url.searchParams.set("language", "plantuml");
-    url.searchParams.set("source", request.source);
-    return { kind: "url", imageUrl: url.href, altText: request.altText };
-  },
-};
+const converter = createNodeConverter({
+  additionalRenderers: [new KrokiRenderer()],
+});
 
-const converter = createConverter({ renderers: [plantUmlRenderer] });
-const result = await converter.convert("~~~plantuml\nAlice -> Bob: hello\n~~~");
-process.stdout.write(`${JSON.stringify(result)}\n`);
+try {
+  const result = await converter.convert("~~~plantuml\nAlice -> Bob: authenticated request\n~~~");
+  process.stdout.write(`${JSON.stringify(result.blocks)}\n`);
+} finally {
+  await converter.close();
+}
 ```
 
-The example assumes an HTTPS service you operate and sends source to it. For sensitive
-content, use a local bytes renderer in Node instead.
+Kroki receives encoded source when Slack fetches the generated HTTPS URL. Set its
+`baseUrl` to your own deployment when source cannot leave your network.
 
-`canRender` is the language gate. Return `null` to decline after inspection. The returned
-`kind` selects URL or byte handling at runtime. Byte results use a `SlackUploader` when
-one is configured; otherwise slackmark continues the chain before text fallback.
+## PlantUML bytes through your renderer endpoint
 
-Renderer attempts are tried in order. A later success discards earlier attempt failures.
-If every matching renderer fails, slackmark keeps the fenced source and reports terminal
-degradations with safe metadata under `details`.
+```ts
+// snippet: compile
+import { FetchSlackUploader } from "slackmark/slack";
+import type { BytesImage, BytesImageRenderer, OperationContext, RenderRequest } from "slackmark";
+import { createNodeConverter } from "slackmark-node";
 
-See [ImageRenderer API](/slackmark/docs/reference/node-rendering-advanced) for local
-bytes rendering and Puppeteer composition.
+class PlantUmlBytesRenderer implements BytesImageRenderer {
+  readonly id = "plantuml-bytes";
+  readonly output = "bytes";
+  private readonly endpoint: string;
+
+  constructor(endpoint: string) {
+    this.endpoint = endpoint;
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === "plantuml";
+  }
+
+  async render(request: RenderRequest, context: OperationContext): Promise<BytesImage> {
+    const response = await fetch(this.endpoint, {
+      method: "POST",
+      headers: { "content-type": "text/plain; charset=utf-8" },
+      body: request.source,
+      signal: context.signal,
+    });
+    if (!response.ok) throw new Error(`PlantUML renderer returned ${response.status}`);
+    return {
+      kind: "bytes",
+      data: new Uint8Array(await response.arrayBuffer()),
+      mimeType: "image/png",
+      filename: "plantuml.png",
+    };
+  }
+}
+
+const converter = createNodeConverter({
+  additionalRenderers: [new PlantUmlBytesRenderer(requiredEnvironment("PLANTUML_RENDER_URL"))],
+  uploader: new FetchSlackUploader({
+    token: requiredEnvironment("SLACK_BOT_TOKEN"),
+  }),
+});
+
+try {
+  const result = await converter.convert("~~~plantuml\nAlice -> Bob: private bytes\n~~~", {
+    timeoutMs: 30_000,
+  });
+  process.stdout.write(`${JSON.stringify(result.receipts)}\n`);
+} finally {
+  await converter.close({ timeoutMs: 5_000 });
+}
+
+function requiredEnvironment(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim().length === 0) throw new Error(`${name} required`);
+  return value;
+}
+```
+
+Core enforces each renderer's declared `output`, HTTPS URL policy, byte signatures,
+10 MiB limit, safe filenames, and duplicate IDs. `altText` is an optional override; the
+request's default is used when omitted.
+
+Use `slackmark.createConverter()` only when replacing the complete renderer list. See
+[ImageRenderer API](/slackmark/docs/reference/node-rendering-advanced).
