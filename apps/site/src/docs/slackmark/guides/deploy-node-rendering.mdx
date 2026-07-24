@@ -27,6 +27,7 @@ and close it during shutdown. High-level close rejects new conversions and drain
 active conversions before closing Chromium.
 
 ```ts
+// snippet: compile
 import { createNodeConverter } from "slackmark-node";
 
 const converter = createNodeConverter();

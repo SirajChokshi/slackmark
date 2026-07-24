@@ -21,6 +21,7 @@ The runtime seam is intentionally Puppeteer-specific and named accordingly.
 ## Custom composition
 
 ```ts
+// snippet: fragment — custom uploader supplied by the application
 import { createConverter } from "slackmark";
 import { KatexRenderer, MermaidRenderer } from "slackmark-node/renderers";
 import {
@@ -59,6 +60,7 @@ work according to its deadlines. The high-level helper instead drains whole conv
 Rendering does not require Slack:
 
 ```ts
+// snippet: fragment — continues the runtime/assets setup above
 const renderer = new MermaidRenderer({
   runtime,
   assets: new LocalMermaidAssetLoader(),
