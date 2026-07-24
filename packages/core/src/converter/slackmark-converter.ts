@@ -12,6 +12,7 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
+import { ConfigurationError } from "../errors.js";
 import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
 import type {
   ConversionMessagesResult,
@@ -157,6 +158,9 @@ export class SlackMarkConverter {
         degradations: degradations.all(),
       };
     } catch (err) {
+      if (err instanceof ConfigurationError) {
+        throw err;
+      }
       // User markdown must never throw — degrade to a single section.
       degradations.add({
         nodeType: "document",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { IMAGE_URL_MAX_CHARS } from "../../src/constants.js";
+import { ConfigurationError } from "../../src/errors.js";
 import { convert } from "../../src/index.js";
 import type { ConversionResult } from "../../src/types.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
@@ -180,6 +181,28 @@ describe("renderer failure truthfulness", () => {
         ),
       ).toBe(true);
     }
+  });
+
+  it("propagates typed renderer and uploader configuration failures", async () => {
+    const rendererError = new ConfigurationError("renderer setup is invalid");
+    await expect(
+      convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [
+          new FakeImageRenderer({
+            lang: "dot",
+            error: rendererError,
+          }),
+        ],
+      }),
+    ).rejects.toBe(rendererError);
+
+    const uploaderError = new ConfigurationError("uploader setup is invalid");
+    await expect(
+      convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [new FakeImageRenderer({ lang: "dot", result: bytesResult() })],
+        uploader: new FakeUploader("F_UNUSED", uploaderError),
+      }),
+    ).rejects.toBe(uploaderError);
   });
 });
 

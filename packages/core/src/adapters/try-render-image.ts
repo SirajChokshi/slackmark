@@ -1,6 +1,7 @@
 import type { ImageBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
+import { ConfigurationError } from "../errors.js";
 import type { Degradation, ImageRenderer, RenderRequest, SlackUploader } from "../types.js";
 
 import { clampImageText } from "./inline.js";
@@ -20,6 +21,7 @@ export async function tryRenderImage(
     try {
       canRender = renderer.canRender(request);
     } catch (error) {
+      rethrowConfigurationError(error);
       pendingFailures.push(
         createFailure(
           ctx,
@@ -38,6 +40,7 @@ export async function tryRenderImage(
     try {
       result = await renderer.render(request);
     } catch (error) {
+      rethrowConfigurationError(error);
       pendingFailures.push(
         createFailure(ctx, nodeType, "image.render", `Renderer failed: ${errorMessage(error)}`),
       );
@@ -78,6 +81,7 @@ export async function tryRenderImage(
     try {
       uploaded = await uploader.upload(result);
     } catch (error) {
+      rethrowConfigurationError(error);
       pendingFailures.push(
         createFailure(ctx, nodeType, "image.bytes", `Slack upload failed: ${errorMessage(error)}`),
       );
@@ -124,4 +128,10 @@ function isValidSlackRendererImageUrl(imageUrl: string): boolean {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function rethrowConfigurationError(error: unknown): void {
+  if (error instanceof ConfigurationError) {
+    throw error;
+  }
 }
