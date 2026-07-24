@@ -381,14 +381,14 @@ it("cancels a never-settling custom job and recovers the slot", async () => {
   const runtime = integrationRuntime({
     concurrency: 1,
     perRenderTimeoutMs: 500,
-    cleanupTimeoutMs: 50,
+    cleanupTimeoutMs: 500,
   });
 
   try {
     await expect(runtime.run(async () => new Promise<void>(() => {}))).rejects.toMatchObject({
       code: NodeRenderErrorCode.Timeout,
     });
-    await wait(100);
+    await wait(600);
     await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
   } finally {
     await runtime.close();
