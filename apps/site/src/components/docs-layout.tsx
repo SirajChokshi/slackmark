@@ -10,9 +10,11 @@ export interface DocsLayoutProps {
 }
 
 function navLinkClass(active: boolean): string {
+  // Mobile keeps 13px / px-2.5. md–<lg: 12px + tighter px for the 176px column;
+  // py-1.5 keeps click height. lg+ restores 13px / px-2.5.
   return active
-    ? "block rounded-md bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-ink"
-    : "block rounded-md px-2.5 py-1.5 text-[13px] font-medium text-muted hover:bg-panel/70 hover:text-ink";
+    ? "block break-words rounded-md bg-panel px-2.5 py-1.5 text-[13px] leading-normal font-semibold text-ink md:px-2 md:text-[12px] md:leading-snug lg:px-2.5 lg:text-[13px] lg:leading-normal"
+    : "block break-words rounded-md px-2.5 py-1.5 text-[13px] leading-normal font-medium text-muted hover:bg-panel/70 hover:text-ink md:px-2 md:text-[12px] md:leading-snug lg:px-2.5 lg:text-[13px] lg:leading-normal";
 }
 
 function DocsNavList({
@@ -29,7 +31,9 @@ function DocsNavList({
       {sections.map((section) => (
         <div key={section.id}>
           {section.title !== undefined ? (
-            <p className="m-0 mb-1.5 px-2.5 text-[12px] font-medium text-muted">{section.title}</p>
+            <p className="m-0 mb-1.5 break-words px-2.5 text-[12px] leading-normal font-medium text-muted md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
+              {section.title}
+            </p>
           ) : null}
           <ul className="m-0 grid list-none gap-0.5 p-0">
             {section.pages.map((page) => {

@@ -32,9 +32,13 @@ export const siteHeaderFadeClass =
  * --site-header-block tracks SiteShell header chrome (py-3.5 + switcher row;
  * measured 61.5px). Sticky header + absolute fade keep the same in-flow block
  * height, so this token still anchors the TOC at a constant initial Y.
+ *
+ * Column/gap scale by breakpoint so tablet/smaller-desktop content can breathe:
+ *   md–lg: 176px sidebar + 32px gap
+ *   lg+:   220px sidebar + 48px gap (prior desktop recipe)
  */
 export const docsLayoutGridClass =
-  "grid gap-8 py-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:pb-10 [--docs-pad-top:2.5rem] [--site-header-block:61.5px] [--docs-sidebar-top:calc(var(--site-header-block)+var(--docs-pad-top))] md:pt-[var(--docs-pad-top)]";
+  "grid gap-8 py-8 md:grid-cols-[176px_minmax(0,1fr)] md:gap-8 md:pb-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12 [--docs-pad-top:2.5rem] [--site-header-block:61.5px] [--docs-sidebar-top:calc(var(--site-header-block)+var(--docs-pad-top))] md:pt-[var(--docs-pad-top)]";
 
 /**
  * Desktop docs sidebar: sticky at the shared anchor, height-bounded with
