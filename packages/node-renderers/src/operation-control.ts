@@ -95,7 +95,7 @@ export function operationReason(signal: AbortSignal): OperationError {
     : new OperationAbortedError("operation", { cause: signal.reason });
 }
 
-export function validateOperationControl(control: OperationControl): void {
+function validateOperationControl(control: OperationControl): void {
   if (typeof control !== "object" || control === null || Array.isArray(control)) {
     throw new ConfigurationError("OperationControl must be a plain object", {
       code: "invalid_operation_control",
