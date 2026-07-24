@@ -213,6 +213,7 @@ it("drains active work, rejects queued work, and closes its context", async () =
   const closing = runtime.close();
   void closing.then(() => {
     closeSettled = true;
+    return undefined;
   });
 
   await expect(queued).rejects.toMatchObject({ code: NodeRenderErrorCode.Closed });

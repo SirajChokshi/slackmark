@@ -20,8 +20,10 @@ import {
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
 } from "./puppeteer-render-runtime.js";
-import type { NetworkPolicy as NetworkPolicyName } from "./puppeteer-render-runtime.js";
-import type { RenderRuntime } from "./puppeteer-render-runtime.js";
+import type {
+  NetworkPolicy as NetworkPolicyName,
+  RenderRuntime,
+} from "./puppeteer-render-runtime.js";
 
 type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader">;
 type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader">;

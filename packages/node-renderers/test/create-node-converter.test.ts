@@ -117,6 +117,7 @@ describe("createNodeConverter", () => {
     const secondClose = converter.close();
     void firstClose.then(() => {
       closeSettled = true;
+      return undefined;
     });
     await Promise.resolve();
 
