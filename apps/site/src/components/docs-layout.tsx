@@ -27,11 +27,11 @@ function DocsNavList({
   const sections = getDocsNav(packageId);
 
   return (
-    <nav aria-label="Documentation" className="flex flex-col gap-5">
+    <nav aria-label="Documentation" className="flex flex-col gap-6">
       {sections.map((section) => (
         <div key={section.id}>
           {section.title !== undefined ? (
-            <p className="m-0 mb-1.5 break-words px-2.5 text-xs leading-normal font-medium text-muted md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
+            <p className="m-0 mb-1 break-words px-2.5 text-xs leading-normal font-semibold tracking-wide text-ink uppercase md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
               {section.title}
             </p>
           ) : null}
