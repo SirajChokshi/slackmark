@@ -7,7 +7,6 @@ import {
   type MarkdownParser,
   type ParserOptions,
 } from "slackmark";
-import type { Root } from "mdast";
 
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
 import { NodeRenderErrorCode } from "../src/errors.js";
@@ -135,7 +134,10 @@ class BlockingParser implements MarkdownParser {
     this.signalReleased = released.resolve;
   }
 
-  async parse(markdown: string, _options: ParserOptions): Promise<Root> {
+  async parse(
+    markdown: string,
+    _options: ParserOptions,
+  ): Promise<Awaited<ReturnType<MarkdownParser["parse"]>>> {
     this.signalStarted();
     await this.releasePromise;
     return {

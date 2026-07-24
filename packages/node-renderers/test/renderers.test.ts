@@ -56,8 +56,11 @@ describe("MermaidCliRenderer", () => {
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.RenderFailed,
       message: "Mermaid rendering failed",
-      cause: undefined,
     });
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) {
+      expect(error.cause).toBeUndefined();
+    }
     expect(String(error)).not.toContain(secretSource);
   });
 });
@@ -91,8 +94,11 @@ describe("KatexRenderer", () => {
       name: "NodeRenderError",
       code: NodeRenderErrorCode.RenderFailed,
       message: "KaTeX rejected render source",
-      cause: undefined,
     });
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) {
+      expect(error.cause).toBeUndefined();
+    }
     expect(String(error)).not.toContain(secretSource);
     expect(runtime.calls).toBe(0);
   });
