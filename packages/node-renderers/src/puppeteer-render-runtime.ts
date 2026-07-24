@@ -236,8 +236,9 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     }
     const cleanup = context.close();
     if (scope.control.signal?.aborted === true) {
-      void cleanup.catch(() => undefined);
-      await this.forceCloseBrowserOnce();
+      await cleanupWithDeadline(cleanup, undefined, async () => {
+        await this.forceCloseBrowserOnce();
+      });
       return;
     }
     await scope.race(
