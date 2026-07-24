@@ -43,9 +43,7 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
       {children}
     </Heading>
   ),
-  p: ({ children }) => (
-    <p className="mt-3 mb-0 text-base leading-relaxed text-muted">{children}</p>
-  ),
+  p: ({ children }) => <p className="mt-3 mb-0 text-base leading-relaxed text-muted">{children}</p>,
   a: ({ children, href }) => (
     <a
       className="text-ink underline decoration-soft underline-offset-2 hover:decoration-ink"
