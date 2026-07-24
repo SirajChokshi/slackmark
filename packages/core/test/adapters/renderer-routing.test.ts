@@ -187,11 +187,9 @@ describe("renderer routing", () => {
     const controller = new AbortController();
     const renderer = new FakeImageRenderer({ lang: "dot" });
     const control = { signal: controller.signal, deadlineMs: Date.now() + 10_000 };
+    const converter = createConverter({ renderers: [renderer], control });
 
-    await convert("```dot\ndigraph { a -> b }\n```", {
-      renderers: [renderer],
-      control,
-    });
+    await converter.convert("```dot\ndigraph { a -> b }\n```");
 
     expect(renderer.canRenderCalls[0]).toEqual({
       lang: "dot",

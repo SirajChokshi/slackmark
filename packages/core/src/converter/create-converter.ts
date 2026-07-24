@@ -75,6 +75,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     enableMath: options.enableMath,
     enableFrontmatter: options.enableFrontmatter,
     mentionResolvers: options.mentionResolvers,
+    control: options.control,
   };
 
   return new SlackMarkConverter({
