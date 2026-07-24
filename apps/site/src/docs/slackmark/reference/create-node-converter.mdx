@@ -97,19 +97,22 @@ interface NodeConverterStatus {
 }
 ```
 
-The first valid close call wins and its promise is reused. Success ends at `closed`;
-timeout or cleanup failure ends permanently at `close-failed`, even if counters later reach zero.
+The first valid close call wins and its promise is reused. Success ends at `closed`; any
+accepted close failure—including caller abort—ends permanently at `close-failed`, even if counters later reach zero.
 Admission remains closed. Default `close()` is drain/5 seconds; async disposal is
 cancel/5 seconds. Internal browser launch and cleanup ceilings are 10 seconds and
 2 seconds.
 
 Counter invariants:
 
-- `activeOperations` includes prompt-timed-out conversions until underlying settlement;
+- `activeOperations` includes conversions, `convertToMessages`, and warmups—including
+  prompt-timed-out calls—until underlying settlement;
 - render `active` covers browser launch, job, and context cleanup;
 - upload `active` counts invoked uploader calls;
 - upload `retainedBytes` includes active and queued image buffers;
 - each queue's `accepting` is local admission state, not service health;
+- local render/upload `accepting` may remain true during converter closing so previously
+  accepted operations can finish scheduling their work;
 - `closed` has zero counters; `close-failed` is terminal historical state even when
   counters later reach zero.
 

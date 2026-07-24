@@ -156,3 +156,6 @@ Two external release blockers remain:
 1. bootstrap the first npm publish before OIDC Trusted Publisher setup;
 2. run the private-file Slack probe and confirm the no-`channel_id` `slack_file.id` path
    renders in a real workspace.
+
+A verified unauthenticated public docs domain is a separate hosting blocker; public
+README links use the GitHub source until that exists.

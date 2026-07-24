@@ -51,13 +51,19 @@ call. `signal` and `timeoutMs` are per-call only.
 | `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
 | `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
 
-Three option values throw `ConfigurationError` (TypeScript rejects them
-statically; the runtime guards protect JavaScript callers). Options are
-resolved when a conversion method runs, not by `createConverter` itself: an
-unknown `capabilities` preset name or an invalid `strategy` throws from
-`convert()` / `convertToMessages()`; an invalid `overflow` throws only from
-`convertToMessages()`, since `convert()` always replaces `overflow` with
-`"degrade"`.
+All slackmark-owned `createConverter` defaults validate synchronously: container
+prototype/keys, capabilities, scalars, mention resolvers, renderer descriptors/IDs, and
+uploader shape. Only `undefined` means omitted; explicit `null` is invalid.
+
+Invalid `convert` / `convertToMessages` call options reject their returned promises with
+`ConfigurationError`. The original object is validated before merging or forcing
+single-message overflow, so `convert(..., { overflow: null })` and invalid overflow
+strings reject rather than becoming `"degrade"`.
+
+Injected parser/plain-text/adapter shapes validate at construction; their runtime failures
+are contained or normalized to typed configuration errors. Renderer/uploader runtime
+results remain guarded extension boundaries. Puppeteer `LaunchOptions` belongs to
+`slackmark-node` and remains an open foreign pass-through object.
 
 ## CreateConverterOptions
 

@@ -30,8 +30,12 @@ if (degradations.length > 0) {
 }
 
 const prepared = { channel, blocks, text, receipts };
-await postMessage(prepared); // on failure, retry this exact envelope only
+await postMessage(prepared); // retain prepared on failure
 ```
+
+Never reconvert after post failure. A definite Slack rejection may retry the exact
+payload by application policy; an ambiguous timeout or lost response may already have
+posted and requires reconciliation or accepted duplicate risk.
 
 Degradations are ordinary and expected — a level-5 heading or a 25-column
 table has no lossless Slack form. A non-empty array tells you precisely what
