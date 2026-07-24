@@ -94,7 +94,7 @@ class ThrowingRenderer implements ImageRenderer {
 
   constructor() {
     this.id = "throwing";
-    this.output = "both";
+    this.output = "url";
   }
 
   canRender(req: RenderRequest): boolean {

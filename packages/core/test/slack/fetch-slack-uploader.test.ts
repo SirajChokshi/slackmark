@@ -43,7 +43,17 @@ describe("FetchSlackUploader", () => {
       },
     });
 
-    await expect(uploader.upload(image)).resolves.toEqual({ fileId: "F123" });
+    await expect(uploader.upload(image)).resolves.toEqual({
+      fileId: "F123",
+      outcome: {
+        fileId: "F123",
+        allocated: true,
+        bytesAccepted: true,
+        completed: true,
+        shared: true,
+        retryMayDuplicate: false,
+      },
+    });
     expect(fake.calls.map((call) => call.input)).toEqual([
       GET_UPLOAD_URL,
       UPLOAD_URL,

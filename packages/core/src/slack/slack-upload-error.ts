@@ -12,11 +12,11 @@ export type SlackUploadStage = (typeof SlackUploadStage)[keyof typeof SlackUploa
 
 export interface SlackUploadErrorDetails {
   readonly stage: SlackUploadStage;
-  readonly status?: number;
-  readonly code?: string;
-  readonly retryable?: boolean;
-  readonly retryAfterMs?: number;
-  readonly outcome?: SlackUploadOutcome;
+  readonly status?: number | undefined;
+  readonly code?: string | undefined;
+  readonly retryable?: boolean | undefined;
+  readonly retryAfterMs?: number | undefined;
+  readonly outcome?: SlackUploadOutcome | undefined;
   readonly cause?: unknown;
 }
 

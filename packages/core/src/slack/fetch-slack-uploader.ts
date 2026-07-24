@@ -109,7 +109,10 @@ export class FetchSlackUploader implements SlackUploader {
       if (this.waitForProcessing) {
         await this.waitUntilProcessed(target.fileId, context);
       }
-      return { fileId: target.fileId, outcome };
+      return {
+        fileId: target.fileId,
+        outcome: { ...outcome, retryMayDuplicate: false },
+      };
     } catch (error) {
       if (error instanceof SlackUploadError) {
         throw withOutcome(error, {

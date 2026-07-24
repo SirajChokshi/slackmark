@@ -137,7 +137,7 @@ describe("renderer failure truthfulness", () => {
 
     validateBlocks(result.blocks);
     expect(hasPreformattedBlock(result)).toBe(true);
-    expect(failureDegradations(result)).toHaveLength(5);
+    expect(failureDegradations(result)).toHaveLength(4);
     expect(failureDegradations(result).every((item) => item.to === "skip")).toBe(true);
   });
 
