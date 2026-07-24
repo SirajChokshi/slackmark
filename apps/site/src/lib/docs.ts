@@ -46,6 +46,11 @@ const DOC_MODULES = import.meta.glob<MdxModule>("../docs/**/*.mdx", {
 
 const PACKAGE_IDS = new Set<SitePackageId>(["react-blockkit", "slackmark"]);
 
+/** Labels a directory slug cannot express, such as acronyms. */
+const SECTION_LABELS: Readonly<Record<string, string>> = {
+  reference: "API Reference",
+};
+
 /** Directory slug → sentence-case label ("rasterize-content" → "Rasterize content"). */
 function kebabToSentenceCase(value: string): string {
   const parts = value
@@ -177,7 +182,7 @@ export function getDocsNav(packageId: SitePackageId): readonly DocsNavSection[] 
     const sectionPages = (grouped.get(key) ?? []).toSorted(comparePages);
     return {
       id: key === "" ? "root" : key,
-      title: key === "" ? undefined : kebabToSentenceCase(key),
+      title: key === "" ? undefined : (SECTION_LABELS[key] ?? kebabToSentenceCase(key)),
       pages: sectionPages.map((page) => ({
         title: page.title,
         slug: page.slug,
