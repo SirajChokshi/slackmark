@@ -182,6 +182,44 @@ it("locks Mermaid security limits and blocks diagram-selected resources", async 
   }
 }, 60_000);
 
+it("does not forward hostile Mermaid source to process output", async () => {
+  const runtime = integrationRuntime();
+  const renderer = new MermaidRenderer({
+    runtime,
+    assets: new LocalMermaidAssetLoader(),
+  });
+  const captured: string[] = [];
+  const stdoutWrite = process.stdout.write;
+  const stderrWrite = process.stderr.write;
+  const capture = (chunk: unknown): boolean => {
+    captured.push(String(chunk));
+    return true;
+  };
+
+  Object.defineProperty(process.stdout, "write", { configurable: true, value: capture });
+  Object.defineProperty(process.stderr, "write", { configurable: true, value: capture });
+  try {
+    await renderer
+      .render({
+        lang: "mermaid",
+        source: "TOP_SECRET_CONSOLE_OUTPUT !!! invalid mermaid",
+        altText: "invalid",
+      })
+      .catch(() => undefined);
+  } finally {
+    Object.defineProperty(process.stdout, "write", {
+      configurable: true,
+      value: stdoutWrite,
+    });
+    Object.defineProperty(process.stderr, "write", {
+      configurable: true,
+      value: stderrWrite,
+    });
+    await runtime.close();
+  }
+  expect(captured.join("")).not.toContain("TOP_SECRET_CONSOLE_OUTPUT");
+}, 60_000);
+
 it("does not start a render callback after browser startup times out", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
