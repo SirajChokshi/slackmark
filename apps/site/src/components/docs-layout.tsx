@@ -10,9 +10,11 @@ export interface DocsLayoutProps {
 }
 
 function navLinkClass(active: boolean): string {
+  // md–lg: 12px type + slightly tighter px so the 176px TOC column wraps cleanly;
+  // py-1.5 keeps click height. lg+ restores 13px / px-2.5.
   return active
-    ? "block rounded-md bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-ink"
-    : "block rounded-md px-2.5 py-1.5 text-[13px] font-medium text-muted hover:bg-panel/70 hover:text-ink";
+    ? "block break-words rounded-md bg-panel px-2 py-1.5 text-[12px] leading-snug font-semibold text-ink lg:px-2.5 lg:text-[13px] lg:leading-normal"
+    : "block break-words rounded-md px-2 py-1.5 text-[12px] leading-snug font-medium text-muted hover:bg-panel/70 hover:text-ink lg:px-2.5 lg:text-[13px] lg:leading-normal";
 }
 
 function DocsNavList({
@@ -29,7 +31,9 @@ function DocsNavList({
       {sections.map((section) => (
         <div key={section.id}>
           {section.title !== undefined ? (
-            <p className="m-0 mb-1.5 px-2.5 text-[12px] font-medium text-muted">{section.title}</p>
+            <p className="m-0 mb-1.5 break-words px-2 text-[12px] leading-snug font-medium text-muted lg:px-2.5 lg:leading-normal">
+              {section.title}
+            </p>
           ) : null}
           <ul className="m-0 grid list-none gap-0.5 p-0">
             {section.pages.map((page) => {
