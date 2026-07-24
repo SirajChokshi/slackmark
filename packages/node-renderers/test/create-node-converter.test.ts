@@ -1,16 +1,16 @@
-import type { BrowserContext } from "puppeteer";
 import { describe, expect, it } from "vitest";
 
 import {
   ConfigurationError,
   createConverter,
   type MarkdownParser,
+  type OperationContext,
   type ParserOptions,
 } from "slackmark";
 
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
 import { NodeRenderErrorCode } from "../src/errors.js";
-import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
+import type { PuppeteerRenderJob, RenderRuntime } from "../src/puppeteer-render-runtime.js";
 import { UploadScheduler } from "../src/upload-scheduler.js";
 
 describe("createNodeConverter", () => {
@@ -138,11 +138,11 @@ class RecordingRuntime implements RenderRuntime {
     this.closeCalls = 0;
   }
 
-  run<T>(_job: (context: BrowserContext) => Promise<T>): Promise<T> {
+  run<T>(_job: PuppeteerRenderJob<T>, _context?: OperationContext): Promise<T> {
     return Promise.reject(new Error("Unexpected render"));
   }
 
-  warmup(): Promise<void> {
+  warmup(_context?: OperationContext): Promise<void> {
     return Promise.resolve();
   }
 

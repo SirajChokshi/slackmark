@@ -223,8 +223,16 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       context.signal?.addEventListener("abort", abortFromCaller, { once: true });
       pending = {
         start: (): void => {
-          if (!timedOut) {
+          if (!timedOut && Date.now() < deadline) {
             void this.executeManaged(job, control);
+          } else if (!timedOut) {
+            expire(
+              new NodeRenderError(NodeRenderErrorCode.Timeout, "Render deadline exceeded", {
+                stage: "admission",
+                retryable: true,
+              }),
+            );
+            this.finishJob();
           }
         },
         reject: (error: NodeRenderError): void => {

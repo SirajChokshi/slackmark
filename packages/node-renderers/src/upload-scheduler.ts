@@ -1,10 +1,5 @@
-import {
-  SlackUploadError,
-  SlackUploadStage,
-  type BytesImage,
-  type OperationContext,
-  type SlackUploader,
-} from "slackmark";
+import type { BytesImage, OperationContext, SlackUploader } from "slackmark";
+import { SlackUploadError, SlackUploadStage } from "slackmark/slack";
 
 export interface UploadSchedulerOptions {
   readonly concurrency: number;

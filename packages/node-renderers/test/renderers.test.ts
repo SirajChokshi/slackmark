@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BrowserContext } from "puppeteer";
 
-import { ConfigurationError, type RenderRequest } from "slackmark";
+import { ConfigurationError, type OperationContext, type RenderRequest } from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
@@ -10,7 +9,7 @@ import { KatexRenderer } from "../src/katex-renderer.js";
 import { LocalKatexAssetLoader } from "../src/katex-assets.js";
 import type { MermaidAssetLoader } from "../src/mermaid-assets.js";
 import { MermaidRenderer } from "../src/mermaid-renderer.js";
-import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
+import type { PuppeteerRenderJob, RenderRuntime } from "../src/puppeteer-render-runtime.js";
 
 describe("MermaidRenderer", () => {
   it("accepts only normalized Mermaid requests without starting the runtime", async () => {
@@ -215,7 +214,7 @@ class RejectingRuntime implements RenderRuntime {
     this.calls = 0;
   }
 
-  run<T>(_job: (context: BrowserContext) => Promise<T>): Promise<T> {
+  run<T>(_job: PuppeteerRenderJob<T>, _context?: OperationContext): Promise<T> {
     this.calls += 1;
     return Promise.reject(this.error);
   }
@@ -224,7 +223,7 @@ class RejectingRuntime implements RenderRuntime {
     return Promise.resolve();
   }
 
-  warmup(): Promise<void> {
+  warmup(_context?: OperationContext): Promise<void> {
     return Promise.resolve();
   }
 }
@@ -266,13 +265,4 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("Expected promise to reject");
-}
-
-function captureThrownError(operation: () => unknown): unknown {
-  try {
-    operation();
-  } catch (error) {
-    return error;
-  }
-  throw new Error("Expected operation to throw");
 }

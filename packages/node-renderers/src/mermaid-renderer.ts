@@ -88,7 +88,13 @@ export class MermaidRenderer implements ImageRenderer {
       String(this.imageLimits.maxWidth),
       String(this.imageLimits.maxHeight),
     ].join(":");
-    validateOptions(this);
+    validateOptions({
+      backgroundColor: this.backgroundColor,
+      deviceScaleFactor: this.deviceScaleFactor,
+      maxSourceChars: this.maxSourceChars,
+      maxEdges: this.maxEdges,
+      imageLimits: this.imageLimits,
+    });
   }
 
   canRender(request: RenderRequest): boolean {
