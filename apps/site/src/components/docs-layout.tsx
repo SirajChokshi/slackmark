@@ -11,10 +11,12 @@ export interface DocsLayoutProps {
 
 function navLinkClass(active: boolean): string {
   // Mobile/desktop: text-sm (14px). md–<lg: text-xs (12px) + tighter px for the
-  // 176px column from #74; py-1.5 keeps click height. lg+ restores text-sm / px-2.5.
+  // 176px column from #74. Same font-medium in both states avoids weight-driven
+  // layout shift; active is color + bg-panel only. py-1 is a touch tighter than
+  // the prior py-1.5 while keeping a usable hit area. lg+ restores text-sm / px-2.5.
   return active
-    ? "block break-words rounded-md bg-panel px-2.5 py-1.5 text-sm leading-normal font-semibold text-ink md:px-2 md:text-xs md:leading-snug lg:px-2.5 lg:text-sm lg:leading-normal"
-    : "block break-words rounded-md px-2.5 py-1.5 text-sm leading-normal font-medium text-muted hover:bg-panel/70 hover:text-ink md:px-2 md:text-xs md:leading-snug lg:px-2.5 lg:text-sm lg:leading-normal";
+    ? "block break-words rounded-md bg-panel px-2.5 py-1 text-sm leading-normal font-medium text-ink md:px-2 md:text-xs md:leading-snug lg:px-2.5 lg:text-sm lg:leading-normal"
+    : "block break-words rounded-md px-2.5 py-1 text-sm leading-normal font-medium text-muted hover:bg-panel/70 hover:text-ink md:px-2 md:text-xs md:leading-snug lg:px-2.5 lg:text-sm lg:leading-normal";
 }
 
 function DocsNavList({
@@ -31,7 +33,7 @@ function DocsNavList({
       {sections.map((section) => (
         <div key={section.id}>
           {section.title !== undefined ? (
-            <p className="m-0 mb-1 break-words px-2.5 text-xs leading-normal font-semibold tracking-wide text-ink uppercase md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
+            <p className="m-0 mb-1 break-words px-2.5 text-xs leading-normal font-medium tracking-wider text-muted uppercase md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
               {section.title}
             </p>
           ) : null}
