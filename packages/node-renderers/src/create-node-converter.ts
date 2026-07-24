@@ -190,8 +190,14 @@ function validateNodeOptions(options: CreateNodeConverterOptions): void {
   if (options.slackToken.trim().length === 0) {
     throw new TypeError("slackToken must not be empty");
   }
+  if (options.slackToken !== options.slackToken.trim()) {
+    throw new TypeError("slackToken must not include leading or trailing whitespace");
+  }
   if (options.channelId !== undefined && options.channelId.trim().length === 0) {
     throw new TypeError("channelId must not be empty");
+  }
+  if (options.channelId !== undefined && options.channelId !== options.channelId.trim()) {
+    throw new TypeError("channelId must not include leading or trailing whitespace");
   }
 }
 

@@ -72,6 +72,27 @@ describe("createNodeConverter", () => {
     expect(String(error)).not.toContain(secretToken);
   });
 
+  it("rejects surrounding token and channel whitespace instead of passing it to Slack", () => {
+    const tokenError = captureThrownError(() => createNodeConverter({ slackToken: " xoxb-test " }));
+    expect(tokenError).toMatchObject({
+      name: "ConfigurationError",
+      message:
+        "Invalid slackmark-node configuration: slackToken must not include leading or trailing whitespace",
+    });
+
+    const channelError = captureThrownError(() =>
+      createNodeConverter({
+        slackToken: "xoxb-test",
+        channelId: " C123 ",
+      }),
+    );
+    expect(channelError).toMatchObject({
+      name: "ConfigurationError",
+      message:
+        "Invalid slackmark-node configuration: channelId must not include leading or trailing whitespace",
+    });
+  });
+
   it("wraps invalid renderer limits as typed configuration errors", () => {
     const error = captureThrownError(() =>
       createNodeConverter({
