@@ -145,6 +145,14 @@ function decide({ base, event }) {
   };
 }
 
+/**
+ * $GITHUB_OUTPUT uses one `key=value` line per output, so a multi-line value (a git or pnpm
+ * error message reaches `reason`) would corrupt every output that follows it.
+ */
+function oneLine(value) {
+  return value.replace(/\s+/g, " ").trim().slice(0, 400);
+}
+
 const { base, event } = parseArgs(process.argv.slice(2));
 const decision = decide({ base, event });
 const outputs = {
@@ -152,7 +160,7 @@ const outputs = {
   heavy: String(decision.full === true || decision.heavy === true),
   docs_only: String(decision.docsOnly === true),
   affected: (decision.affected ?? []).join(","),
-  reason: decision.reason,
+  reason: oneLine(decision.reason),
 };
 
 console.log(`base=${base || "(none)"} event=${event || "(none)"}`);
