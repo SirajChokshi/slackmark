@@ -50,7 +50,14 @@ declare class TextDecoder {
 }
 
 interface URL {
+  readonly origin: string;
+  readonly pathname: string;
   readonly protocol: string;
+  readonly searchParams: URLSearchParams;
+}
+
+interface URLSearchParams {
+  get(name: string): string | null;
 }
 
 declare const URL: {
