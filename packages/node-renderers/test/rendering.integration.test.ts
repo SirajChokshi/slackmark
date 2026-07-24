@@ -13,7 +13,7 @@ import {
   validateBlocks,
 } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode } from "../src/index.js";
+import { createNodeConverter, NodeRenderError, NodeRenderErrorCode } from "../src/index.js";
 import { KatexRenderer, MermaidRenderer } from "../src/renderers.js";
 import {
   LocalKatexAssetLoader,
@@ -32,6 +32,18 @@ const CI_LAUNCH_OPTIONS = {
   // Production defaults remain sandboxed; this exception is test-runner only.
   args: ["--no-sandbox", "--disable-setuid-sandbox"],
 };
+
+it("warms the high-level converter without Slack credentials", async () => {
+  const converter = createNodeConverter({
+    rendering: { launchOptions: CI_LAUNCH_OPTIONS },
+  });
+  try {
+    await expect(converter.warmup()).resolves.toBeUndefined();
+    await expect(converter.convert("# warm")).resolves.toMatchObject({ text: "warm" });
+  } finally {
+    await converter.close();
+  }
+}, 60_000);
 
 it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress", async () => {
   const runtime = new PuppeteerRenderRuntime({

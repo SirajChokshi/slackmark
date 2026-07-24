@@ -6,6 +6,10 @@ import {
   type MarkdownParser,
   type OperationContext,
   type ParserOptions,
+  type BytesImage,
+  type ImageRenderer,
+  type RenderRequest,
+  type SlackUploader,
 } from "slackmark";
 
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
@@ -129,6 +133,33 @@ describe("createNodeConverter", () => {
     expect(closeSettled).toBe(true);
     expect(runtime.closeCalls).toBe(1);
   });
+
+  it("uses a per-call uploader before the factory default", async () => {
+    const runtime = new RecordingRuntime();
+    const defaultUploader = new RecordingUploader("F_DEFAULT");
+    const perCallUploader = new RecordingUploader("F_CALL");
+    const converter = new ManagedNodeConverter({
+      converter: createConverter({
+        enableMath: true,
+        renderers: [new ByteRenderer()],
+      }),
+      runtime,
+      defaultUploader,
+      uploadScheduler: new UploadScheduler({ concurrency: 1, maxQueueSize: 1 }),
+      warmupOperation: (context) => runtime.warmup(context),
+    });
+
+    const first = await converter.convert("$$\nx^2\n$$");
+    const second = await converter.convert("$$\ny^2\n$$", {
+      uploader: perCallUploader,
+    });
+
+    expect(defaultUploader.uploads).toHaveLength(1);
+    expect(perCallUploader.uploads).toHaveLength(1);
+    expect(JSON.stringify(first.blocks)).toContain("F_DEFAULT");
+    expect(JSON.stringify(second.blocks)).toContain("F_CALL");
+    await converter.close();
+  });
 });
 
 class RecordingRuntime implements RenderRuntime {
@@ -186,6 +217,45 @@ class BlockingParser implements MarkdownParser {
 
   release(): void {
     this.signalReleased();
+  }
+}
+
+class ByteRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "bytes";
+
+  constructor() {
+    this.id = "test-bytes";
+    this.output = "bytes";
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === "math";
+  }
+
+  render(request: RenderRequest): Promise<({ readonly altText: string } & BytesImage) | null> {
+    return Promise.resolve({
+      kind: "bytes",
+      data: new Uint8Array([137, 80, 78, 71]),
+      mimeType: "image/png",
+      filename: "math.png",
+      altText: request.altText,
+    });
+  }
+}
+
+class RecordingUploader implements SlackUploader {
+  readonly fileId: string;
+  readonly uploads: BytesImage[];
+
+  constructor(fileId: string) {
+    this.fileId = fileId;
+    this.uploads = [];
+  }
+
+  upload(image: BytesImage): Promise<{ readonly fileId: string }> {
+    this.uploads.push(image);
+    return Promise.resolve({ fileId: this.fileId });
   }
 }
 
