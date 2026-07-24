@@ -189,8 +189,8 @@ it("does not forward hostile Mermaid source to process output", async () => {
     assets: new LocalMermaidAssetLoader(),
   });
   const captured: string[] = [];
-  const stdoutWrite = process.stdout.write;
-  const stderrWrite = process.stderr.write;
+  const stdoutWrite = process.stdout.write.bind(process.stdout);
+  const stderrWrite = process.stderr.write.bind(process.stderr);
   const capture = (chunk: unknown): boolean => {
     captured.push(String(chunk));
     return true;
