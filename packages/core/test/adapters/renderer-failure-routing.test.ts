@@ -10,7 +10,6 @@ import { FakeUploader } from "../fakes/fake-uploader.js";
 const VALID_IMAGE_URL = "https://cdn.example.com/rendered.png";
 
 interface RecoveryScenario {
-  readonly name: string;
   readonly renderer: FakeImageRenderer;
   readonly uploader: FakeUploader | undefined;
 }
@@ -20,7 +19,6 @@ describe("renderer failure truthfulness", () => {
     const byteResult = bytesResult();
     const scenarios: ReadonlyArray<RecoveryScenario> = [
       {
-        name: "canRender throw",
         renderer: new FakeImageRenderer({
           lang: "dot",
           canRenderError: new Error("capability boom"),
@@ -28,7 +26,6 @@ describe("renderer failure truthfulness", () => {
         uploader: undefined,
       },
       {
-        name: "render throw",
         renderer: new FakeImageRenderer({
           lang: "dot",
           error: new Error("render boom"),
@@ -36,12 +33,10 @@ describe("renderer failure truthfulness", () => {
         uploader: undefined,
       },
       {
-        name: "null",
         renderer: new FakeImageRenderer({ lang: "dot", result: null }),
         uploader: undefined,
       },
       {
-        name: "oversized URL",
         renderer: new FakeImageRenderer({
           lang: "dot",
           result: urlResult(`https://example.com/${"x".repeat(IMAGE_URL_MAX_CHARS)}`),
@@ -49,7 +44,6 @@ describe("renderer failure truthfulness", () => {
         uploader: undefined,
       },
       {
-        name: "invalid URL",
         renderer: new FakeImageRenderer({
           lang: "dot",
           result: urlResult("data:image/png;base64,AAAA"),
@@ -57,12 +51,10 @@ describe("renderer failure truthfulness", () => {
         uploader: undefined,
       },
       {
-        name: "bytes without uploader",
         renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
         uploader: undefined,
       },
       {
-        name: "upload throw",
         renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
         uploader: new FakeUploader("F_UNUSED", new Error("upload boom")),
       },
@@ -79,9 +71,9 @@ describe("renderer failure truthfulness", () => {
       });
 
       validateBlocks(result.blocks);
-      expect(requireImageUrl(result), scenario.name).toBe(VALID_IMAGE_URL);
-      expect(failureDegradations(result), scenario.name).toEqual([]);
-      expect(result.degradations, scenario.name).toEqual([]);
+      expect(requireImageUrl(result)).toBe(VALID_IMAGE_URL);
+      expect(failureDegradations(result)).toEqual([]);
+      expect(result.degradations).toEqual([]);
     }
   });
 
@@ -156,7 +148,6 @@ describe("renderer failure truthfulness", () => {
   it("keeps math render, uploader, and missing-uploader failures local and truthful", async () => {
     const scenarios: ReadonlyArray<RecoveryScenario> = [
       {
-        name: "math render throw",
         renderer: new FakeImageRenderer({
           lang: "math",
           error: new Error("math render boom"),
@@ -164,12 +155,10 @@ describe("renderer failure truthfulness", () => {
         uploader: undefined,
       },
       {
-        name: "math bytes without uploader",
         renderer: new FakeImageRenderer({ lang: "math", result: bytesResult() }),
         uploader: undefined,
       },
       {
-        name: "math upload throw",
         renderer: new FakeImageRenderer({ lang: "math", result: bytesResult() }),
         uploader: new FakeUploader("F_UNUSED", new Error("math upload boom")),
       },
@@ -183,13 +172,12 @@ describe("renderer failure truthfulness", () => {
       });
 
       validateBlocks(result.blocks);
-      expect(hasPreformattedBlock(result), scenario.name).toBe(true);
-      expect(failureDegradations(result), scenario.name).toHaveLength(1);
+      expect(hasPreformattedBlock(result)).toBe(true);
+      expect(failureDegradations(result)).toHaveLength(1);
       expect(
         result.degradations.some(
           (item) => item.nodeType === "math" && item.to === "rich_text_preformatted",
         ),
-        scenario.name,
       ).toBe(true);
     }
   });
