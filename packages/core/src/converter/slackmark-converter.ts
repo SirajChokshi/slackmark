@@ -24,6 +24,7 @@ import type {
   MarkdownParser,
   OperationContext,
   PlainTextRenderer,
+  ReceiptCollector,
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
@@ -89,11 +90,13 @@ export class SlackMarkConverter {
     markdown: string,
     options: ConvertOptions | undefined,
     operation: OperationContext,
+    receipts: ReceiptCollector = new RecordingReceiptCollector(),
   ): Promise<ConversionResult> {
     const multi = await this.convertToMessagesWithContext(
       markdown,
       { ...options, overflow: OverflowMode.Degrade },
       operation,
+      receipts,
     );
     const first = multi.messages[0] ?? { blocks: [], text: " " };
     return {
@@ -131,8 +134,8 @@ export class SlackMarkConverter {
     markdown: string,
     options: ConvertOptions | undefined,
     operation: OperationContext,
+    receipts: ReceiptCollector = new RecordingReceiptCollector(),
   ): Promise<ConversionMessagesResult> {
-    const receipts = new RecordingReceiptCollector();
     try {
       return await this.convertUnderOperation(markdown, options, operation, receipts);
     } catch (error) {
@@ -146,7 +149,7 @@ export class SlackMarkConverter {
     markdown: string,
     options: ConvertOptions | undefined,
     operation: OperationContext,
-    receipts: RecordingReceiptCollector,
+    receipts: ReceiptCollector,
   ): Promise<ConversionMessagesResult> {
     throwIfOperationEnded(operation, "conversion");
     const config = resolveConfig(this.defaultOptions, options, operation);
@@ -274,7 +277,7 @@ export class SlackMarkConverter {
     markdown: string,
     config: ResolvedConfig,
     degradations: RecordingDegradationCollector,
-    receipts: RecordingReceiptCollector,
+    receipts: ReceiptCollector,
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
     const chunks = chunkMarkdown(markdown, 12_000);
@@ -334,7 +337,7 @@ export class SlackMarkConverter {
   }
 }
 
-function settleReceiptsWith(promise: Promise<unknown>, receipts: RecordingReceiptCollector): void {
+function settleReceiptsWith(promise: Promise<unknown>, receipts: ReceiptCollector): void {
   void promise.then(
     () => {
       receipts.settle();
