@@ -56,6 +56,17 @@ interface Degradation {
   readonly to: string;
   readonly reason: string;
   readonly path: string;
+  readonly details?: {
+    readonly code?: string;
+    readonly stage?: string;
+    readonly retryable?: boolean;
+    readonly rendererId?: string;
+    readonly sideEffect?: {
+      readonly state: "allocated" | "uploaded" | "completed" | "shared";
+      readonly fileId: string;
+      readonly retryMayDuplicate: boolean;
+    };
+  };
 }
 ```
 
@@ -66,6 +77,7 @@ interface Degradation {
 | `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …                         |
 | `reason`   | Human-readable explanation, including the limit that applied                                                        |
 | `path`     | Position in the source document — `"root[2]"` is the third top-level node; `"assemble"` marks message-level packing |
+| `details`  | Optional machine-readable renderer/upload metadata; absent for ordinary structural fallbacks                        |
 
 Example — a level-5 heading (Slack headers stop at 4):
 
@@ -79,8 +91,9 @@ Example — a level-5 heading (Slack headers stop at 4):
 }
 ```
 
-The set of `nodeType` / `from` / `to` strings is stable enough to alert on, but
-treat `reason` as display text, not a parseable format.
+Treat `reason` as display text, not a parseable format. For renderer and uploader
+automation, read optional `details`; upload side effects report one furthest monotonic
+state rather than several independent booleans.
 
 ## Block
 

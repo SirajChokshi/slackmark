@@ -1,27 +1,48 @@
 ---
-title: Custom renderer API
-order: 25
-description: Custom uploaders, renderers, Puppeteer launchers, local assets, and render-only PNG composition.
+title: ImageRenderer API
+order: 26
+description: ImageRenderer, OperationControl, custom composition, and Puppeteer runtime subpaths.
 ---
 
-# Custom renderer API
+# ImageRenderer API
 
-Use the high-level helper unless you need custom renderers, browser provisioning, assets,
-or upload policy.
+Use `createNodeConverter()` for built-in Mermaid and math. Use core's explicit
+composition API for custom renderers, browser provisioning, or asset policy.
+
+## Interface
+
+```ts
+// snippet: fragment — public ImageRenderer contract
+interface ImageRenderer {
+  readonly id: string;
+  canRender(request: RenderRequest): boolean;
+  render(
+    request: RenderRequest,
+    control: OperationControl,
+  ): Promise<(RenderedImage & { readonly altText: string }) | null>;
+}
+```
+
+`RenderRequest` contains only `lang`, `source`, and `altText`. `canRender` is a cheap,
+synchronous language/content check. Execution control is passed only to `render`.
+Return `null` for a silent decline. Return `{ kind: "url", imageUrl }` or
+`{ kind: "bytes", data, mimeType, filename }`; slackmark validates the result at runtime.
+
+Renderer attempts run in configuration order. Failed attempts are buffered and discarded
+if a later renderer succeeds. An all-failed chain records safe metadata under
+`Degradation.details` and keeps readable source.
 
 ## Subpaths
 
-| Import                     | Purpose                                                      |
-| -------------------------- | ------------------------------------------------------------ |
-| `slackmark-node/renderers` | `MermaidRenderer`, `KatexRenderer`, renderer options         |
-| `slackmark-node/puppeteer` | Runtime, launcher, asset loaders, and every custom seam type |
-
-The runtime seam is intentionally Puppeteer-specific and named accordingly.
+| Import                     | Purpose                                              |
+| -------------------------- | ---------------------------------------------------- |
+| `slackmark-node/renderers` | `MermaidRenderer`, `KatexRenderer`, renderer options |
+| `slackmark-node/puppeteer` | Runtime, launcher, and local asset-loader seams      |
 
 ## Custom composition
 
 ```ts
-// snippet: fragment — custom uploader supplied by the application
+// snippet: fragment — assumes customRenderer and uploader from the application
 import { createConverter } from "slackmark";
 import { KatexRenderer, MermaidRenderer } from "slackmark-node/renderers";
 import {
@@ -47,17 +68,18 @@ const converter = createConverter({
       runtime,
       assets: new LocalKatexAssetLoader(),
     }),
+    customRenderer,
   ],
-  uploader: myUploader,
+  uploader,
 });
 ```
 
-The low-level runtime rejects queued work during `close()` and drains or cancels active
-work according to its deadlines. The high-level helper instead drains whole conversions.
+Pass an `OperationControl` through core conversion so every renderer and uploader sees
+the same absolute deadline. Call `runtime.close(control)` during shutdown. Runtime close
+rejects queued work with `OperationShutdownError`, aborts active work, and bounds browser
+cleanup by the supplied control plus an internal hard ceiling.
 
 ## Render-only PNG bytes
-
-Rendering does not require Slack:
 
 ```ts
 // snippet: fragment — continues the runtime/assets setup above
@@ -65,21 +87,18 @@ const renderer = new MermaidRenderer({
   runtime,
   assets: new LocalMermaidAssetLoader(),
 });
-const image = await renderer.render({
-  lang: "mermaid",
-  source: "flowchart LR\nA-->B",
-  altText: "flowchart",
-});
+const image = await renderer.render(
+  {
+    lang: "mermaid",
+    source: "flowchart LR\nA-->B",
+    altText: "flowchart",
+  },
+  {
+    signal: undefined,
+    deadlineMs: Date.now() + 15_000,
+  },
+);
 ```
 
-The result is a `BytesImage` or `null`. The caller owns runtime cleanup.
-
-## Existing Slack transports
-
-Any `SlackUploader` can be passed to `createNodeConverter` per call or as a factory
-default. `FetchSlackUploader` remains available from `slackmark/slack`.
-
-The official Slack SDK's generated `chat.postMessage` block union can lag newer Block Kit
-blocks. The compiled example uses `client.apiCall("chat.postMessage", payload)` to retain
-the complete current payload without an unsafe cast. Raw-token users can post the same
-JSON with `fetch`.
+Rendering needs no Slack credentials. The result is a `BytesImage` or `null`; the caller
+owns runtime cleanup.

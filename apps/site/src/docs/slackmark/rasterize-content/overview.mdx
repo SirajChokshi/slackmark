@@ -22,26 +22,30 @@ other fenced language.
 
 ```ts
 // snippet: compile
-import type { BytesImage, OperationContext, SlackUploader } from "slackmark";
+import type { BytesImage, OperationControl, SlackUploader } from "slackmark";
 import { createNodeConverter } from "slackmark-node";
 
 class LocalUploader implements SlackUploader {
   private next = 0;
-  upload(_image: BytesImage, _context?: OperationContext): Promise<{ readonly fileId: string }> {
+  upload(_image: BytesImage, _control: OperationControl): Promise<{ readonly fileId: string }> {
     this.next += 1;
     return Promise.resolve({ fileId: `F_LOCAL_${String(this.next)}` });
   }
 }
 
+const operation = (timeoutMs: number): OperationControl => ({
+  signal: undefined,
+  deadlineMs: Date.now() + timeoutMs,
+});
 const converter = createNodeConverter();
 try {
   const result = await converter.convert(
     "~~~mermaid\nflowchart LR\nA-->B\n~~~\n\n$$\nx^2 + y^2 = z^2\n$$",
-    { uploader: new LocalUploader() },
+    { control: operation(30_000), uploader: new LocalUploader() },
   );
   process.stdout.write(`${JSON.stringify(result, undefined, 2)}\n`);
 } finally {
-  await converter.close();
+  await converter.close(operation(5_000));
 }
 ```
 

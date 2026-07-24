@@ -1,7 +1,7 @@
 ---
 title: Node converter
 order: 24
-description: Node converter options, per-call uploader and cancellation, lifecycle, defaults, and error taxonomy.
+description: High-level Node renderer composition, operation control, lifecycle, and errors.
 ---
 
 # Node converter
@@ -11,86 +11,89 @@ description: Node converter options, per-call uploader and cancellation, lifecyc
 function createNodeConverter(options?: CreateNodeConverterOptions): NodeConverter;
 ```
 
-The factory is synchronous and lazy. It owns fixed Mermaid and KaTeX renderers plus one
-shared Chromium runtime. It does not own Slack credentials.
+The factory is synchronous and lazy. It owns a fixed renderer order:
+`MermaidRenderer`, then `KatexRenderer`. It owns one shared Chromium runtime but no Slack
+credentials.
 
 ## Factory options
 
-| Option                         | Default            | Effect                                               |
-| ------------------------------ | ------------------ | ---------------------------------------------------- |
-| `rendering.concurrency`        | `2`                | Active browser contexts                              |
-| `rendering.maxQueueSize`       | `32`               | Browser jobs waiting for admission                   |
-| `rendering.launchTimeoutMs`    | `10000`            | Browser launch deadline                              |
-| `rendering.perRenderTimeoutMs` | `10000`            | Render deadline including queue wait                 |
-| `rendering.cleanupTimeoutMs`   | `2000`             | Context/browser cleanup deadline                     |
-| `rendering.uploadConcurrency`  | `2`                | Active Slack uploads                                 |
-| `rendering.maxPendingUploads`  | `16`               | Uploads waiting for admission                        |
-| `rendering.launchOptions`      | Puppeteer defaults | Executable, sandbox, and process options             |
-| `rendering.mermaid`            | safe defaults      | Theme and source/edge/dimension/byte limits          |
-| `rendering.math`               | safe defaults      | Style, macro, source/dimension/byte limits           |
-| `conversionDefaults`           | core defaults      | Safe `ConvertOptions`; renderers remain owned        |
-| `uploader`                     | —                  | Optional default uploader for single-tenant services |
+| Option                        | Default            | Effect                                      |
+| ----------------------------- | ------------------ | ------------------------------------------- |
+| `rendering.concurrency`       | `2`                | Active browser contexts                     |
+| `rendering.maxQueueSize`      | `32`               | Browser jobs waiting for admission          |
+| `rendering.uploadConcurrency` | `2`                | Active uploads across conversions           |
+| `rendering.maxPendingUploads` | `16`               | Uploads waiting for admission               |
+| `rendering.launchOptions`     | Puppeteer defaults | Executable, sandbox, and process options    |
+| `rendering.mermaid`           | safe defaults      | Theme and source/edge/image limits          |
+| `rendering.math`              | safe defaults      | Style, macro, source/image limits           |
+| `conversionDefaults`          | core defaults      | Core fields; renderers remain factory-owned |
 
-Unknown keys and enum values throw `ConfigurationError`; unrecognized network-policy
-options fail closed.
+The factory does not accept an uploader or custom renderers. Unknown keys and invalid
+values throw `ConfigurationError`. Use
+[Custom renderer API](/slackmark/docs/reference/node-rendering-advanced) for explicit
+composition.
 
-Renderer-specific defaults are listed under
-[Built-in Node renderers](/slackmark/docs/reference/node-renderers).
-
-## Per-call options
+## Conversion
 
 ```ts
-// snippet: fragment — assumes converter, markdown, uploader, and signal from surrounding app
+// snippet: fragment — assumes converter, markdown, uploader, and signal
 const result = await converter.convert(markdown, {
   uploader,
-  signal,
-  deadlineMs: 15_000,
+  control: {
+    signal,
+    deadlineMs: Date.now() + 15_000,
+  },
 });
 ```
 
-Per-call uploaders override the factory default. Renderer replacement is rejected; use
-the advanced composition API when custom renderers are required.
+| Per-call field         | Default       | Effect                                                       |
+| ---------------------- | ------------- | ------------------------------------------------------------ |
+| `control`              | required      | Caller signal plus absolute end-to-end deadline              |
+| `uploader`             | —             | Turns PNG bytes into Slack file IDs for this conversion only |
+| Core conversion fields | core defaults | Capabilities, overflow, strategy, math/frontmatter, mentions |
 
-| Per-call field         | Unit/default     | Effect                                                       |
-| ---------------------- | ---------------- | ------------------------------------------------------------ |
-| `uploader`             | factory default  | Materializes PNG bytes as Slack file IDs                     |
-| `signal`               | —                | Cancels conversion, rendering, upload requests, and queues   |
-| `deadlineMs`           | milliseconds / — | Whole-conversion deadline from call time                     |
-| Core conversion fields | core defaults    | Capabilities, overflow, strategy, math/frontmatter, mentions |
+`deadlineMs` is an absolute Unix timestamp. Use `undefined` explicitly for either
+control field when that bound is not needed. Renderer replacement is rejected.
 
 ## Methods
 
-- `convert(markdown, options?)`
-- `convertToMessages(markdown, options?)`
-- `warmup({ signal?, deadline? }?)`
-- `close()`
-- async disposal
+- `convert(markdown, { control, ...options })`
+- `convertToMessages(markdown, { control, ...options })`
+- `warmup(control)`
+- `close(control)`
 
-`close()` is idempotent, rejects new conversions, drains active conversions, then closes
-Chromium. Conversion after close rejects with `NodeRenderError` code `"closed"`.
+`warmup` loads Chromium and local Mermaid/KaTeX assets through the same bounded render
+queue as normal work. `close` is idempotent: it stops admission, rejects queued work,
+cancels active conversion/render/upload work, and force-closes Chromium when graceful
+cleanup cannot finish in bounds.
 
 ## Errors and degradations
 
-`ConfigurationError` represents permanent setup defects such as invalid options, missing
-browser binaries, missing local assets, or permanent Slack auth/scope/channel failures.
+`ConfigurationError` means caller misuse such as an invalid option or malformed
+`OperationControl`.
 
-`NodeRenderError` carries stable `code`, `stage`, and `retryable` fields for admission,
-launch, context creation, rendering, cleanup, and close.
+Operational control flow never becomes a degradation:
 
-| Code                                              | Typical stage           | Retryable                   |
-| ------------------------------------------------- | ----------------------- | --------------------------- |
-| `aborted`                                         | admission/render        | yes                         |
-| `timeout`                                         | admission/launch/render | yes                         |
-| `queue_full`                                      | admission               | yes                         |
-| `browser_binary_missing`                          | launch                  | no                          |
-| `browser_failed`, `context_failed`                | launch/context          | yes                         |
-| `render_failed`                                   | render                  | depends on source/operation |
-| `cleanup_failed`, `close_failed`                  | cleanup/close           | yes                         |
-| `source_limit`, `dimension_limit`, `output_limit` | validation/layout       | no                          |
-| `asset_missing`                                   | asset load              | no                          |
-| `closed`                                          | lifecycle               | no                          |
+| Error                            | Meaning                        | Retry policy                     |
+| -------------------------------- | ------------------------------ | -------------------------------- |
+| `OperationAbortedError`          | Caller signal aborted          | Caller decides                   |
+| `OperationDeadlineExceededError` | Absolute deadline elapsed      | Retry with bounded backoff       |
+| `OperationShutdownError`         | Converter/runtime is closing   | Retry on a live instance         |
+| `NodeRenderError` cleanup codes  | Graceful/forced cleanup failed | Alert; retry on a fresh instance |
 
-User-source, pressure, timeout, and transient upload failures become terminal structured
-degradations with `code`, `stage`, `retryable`, `rendererId`, and optional safe
-`uploadOutcome` (`fileId`, allocated, bytes accepted, completed, shared, duplicate risk).
-Arbitrary collaborator messages are never copied into the JSON result.
+`NodeRenderError` also supplies safe renderer metadata:
+
+| Code                                              | Typical stage     | Retryable |
+| ------------------------------------------------- | ----------------- | --------- |
+| `queue_full`                                      | admission         | yes       |
+| `browser_binary_missing`, `asset_missing`         | launch/asset load | no        |
+| `browser_failed`, `context_failed`                | launch/context    | yes       |
+| `render_failed`                                   | render            | varies    |
+| `cleanup_failed`, `close_failed`                  | cleanup/close     | yes       |
+| `source_limit`, `dimension_limit`, `output_limit` | validation/layout | no        |
+
+During conversion, content/render/upload failures keep readable source and become
+terminal degradations. Machine-readable fields live under `details`:
+`code`, `stage`, `retryable`, `rendererId`, and optional `sideEffect`. Upload side
+effects report one furthest state—`allocated`, `uploaded`, `completed`, or `shared`—plus
+a safe file ID and duplicate-risk flag.

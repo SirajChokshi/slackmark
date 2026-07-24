@@ -20,6 +20,9 @@ pnpm add slackmark
 # or: npm install slackmark
 ```
 
+The core package posts with standard `fetch`; it does not require a Slack SDK. If your
+application prefers the official client, install `@slack/web-api` separately.
+
 Runs on Cloudflare Workers, Bun, Deno, and Node (20.19+ within Node 20, or
 22.12+).
 

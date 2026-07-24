@@ -58,3 +58,21 @@ See [`.changeset/README.md`](.changeset/README.md).
 3. Merging that PR publishes via npm OIDC trusted publishing (`release.yml`), creates tags, and GitHub Releases
 
 Do not set `NPM_TOKEN` for CI publish. First publish of a brand-new package name must be bootstrapped manually before Trusted Publisher can be configured — see the release PR checklist.
+
+### `slackmark-node` release blockers
+
+Exactly two external checks block the first release:
+
+1. An npm owner must bootstrap the first `slackmark-node` publish before configuring the
+   repository's OIDC Trusted Publisher.
+2. A maintainer must prove that the shipped private-file path renders in Slack:
+
+   ```bash
+   SLACK_BOT_TOKEN=… SLACK_CHANNEL_ID=… pnpm --filter slackmark-node probe:slack-file
+   ```
+
+   Use a test app with `files:write`, `files:read`, and `chat:write`. The probe uses
+   `createNodeConverter` plus `FetchSlackUploader` without `channel_id`, waits through
+   `files.info` processing (`file: false` is not success), and posts the resulting
+   `slack_file.id` block. It passes only when there are no degradations and Slack accepts
+   the message.

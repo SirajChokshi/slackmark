@@ -13,16 +13,23 @@ so a `SlackUploader` turns bytes into a `slack_file` ID.
 // snippet: compile
 import { WebClient } from "@slack/web-api";
 import { FetchSlackUploader } from "slackmark/slack";
-import { createNodeConverter } from "slackmark-node";
+import { createNodeConverter, type OperationControl } from "slackmark-node";
 
 const token = requiredEnvironment("SLACK_BOT_TOKEN");
 const channel = requiredEnvironment("SLACK_CHANNEL_ID");
 const slack = new WebClient(token);
 const uploader = new FetchSlackUploader({ token });
 const converter = createNodeConverter();
+const operation = (timeoutMs: number): OperationControl => ({
+  signal: undefined,
+  deadlineMs: Date.now() + timeoutMs,
+});
 
 export async function postAgentMarkdown(markdown: string): Promise<void> {
-  const result = await converter.convert(markdown, { uploader });
+  const result = await converter.convert(markdown, {
+    control: operation(30_000),
+    uploader,
+  });
   if (result.degradations.length > 0) {
     process.stderr.write(`${JSON.stringify(result.degradations)}\n`);
   }
@@ -33,7 +40,7 @@ export async function postAgentMarkdown(markdown: string): Promise<void> {
   });
 }
 
-export const closeRasterizer = (): Promise<void> => converter.close();
+export const closeRasterizer = (): Promise<void> => converter.close(operation(5_000));
 
 function requiredEnvironment(name: string): string {
   const value = process.env[name];
@@ -48,11 +55,5 @@ needs `files:read`. Posting needs `chat:write`.
 Files complete privately by default. If posting fails after conversion, retry the same
 `{ blocks, text }`; do not reconvert, because reconversion can upload duplicates. A
 failure after allocation can leave a private file; structured upload outcomes report
-the safe file ID and completed stages where available.
-
-Private completed file IDs in `slack_file` blocks have not been verified in a live Slack
-workspace for this draft. This remains a release blocker. Maintainers can run:
-
-```bash
-SLACK_BOT_TOKEN=… SLACK_CHANNEL_ID=… pnpm --filter slackmark-node probe:slack-file
-```
+the safe file ID and furthest side-effect state (`allocated`, `uploaded`, `completed`, or
+`shared`) where available.

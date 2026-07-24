@@ -27,7 +27,8 @@ The renderer:
 - checks dimensions before taking a PNG screenshot.
 
 Rendering returns PNG bytes. During conversion those bytes are passed to the configured
-uploader. Without an uploader, a matching byte renderer is a configuration error.
+uploader. Without an uploader, slackmark continues the renderer chain and then keeps the
+source as preformatted text.
 
 Invalid Mermaid and render limits stay local to the fence. The result contains the
 original source as preformatted text plus a structured degradation.

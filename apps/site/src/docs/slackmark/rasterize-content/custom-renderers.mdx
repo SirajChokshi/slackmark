@@ -22,9 +22,8 @@ import { createConverter, type ImageRenderer } from "slackmark";
 
 const plantUmlRenderer: ImageRenderer = {
   id: "plantuml-service",
-  output: "url",
   canRender: (request) => request.lang === "plantuml",
-  render: async (request) => {
+  render: async (request, _control) => {
     const url = new URL("https://diagrams.example.com/render");
     url.searchParams.set("language", "plantuml");
     url.searchParams.set("source", request.source);
@@ -40,13 +39,13 @@ process.stdout.write(`${JSON.stringify(result)}\n`);
 The example assumes an HTTPS service you operate and sends source to it. For sensitive
 content, use a local bytes renderer in Node instead.
 
-`canRender` is the language gate. Return `null` to decline after inspection. Declare
-`output` as `"url"`, `"bytes"`, or `"both"`. Bytes require a `SlackUploader` during
-conversion.
+`canRender` is the language gate. Return `null` to decline after inspection. The returned
+`kind` selects URL or byte handling at runtime. Byte results use a `SlackUploader` when
+one is configured; otherwise slackmark continues the chain before text fallback.
 
 Renderer attempts are tried in order. A later success discards earlier attempt failures.
 If every matching renderer fails, slackmark keeps the fenced source and reports terminal
-degradations with safe codes and stages.
+degradations with safe metadata under `details`.
 
-See [Custom renderer API](/slackmark/docs/reference/node-rendering-advanced) for local
+See [ImageRenderer API](/slackmark/docs/reference/node-rendering-advanced) for local
 bytes rendering and Puppeteer composition.

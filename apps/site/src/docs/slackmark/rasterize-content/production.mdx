@@ -25,18 +25,23 @@ Long-lived service:
 
 ```ts
 // snippet: compile
-import { createNodeConverter } from "slackmark-node";
+import { createNodeConverter, type OperationControl } from "slackmark-node";
 
+const operation = (timeoutMs: number): OperationControl => ({
+  signal: undefined,
+  deadlineMs: Date.now() + timeoutMs,
+});
 const converter = createNodeConverter();
-await converter.warmup();
+await converter.warmup(operation(30_000));
 
 process.once("SIGTERM", () => {
-  void converter.close();
+  void converter.close(operation(5_000));
 });
 ```
 
-Create one converter per process. `warmup()` catches missing browser/assets before
-traffic. `close()` rejects new conversions and drains active conversions.
+Create one converter per process. `warmup(control)` catches missing browser/assets before
+traffic. `close(control)` stops admission, rejects queued work, cancels active work, and
+force-closes Chromium if graceful cleanup misses the absolute deadline.
 
 For warm serverless instances, cache the converter in module scope and do not close it
 after each request. A strict one-shot function may create and close inside one
@@ -45,20 +50,23 @@ Bun are unsupported.
 
 ## Cancellation and limits
 
-Pass `signal` and `deadlineMs` per conversion. Cancellation reaches browser admission,
-rendering, Slack request bodies, optional polling, and upload queues.
+Pass one `OperationControl` per conversion. Its `deadlineMs` is an absolute Unix
+timestamp, not a relative duration. Cancellation reaches browser admission, rendering,
+Slack request bodies, optional polling, and upload queues.
 
-Defaults: two active renders, 32 queued renders, two active uploads, 16 queued uploads,
-10-second launch/render deadlines, and a 2-second cleanup deadline. Mermaid edge/source
-limits and both renderers' dimension/PNG limits apply before output is accepted.
+Defaults: two active renders, 32 queued renders, two active uploads, and 16 queued
+uploads. Mermaid edge/source limits and both renderers' dimension/PNG limits apply
+before output is accepted. Internal launch and cleanup ceilings prevent resource hangs;
+the caller controls the end-to-end deadline.
 
 ## Retry
 
 - Do not retry source or size-limit degradations.
-- Retry pressure, timeout, 429, 5xx, and transport failures with bounded backoff.
+- Retry queue pressure, deadline, shutdown, 429, 5xx, and transport failures with
+  bounded backoff.
 - After a post failure, reuse the same `{ blocks, text }`; never reconvert.
-- Partial upload outcomes may include a private file ID, but automatic cleanup is not
-  provided.
+- A partial upload side effect may include a private file ID and its furthest monotonic
+  state; automatic cleanup is not provided.
 
 See the [Node converter reference](/slackmark/docs/reference/create-node-converter) for
 all options and errors.

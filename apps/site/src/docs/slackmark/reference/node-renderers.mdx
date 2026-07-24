@@ -20,7 +20,7 @@ Import these from `slackmark-node/renderers`.
 | `maxOutputBytes`        | `10 MiB`    | PNG byte limit           |
 | `maxWidth`, `maxHeight` | `4096`      | Output pixels            |
 
-Identity: `"mermaid"`. Language: `mermaid`. Output: PNG bytes.
+Identity: `"mermaid"`. Language: `mermaid`. Successful result: PNG bytes.
 
 The renderer uses strict Mermaid security, fixed secure keys, local bundle bytes, CSP,
 request denial, and pre-screenshot dimension checks.
@@ -39,7 +39,11 @@ request denial, and pre-screenshot dimension checks.
 | `maxOutputBytes`        | `10 MiB`  | PNG byte limit           |
 | `maxWidth`, `maxHeight` | `4096`    | Output pixels            |
 
-Identity: `"katex"`. Languages: `math`, `katex`, `latex`, `tex`. Output: PNG bytes.
+Identity: `"katex"`. Languages: `math`, `katex`, `latex`, `tex`. Successful result:
+PNG bytes.
 
 KaTeX JavaScript, CSS, and fonts load from installed package bytes. Parsing and layout
 run inside the cancellable browser context with `trust: false`.
+
+Both renderers receive source metadata in `RenderRequest` and cancellation/deadline
+state separately in the mandatory `OperationControl` argument.

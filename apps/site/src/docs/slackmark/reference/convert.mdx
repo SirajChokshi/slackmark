@@ -45,6 +45,7 @@ Every option is optional. Each of these values can be set once as a
 | `strategy`            | `"rich-text-first"` \| `"markdown-block"` | `"rich-text-first"` | Full block mapping, or raw markdown in `markdown` blocks                                                       |
 | `renderers`           | `ImageRenderer[]`                         | `[]`                | Ordered image renderers for any fenced language ([guide](/slackmark/docs/rasterize-content/overview))          |
 | `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                   |
+| `control`             | `OperationControl`                        | —                   | Signal and absolute deadline passed to renderer/upload execution seams                                         |
 | `enableMath`          | `boolean`                                 | `false`             | Parse `$…$` / `$$…$$`; display math is offered to renderers, inline math stays code-styled                     |
 | `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
 | `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
@@ -75,12 +76,14 @@ These are extension and testing seams; typical use never needs them.
 The package entry exports the conversion API; two optional subpaths carry
 network-facing implementations:
 
-| Import path           | Exports                                                                                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slackmark`           | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types                    |
-| `slackmark/renderers` | Hosted URL renderers: Mermaid Ink, Kroki (Mermaid and other diagrams), CodeCogs (math), and QuickChart (Chart.js)                                     |
-| `slackmark/slack`     | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                                       |
-| `slackmark-node`      | Node-only Mermaid and KaTeX byte renderers, shared Puppeteer runtime, and `createNodeConverter` ([guide](/slackmark/docs/rasterize-content/overview)) |
+| Import path                | Exports                                                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `slackmark`                | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types |
+| `slackmark/renderers`      | Hosted URL renderers: Mermaid Ink, Kroki (Mermaid and other diagrams), CodeCogs (math), and QuickChart (Chart.js)                  |
+| `slackmark/slack`          | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                    |
+| `slackmark-node`           | High-level Node converter, operation types, and public errors ([guide](/slackmark/docs/rasterize-content/overview))                |
+| `slackmark-node/renderers` | Built-in Mermaid and KaTeX byte renderers                                                                                          |
+| `slackmark-node/puppeteer` | Advanced Puppeteer runtime, launcher, and local asset loaders                                                                      |
 
 Deep imports (`slackmark/dist/...`) are unsupported.
 
