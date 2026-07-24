@@ -9,7 +9,9 @@ export default defineConfig({
   sourcemap: true,
   target: "node22",
   outDir: "dist",
-  external: ["@mermaid-js/mermaid-cli", "katex", "puppeteer", "slackmark", "slackmark/slack"],
+  deps: {
+    neverBundle: ["@mermaid-js/mermaid-cli", "katex", "puppeteer", "slackmark", "slackmark/slack"],
+  },
   outputOptions: {
     codeSplitting: false,
   },

@@ -232,6 +232,24 @@ it("closes a timed-out render page and recovers the slot", async () => {
   }
 }, 60_000);
 
+it("closes the page and recovers after render work throws", async () => {
+  const runtime = integrationRuntime();
+  let failedPage: Page | undefined;
+
+  try {
+    await expect(
+      runtime.run(async (context) => {
+        failedPage = await context.newPage();
+        throw new Error("synthetic screenshot failure");
+      }),
+    ).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
+    expect(failedPage?.isClosed()).toBe(true);
+    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+  } finally {
+    await runtime.close();
+  }
+}, 60_000);
+
 it("relaunches Chromium after the shared browser disconnects", async () => {
   const launcher = new CountingBrowserLauncher();
   const runtime = new PuppeteerRenderRuntime({
