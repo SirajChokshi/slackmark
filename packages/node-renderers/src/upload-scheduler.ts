@@ -46,8 +46,7 @@ export class UploadScheduler {
       pending = {
         start: (): void => {
           context.signal?.removeEventListener("abort", abort);
-          void uploader
-            .upload(image, context)
+          void raceUpload(uploader.upload(image, context), context)
             .then(resolve, reject)
             .finally(() => {
               this.active -= 1;
@@ -109,6 +108,35 @@ function abortedError(): SlackUploadError {
     stage: SlackUploadStage.GetUploadUrl,
     code: "aborted",
     retryable: true,
+  });
+}
+
+function raceUpload<T>(promise: Promise<T>, context: OperationContext): Promise<T> {
+  const signal = context.signal;
+  if (signal === undefined) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(abortedError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      signal.removeEventListener("abort", onAbort);
+      reject(abortedError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    void promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+        return undefined;
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+        return undefined;
+      },
+    );
   });
 }
 

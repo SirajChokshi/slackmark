@@ -26,6 +26,20 @@ describe("UploadScheduler", () => {
     await expect(first).resolves.toMatchObject({ fileId: "F1" });
     expect(uploader.calls).toBe(1);
   });
+
+  it("releases an active slot when a custom uploader ignores cancellation", async () => {
+    const scheduler = new UploadScheduler({ concurrency: 1, maxQueueSize: 1 });
+    const controller = new AbortController();
+    const hung = scheduler.schedule(new NeverUploader(), image("hung.png"), {
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    await expect(hung).rejects.toMatchObject({ code: "aborted" });
+    await expect(
+      scheduler.schedule(new ImmediateUploader(), image("next.png"), {}),
+    ).resolves.toMatchObject({ fileId: "F_NEXT" });
+  });
 });
 
 class BlockingUploader implements SlackUploader {
@@ -57,6 +71,18 @@ class BlockingUploader implements SlackUploader {
 
   release(): void {
     this.signalReleased();
+  }
+}
+
+class NeverUploader implements SlackUploader {
+  upload(_image: BytesImage, _context?: OperationContext): Promise<{ readonly fileId: string }> {
+    return new Promise<{ readonly fileId: string }>(() => {});
+  }
+}
+
+class ImmediateUploader implements SlackUploader {
+  upload(_image: BytesImage, _context?: OperationContext): Promise<{ readonly fileId: string }> {
+    return Promise.resolve({ fileId: "F_NEXT" });
   }
 }
 
