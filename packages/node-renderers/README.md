@@ -1,7 +1,7 @@
 # slackmark-node
 
-Render Mermaid diagrams and display math to local PNGs, then upload them for native
-Slack `slack_file` image blocks. This package requires Node.js 22.12 or newer.
+Render Mermaid diagrams and display math to local PNGs, upload them, and emit native
+Slack `slack_file` image blocks. Requires Node.js 22.12 or newer.
 
 ## Install
 
@@ -9,95 +9,86 @@ Slack `slack_file` image blocks. This package requires Node.js 22.12 or newer.
 pnpm add slackmark slackmark-node
 ```
 
-Puppeteer downloads a compatible Chrome for Testing during installation.
-
-## Convert agent Markdown
+## Convert
 
 ```ts
+// snippet: compile
 import { FetchSlackUploader } from "slackmark/slack";
-import {
-  createNodeConverter,
-  type OperationControl,
-} from "slackmark-node";
+import { createNodeConverter } from "slackmark-node";
 
-const operation = (timeoutMs: number): OperationControl => ({
-  signal: undefined,
-  deadlineMs: Date.now() + timeoutMs,
+declare const slackBotToken: string;
+declare const agentMarkdown: string;
+declare function postToSlack(blocks: unknown, text: string): Promise<void>;
+declare function securelyStoreOperationalReceipts(receipts: unknown): void;
+
+const converter = createNodeConverter({
+  uploader: new FetchSlackUploader({ token: slackBotToken }),
 });
 
-const converter = createNodeConverter();
-const uploader = new FetchSlackUploader({ token: slackBotToken });
-
 try {
-  const result = await converter.convert(agentMarkdown, {
-    control: operation(30_000),
-    uploader,
-  });
+  const result = await converter.convert(agentMarkdown, { timeoutMs: 30_000 });
   await postToSlack(result.blocks, result.text);
+  securelyStoreOperationalReceipts(result.receipts);
 } finally {
-  await converter.close(operation(5_000));
+  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }
 ```
 
-The high-level converter owns exactly two renderers in order: Mermaid, then KaTeX.
-Provide Slack credentials only through the per-conversion uploader. Create one converter
-per long-lived process, reuse it concurrently, and call `close(control)` during shutdown.
-Call `warmup(control)` to launch Chromium and load both renderer asset sets through the
-same bounded render queue.
+`timeoutMs` is relative to call start. `signal` and `timeoutMs` are optional on
+`convert`, `convertToMessages`, and `warmup`. Per-call uploaders override the optional
+factory uploader.
 
-`OperationControl.deadlineMs` is an absolute Unix timestamp. Caller abort, deadline, and
-shutdown failures are distinct typed exceptions. Content/render/upload failures remain
-node-scoped degradations with the original source falling back to preformatted text.
+`close()` rejects new work immediately. Its default is bounded drain; use
+`close({ behavior: "cancel" })` to request cooperative cancellation. `status()` reports
+the converter state, active/queued work, and retained upload bytes. Async disposal uses a
+finite cancel timeout.
 
-## Advanced composition
-
-Custom renderers use core's explicit composition API and Node subpaths:
+## Preserve built-ins while extending
 
 ```ts
-import { createConverter } from "slackmark";
-import { KatexRenderer, MermaidRenderer } from "slackmark-node/renderers";
-import {
-  LocalKatexAssetLoader,
-  LocalMermaidAssetLoader,
-  PuppeteerBrowserLauncher,
-  PuppeteerRenderRuntime,
-} from "slackmark-node/puppeteer";
+// snippet: compile
+import type { UrlImageRenderer } from "slackmark";
+import { createNodeConverter } from "slackmark-node";
 
-const runtime = new PuppeteerRenderRuntime({
-  launcher: new PuppeteerBrowserLauncher(),
-});
-const converter = createConverter({
-  enableMath: true,
-  renderers: [
-    new MermaidRenderer({
-      runtime,
-      assets: new LocalMermaidAssetLoader(),
-    }),
-    new KatexRenderer({
-      runtime,
-      assets: new LocalKatexAssetLoader(),
-    }),
-    customRenderer,
-  ],
+declare const plantUmlService: {
+  render(source: string, options: { readonly signal?: AbortSignal }): Promise<string>;
+};
+
+const plantUml: UrlImageRenderer = {
+  id: "plantuml",
+  output: "url",
+  canRender: ({ lang }) => lang === "plantuml",
+  render: async ({ source, altText }, context) => {
+    const imageUrl = await plantUmlService.render(source, {
+      signal: context.signal,
+    });
+    return { kind: "url", imageUrl, altText };
+  },
+};
+
+const converter = createNodeConverter({
+  additionalRenderers: [plantUml],
+  upload: { concurrency: 2, maxQueueSize: 16 },
 });
 ```
 
-Pass the same `OperationControl` to core conversion and `runtime.close(control)`.
+Additional renderers run after local Mermaid and KaTeX. Native Slack Mermaid charts run
+before every image renderer. Duplicate IDs are rejected. Use universal
+`slackmark.createConverter()` only when replacing the complete renderer list.
 
-## Security and operations
+## Receipts and errors
 
-- Mermaid runs with strict security and deterministic IDs.
-- KaTeX runs with `trust: false` and bounded macro expansion.
-- Each render gets an isolated browser context with browser egress denied.
-- Source size, edges, dimensions, PNG structure, output bytes, concurrency, and queue
-  depth are bounded.
-- `files:write` is required for Slack upload. Optional `files.info` polling also requires
-  `files:read`.
+`degradations` describe content fallback or substitution. `receipts` separately preserve
+external upload effects, including failed attempts later hidden by renderer recovery.
+Receipts can contain sensitive Slack file IDs; handle them as operational data.
 
-Missing Chromium or renderer assets surface from `warmup(control)` or become structured
-rendering degradations during conversion. A full queue degrades the affected node and is
-retryable. Cleanup failures reject `close()` as `NodeRenderError` with
-`code: "cleanup_failed"`; do not treat them as caller aborts or deadlines.
+Caller abort, deadline, and shutdown are distinct typed errors. Cleanup or shutdown
+timeouts include the known receipts and a `status()` snapshot. A timeout rejects the
+caller promptly but cannot kill an arbitrary renderer or uploader promise; queue slots and
+retained bytes remain accounted until that underlying promise settles.
+
+Advanced renderers and Puppeteer seams live at `slackmark-node/renderers` and
+`slackmark-node/puppeteer`.
 
 ## License
 
