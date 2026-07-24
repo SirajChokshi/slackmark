@@ -1,4 +1,3 @@
-import { launch as launchPuppeteer } from "puppeteer";
 import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 import type { OperationContext } from "slackmark";
 
@@ -454,6 +453,7 @@ export class PuppeteerBrowserLauncher implements BrowserLauncher {
   ): Promise<BrowserHandle> {
     const timeout = Math.max(1, operation.deadline - Date.now());
     try {
+      const { launch: launchPuppeteer } = await import("puppeteer");
       const browser = await raceWithSignal(
         launchPuppeteer({ ...options, timeout: Math.min(options.timeout ?? timeout, timeout) }),
         operation.signal,
