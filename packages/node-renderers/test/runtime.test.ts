@@ -112,6 +112,38 @@ describe("PuppeteerRenderRuntime", () => {
         }),
     ).toThrow("maxQueueSize must be a non-negative integer");
   });
+
+  it("releases a slot when a custom launcher never settles", async () => {
+    const runtime = new PuppeteerRenderRuntime({
+      launcher: new NeverLauncher(),
+      launchTimeoutMs: 5,
+      perRenderTimeoutMs: 20,
+      cleanupTimeoutMs: 5,
+    });
+
+    await expect(runtime.run(async () => "unreachable")).rejects.toMatchObject({
+      code: NodeRenderErrorCode.Timeout,
+      retryable: true,
+    });
+    await expect(settlesWithin(runtime.close(), 100)).resolves.toBeUndefined();
+  });
+
+  it("forces browser cleanup when close never settles", async () => {
+    const browser = new NeverClosingBrowser();
+    const runtime = new PuppeteerRenderRuntime({
+      launcher: new StaticBrowserLauncher(browser),
+      cleanupTimeoutMs: 5,
+    });
+    await expect(runtime.run(async () => "unused")).rejects.toMatchObject({
+      code: NodeRenderErrorCode.RenderFailed,
+    });
+
+    await expect(settlesWithin(runtime.close(), 100)).rejects.toMatchObject({
+      code: NodeRenderErrorCode.CleanupFailed,
+      stage: "context_cleanup",
+    });
+    expect(browser.forceCloseCalls).toBe(1);
+  });
 });
 
 class RejectingLauncher implements BrowserLauncher {
@@ -142,6 +174,12 @@ class SlowFailingLauncher implements BrowserLauncher {
         reject(new Error("late launch failure"));
       }, this.delayMs);
     });
+  }
+}
+
+class NeverLauncher implements BrowserLauncher {
+  launch(_options: LaunchOptions, _operation: PuppeteerOperationContext): Promise<BrowserHandle> {
+    return new Promise<BrowserHandle>(() => {});
   }
 }
 
@@ -181,6 +219,31 @@ class CloseFailingBrowser implements BrowserHandle {
   on(_event: "disconnected", _handler: () => void): void {}
 }
 
+class NeverClosingBrowser implements BrowserHandle {
+  readonly connected: boolean;
+  forceCloseCalls: number;
+
+  constructor() {
+    this.connected = true;
+    this.forceCloseCalls = 0;
+  }
+
+  createBrowserContext(_options?: BrowserContextOptions): Promise<BrowserContext> {
+    return Promise.reject(new Error("context creation failed"));
+  }
+
+  close(): Promise<void> {
+    return new Promise<void>(() => {});
+  }
+
+  forceClose(): Promise<void> {
+    this.forceCloseCalls += 1;
+    return Promise.resolve();
+  }
+
+  on(_event: "disconnected", _handler: () => void): void {}
+}
+
 function wait(milliseconds: number): Promise<void> {
   return new Promise<void>((resolve) => {
     setTimeout(resolve, milliseconds);
@@ -194,4 +257,15 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("Expected promise to reject");
+}
+
+function settlesWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_resolve, reject) => {
+      setTimeout(() => {
+        reject(new Error("Promise did not settle"));
+      }, timeoutMs);
+    }),
+  ]);
 }

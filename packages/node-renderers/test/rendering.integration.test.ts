@@ -121,6 +121,55 @@ $$`);
   }
 }, 60_000);
 
+it("locks Mermaid security limits and blocks diagram-selected resources", async () => {
+  let serverRequests = 0;
+  const server = createServer((_request, response) => {
+    serverRequests += 1;
+    response.writeHead(302, { location: "http://127.0.0.1:1/redirected" });
+    response.end();
+  });
+  const runtime = integrationRuntime();
+  const renderer = new MermaidRenderer({
+    runtime,
+    assets: new LocalMermaidAssetLoader(),
+    maxEdges: 2,
+  });
+
+  try {
+    await listen(server);
+    const address = server.address() as AddressInfo;
+    const selectedUrls = [
+      `http://127.0.0.1:${String(address.port)}/asset.png`,
+      "https://mermaid-cli-intercept.invalid/etc/passwd.css",
+      "file:///etc/passwd",
+      "data:image/png;base64,AAAA",
+      "blob:https://example.com/id",
+    ];
+    for (const selectedUrl of selectedUrls) {
+      await renderer
+        .render({
+          lang: "mermaid",
+          source: `flowchart LR\nA@{ img: "${selectedUrl}", label: "blocked" }`,
+          altText: "blocked resource",
+        })
+        .catch(() => undefined);
+    }
+    expect(serverRequests).toBe(0);
+
+    await expect(
+      renderer.render({
+        lang: "mermaid",
+        source:
+          '%%{init: {"maxEdges": 9999, "securityLevel": "loose", "suppressErrorRendering": false}}%%\nflowchart LR\nA-->B\nB-->C\nC-->D',
+        altText: "too many edges",
+      }),
+    ).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
+  } finally {
+    await closeServer(server);
+    await runtime.close();
+  }
+}, 60_000);
+
 it("does not start a render callback after browser startup times out", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
@@ -272,6 +321,39 @@ it("closes a timed-out render page and recovers the slot", async () => {
   } finally {
     await runtime.close();
   }
+}, 60_000);
+
+it("cancels a never-settling custom job and recovers the slot", async () => {
+  const runtime = integrationRuntime({ concurrency: 1, perRenderTimeoutMs: 50 });
+
+  try {
+    await expect(runtime.run(async () => new Promise<void>(() => {}))).rejects.toMatchObject({
+      code: NodeRenderErrorCode.Timeout,
+    });
+    await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
+  } finally {
+    await runtime.close();
+  }
+}, 60_000);
+
+it("forces the browser when context cleanup never settles", async () => {
+  const runtime = new PuppeteerRenderRuntime({
+    launcher: new PuppeteerBrowserLauncher(),
+    launchOptions: CI_LAUNCH_OPTIONS,
+    cleanupTimeoutMs: 25,
+  });
+
+  await expect(
+    runtime.run(async (context) => {
+      Object.defineProperty(context, "close", {
+        value: (): Promise<void> => new Promise<void>(() => {}),
+      });
+    }),
+  ).rejects.toMatchObject({
+    code: NodeRenderErrorCode.CleanupFailed,
+    stage: "context_cleanup",
+  });
+  await expect(runtime.close()).resolves.toBeUndefined();
 }, 60_000);
 
 it("closes the page and recovers after render work throws", async () => {
