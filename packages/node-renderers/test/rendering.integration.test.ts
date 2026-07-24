@@ -14,9 +14,9 @@ import {
   NodeRenderErrorCode,
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
-  type BrowserHandle,
   type BrowserLauncher,
 } from "../src/index.js";
+import type { BrowserHandle } from "../src/puppeteer-render-runtime.js";
 import type { LaunchOptions, Page } from "puppeteer";
 
 const CI_LAUNCH_OPTIONS = {
@@ -128,6 +128,32 @@ it("does not start a render callback after browser startup times out", async () 
     await runtime.close();
   }
   expect(callbackRan).toBe(false);
+}, 60_000);
+
+it("bounds KaTeX parsing inside the runtime without exposing source", async () => {
+  const runtime = integrationRuntime();
+  const secretSource = "\\notacommand{TOP_SECRET_SOURCE}";
+  const renderer = new KatexRenderer({
+    runtime,
+    assets: new LocalKatexAssetLoader(),
+  });
+
+  try {
+    const error = await captureError(
+      renderer.render({
+        lang: "math",
+        source: secretSource,
+        altText: "invalid math",
+      }),
+    );
+    expect(error).toMatchObject({
+      code: NodeRenderErrorCode.RenderFailed,
+      message: "KaTeX rejected render source",
+    });
+    expect(String(error)).not.toContain(secretSource);
+  } finally {
+    await runtime.close();
+  }
 }, 60_000);
 
 it("drains active work, rejects queued work, and closes its context", async () => {
@@ -299,6 +325,15 @@ async function waitUntil(condition: () => boolean): Promise<void> {
     await wait(10);
   }
   throw new Error("Timed out waiting for condition");
+}
+
+async function captureError(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected promise to reject");
 }
 
 function listen(server: ReturnType<typeof createServer>): Promise<void> {

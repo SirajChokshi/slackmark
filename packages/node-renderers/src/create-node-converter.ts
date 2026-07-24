@@ -4,10 +4,9 @@ import {
   type ConversionMessagesResult,
   type ConversionResult,
   type ConvertOptions,
-  type CreateConverterOptions,
   type SlackMarkConverter,
 } from "slackmark";
-import { FetchSlackUploader, type FetchSlackUploaderOptions } from "slackmark/slack";
+import { FetchSlackUploader } from "slackmark/slack";
 import type { LaunchOptions } from "puppeteer";
 
 import { KatexRenderer } from "./katex-renderer.js";
@@ -24,7 +23,7 @@ import {
 import type { NetworkPolicy as NetworkPolicyName } from "./puppeteer-render-runtime.js";
 import type { RenderRuntime } from "./puppeteer-render-runtime.js";
 
-type NodeConverterDefaults = Omit<CreateConverterOptions, "renderers" | "uploader">;
+type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader">;
 type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader">;
 
 export interface NodeRenderingOptions {
@@ -39,7 +38,7 @@ export interface NodeRenderingOptions {
 
 export interface CreateNodeConverterOptions {
   readonly slackToken: string;
-  readonly upload?: Omit<FetchSlackUploaderOptions, "token"> | undefined;
+  readonly channelId?: string | undefined;
   readonly render?: NodeRenderingOptions | undefined;
   readonly convert?: NodeConverterDefaults | undefined;
 }
@@ -135,6 +134,7 @@ export class ManagedNodeConverter implements NodeConverter {
  */
 export function createNodeConverter(options: CreateNodeConverterOptions): NodeConverter {
   try {
+    validateNodeOptions(options);
     const launcher = new PuppeteerBrowserLauncher();
     const runtime = new PuppeteerRenderRuntime({
       launcher,
@@ -157,7 +157,7 @@ export function createNodeConverter(options: CreateNodeConverterOptions): NodeCo
       }),
     ];
     const uploader = new FetchSlackUploader({
-      ...options.upload,
+      ...(options.channelId === undefined ? {} : { channelId: options.channelId }),
       token: options.slackToken,
     });
     const converter = createConverter({
@@ -175,5 +175,14 @@ export function createNodeConverter(options: CreateNodeConverterOptions): NodeCo
     throw new ConfigurationError(`Invalid slackmark-node configuration${detail}`, {
       cause: error,
     });
+  }
+}
+
+function validateNodeOptions(options: CreateNodeConverterOptions): void {
+  if (options.slackToken.trim().length === 0) {
+    throw new TypeError("slackToken must not be empty");
+  }
+  if (options.channelId !== undefined && options.channelId.trim().length === 0) {
+    throw new TypeError("channelId must not be empty");
   }
 }

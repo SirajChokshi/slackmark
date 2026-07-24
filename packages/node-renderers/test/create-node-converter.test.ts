@@ -52,8 +52,24 @@ describe("createNodeConverter", () => {
     expect(error).toBeInstanceOf(ConfigurationError);
     expect(error).toMatchObject({
       name: "ConfigurationError",
-      message: "Invalid slackmark-node configuration: token must not be empty",
+      message: "Invalid slackmark-node configuration: slackToken must not be empty",
     });
+  });
+
+  it("rejects an empty channel ID without exposing the token", () => {
+    const secretToken = "xoxb-TOP_SECRET_TOKEN";
+    const error = captureThrownError(() =>
+      createNodeConverter({
+        slackToken: secretToken,
+        channelId: " ",
+      }),
+    );
+
+    expect(error).toMatchObject({
+      name: "ConfigurationError",
+      message: "Invalid slackmark-node configuration: channelId must not be empty",
+    });
+    expect(String(error)).not.toContain(secretToken);
   });
 
   it("wraps invalid renderer limits as typed configuration errors", () => {

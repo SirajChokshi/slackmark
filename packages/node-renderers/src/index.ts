@@ -20,9 +20,4 @@ export {
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
 } from "./puppeteer-render-runtime.js";
-export type {
-  BrowserHandle,
-  BrowserLauncher,
-  PuppeteerRenderRuntimeOptions,
-  RenderRuntime,
-} from "./puppeteer-render-runtime.js";
+export type { BrowserLauncher, RenderRuntime } from "./puppeteer-render-runtime.js";

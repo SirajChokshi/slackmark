@@ -6,7 +6,7 @@ import type { RenderRequest } from "slackmark";
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
 import type { KatexAssetLoader } from "../src/katex-assets.js";
-import { KatexRenderer } from "../src/katex-renderer.js";
+import { KatexRenderer, renderKatexMarkup } from "../src/katex-renderer.js";
 import { LocalKatexAssetLoader } from "../src/katex-assets.js";
 import { MermaidCliRenderer } from "../src/mermaid-cli-renderer.js";
 import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
@@ -81,14 +81,8 @@ describe("KatexRenderer", () => {
   });
 
   it("sanitizes KaTeX parse errors before starting Chromium", async () => {
-    const runtime = new RejectingRuntime();
-    const renderer = new KatexRenderer({
-      runtime,
-      assets: new FakeKatexAssets(),
-    });
-
     const secretSource = "\\notacommand{TOP_SECRET_SOURCE}";
-    const error = await captureError(renderer.render(request("math", secretSource)));
+    const error = captureThrownError(() => renderKatexMarkup(secretSource, 1_000, 50));
 
     expect(error).toMatchObject({
       name: "NodeRenderError",
@@ -100,7 +94,6 @@ describe("KatexRenderer", () => {
       expect(error.cause).toBeUndefined();
     }
     expect(String(error)).not.toContain(secretSource);
-    expect(runtime.calls).toBe(0);
   });
 
   it("rejects oversized source before KaTeX or Chromium work", async () => {
@@ -224,4 +217,13 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("Expected promise to reject");
+}
+
+function captureThrownError(operation: () => unknown): unknown {
+  try {
+    operation();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected operation to throw");
 }

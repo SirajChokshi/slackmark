@@ -108,25 +108,10 @@ export class KatexRenderer implements ImageRenderer {
     }
     assertSourceLimit(request.source, this.maxSourceChars);
 
-    let markup: string;
-    try {
-      markup = renderToString(request.source, {
-        displayMode: true,
-        globalGroup: false,
-        maxExpand: this.maxExpand,
-        maxSize: this.maxSize,
-        output: "html",
-        strict: "ignore",
-        throwOnError: true,
-        trust: false,
-      });
-    } catch (error) {
-      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "KaTeX rejected render source");
-    }
-
     let data: Uint8Array;
     try {
       data = await this.runtime.run(async (context) => {
+        const markup = renderKatexMarkup(request.source, this.maxExpand, this.maxSize);
         const css = await this.assets.loadCss();
         const page = await context.newPage();
         await page.setViewport({
@@ -184,8 +169,12 @@ export class KatexRenderer implements ImageRenderer {
         });
       });
     } catch (error) {
-      if (error instanceof NodeRenderError && error.code !== NodeRenderErrorCode.RenderFailed) {
-        throw error;
+      if (error instanceof NodeRenderError) {
+        const sanitizedRenderFailure =
+          error.code === NodeRenderErrorCode.RenderFailed && error.cause === undefined;
+        if (error.code !== NodeRenderErrorCode.RenderFailed || sanitizedRenderFailure) {
+          throw error;
+        }
       }
       throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "KaTeX browser rendering failed");
     }
@@ -198,6 +187,23 @@ export class KatexRenderer implements ImageRenderer {
       filename: deterministicPngFilename("math", request.source, this.optionsFingerprint),
       altText: request.altText,
     };
+  }
+}
+
+export function renderKatexMarkup(source: string, maxExpand: number, maxSize: number): string {
+  try {
+    return renderToString(source, {
+      displayMode: true,
+      globalGroup: false,
+      maxExpand,
+      maxSize,
+      output: "html",
+      strict: "ignore",
+      throwOnError: true,
+      trust: false,
+    });
+  } catch {
+    throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "KaTeX rejected render source");
   }
 }
 
