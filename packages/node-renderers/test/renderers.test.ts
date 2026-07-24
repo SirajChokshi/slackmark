@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BrowserContext } from "puppeteer";
 
-import type { RenderRequest } from "slackmark";
+import { ConfigurationError, type RenderRequest } from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
@@ -63,6 +63,26 @@ describe("MermaidCliRenderer", () => {
     }
     expect(String(error)).not.toContain(secretSource);
   });
+
+  it("surfaces Chromium launch failures as actionable configuration errors", async () => {
+    const browserError = new NodeRenderError(
+      NodeRenderErrorCode.BrowserFailed,
+      "Chromium launch failed",
+      new Error("spawn ENOENT"),
+    );
+    const renderer = new MermaidCliRenderer({
+      runtime: new RejectingRuntime(browserError),
+    });
+
+    const error = await captureError(renderer.render(request("mermaid", "flowchart LR")));
+
+    expect(error).toBeInstanceOf(ConfigurationError);
+    expect(error).toMatchObject({
+      message:
+        "Unable to launch Chromium for Mermaid rendering; install Puppeteer's browser or set render.launchOptions.executablePath.",
+      cause: browserError,
+    });
+  });
 });
 
 describe("KatexRenderer", () => {
@@ -108,6 +128,27 @@ describe("KatexRenderer", () => {
       code: NodeRenderErrorCode.SourceLimit,
     });
     expect(runtime.calls).toBe(0);
+  });
+
+  it("surfaces Chromium launch failures for math as configuration errors", async () => {
+    const browserError = new NodeRenderError(
+      NodeRenderErrorCode.BrowserFailed,
+      "Chromium launch failed",
+      new Error("spawn ENOENT"),
+    );
+    const renderer = new KatexRenderer({
+      runtime: new RejectingRuntime(browserError),
+      assets: new FakeKatexAssets(),
+    });
+
+    const error = await captureError(renderer.render(request("math", "x^2")));
+
+    expect(error).toBeInstanceOf(ConfigurationError);
+    expect(error).toMatchObject({
+      message:
+        "Unable to launch Chromium for math rendering; install Puppeteer's browser or set render.launchOptions.executablePath.",
+      cause: browserError,
+    });
   });
 });
 

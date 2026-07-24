@@ -5,16 +5,24 @@ import { fileURLToPath } from "node:url";
 
 import { expect, it } from "vitest";
 
-import { createConverter, type BytesImage, type SlackUploader, validateBlocks } from "slackmark";
+import {
+  ConfigurationError,
+  createConverter,
+  type BytesImage,
+  type SlackUploader,
+  validateBlocks,
+} from "slackmark";
 
 import {
   KatexRenderer,
   LocalKatexAssetLoader,
   MermaidCliRenderer,
+  NodeRenderError,
   NodeRenderErrorCode,
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
   type BrowserLauncher,
+  type KatexAssetLoader,
 } from "../src/index.js";
 import type { BrowserHandle } from "../src/puppeteer-render-runtime.js";
 import type { LaunchOptions, Page } from "puppeteer";
@@ -156,6 +164,37 @@ it("bounds KaTeX parsing inside the runtime without exposing source", async () =
   }
 }, 60_000);
 
+it("surfaces missing KaTeX assets as configuration errors", async () => {
+  const runtime = integrationRuntime();
+  const assetError = new NodeRenderError(
+    NodeRenderErrorCode.AssetLoadFailed,
+    "Unable to load local KaTeX assets",
+    new Error("font file missing"),
+  );
+  const renderer = new KatexRenderer({
+    runtime,
+    assets: new FailingKatexAssets(assetError),
+  });
+
+  try {
+    const error = await captureError(
+      renderer.render({
+        lang: "math",
+        source: "x^2",
+        altText: "math",
+      }),
+    );
+    expect(error).toBeInstanceOf(ConfigurationError);
+    expect(error).toMatchObject({
+      message:
+        "Unable to load KaTeX CSS and fonts; reinstall katex or provide a working KatexAssetLoader.",
+      cause: assetError,
+    });
+  } finally {
+    await runtime.close();
+  }
+}, 60_000);
+
 it("drains active work, rejects queued work, and closes its context", async () => {
   const runtime = integrationRuntime({ concurrency: 1 });
   const activeStarted = deferred();
@@ -281,6 +320,18 @@ class RecordingUploader implements SlackUploader {
   upload(image: BytesImage): Promise<{ readonly fileId: string }> {
     this.uploads.push(image);
     return Promise.resolve({ fileId: `F_RENDER_${String(this.uploads.length)}` });
+  }
+}
+
+class FailingKatexAssets implements KatexAssetLoader {
+  readonly error: NodeRenderError;
+
+  constructor(error: NodeRenderError) {
+    this.error = error;
+  }
+
+  loadCss(): Promise<string> {
+    return Promise.reject(this.error);
   }
 }
 

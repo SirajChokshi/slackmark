@@ -1,5 +1,10 @@
 import { renderToString } from "katex";
-import type { BytesImage, ImageRenderer, RenderRequest } from "slackmark";
+import {
+  ConfigurationError,
+  type BytesImage,
+  type ImageRenderer,
+  type RenderRequest,
+} from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
@@ -170,6 +175,18 @@ export class KatexRenderer implements ImageRenderer {
       });
     } catch (error) {
       if (error instanceof NodeRenderError) {
+        if (error.code === NodeRenderErrorCode.BrowserFailed) {
+          throw new ConfigurationError(
+            "Unable to launch Chromium for math rendering; install Puppeteer's browser or set render.launchOptions.executablePath.",
+            { cause: error },
+          );
+        }
+        if (error.code === NodeRenderErrorCode.AssetLoadFailed) {
+          throw new ConfigurationError(
+            "Unable to load KaTeX CSS and fonts; reinstall katex or provide a working KatexAssetLoader.",
+            { cause: error },
+          );
+        }
         const sanitizedRenderFailure =
           error.code === NodeRenderErrorCode.RenderFailed && error.cause === undefined;
         if (error.code !== NodeRenderErrorCode.RenderFailed || sanitizedRenderFailure) {
