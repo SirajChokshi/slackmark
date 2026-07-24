@@ -159,7 +159,7 @@ it("bounds KaTeX parsing inside the runtime without exposing source", async () =
     );
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.RenderFailed,
-      message: "KaTeX rejected render source",
+      message: "KaTeX rendering failed",
     });
     expect(String(error)).not.toContain(secretSource);
   } finally {
@@ -189,8 +189,7 @@ it("surfaces missing KaTeX assets as configuration errors", async () => {
     );
     expect(error).toBeInstanceOf(ConfigurationError);
     expect(error).toMatchObject({
-      message:
-        "Unable to load KaTeX CSS and fonts; reinstall katex or provide a working KatexAssetLoader.",
+      message: "KaTeX browser assets are unavailable",
       cause: assetError,
     });
   } finally {
