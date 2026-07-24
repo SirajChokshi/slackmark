@@ -42,6 +42,7 @@ function layerOf(file) {
   if (
     rel === "constants.ts" ||
     rel === "errors.ts" ||
+    rel === "receipts.ts" ||
     rel === "assert-never.ts" ||
     rel === "utf16.ts" ||
     rel === "web-globals.d.ts"

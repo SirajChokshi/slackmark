@@ -1,4 +1,4 @@
-import type { UploadReceipt } from "./types.js";
+import type { UploadReceipt } from "./receipts.js";
 
 /**
  * Programmer/configuration error thrown only from the composition root.

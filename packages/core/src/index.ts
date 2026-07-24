@@ -59,7 +59,8 @@ export {
   attachReceipts,
 } from "./errors.js";
 export type { OperationErrorOptions } from "./errors.js";
-export { ImageRendererOutput, RetrySafety, UploadPhase, UploadProcessing } from "./types.js";
+export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";
+export { ImageRendererOutput } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
 export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
 

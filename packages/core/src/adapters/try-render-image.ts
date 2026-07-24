@@ -1,5 +1,6 @@
 import type { ImageBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { throwIfOperationEnded } from "../budget/operation-scope.js";
 import {
   IMAGE_URL_MAX_CHARS,
   RENDERED_IMAGE_FILENAME_MAX_CHARS,
@@ -7,7 +8,6 @@ import {
   SLACK_FILE_ID_MAX_CHARS,
 } from "../constants.js";
 import { ConfigurationError, OperationError, attachReceipts } from "../errors.js";
-import { throwIfOperationEnded } from "../converter/operation-scope.js";
 import { SlackUploadError } from "../slack/slack-upload-error.js";
 import {
   RetrySafety,

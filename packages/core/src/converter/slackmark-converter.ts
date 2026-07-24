@@ -6,6 +6,7 @@ import { ConversionContext, type ResolvedConfig } from "../budget/conversion-con
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import { RecordingReceiptCollector } from "../budget/recording-receipt-collector.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
+import { createOperationScope, throwIfOperationEnded } from "../budget/operation-scope.js";
 import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
@@ -27,7 +28,6 @@ import type {
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
 import { readOperationOptions, resolveConfig } from "./resolve-config.js";
-import { createOperationScope, throwIfOperationEnded } from "./operation-scope.js";
 
 export interface SlackMarkConverterDeps {
   readonly parser: MarkdownParser;
