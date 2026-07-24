@@ -88,8 +88,10 @@ export type RenderedImage = UrlImage | BytesImage;
  * Renderers are consulted in configuration order. {@link canRender} should be
  * a cheap, synchronous capability check; conversion calls {@link render} only
  * after it returns true. Return `null` to decline a request after inspection.
- * Capability, rendering, and upload failures are recorded as node-scoped
- * degradations before conversion tries the next renderer or text fallback.
+ * Attempt failures are buffered while conversion tries later renderers. A
+ * later success emits no failure degradation; only an all-failed chain records
+ * the buffered failures before text fallback. URL output must be an absolute
+ * `http:` or `https:` URL within Slack's image URL limit.
  */
 export interface ImageRenderer {
   /** Whether this renderer accepts the normalized language and request. */
