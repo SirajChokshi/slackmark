@@ -80,6 +80,56 @@ describe("FetchSlackUploader", () => {
     expect(time.sleeps).toEqual([25]);
   });
 
+  it("completes privately without files.info polling by default", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true, files: [{ id: "F123" }] }),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      fetch: (input, init) => fake.request(input, init),
+    });
+
+    await expect(uploader.upload(bytesImage())).resolves.toMatchObject({
+      fileId: "F123",
+      outcome: {
+        completed: true,
+        shared: false,
+        retryMayDuplicate: false,
+      },
+    });
+    expect(fake.calls.map((call) => call.input)).toEqual([
+      GET_UPLOAD_URL,
+      UPLOAD_URL,
+      COMPLETE_UPLOAD_URL,
+    ]);
+    expect(parseForm(fake.calls[2]?.init.body)["channel_id"]).toBeUndefined();
+  });
+
+  it("aborts a hung Slack stage at its request deadline", async () => {
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      requestTimeoutMs: 5,
+      fetch: (_input, init) =>
+        new Promise<SlackFetchResponse>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        }),
+    });
+
+    await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
+      stage: SlackUploadStage.GetUploadUrl,
+      code: "request_timeout",
+      retryable: true,
+      outcome: {
+        allocated: false,
+        retryMayDuplicate: false,
+      },
+    });
+  });
+
   it("throws a typed get-upload-url error when Slack rejects allocation", async () => {
     const fake = new FakeSlackFetch([slackResponse({ ok: false, error: "invalid_auth" })]);
     const uploader = uploaderWith(fake);
@@ -89,6 +139,11 @@ describe("FetchSlackUploader", () => {
       stage: SlackUploadStage.GetUploadUrl,
       status: 200,
       code: "invalid_auth",
+      retryable: false,
+      outcome: {
+        allocated: false,
+        retryMayDuplicate: false,
+      },
     });
     expect(fake.calls).toHaveLength(1);
   });
@@ -101,6 +156,13 @@ describe("FetchSlackUploader", () => {
       stage: SlackUploadStage.UploadBytes,
       status: 503,
       code: "http_503",
+      retryable: true,
+      outcome: {
+        fileId: "F123",
+        allocated: true,
+        bytesAccepted: false,
+        retryMayDuplicate: true,
+      },
     });
     expect(fake.calls).toHaveLength(2);
   });
@@ -116,6 +178,14 @@ describe("FetchSlackUploader", () => {
     await expect(uploader.upload(bytesImage())).rejects.toMatchObject({
       stage: SlackUploadStage.CompleteUpload,
       code: "channel_not_found",
+      retryable: false,
+      outcome: {
+        fileId: "F123",
+        allocated: true,
+        bytesAccepted: true,
+        completed: false,
+        retryMayDuplicate: true,
+      },
     });
     expect(fake.calls).toHaveLength(3);
   });

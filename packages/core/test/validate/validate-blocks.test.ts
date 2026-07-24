@@ -93,6 +93,34 @@ describe("validateBlocks — rich text link URL schemes", () => {
   });
 });
 
+describe("validateBlocks — Slack file image boundaries", () => {
+  it("rejects empty file IDs and non-http file URLs", () => {
+    expect(() =>
+      validateBlocks([{ type: "image", alt_text: "x", slack_file: { id: "" } }]),
+    ).toThrow(/slack_file\.id empty/u);
+    expect(() =>
+      validateBlocks([
+        { type: "image", alt_text: "x", slack_file: { url: "ftp://example.com/x.png" } },
+      ]),
+    ).toThrow(/slack_file\.url invalid/u);
+  });
+
+  it("accepts non-empty IDs and absolute HTTPS file URLs", () => {
+    expect(() =>
+      validateBlocks([{ type: "image", alt_text: "x", slack_file: { id: "F123" } }]),
+    ).not.toThrow();
+    expect(() =>
+      validateBlocks([
+        {
+          type: "image",
+          alt_text: "x",
+          slack_file: { url: "https://files.example.com/x.png" },
+        },
+      ]),
+    ).not.toThrow();
+  });
+});
+
 describe("validateBlocks — empty elements arrays", () => {
   it("rejects empty rich_text.elements", () => {
     const empty: RichTextBlock = { type: "rich_text", elements: [] };

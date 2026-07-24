@@ -73,6 +73,24 @@ describe("renderer routing", () => {
     expect(requireUrlImage(result.blocks).image_url).toContain("mermaid.ink/img/pako:");
   });
 
+  it("clones renderer defaults so caller mutation cannot change routing", async () => {
+    const renderer = new FakeImageRenderer({
+      lang: "dot",
+      result: {
+        kind: "url",
+        imageUrl: "https://cdn.example.com/stable.png",
+        altText: "stable",
+      },
+    });
+    const renderers = [renderer];
+    const converter = createConverter({ renderers });
+    renderers.length = 0;
+
+    const result = await converter.convert("```dot\ndigraph { a -> b }\n```");
+
+    expect(requireUrlImage(result.blocks).image_url).toBe("https://cdn.example.com/stable.png");
+  });
+
   it("tries matching renderers in order until one succeeds", async () => {
     const declining = new FakeImageRenderer({ lang: "dot", result: null });
     const succeeding = new FakeImageRenderer({
@@ -164,6 +182,22 @@ describe("renderer routing", () => {
     expect(result.text).toContain("const answer = 42;");
     expect(result.degradations).toHaveLength(0);
   });
+
+  it("rejects an aborted conversion without exposing the abort reason", async () => {
+    const controller = new AbortController();
+    controller.abort("TOP_SECRET_ABORT_REASON");
+
+    const error = await captureError(convert("# aborted", { signal: controller.signal }));
+
+    expect(error).toMatchObject({
+      name: "OperationAbortedError",
+      code: "operation_aborted",
+      stage: "conversion",
+      retryable: true,
+      message: "Operation aborted",
+    });
+    expect(String(error)).not.toContain("TOP_SECRET_ABORT_REASON");
+  });
 });
 
 function requireUrlImage(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): Extract<
@@ -178,4 +212,13 @@ function requireUrlImage(blocks: Awaited<ReturnType<typeof convert>>["blocks"]):
     throw new Error("Expected URL image block");
   }
   return image;
+}
+
+async function captureError(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected promise to reject");
 }

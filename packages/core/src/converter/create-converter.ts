@@ -70,7 +70,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     capabilityOverrides: options.capabilityOverrides,
     overflow: options.overflow ?? OverflowMode.Degrade,
     strategy: options.strategy,
-    renderers: options.renderers ?? [],
+    renderers: Object.freeze([...(options.renderers ?? [])]),
     uploader: options.uploader,
     enableMath: options.enableMath,
     enableFrontmatter: options.enableFrontmatter,

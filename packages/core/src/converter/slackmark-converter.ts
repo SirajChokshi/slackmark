@@ -168,8 +168,11 @@ export class SlackMarkConverter {
         nodeType: "document",
         from: "convert",
         to: "section",
-        reason: err instanceof Error ? err.message : "Unknown conversion error",
+        reason: "Conversion failed; emitted plain-text fallback",
         path: "root",
+        code: "document_conversion_failed",
+        stage: "conversion",
+        retryable: false,
       });
       const text = safeNotificationText(this.plainText, markdown, degradations);
       return {

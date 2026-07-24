@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { IMAGE_URL_MAX_CHARS } from "../../src/constants.js";
 import { ConfigurationError } from "../../src/errors.js";
 import { convert } from "../../src/index.js";
+import { SlackUploadError, SlackUploadStage } from "../../src/slack.js";
 import type { ConversionResult } from "../../src/types.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
@@ -207,6 +208,54 @@ describe("renderer failure truthfulness", () => {
         uploader: new FakeUploader("F_UNUSED", uploaderError),
       }),
     ).rejects.toBe(uploaderError);
+  });
+
+  it("classifies permanent and transient Slack upload failures", async () => {
+    const permanent = new SlackUploadError("private details", {
+      stage: SlackUploadStage.GetUploadUrl,
+      code: "invalid_auth",
+    });
+    await expect(
+      convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [new FakeImageRenderer({ lang: "dot", result: bytesResult() })],
+        uploader: new FakeUploader("F_UNUSED", permanent),
+      }),
+    ).rejects.toMatchObject({
+      name: "ConfigurationError",
+      code: "slack_invalid_auth",
+      stage: SlackUploadStage.GetUploadUrl,
+    });
+
+    const transient = new SlackUploadError("private transport details", {
+      stage: SlackUploadStage.UploadBytes,
+      status: 503,
+      code: "http_503",
+      outcome: {
+        fileId: "F123",
+        allocated: true,
+        bytesAccepted: false,
+        completed: false,
+        shared: false,
+        retryMayDuplicate: true,
+      },
+    });
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [new FakeImageRenderer({ lang: "dot", result: bytesResult() })],
+      uploader: new FakeUploader("F_UNUSED", transient),
+    });
+    const uploadFailure = result.degradations.find((item) => item.code === "http_503");
+
+    expect(uploadFailure).toMatchObject({
+      reason: "Slack upload failed",
+      stage: SlackUploadStage.UploadBytes,
+      retryable: true,
+      rendererId: "fake",
+      uploadOutcome: {
+        fileId: "F123",
+        retryMayDuplicate: true,
+      },
+    });
+    expect(JSON.stringify(result.degradations)).not.toContain("private transport details");
   });
 });
 
