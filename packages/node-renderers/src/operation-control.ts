@@ -53,6 +53,10 @@ export class OperationScope {
     this.controller.abort(new OperationShutdownError(stage));
   }
 
+  abort(reason: unknown): void {
+    this.controller.abort(reason);
+  }
+
   race<T>(promise: Promise<T>): Promise<T> {
     return raceWithContext(promise, this.context);
   }

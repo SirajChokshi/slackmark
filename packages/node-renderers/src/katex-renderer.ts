@@ -234,7 +234,7 @@ function validateOptions(renderer: {
   readonly maxSourceChars: number;
   readonly imageLimits: ImageLimits;
 }): void {
-  if (renderer.backgroundColor.length === 0) {
+  if (typeof renderer.backgroundColor !== "string" || renderer.backgroundColor.length === 0) {
     throw new RangeError("backgroundColor must not be empty");
   }
   validatePositiveFinite(renderer.deviceScaleFactor, "deviceScaleFactor");

@@ -84,7 +84,7 @@ describe("MermaidRenderer", () => {
     const browserError = new NodeRenderError(
       NodeRenderErrorCode.BrowserBinaryMissing,
       "Chromium executable is unavailable",
-      { stage: "launch", retryable: false, cause: new Error("spawn ENOENT") },
+      { stage: "browser_launch", retryable: false, cause: new Error("spawn ENOENT") },
     );
     const renderer = new MermaidRenderer({
       runtime: new RejectingRuntime(browserError),
@@ -135,7 +135,7 @@ describe("KatexRenderer", () => {
     const browserError = new NodeRenderError(
       NodeRenderErrorCode.BrowserBinaryMissing,
       "Chromium executable is unavailable",
-      { stage: "launch", retryable: false, cause: new Error("spawn ENOENT") },
+      { stage: "browser_launch", retryable: false, cause: new Error("spawn ENOENT") },
     );
     const renderer = new KatexRenderer({
       runtime: new RejectingRuntime(browserError),

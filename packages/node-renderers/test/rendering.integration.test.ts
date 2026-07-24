@@ -442,6 +442,53 @@ it("force-closes each current browser when repeated context cleanup hangs", asyn
   await expect(runtime.close(CONTEXT)).resolves.toBeUndefined();
 }, 60_000);
 
+it("invalidates and relaunches after immediate context cleanup rejection", async () => {
+  const launcher = new CountingBrowserLauncher();
+  const runtime = new PuppeteerRenderRuntime({
+    launcher,
+    launchOptions: CI_LAUNCH_OPTIONS,
+  });
+
+  await expect(
+    runtime.run(async (context) => {
+      Object.defineProperty(context, "close", {
+        value: (): Promise<void> => Promise.reject(new Error("context close rejected")),
+      });
+    }, deadlineControl(30_000)),
+  ).rejects.toMatchObject({
+    code: NodeRenderErrorCode.CleanupFailed,
+    stage: "context_cleanup",
+  });
+  expect(launcher.handles[0]?.forceCloseCalls).toBe(1);
+  await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
+    "recovered",
+  );
+  expect(launcher.launches).toBe(2);
+  await runtime.close(CONTEXT);
+}, 60_000);
+
+it("preserves primary render failure while forcing rejected context cleanup", async () => {
+  const launcher = new CountingBrowserLauncher();
+  const runtime = new PuppeteerRenderRuntime({
+    launcher,
+    launchOptions: CI_LAUNCH_OPTIONS,
+  });
+
+  await expect(
+    runtime.run(async (context) => {
+      Object.defineProperty(context, "close", {
+        value: (): Promise<void> => Promise.reject(new Error("context close rejected")),
+      });
+      throw new Error("primary render failure");
+    }, deadlineControl(30_000)),
+  ).rejects.toMatchObject({
+    code: NodeRenderErrorCode.RenderFailed,
+    stage: "render",
+  });
+  expect(launcher.handles[0]?.forceCloseCalls).toBe(1);
+  await runtime.close(CONTEXT);
+}, 60_000);
+
 it("closes the page and recovers after render work throws", async () => {
   const runtime = integrationRuntime();
   let failedPage: Page | undefined;

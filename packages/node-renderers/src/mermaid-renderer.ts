@@ -234,10 +234,10 @@ function validateOptions(renderer: {
   readonly maxEdges: number;
   readonly imageLimits: ImageLimits;
 }): void {
-  if (!MERMAID_THEMES.has(renderer.theme)) {
+  if (typeof renderer.theme !== "string" || !MERMAID_THEMES.has(renderer.theme)) {
     throw new RangeError("theme must be base, dark, default, forest, or neutral");
   }
-  if (renderer.backgroundColor.length === 0) {
+  if (typeof renderer.backgroundColor !== "string" || renderer.backgroundColor.length === 0) {
     throw new RangeError("backgroundColor must not be empty");
   }
   validatePositiveFinite(renderer.deviceScaleFactor, "deviceScaleFactor");

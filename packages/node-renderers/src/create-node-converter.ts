@@ -2,14 +2,18 @@ import {
   ConfigurationError,
   OperationDeadlineExceededError,
   OperationShutdownError,
+  RecordingReceiptCollector,
   attachReceipts,
   createConverter,
+  lockReceiptSnapshot,
+  resolveCapabilities,
   type ConversionMessagesResult,
   type ConversionResult,
   type ConvertOptions,
   type ImageRenderer,
   type OperationContext,
   type OperationOptions,
+  type ReceiptCollector,
   type SlackMarkConverter,
   type SlackUploader,
   type UploadReceipt,
@@ -104,8 +108,8 @@ export class ManagedNodeConverter implements NodeConverter {
   private readonly uploadScheduler: UploadScheduler;
   private readonly warmupOperation: (operation: OperationContext) => Promise<void>;
   private readonly activeScopes: Set<OperationScope>;
+  private readonly activeReceipts: Map<OperationScope, RecordingReceiptCollector>;
   private readonly idleResolvers: Array<() => void>;
-  private readonly knownReceipts: UploadReceipt[];
   private activeOperations: number;
   private closePromise: Promise<void> | undefined;
   private state: NodeConverterStatus["state"];
@@ -117,8 +121,8 @@ export class ManagedNodeConverter implements NodeConverter {
     this.uploadScheduler = deps.uploadScheduler;
     this.warmupOperation = deps.warmupOperation;
     this.activeScopes = new Set();
+    this.activeReceipts = new Map();
     this.idleResolvers = [];
-    this.knownReceipts = [];
     this.activeOperations = 0;
     this.closePromise = undefined;
     this.state = NodeConverterState.Open;
@@ -129,11 +133,12 @@ export class ManagedNodeConverter implements NodeConverter {
       validateNodeConvertOptions(options);
       return this.runTracked(
         { signal: options.signal, timeoutMs: options.timeoutMs },
-        (operation) =>
+        (operation, receipts) =>
           this.converter.convertWithContext(
             markdown,
             prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler),
             operation,
+            receipts,
           ),
       );
     } catch (error) {
@@ -149,11 +154,12 @@ export class ManagedNodeConverter implements NodeConverter {
       validateNodeConvertOptions(options);
       return this.runTracked(
         { signal: options.signal, timeoutMs: options.timeoutMs },
-        (operation) =>
+        (operation, receipts) =>
           this.converter.convertToMessagesWithContext(
             markdown,
             prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler),
             operation,
+            receipts,
           ),
       );
     } catch (error) {
@@ -163,7 +169,7 @@ export class ManagedNodeConverter implements NodeConverter {
 
   warmup(options: OperationOptions = {}): Promise<void> {
     try {
-      return this.runTracked(options, this.warmupOperation);
+      return this.runTracked(options, (operation) => this.warmupOperation(operation));
     } catch (error) {
       return Promise.reject(normalizeConfigurationError(error));
     }
@@ -186,7 +192,7 @@ export class ManagedNodeConverter implements NodeConverter {
         "close",
       );
     } catch (error) {
-      throw normalizeConfigurationError(error);
+      return Promise.reject(normalizeConfigurationError(error));
     }
     this.state = NodeConverterState.Closing;
     if (behavior === "cancel") {
@@ -194,7 +200,8 @@ export class ManagedNodeConverter implements NodeConverter {
         active.abortForShutdown("conversion");
       }
     }
-    this.closePromise = this.finishClose(scope, behavior);
+    const closingReceipts = [...this.activeReceipts.values()];
+    this.closePromise = this.finishClose(scope, behavior, closingReceipts);
     return this.closePromise;
   }
 
@@ -213,35 +220,38 @@ export class ManagedNodeConverter implements NodeConverter {
 
   private runTracked<T>(
     options: OperationOptions,
-    operation: (context: OperationContext) => Promise<T>,
+    operation: (context: OperationContext, receipts: ReceiptCollector) => Promise<T>,
   ): Promise<T> {
     if (this.state !== NodeConverterState.Open) {
-      return Promise.reject(
-        attachReceipts(new OperationShutdownError("conversion_admission"), this.receipts()),
-      );
+      return Promise.reject(new OperationShutdownError("conversion_admission"));
     }
     const scope = createOperationScope(options, "conversion");
+    const receipts = new RecordingReceiptCollector();
     this.activeScopes.add(scope);
+    this.activeReceipts.set(scope, receipts);
     this.activeOperations += 1;
-    const underlying = Promise.resolve().then(() => operation(scope.context));
+    const underlying = Promise.resolve().then(() => operation(scope.context, receipts));
     void underlying.then(
-      (value) => {
-        this.recordReceipts(value);
+      () => {
+        receipts.settle();
         this.finishTracked(scope);
         return undefined;
       },
-      (error: unknown) => {
-        this.recordReceipts(error);
+      () => {
+        receipts.settle();
         this.finishTracked(scope);
         return undefined;
       },
     );
-    return scope.race(underlying);
+    return scope.race(underlying).catch((error: unknown) => {
+      throw lockReceiptSnapshot(attachReceipts(error, receipts.all(), receipts.settled()));
+    });
   }
 
   private finishTracked(scope: OperationScope): void {
     scope.cleanup();
     this.activeScopes.delete(scope);
+    this.activeReceipts.delete(scope);
     this.activeOperations -= 1;
     if (this.activeOperations === 0) {
       for (const resolve of this.idleResolvers.splice(0)) {
@@ -250,7 +260,11 @@ export class ManagedNodeConverter implements NodeConverter {
     }
   }
 
-  private async finishClose(scope: OperationScope, behavior: CloseBehavior): Promise<void> {
+  private async finishClose(
+    scope: OperationScope,
+    behavior: CloseBehavior,
+    closingReceipts: ReadonlyArray<RecordingReceiptCollector>,
+  ): Promise<void> {
     try {
       await scope.race(this.waitForIdle());
       await Promise.all([
@@ -259,6 +273,7 @@ export class ManagedNodeConverter implements NodeConverter {
       ]);
       this.state = NodeConverterState.Closed;
     } catch (error) {
+      this.state = NodeConverterState.CloseFailed;
       for (const active of this.activeScopes) {
         active.abortForShutdown("conversion");
       }
@@ -270,10 +285,12 @@ export class ManagedNodeConverter implements NodeConverter {
         this.uploadScheduler.close(cleanupContext, "cancel"),
         this.runtime.close(cleanupContext, "cancel"),
       ]);
+      const receiptSnapshot = collectReceiptSnapshot(closingReceipts);
+      const settledReceipts = collectSettledReceipts(closingReceipts);
       if (error instanceof OperationDeadlineExceededError) {
-        throw new NodeShutdownTimeoutError(this.status(), this.receipts());
+        throw new NodeShutdownTimeoutError(this.status(), receiptSnapshot, settledReceipts);
       }
-      throw attachReceipts(error, this.receipts());
+      throw attachReceipts(error, receiptSnapshot, settledReceipts);
     } finally {
       scope.cleanup();
     }
@@ -286,28 +303,6 @@ export class ManagedNodeConverter implements NodeConverter {
     return new Promise<void>((resolve) => {
       this.idleResolvers.push(resolve);
     });
-  }
-
-  private recordReceipts(value: unknown): void {
-    if (typeof value !== "object" || value === null) {
-      return;
-    }
-    try {
-      const receipts = Reflect.get(value, "receipts");
-      if (Array.isArray(receipts)) {
-        for (const receipt of receipts) {
-          if (isUploadReceipt(receipt)) {
-            this.knownReceipts.push(Object.freeze({ ...receipt }));
-          }
-        }
-      }
-    } catch {
-      // Unknown collaborator errors may expose throwing getters.
-    }
-  }
-
-  private receipts(): ReadonlyArray<UploadReceipt> {
-    return Object.freeze([...this.knownReceipts]);
   }
 }
 
@@ -415,13 +410,6 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
       ["concurrency", "maxQueueSize", "launchOptions", "mermaid", "math"],
       "rendering",
     );
-    if (options.rendering.launchOptions !== undefined) {
-      validateKnownPlainObject(
-        options.rendering.launchOptions,
-        Object.keys(options.rendering.launchOptions),
-        "rendering.launchOptions",
-      );
-    }
     if (options.rendering.mermaid !== undefined) {
       validateKnownPlainObject(
         options.rendering.mermaid,
@@ -460,6 +448,40 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
   if (options.upload !== undefined) {
     validateKnownPlainObject(options.upload, ["concurrency", "maxQueueSize"], "upload");
   }
+  resolveCapabilities(options.capabilities, options.capabilityOverrides);
+  if (options.enableMath !== undefined && typeof options.enableMath !== "boolean") {
+    throw new ConfigurationError("enableMath must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (options.enableFrontmatter !== undefined && typeof options.enableFrontmatter !== "boolean") {
+    throw new ConfigurationError("enableFrontmatter must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (
+    options.overflow !== undefined &&
+    options.overflow !== "degrade" &&
+    options.overflow !== "split"
+  ) {
+    throw new ConfigurationError('overflow must be "degrade" or "split"', {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (
+    options.strategy !== undefined &&
+    options.strategy !== "rich-text-first" &&
+    options.strategy !== "markdown-block"
+  ) {
+    throw new ConfigurationError('strategy must be "rich-text-first" or "markdown-block"', {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  validateMentionResolvers(options.mentionResolvers);
   if (options.additionalRenderers !== undefined && !Array.isArray(options.additionalRenderers)) {
     throw new ConfigurationError("additionalRenderers must be an array", {
       code: "invalid_renderer",
@@ -467,6 +489,29 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
     });
   }
   validateUploader(options.uploader);
+}
+
+function validateMentionResolvers(value: unknown): void {
+  if (value === undefined) {
+    return;
+  }
+  validateKnownPlainObject(value, ["resolveUser", "resolveChannel"], "mentionResolvers");
+  try {
+    const resolveUser = Reflect.get(value as object, "resolveUser");
+    const resolveChannel = Reflect.get(value as object, "resolveChannel");
+    if (
+      (resolveUser !== undefined && typeof resolveUser !== "function") ||
+      (resolveChannel !== undefined && typeof resolveChannel !== "function")
+    ) {
+      throw new TypeError("mention resolvers must be functions");
+    }
+  } catch (cause) {
+    throw new ConfigurationError("mentionResolvers is invalid", {
+      code: "invalid_option",
+      stage: "configuration",
+      cause,
+    });
+  }
 }
 
 function validateNodeConvertOptions(options: NodeConvertOptions): void {
@@ -579,11 +624,20 @@ function validateRendererIdentities(
   }
 }
 
-function isUploadReceipt(value: unknown): value is UploadReceipt {
+function collectReceiptSnapshot(
+  collectors: ReadonlyArray<RecordingReceiptCollector>,
+): ReadonlyArray<UploadReceipt> {
+  return Object.freeze(collectors.flatMap((collector) => collector.all()));
+}
+
+async function collectSettledReceipts(
+  collectors: ReadonlyArray<RecordingReceiptCollector>,
+): Promise<ReadonlyArray<UploadReceipt>> {
   try {
-    return typeof value === "object" && value !== null && Reflect.get(value, "kind") === "upload";
+    const settled = await Promise.all(collectors.map((collector) => collector.settled()));
+    return Object.freeze(settled.flat());
   } catch {
-    return false;
+    return collectReceiptSnapshot(collectors);
   }
 }
 

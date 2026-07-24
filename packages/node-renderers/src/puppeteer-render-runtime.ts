@@ -67,7 +67,12 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   private readonly idleResolvers: Array<() => void>;
   private activeJobs: number;
   private browserPromise: Promise<BrowserHandle> | undefined;
+  private currentBrowser: BrowserHandle | undefined;
   private launchController: AbortController | undefined;
+  private readonly launchWaiters: Set<OperationScope>;
+  private launchPending: boolean;
+  private launchAbandoned: boolean;
+  private launchError: unknown;
   private forceCloseBrowser: BrowserHandle | undefined;
   private forceClosePromise: Promise<void> | undefined;
   private closePromise: Promise<void> | undefined;
@@ -93,7 +98,12 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     this.idleResolvers = [];
     this.activeJobs = 0;
     this.browserPromise = undefined;
+    this.currentBrowser = undefined;
     this.launchController = undefined;
+    this.launchWaiters = new Set();
+    this.launchPending = false;
+    this.launchAbandoned = false;
+    this.launchError = undefined;
     this.forceCloseBrowser = undefined;
     this.forceClosePromise = undefined;
     this.closePromise = undefined;
@@ -173,7 +183,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
       for (const scope of this.activeScopes) {
         scope.abortForShutdown("render");
       }
-      this.launchController?.abort(shutdown);
+      this.abandonLaunch(shutdown);
     }
     this.closePromise = this.finishClose(closeScope.context).finally(() => {
       closeScope.cleanup();
@@ -216,20 +226,37 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   ): Promise<T> {
     let browser: BrowserHandle | undefined;
     let context: BrowserContext | undefined;
+    let contextClosePromise: Promise<void> | undefined;
     let outcome:
       | { readonly ok: true; readonly value: T }
       | { readonly ok: false; readonly error: unknown };
     const requestContextClose = (): void => {
       if (context !== undefined) {
-        void context.close().catch(() => undefined);
+        contextClosePromise ??= context.close();
+        void contextClosePromise.catch(() => undefined);
       }
     };
     scope.context.signal?.addEventListener("abort", requestContextClose, { once: true });
 
     try {
-      browser = await this.getBrowser();
+      browser = await this.getBrowser(scope);
       throwIfContextEnded(scope.context);
-      context = await browser.createBrowserContext(this.contextOptions);
+      try {
+        context = await browser.createBrowserContext(this.contextOptions);
+      } catch (error) {
+        if (isBrowserDisconnected(error)) {
+          throw error;
+        }
+        throw new NodeRenderError(
+          NodeRenderErrorCode.ContextFailed,
+          "Browser context creation failed",
+          {
+            stage: "context_create",
+            retryable: true,
+            cause: error,
+          },
+        );
+      }
       throwIfContextEnded(scope.context);
       outcome = {
         ok: true,
@@ -267,11 +294,15 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     scope.context.signal?.removeEventListener("abort", requestContextClose);
     if (context !== undefined) {
       try {
-        await cleanupWithDeadline(context.close(), async () => {
+        contextClosePromise ??= context.close();
+        await cleanupWithDeadline(contextClosePromise, async () => {
           await this.forceCloseBrowserOnce(browser);
         });
       } catch (cleanupError) {
-        if (outcome.ok) {
+        if (
+          outcome.ok ||
+          (cleanupError instanceof NodeRenderError && cleanupError.stage === "browser_cleanup")
+        ) {
           outcome = { ok: false, error: cleanupError };
         }
       }
@@ -300,12 +331,22 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     }
   }
 
-  private getBrowser(): Promise<BrowserHandle> {
+  private getBrowser(scope: OperationScope): Promise<BrowserHandle> {
     if (this.browserPromise !== undefined) {
+      if (this.launchPending) {
+        this.launchWaiters.add(scope);
+        if (this.launchError !== undefined) {
+          scope.abort(this.launchError);
+        }
+      }
       return this.browserPromise;
     }
     this.forceCloseBrowser = undefined;
     this.forceClosePromise = undefined;
+    this.launchPending = true;
+    this.launchAbandoned = false;
+    this.launchError = undefined;
+    this.launchWaiters.add(scope);
     const launchController = new AbortController();
     this.launchController = launchController;
     const deadlineMs = Date.now() + INTERNAL_LAUNCH_TIMEOUT_MS;
@@ -314,27 +355,45 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
       deadlineMs,
     };
     const timeout = setTimeout(() => {
-      launchController.abort(
-        new NodeRenderError(NodeRenderErrorCode.BrowserFailed, "Chromium launch failed", {
-          stage: "launch",
+      const error = new NodeRenderError(
+        NodeRenderErrorCode.BrowserFailed,
+        "Chromium launch deadline exceeded",
+        {
+          stage: "browser_launch",
           retryable: true,
-        }),
+        },
       );
+      this.abandonLaunch(error);
     }, INTERNAL_LAUNCH_TIMEOUT_MS);
-    const launched = this.launcher.launch(this.launchOptions, launchOperation);
+    const launched = Promise.resolve().then(() =>
+      this.launcher.launch(this.launchOptions, launchOperation),
+    );
     let tracked: Promise<BrowserHandle>;
-    tracked = raceWithContext(launched, launchOperation)
-      .then((browser) => {
+    tracked = Promise.resolve(launched)
+      .then(async (browser) => {
         clearTimeout(timeout);
+        this.launchPending = false;
+        this.launchWaiters.clear();
+        if (this.launchAbandoned || !this.accepting) {
+          await this.forceCloseHandleOnce(browser);
+          if (this.browserPromise === tracked) {
+            this.browserPromise = undefined;
+          }
+          return browser;
+        }
+        this.currentBrowser = browser;
         browser.on("disconnected", () => {
           if (this.browserPromise === tracked) {
             this.browserPromise = undefined;
+            this.currentBrowser = undefined;
           }
         });
         return browser;
       })
       .catch((error: unknown) => {
         clearTimeout(timeout);
+        this.launchPending = false;
+        this.launchWaiters.clear();
         if (this.browserPromise === tracked) {
           this.browserPromise = undefined;
         }
@@ -342,7 +401,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
           error,
           NodeRenderErrorCode.BrowserFailed,
           "Chromium launch failed",
-          "launch",
+          "browser_launch",
           true,
         );
       });
@@ -410,7 +469,10 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   }
 
   private forceCloseBrowserOnce(browser?: BrowserHandle): Promise<void> {
-    this.launchController?.abort(new OperationShutdownError("browser_close"));
+    if (this.launchPending) {
+      this.abandonLaunch(new OperationShutdownError("browser_close"));
+      return Promise.resolve();
+    }
     if (browser !== undefined) {
       return this.forceCloseHandleOnce(browser);
     }
@@ -423,7 +485,23 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
         );
   }
 
+  private abandonLaunch(error: unknown): void {
+    if (!this.launchPending) {
+      return;
+    }
+    this.launchAbandoned = true;
+    this.launchError = error;
+    this.launchController?.abort(error);
+    for (const waiter of this.launchWaiters) {
+      waiter.abort(error);
+    }
+  }
+
   private forceCloseHandleOnce(browser: BrowserHandle): Promise<void> {
+    if (this.currentBrowser === browser) {
+      this.currentBrowser = undefined;
+      this.browserPromise = undefined;
+    }
     if (this.forceCloseBrowser !== browser || this.forceClosePromise === undefined) {
       this.forceCloseBrowser = browser;
       this.forceClosePromise = browser.forceClose().catch((error: unknown) => {
@@ -454,14 +532,14 @@ export class PuppeteerBrowserLauncher implements BrowserLauncher {
         throw new NodeRenderError(
           NodeRenderErrorCode.BrowserBinaryMissing,
           "Chromium executable is unavailable",
-          { stage: "launch", retryable: false, cause: error },
+          { stage: "browser_launch", retryable: false, cause: error },
         );
       }
       throw normalizeNodeRenderError(
         error,
         NodeRenderErrorCode.BrowserFailed,
         "Chromium launch failed",
-        "launch",
+        "browser_launch",
         true,
       );
     }
@@ -535,7 +613,20 @@ function cleanupWithDeadline(
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
-          reject(error);
+          void forceCleanup().then(() => {
+            reject(
+              new NodeRenderError(
+                NodeRenderErrorCode.CleanupFailed,
+                "Browser context cleanup failed",
+                {
+                  stage: "context_cleanup",
+                  retryable: true,
+                  cause: error,
+                },
+              ),
+            );
+            return undefined;
+          }, reject);
         }
         return undefined;
       },

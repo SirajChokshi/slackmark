@@ -51,7 +51,6 @@ describe("UploadScheduler", () => {
     const next = scheduler.schedule(nextUploader, image("next.png"), CONTEXT);
 
     controller.abort();
-    await expect(active).rejects.toMatchObject({ code: "operation_aborted" });
     expect(scheduler.status()).toMatchObject({
       active: 1,
       queued: 1,
@@ -60,6 +59,7 @@ describe("UploadScheduler", () => {
     expect(nextUploader.calls).toBe(0);
 
     uploader.release();
+    await expect(active).resolves.toMatchObject({ fileId: "FUPLOAD1" });
     await expect(next).resolves.toMatchObject({ fileId: "FNEXT123" });
     expect(scheduler.status()).toMatchObject({
       active: 0,
@@ -99,12 +99,12 @@ describe("UploadScheduler", () => {
     await cancelUploader.started;
     const scope = createOperationScope({ timeoutMs: 10 }, "close");
     const cancelClose = cancelling.close(scope.context, "cancel");
-    await expect(cancelled).rejects.toMatchObject({ code: "operation_shutdown" });
     await expect(cancelClose).rejects.toMatchObject({
       code: "operation_deadline_exceeded",
     });
     expect(cancelling.status().active).toBe(1);
     cancelUploader.release();
+    await expect(cancelled).resolves.toMatchObject({ fileId: "FUPLOAD1" });
     await waitUntil(() => cancelling.status().active === 0);
     scope.cleanup();
   });

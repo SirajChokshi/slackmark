@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ConfigurationError,
+  OperationError,
   RetrySafety,
   UploadPhase,
   UploadProcessing,
@@ -15,6 +17,7 @@ import {
   type UploadReceipt,
   type UrlImageRenderer,
 } from "slackmark";
+import { SlackUploadError, SlackUploadStage } from "slackmark/slack";
 
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
@@ -108,6 +111,47 @@ describe("createNodeConverter", () => {
     await converter.close();
   });
 
+  it("reports queue admission as safely retryable without invoking uploader", async () => {
+    const uploader = new BlockingUploader();
+    const runtime = new RecordingRuntime();
+    const converter = new ManagedNodeConverter({
+      converter: createConverter({
+        renderers: [new ByteRenderer("dot")],
+      }),
+      runtime,
+      defaultUploader: uploader,
+      uploadScheduler: new UploadScheduler({
+        concurrency: 1,
+        maxQueueSize: 0,
+      }),
+      warmupOperation: (operation) => runtime.warmup(operation),
+    });
+    const first = converter.convert("```dot\nfirst\n```");
+    await uploader.started;
+
+    const rejected = await converter.convert("```dot\nsecond\n```");
+    expect(rejected.degradations).toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({
+          code: "upload_queue_full",
+          stage: "admission",
+          retryable: true,
+        }),
+      }),
+    );
+    expect(rejected.receipts).toEqual([
+      expect.objectContaining({
+        phase: UploadPhase.Requested,
+        retrySafety: RetrySafety.Safe,
+      }),
+    ]);
+    expect(uploader.calls).toBe(1);
+
+    uploader.release();
+    await expect(first).resolves.toBeDefined();
+    await converter.close();
+  });
+
   it("rejects legacy nesting and misplaced upload scheduling options", () => {
     expect(() =>
       createNodeConverter({
@@ -137,6 +181,31 @@ describe("createNodeConverter", () => {
     ).toThrow(expect.objectContaining({ code: "invalid_uploader" }));
   });
 
+  it.each([
+    { rendering: { concurrency: 0 } },
+    { rendering: { maxQueueSize: -1 } },
+    { rendering: { mermaid: { backgroundColor: 42 } } },
+    { rendering: { mermaid: { theme: "unknown" } } },
+    { rendering: { math: { backgroundColor: 42 } } },
+    { rendering: { math: { fontSizePx: 0 } } },
+    { upload: { concurrency: 0 } },
+    { upload: { maxQueueSize: -1 } },
+    { capabilities: { tableBlock: "yes" } },
+    { enableMath: "yes" },
+  ])("rejects malformed owned Node values", (options) => {
+    expect(() => createNodeConverter(options as never)).toThrow(
+      expect.objectContaining({ name: "ConfigurationError" }),
+    );
+  });
+
+  it("rejects invalid async call options instead of throwing synchronously", async () => {
+    const converter = createNodeConverter();
+    const close = converter.close({ behavior: "invalid" as never });
+    await expect(close).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(converter.warmup({ timeoutMs: 0 })).rejects.toBeInstanceOf(ConfigurationError);
+    await converter.close();
+  });
+
   it("rejects caller timeout promptly but retains accounting until parsing settles", async () => {
     const parser = new BlockingParser();
     const runtime = new RecordingRuntime();
@@ -151,6 +220,80 @@ describe("createNodeConverter", () => {
     parser.release();
     await waitUntil(() => converter.status().activeOperations === 0);
     await converter.close();
+  });
+
+  it("exposes exact eventual receipts for late uploader fulfillment and rejection", async () => {
+    const fulfilled = new DeferredUploader();
+    const fulfilledConverter = managedByteConverter(fulfilled);
+    const fulfilledPromise = fulfilledConverter.convert("```dot\nx\n```", {
+      timeoutMs: 5,
+    });
+    await fulfilled.started;
+    const fulfilledError = await captureError(fulfilledPromise);
+    expect(fulfilledError).toBeInstanceOf(OperationError);
+    const fulfilledOperation = fulfilledError as OperationError;
+    expect(fulfilledOperation.receipts).toEqual([]);
+    fulfilled.resolve({
+      fileId: "FLATE1",
+      receipt: uploadReceipt("FLATE1"),
+    });
+    await expect(fulfilledOperation.settledReceipts).resolves.toEqual([
+      expect.objectContaining({ fileId: "FLATE1", phase: UploadPhase.Completed }),
+    ]);
+    expect(fulfilledOperation.receipts).toEqual([]);
+    await waitUntil(() => fulfilledConverter.status().activeOperations === 0);
+    await fulfilledConverter.close();
+
+    const rejected = new DeferredUploader();
+    const rejectedConverter = managedByteConverter(rejected);
+    const rejectedPromise = rejectedConverter.convert("```dot\nx\n```", {
+      timeoutMs: 5,
+    });
+    await rejected.started;
+    const rejectedError = (await captureError(rejectedPromise)) as OperationError;
+    rejected.reject(
+      new SlackUploadError("late failure", {
+        stage: SlackUploadStage.UploadBytes,
+        code: "http_503",
+        status: 503,
+        receipt: {
+          ...uploadReceipt("FLATE2"),
+          phase: UploadPhase.Allocated,
+          retrySafety: RetrySafety.MayDuplicate,
+        },
+      }),
+    );
+    await expect(rejectedError.settledReceipts).resolves.toEqual([
+      expect.objectContaining({ fileId: "FLATE2", phase: UploadPhase.Allocated }),
+    ]);
+    await waitUntil(() => rejectedConverter.status().activeOperations === 0);
+    await rejectedConverter.close();
+  });
+
+  it("scopes shutdown settledReceipts to operations active at first close", async () => {
+    const uploader = new DeferredUploader();
+    const converter = managedByteConverter(uploader);
+    const conversion = converter.convert("```dot\nx\n```");
+    const conversionError = captureError(conversion);
+    await uploader.started;
+
+    const closeError = (await captureError(
+      converter.close({ behavior: "cancel", timeoutMs: 10 }),
+    )) as {
+      readonly receipts: ReadonlyArray<UploadReceipt>;
+      readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
+    };
+    expect(await conversionError).toMatchObject({ code: "operation_shutdown" });
+    expect(closeError.receipts).toEqual([]);
+
+    uploader.resolve({
+      fileId: "FCLOSE1",
+      receipt: uploadReceipt("FCLOSE1"),
+    });
+    await expect(closeError.settledReceipts).resolves.toEqual([
+      expect.objectContaining({ fileId: "FCLOSE1" }),
+    ]);
+    await waitUntil(() => converter.status().activeOperations === 0);
   });
 
   it("drains by default, rejects new work, and reports status", async () => {
@@ -182,19 +325,24 @@ describe("createNodeConverter", () => {
     const cancelled = captureError(conversion);
     await parser.started;
 
-    const closeError = await captureError(converter.close({ behavior: "cancel", timeoutMs: 10 }));
+    const firstClose = converter.close({ behavior: "cancel", timeoutMs: 10 });
+    const secondClose = converter.close({ behavior: "drain", timeoutMs: 1_000 });
+    expect(secondClose).toBe(firstClose);
+    const closeError = await captureError(firstClose);
     expect(await cancelled).toMatchObject({ code: "operation_shutdown" });
     expect(closeError).toMatchObject({
       name: "NodeShutdownTimeoutError",
       code: "shutdown_timeout",
       status: expect.objectContaining({ activeOperations: 1 }),
     });
+    expect(converter.status().state).toBe("close-failed");
 
     parser.release();
     await waitUntil(() => converter.status().activeOperations === 0);
+    expect(converter.status().state).toBe("close-failed");
   });
 
-  it("surfaces cleanup errors with known receipts", async () => {
+  it("does not retain completed-operation receipts in converter lifetime state", async () => {
     const runtime = new RecordingRuntime(
       new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "cleanup failed", {
         stage: "browser_cleanup",
@@ -213,7 +361,7 @@ describe("createNodeConverter", () => {
     const error = await captureError(converter.close());
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.CleanupFailed,
-      receipts: [expect.objectContaining({ fileId: "FRECEIPT1" })],
+      receipts: [],
     });
   });
 });
@@ -228,6 +376,18 @@ function managedConverter(
     defaultUploader: undefined,
     uploadScheduler: new UploadScheduler({ concurrency: 1, maxQueueSize: 1 }),
     warmupOperation: (operation) => runtime.warmup(operation),
+  });
+}
+
+function managedByteConverter(uploader: SlackUploader): ManagedNodeConverter {
+  return new ManagedNodeConverter({
+    converter: createConverter({
+      renderers: [new ByteRenderer("dot")],
+    }),
+    runtime: new RecordingRuntime(),
+    defaultUploader: uploader,
+    uploadScheduler: new UploadScheduler({ concurrency: 1, maxQueueSize: 1 }),
+    warmupOperation: () => Promise.resolve(),
   });
 }
 
@@ -366,6 +526,91 @@ class RecordingUploader implements SlackUploader {
       fileId: this.fileId,
       receipt: uploadReceipt(this.fileId),
     });
+  }
+}
+
+class BlockingUploader implements SlackUploader {
+  readonly started: Promise<void>;
+  calls: number;
+  private readonly released: Promise<void>;
+  private readonly signalStarted: () => void;
+  private readonly signalReleased: () => void;
+
+  constructor() {
+    const started = deferred();
+    const released = deferred();
+    this.started = started.promise;
+    this.calls = 0;
+    this.released = released.promise;
+    this.signalStarted = started.resolve;
+    this.signalReleased = released.resolve;
+  }
+
+  async upload(
+    _image: BytesImage,
+    _operation: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
+    this.calls += 1;
+    this.signalStarted();
+    await this.released;
+    return {
+      fileId: "FBLOCK1",
+      receipt: uploadReceipt("FBLOCK1"),
+    };
+  }
+
+  release(): void {
+    this.signalReleased();
+  }
+}
+
+class DeferredUploader implements SlackUploader {
+  readonly started: Promise<void>;
+  private readonly result: Promise<{
+    readonly fileId: string;
+    readonly receipt: UploadReceipt;
+  }>;
+  private readonly signalStarted: () => void;
+  private readonly resolveResult: (value: {
+    readonly fileId: string;
+    readonly receipt: UploadReceipt;
+  }) => void;
+  private readonly rejectResult: (error: unknown) => void;
+
+  constructor() {
+    const started = deferred();
+    let resolveUpload:
+      | ((value: { readonly fileId: string; readonly receipt: UploadReceipt }) => void)
+      | undefined;
+    let rejectUpload: ((error: unknown) => void) | undefined;
+    this.started = started.promise;
+    this.result = new Promise((resolve, reject) => {
+      resolveUpload = resolve;
+      rejectUpload = reject;
+    });
+    this.signalStarted = started.resolve;
+    this.resolveResult = (value): void => {
+      resolveUpload?.(value);
+    };
+    this.rejectResult = (error): void => {
+      rejectUpload?.(error);
+    };
+  }
+
+  upload(): Promise<{
+    readonly fileId: string;
+    readonly receipt: UploadReceipt;
+  }> {
+    this.signalStarted();
+    return this.result;
+  }
+
+  resolve(value: { readonly fileId: string; readonly receipt: UploadReceipt }): void {
+    this.resolveResult(value);
+  }
+
+  reject(error: unknown): void {
+    this.rejectResult(error);
   }
 }
 

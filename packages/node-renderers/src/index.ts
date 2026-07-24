@@ -8,7 +8,12 @@ export type {
   NodeUploadOptions,
 } from "./create-node-converter.js";
 
-export { NodeRenderError, NodeRenderErrorCode, NodeShutdownTimeoutError } from "./errors.js";
+export {
+  NodeRenderError,
+  NodeRenderErrorCode,
+  NodeRenderStage,
+  NodeShutdownTimeoutError,
+} from "./errors.js";
 export type { NodeRenderErrorOptions } from "./errors.js";
 export { NodeConverterState } from "./status.js";
 export type { NodeConverterStatus, NodeWorkStatus } from "./status.js";

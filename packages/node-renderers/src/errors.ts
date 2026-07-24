@@ -19,8 +19,25 @@ export const NodeRenderErrorCode = {
 
 export type NodeRenderErrorCode = (typeof NodeRenderErrorCode)[keyof typeof NodeRenderErrorCode];
 
+export const NodeRenderStage = {
+  Admission: "admission",
+  AssetLoad: "asset_load",
+  Browser: "browser",
+  BrowserCleanup: "browser_cleanup",
+  BrowserClose: "browser_close",
+  BrowserLaunch: "browser_launch",
+  ContextCleanup: "context_cleanup",
+  ContextCreate: "context_create",
+  Layout: "layout",
+  OutputValidation: "output_validation",
+  Render: "render",
+  SourceValidation: "source_validation",
+} as const;
+
+export type NodeRenderStage = (typeof NodeRenderStage)[keyof typeof NodeRenderStage];
+
 export interface NodeRenderErrorOptions {
-  readonly stage: string;
+  readonly stage: NodeRenderStage;
   readonly retryable: boolean;
   readonly rendererId?: string | undefined;
   readonly cause?: unknown;
@@ -33,8 +50,13 @@ export class NodeShutdownTimeoutError extends Error {
   readonly retryable: true;
   readonly status: NodeConverterStatus;
   readonly receipts: ReadonlyArray<UploadReceipt>;
+  readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
 
-  constructor(status: NodeConverterStatus, receipts: ReadonlyArray<UploadReceipt>) {
+  constructor(
+    status: NodeConverterStatus,
+    receipts: ReadonlyArray<UploadReceipt>,
+    settledReceipts: Promise<ReadonlyArray<UploadReceipt>>,
+  ) {
     super("Node converter shutdown timed out");
     this.name = "NodeShutdownTimeoutError";
     this.code = "shutdown_timeout";
@@ -42,6 +64,7 @@ export class NodeShutdownTimeoutError extends Error {
     this.retryable = true;
     this.status = status;
     this.receipts = Object.freeze([...receipts]);
+    this.settledReceipts = settledReceipts;
   }
 }
 
@@ -50,7 +73,7 @@ export class NodeShutdownTimeoutError extends Error {
  */
 export class NodeRenderError extends Error implements StructuredRendererError {
   readonly code: NodeRenderErrorCode;
-  readonly stage: string;
+  readonly stage: NodeRenderStage;
   readonly retryable: boolean;
   readonly rendererId: string | undefined;
 
@@ -75,7 +98,7 @@ export function normalizeNodeRenderError(
   error: unknown,
   code: NodeRenderErrorCode,
   message: string,
-  stage = "render",
+  stage: NodeRenderStage = NodeRenderStage.Render,
   retryable = false,
 ): NodeRenderError | OperationError {
   return error instanceof NodeRenderError || error instanceof OperationError

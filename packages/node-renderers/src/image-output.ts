@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
+import { NodeRenderError, NodeRenderErrorCode, NodeRenderStage } from "./errors.js";
 
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const PNG_WIDTH_OFFSET = 16;
@@ -36,6 +36,7 @@ export function assertSourceLimit(source: string, maxSourceChars: number): void 
     throw new NodeRenderError(
       NodeRenderErrorCode.SourceLimit,
       `Render source exceeds ${String(maxSourceChars)} characters`,
+      { stage: NodeRenderStage.SourceValidation, retryable: false },
     );
   }
 }
@@ -45,6 +46,7 @@ export function assertPngLimits(data: Uint8Array, limits: ImageLimits): void {
     throw new NodeRenderError(
       NodeRenderErrorCode.OutputLimit,
       `Rendered image exceeds ${String(limits.maxOutputBytes)} bytes`,
+      { stage: NodeRenderStage.OutputValidation, retryable: false },
     );
   }
   const dimensions = readPngDimensions(data);
@@ -52,12 +54,14 @@ export function assertPngLimits(data: Uint8Array, limits: ImageLimits): void {
     throw new NodeRenderError(
       NodeRenderErrorCode.RenderFailed,
       "Renderer returned invalid PNG data",
+      { stage: NodeRenderStage.OutputValidation, retryable: false },
     );
   }
   if (dimensions.width > limits.maxWidth || dimensions.height > limits.maxHeight) {
     throw new NodeRenderError(
       NodeRenderErrorCode.DimensionLimit,
       `Rendered image exceeds ${String(limits.maxWidth)}x${String(limits.maxHeight)} pixels`,
+      { stage: NodeRenderStage.Layout, retryable: false },
     );
   }
 }

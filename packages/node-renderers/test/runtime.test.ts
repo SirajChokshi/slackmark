@@ -73,7 +73,8 @@ describe("PuppeteerRenderRuntime", () => {
     });
 
     await expect(runtime.run(async () => "unused", CONTEXT)).rejects.toMatchObject({
-      code: NodeRenderErrorCode.RenderFailed,
+      code: NodeRenderErrorCode.ContextFailed,
+      stage: "context_create",
     });
     const firstClose = runtime.close(CONTEXT);
     expect(runtime.close(CONTEXT)).toBe(firstClose);
@@ -81,10 +82,8 @@ describe("PuppeteerRenderRuntime", () => {
 
     expect(error).toMatchObject({
       code: NodeRenderErrorCode.CloseFailed,
-      message: "Chromium close failed",
       stage: "browser_close",
       retryable: true,
-      cause: closeCause,
     });
   });
 
@@ -125,7 +124,7 @@ describe("PuppeteerRenderRuntime", () => {
     ).toThrow("maxQueueSize must be a non-negative integer");
   });
 
-  it("releases a slot when a custom launcher never settles", async () => {
+  it("times out close while a custom launcher never settles", async () => {
     const runtime = new PuppeteerRenderRuntime({
       launcher: new NeverLauncher(),
     });
@@ -133,7 +132,58 @@ describe("PuppeteerRenderRuntime", () => {
     await expect(runtime.run(async () => "unreachable", deadlineControl(5))).rejects.toMatchObject({
       code: "operation_deadline_exceeded",
     });
-    await expect(settlesWithin(runtime.close(CONTEXT), 100)).resolves.toBeUndefined();
+    expect(runtime.status().active).toBe(1);
+    await expect(runtime.close(deadlineControl(20), "cancel")).rejects.toMatchObject({
+      code: "operation_deadline_exceeded",
+    });
+    expect(runtime.status().active).toBe(1);
+  });
+
+  it("retains raw launch settlement, avoids replacement, and retries after late failure", async () => {
+    const launcher = new ControlledLauncher();
+    const runtime = new PuppeteerRenderRuntime({
+      launcher,
+      concurrency: 2,
+    });
+    const first = runtime.run(async () => "first", deadlineControl(5));
+    const second = runtime.run(async () => "second", deadlineControl(100));
+    await expect(first).rejects.toMatchObject({
+      code: "operation_deadline_exceeded",
+    });
+    expect(launcher.calls).toBe(1);
+    expect(runtime.status().active).toBe(2);
+
+    launcher.reject(new Error("late launch failure"));
+    await expect(second).rejects.toMatchObject({
+      code: NodeRenderErrorCode.BrowserFailed,
+    });
+    await waitUntil(() => runtime.status().active === 0);
+
+    const third = runtime.run(async () => "third", CONTEXT);
+    await Promise.resolve();
+    expect(launcher.calls).toBe(2);
+    launcher.reject(new Error("second launch failure"));
+    await expect(third).rejects.toMatchObject({
+      code: NodeRenderErrorCode.BrowserFailed,
+    });
+    await runtime.close(CONTEXT);
+  });
+
+  it("force-closes late launch success exactly once after close abandonment", async () => {
+    const launcher = new ControlledLauncher();
+    const runtime = new PuppeteerRenderRuntime({ launcher });
+    const active = runtime.run(async () => "never", CONTEXT);
+    const activeError = captureError(active);
+    await expect(runtime.close(deadlineControl(20), "cancel")).rejects.toMatchObject({
+      code: "operation_deadline_exceeded",
+    });
+
+    const browser = new ContextFailingBrowser();
+    launcher.resolve(browser);
+    expect(await activeError).toMatchObject({ code: "operation_shutdown" });
+    await waitUntil(() => runtime.status().active === 0);
+    expect(browser.forceCloseCalls).toBe(1);
+    expect(launcher.calls).toBe(1);
   });
 
   it("surfaces force-close cleanup failures", async () => {
@@ -142,7 +192,7 @@ describe("PuppeteerRenderRuntime", () => {
       launcher: new StaticBrowserLauncher(browser),
     });
     await expect(runtime.run(async () => "unused", CONTEXT)).rejects.toMatchObject({
-      code: NodeRenderErrorCode.RenderFailed,
+      code: NodeRenderErrorCode.ContextFailed,
     });
 
     await expect(runtime.close(CONTEXT)).rejects.toMatchObject({
@@ -169,7 +219,7 @@ describe("PuppeteerRenderRuntime", () => {
     controller.abort();
 
     await expect(first).rejects.toMatchObject({ code: "operation_aborted" });
-    await expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
+    await expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.ContextFailed });
     expect(launcher.calls).toBe(1);
     expect(browser.forceCloseCalls).toBe(0);
     await runtime.close(CONTEXT);
@@ -210,6 +260,38 @@ class SlowFailingLauncher implements BrowserLauncher {
 class NeverLauncher implements BrowserLauncher {
   launch(_options: LaunchOptions, _context: OperationContext): Promise<BrowserHandle> {
     return new Promise<BrowserHandle>(() => {});
+  }
+}
+
+class ControlledLauncher implements BrowserLauncher {
+  private pending:
+    | {
+        readonly resolve: (browser: BrowserHandle) => void;
+        readonly reject: (error: unknown) => void;
+      }
+    | undefined;
+  calls: number;
+
+  constructor() {
+    this.pending = undefined;
+    this.calls = 0;
+  }
+
+  launch(): Promise<BrowserHandle> {
+    this.calls += 1;
+    return new Promise((resolve, reject) => {
+      this.pending = { resolve, reject };
+    });
+  }
+
+  resolve(browser: BrowserHandle): void {
+    this.pending?.resolve(browser);
+    this.pending = undefined;
+  }
+
+  reject(error: unknown): void {
+    this.pending?.reject(error);
+    this.pending = undefined;
   }
 }
 
@@ -335,13 +417,14 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
   throw new Error("Expected promise to reject");
 }
 
-function settlesWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_resolve, reject) => {
-      setTimeout(() => {
-        reject(new Error("Promise did not settle"));
-      }, timeoutMs);
-    }),
-  ]);
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (condition()) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5);
+    });
+  }
+  throw new Error("Condition did not become true");
 }

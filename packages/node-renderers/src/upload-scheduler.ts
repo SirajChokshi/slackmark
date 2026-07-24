@@ -155,13 +155,14 @@ export class UploadScheduler {
     reject: (reason?: unknown) => void,
   ): void {
     const underlying = Promise.resolve().then(() => uploader.upload(image, scope.context));
-    void scope.race(underlying).then(resolve, reject);
     void underlying.then(
-      () => {
+      (value) => {
+        resolve(value);
         this.finishUnderlying(scope, image.data.byteLength);
         return undefined;
       },
-      () => {
+      (error: unknown) => {
+        reject(error);
         this.finishUnderlying(scope, image.data.byteLength);
         return undefined;
       },
@@ -213,7 +214,7 @@ export class ScheduledSlackUploader implements SlackUploader {
 
 function queueError(): SlackUploadError {
   return new SlackUploadError("Slack upload queue is full", {
-    stage: SlackUploadStage.GetUploadUrl,
+    stage: SlackUploadStage.Admission,
     code: "upload_queue_full",
     retryable: true,
   });

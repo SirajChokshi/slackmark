@@ -2,6 +2,7 @@ export const NodeConverterState = {
   Open: "open",
   Closing: "closing",
   Closed: "closed",
+  CloseFailed: "close-failed",
 } as const;
 
 export type NodeConverterState = (typeof NodeConverterState)[keyof typeof NodeConverterState];
