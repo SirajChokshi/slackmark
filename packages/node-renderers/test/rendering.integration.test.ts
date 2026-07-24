@@ -407,22 +407,27 @@ it("cancels a never-settling custom job and recovers the slot", async () => {
   }
 }, 60_000);
 
-it("forces the browser when context cleanup never settles", async () => {
+it("force-closes each current browser when repeated context cleanup hangs", async () => {
+  const launcher = new CountingBrowserLauncher();
   const runtime = new PuppeteerRenderRuntime({
-    launcher: new PuppeteerBrowserLauncher(),
+    launcher,
     launchOptions: CI_LAUNCH_OPTIONS,
   });
 
-  await expect(
-    runtime.run(async (context) => {
-      Object.defineProperty(context, "close", {
-        value: (): Promise<void> => new Promise<void>(() => {}),
-      });
-    }, deadlineControl(30_000)),
-  ).rejects.toMatchObject({
-    code: NodeRenderErrorCode.CleanupFailed,
-    stage: "context_cleanup",
-  });
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    await expect(
+      runtime.run(async (context) => {
+        Object.defineProperty(context, "close", {
+          value: (): Promise<void> => new Promise<void>(() => {}),
+        });
+      }, deadlineControl(30_000)),
+    ).rejects.toMatchObject({
+      code: NodeRenderErrorCode.CleanupFailed,
+      stage: "context_cleanup",
+    });
+    expect(launcher.handles).toHaveLength(attempt);
+    expect(launcher.handles[attempt - 1]?.forceCloseCalls).toBe(1);
+  }
   await expect(runtime.close(CONTROL)).resolves.toBeUndefined();
 }, 60_000);
 
@@ -498,17 +503,55 @@ class FailingKatexAssets implements KatexAssetLoader {
 }
 
 class CountingBrowserLauncher implements BrowserLauncher {
+  readonly handles: CountingBrowserHandle[];
   private readonly launcher: PuppeteerBrowserLauncher;
   launches: number;
 
   constructor() {
+    this.handles = [];
     this.launcher = new PuppeteerBrowserLauncher();
     this.launches = 0;
   }
 
-  launch(options: LaunchOptions, control: OperationControl): Promise<BrowserHandle> {
+  async launch(options: LaunchOptions, control: OperationControl): Promise<BrowserHandle> {
     this.launches += 1;
-    return this.launcher.launch(options, control);
+    const browser = await this.launcher.launch(options, control);
+    const handle = new CountingBrowserHandle(browser);
+    this.handles.push(handle);
+    return handle;
+  }
+}
+
+class CountingBrowserHandle implements BrowserHandle {
+  private readonly browser: BrowserHandle;
+  forceCloseCalls: number;
+
+  constructor(browser: BrowserHandle) {
+    this.browser = browser;
+    this.forceCloseCalls = 0;
+  }
+
+  get connected(): boolean {
+    return this.browser.connected;
+  }
+
+  createBrowserContext(
+    options?: Parameters<BrowserHandle["createBrowserContext"]>[0],
+  ): ReturnType<BrowserHandle["createBrowserContext"]> {
+    return this.browser.createBrowserContext(options);
+  }
+
+  close(): Promise<void> {
+    return this.browser.close();
+  }
+
+  forceClose(): Promise<void> {
+    this.forceCloseCalls += 1;
+    return this.browser.forceClose();
+  }
+
+  on(event: "disconnected", handler: () => void): void {
+    this.browser.on(event, handler);
   }
 }
 

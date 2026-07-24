@@ -73,6 +73,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   private activeJobs: number;
   private browserPromise: Promise<BrowserHandle> | undefined;
   private launchController: AbortController | undefined;
+  private forceCloseBrowser: BrowserHandle | undefined;
   private forceClosePromise: Promise<void> | undefined;
   private forceCloseRequested: boolean;
   private closePromise: Promise<void> | undefined;
@@ -99,6 +100,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     this.activeJobs = 0;
     this.browserPromise = undefined;
     this.launchController = undefined;
+    this.forceCloseBrowser = undefined;
     this.forceClosePromise = undefined;
     this.forceCloseRequested = false;
     this.closePromise = undefined;
@@ -252,6 +254,9 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     if (this.browserPromise !== undefined) {
       return this.browserPromise;
     }
+    this.forceCloseBrowser = undefined;
+    this.forceClosePromise = undefined;
+    this.forceCloseRequested = false;
     const launchController = new AbortController();
     this.launchController = launchController;
     const launchDeadlineMs = Date.now() + INTERNAL_LAUNCH_TIMEOUT_MS;
@@ -392,13 +397,16 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   }
 
   private forceCloseHandleOnce(browser: BrowserHandle): Promise<void> {
-    this.forceClosePromise ??= browser.forceClose().catch((error: unknown) => {
-      throw new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Browser cleanup failed", {
-        stage: "browser_cleanup",
-        retryable: true,
-        cause: error,
+    if (this.forceCloseBrowser !== browser || this.forceClosePromise === undefined) {
+      this.forceCloseBrowser = browser;
+      this.forceClosePromise = browser.forceClose().catch((error: unknown) => {
+        throw new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Browser cleanup failed", {
+          stage: "browser_cleanup",
+          retryable: true,
+          cause: error,
+        });
       });
-    });
+    }
     return this.forceClosePromise;
   }
 }
