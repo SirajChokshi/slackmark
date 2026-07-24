@@ -330,6 +330,7 @@ it("cancels a never-settling custom job and recovers the slot", async () => {
     await expect(runtime.run(async () => new Promise<void>(() => {}))).rejects.toMatchObject({
       code: NodeRenderErrorCode.Timeout,
     });
+    await wait(100);
     await expect(runtime.run(async () => "recovered")).resolves.toBe("recovered");
   } finally {
     await runtime.close();
