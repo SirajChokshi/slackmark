@@ -231,6 +231,20 @@ describe("createNodeConverter", () => {
       }),
     ).rejects.toBeInstanceOf(ConfigurationError);
     await expect(
+      converter.convert("# getter", {
+        get capabilities(): never {
+          throw new Error("capabilities getter");
+        },
+      }),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(
+      converter.convert("# getter", {
+        get mentionResolvers(): never {
+          throw new Error("mention getter");
+        },
+      }),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(
       converter.close({
         get behavior(): never {
           throw new Error("behavior getter");

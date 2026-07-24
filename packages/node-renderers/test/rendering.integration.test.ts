@@ -473,18 +473,31 @@ it("contains synchronous context close throws from cancellation and relaunches",
     launcher,
     launchOptions: CI_LAUNCH_OPTIONS,
   });
+  const callbackStarted = deferred();
+  const controller = new AbortController();
 
-  await expect(
-    runtime.run(async (context) => {
+  const operation = runtime.run(
+    async (context) => {
       const page = await context.newPage();
       Object.defineProperty(context, "close", {
         value: (): never => {
           throw new Error("synchronous context close");
         },
       });
+      callbackStarted.resolve();
       await page.waitForFunction(() => false, { timeout: 0 });
-    }, deadlineControl(100)),
-  ).rejects.toMatchObject({ code: "operation_deadline_exceeded" });
+    },
+    {
+      signal: controller.signal,
+      deadlineMs: Date.now() + 30_000,
+    },
+  );
+  const operationError = captureError(operation);
+  await callbackStarted.promise;
+  controller.abort();
+  await expect(operationError).resolves.toMatchObject({
+    code: "operation_aborted",
+  });
   await waitUntil(() => runtime.status().active === 0);
   expect(launcher.handles[0]?.forceCloseCalls).toBe(1);
   await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(

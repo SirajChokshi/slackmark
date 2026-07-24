@@ -27,6 +27,7 @@ import { LocalMermaidAssetLoader } from "./mermaid-assets.js";
 import { MermaidRenderer } from "./mermaid-renderer.js";
 import type { MermaidRendererOptions } from "./mermaid-renderer.js";
 import { NodeShutdownTimeoutError } from "./errors.js";
+import { snapshotNodeOptions } from "./node-options.js";
 import { createOperationScope, isPlainObject, type OperationScope } from "./operation-control.js";
 import {
   PuppeteerBrowserLauncher,
@@ -130,13 +131,13 @@ export class ManagedNodeConverter implements NodeConverter {
 
   convert(markdown: string, options: NodeConvertOptions = {}): Promise<ConversionResult> {
     try {
-      validateNodeConvertOptions(options);
+      const normalized = normalizeNodeConvertOptions(options);
       return this.runTracked(
-        { signal: options.signal, timeoutMs: options.timeoutMs },
+        { signal: normalized.signal, timeoutMs: normalized.timeoutMs },
         (operation, receipts) =>
           this.converter.convertWithContext(
             markdown,
-            prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler),
+            prepareConversionOptions(normalized, this.defaultUploader, this.uploadScheduler),
             operation,
             receipts,
           ),
@@ -151,13 +152,13 @@ export class ManagedNodeConverter implements NodeConverter {
     options: NodeConvertOptions = {},
   ): Promise<ConversionMessagesResult> {
     try {
-      validateNodeConvertOptions(options);
+      const normalized = normalizeNodeConvertOptions(options);
       return this.runTracked(
-        { signal: options.signal, timeoutMs: options.timeoutMs },
+        { signal: normalized.signal, timeoutMs: normalized.timeoutMs },
         (operation, receipts) =>
           this.converter.convertToMessagesWithContext(
             markdown,
-            prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler),
+            prepareConversionOptions(normalized, this.defaultUploader, this.uploadScheduler),
             operation,
             receipts,
           ),
@@ -514,13 +515,14 @@ function validateMentionResolvers(value: unknown): void {
   }
 }
 
-function validateNodeConvertOptions(options: NodeConvertOptions): void {
-  validateKnownPlainObject(
+function normalizeNodeConvertOptions(options: NodeConvertOptions): NodeConvertOptions {
+  const normalized = snapshotNodeOptions(
     options,
     [...CORE_OPTION_KEYS, "uploader", "signal", "timeoutMs"],
     "conversion options",
   );
-  validateUploader(options.uploader);
+  validateUploader(normalized.uploader);
+  return normalized;
 }
 
 function validateCloseOptions(options: NodeCloseOptions): void {
