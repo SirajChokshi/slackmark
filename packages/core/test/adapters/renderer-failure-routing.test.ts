@@ -4,9 +4,9 @@ import { IMAGE_URL_MAX_CHARS } from "../../src/constants.js";
 import { ConfigurationError } from "../../src/errors.js";
 import { convert } from "../../src/index.js";
 import { SlackUploadError, SlackUploadStage } from "../../src/slack.js";
-import type { ConversionResult } from "../../src/types.js";
 import type {
   BytesImage,
+  ConversionResult,
   ImageRenderer,
   OperationContext,
   RenderRequest,
