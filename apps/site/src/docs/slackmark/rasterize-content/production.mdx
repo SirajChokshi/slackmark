@@ -35,7 +35,10 @@ const converter = createNodeConverter();
 await converter.warmup(operation(30_000));
 
 process.once("SIGTERM", () => {
-  void converter.close(operation(5_000));
+  void converter.close(operation(5_000)).then(
+    () => process.exit(0),
+    () => process.exit(1),
+  );
 });
 ```
 
