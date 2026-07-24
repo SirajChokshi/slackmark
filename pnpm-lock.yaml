@@ -183,7 +183,7 @@ importers:
         specifier: 0.18.1
         version: 0.18.1
       mermaid:
-        specifier: ^11.16.0
+        specifier: 11.16.0
         version: 11.16.0
       puppeteer:
         specifier: 25.3.0
