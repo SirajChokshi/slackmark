@@ -144,6 +144,27 @@ describe("PuppeteerRenderRuntime", () => {
     });
     expect(browser.forceCloseCalls).toBe(1);
   });
+
+  it("keeps a shared launch alive when one waiting job aborts", async () => {
+    const browser = new ContextFailingBrowser();
+    const launcher = new DelayedBrowserLauncher(browser, 25);
+    const runtime = new PuppeteerRenderRuntime({
+      launcher,
+      concurrency: 2,
+      perRenderTimeoutMs: 1_000,
+    });
+    const controller = new AbortController();
+
+    const first = runtime.run(async () => "first", { signal: controller.signal });
+    const second = runtime.run(async () => "second");
+    controller.abort();
+
+    await expect(first).rejects.toMatchObject({ code: NodeRenderErrorCode.Aborted });
+    await expect(second).rejects.toMatchObject({ code: NodeRenderErrorCode.RenderFailed });
+    expect(launcher.calls).toBe(1);
+    expect(browser.forceCloseCalls).toBe(0);
+    await runtime.close();
+  });
 });
 
 class RejectingLauncher implements BrowserLauncher {
@@ -180,6 +201,27 @@ class SlowFailingLauncher implements BrowserLauncher {
 class NeverLauncher implements BrowserLauncher {
   launch(_options: LaunchOptions, _operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     return new Promise<BrowserHandle>(() => {});
+  }
+}
+
+class DelayedBrowserLauncher implements BrowserLauncher {
+  readonly browser: BrowserHandle;
+  readonly delayMs: number;
+  calls: number;
+
+  constructor(browser: BrowserHandle, delayMs: number) {
+    this.browser = browser;
+    this.delayMs = delayMs;
+    this.calls = 0;
+  }
+
+  launch(_options: LaunchOptions, _operation: PuppeteerOperationContext): Promise<BrowserHandle> {
+    this.calls += 1;
+    return new Promise<BrowserHandle>((resolve) => {
+      setTimeout(() => {
+        resolve(this.browser);
+      }, this.delayMs);
+    });
   }
 }
 
@@ -234,6 +276,31 @@ class NeverClosingBrowser implements BrowserHandle {
 
   close(): Promise<void> {
     return new Promise<void>(() => {});
+  }
+
+  forceClose(): Promise<void> {
+    this.forceCloseCalls += 1;
+    return Promise.resolve();
+  }
+
+  on(_event: "disconnected", _handler: () => void): void {}
+}
+
+class ContextFailingBrowser implements BrowserHandle {
+  readonly connected: boolean;
+  forceCloseCalls: number;
+
+  constructor() {
+    this.connected = true;
+    this.forceCloseCalls = 0;
+  }
+
+  createBrowserContext(_options?: BrowserContextOptions): Promise<BrowserContext> {
+    return Promise.reject(new Error("context unavailable"));
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
   }
 
   forceClose(): Promise<void> {

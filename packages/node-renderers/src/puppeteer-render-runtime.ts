@@ -350,22 +350,33 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
   private getBrowser(operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     if (this.browserPromise === undefined) {
       let tracked: Promise<BrowserHandle>;
+      const launchController = new AbortController();
+      const launchDeadline = Date.now() + this.launchTimeoutMs;
       const launchOperation: PuppeteerOperationContext = {
-        signal: operation.signal,
-        deadline: Math.min(operation.deadline, Date.now() + this.launchTimeoutMs),
+        signal: launchController.signal,
+        deadline: launchDeadline,
       };
+      const launchTimeout = setTimeout(() => {
+        launchController.abort(
+          new NodeRenderError(NodeRenderErrorCode.Timeout, "Browser launch deadline exceeded", {
+            stage: "launch",
+            retryable: true,
+          }),
+        );
+      }, this.launchTimeoutMs);
       const launched = this.launcher.launch(this.launchOptions, launchOperation);
       void launched.then(
         async (browser) => {
-          if (operation.signal.aborted) {
+          if (launchController.signal.aborted) {
             await browser.forceClose();
           }
           return undefined;
         },
         () => undefined,
       );
-      tracked = raceWithSignal(launched, operation.signal)
+      tracked = raceWithSignal(launched, launchController.signal)
         .then((browser) => {
+          clearTimeout(launchTimeout);
           browser.on("disconnected", () => {
             if (this.browserPromise === tracked) {
               this.browserPromise = undefined;
@@ -374,6 +385,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
           return browser;
         })
         .catch((error: unknown) => {
+          clearTimeout(launchTimeout);
           if (this.browserPromise === tracked) {
             this.browserPromise = undefined;
           }
@@ -387,7 +399,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
         });
       this.browserPromise = tracked;
     }
-    return this.browserPromise;
+    return raceWithSignal(this.browserPromise, operation.signal);
   }
 
   private finishJob(): void {
