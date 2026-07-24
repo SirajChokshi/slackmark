@@ -301,6 +301,7 @@ function slackConfigurationCode(code: string | undefined): string {
       return "slack_missing_scope";
     case "channel_not_found":
       return "slack_invalid_channel";
+    case undefined:
     default:
       return "slack_invalid_configuration";
   }

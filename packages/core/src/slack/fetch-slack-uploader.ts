@@ -431,10 +431,12 @@ function abortableSleep(
       () => {
         signal.removeEventListener("abort", onAbort);
         resolve();
+        return undefined;
       },
       (error: unknown) => {
         signal.removeEventListener("abort", onAbort);
         reject(error);
+        return undefined;
       },
     );
   });
