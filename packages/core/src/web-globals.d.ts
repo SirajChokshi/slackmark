@@ -49,6 +49,14 @@ declare class TextDecoder {
   decode(input?: Uint8Array): string;
 }
 
+interface URL {
+  readonly protocol: string;
+}
+
+declare const URL: {
+  new (input: string): URL;
+};
+
 interface Response {
   readonly ok: boolean;
   readonly status: number;

@@ -1,7 +1,7 @@
 import type { ImageBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, RenderRequest, SlackUploader } from "../types.js";
+import type { Degradation, ImageRenderer, RenderRequest, SlackUploader } from "../types.js";
 
 import { clampImageText } from "./inline.js";
 
@@ -14,12 +14,20 @@ export async function tryRenderImage(
   nodeType: string,
   ctx: ConversionContext,
 ): Promise<ImageBlock | undefined> {
+  const pendingFailures: Degradation[] = [];
   for (const renderer of ctx.config.renderers) {
     let canRender: boolean;
     try {
       canRender = renderer.canRender(request);
     } catch (error) {
-      addFailure(ctx, nodeType, "image.canRender", `Renderer check failed: ${errorMessage(error)}`);
+      pendingFailures.push(
+        createFailure(
+          ctx,
+          nodeType,
+          "image.canRender",
+          `Renderer check failed: ${errorMessage(error)}`,
+        ),
+      );
       continue;
     }
     if (!canRender) {
@@ -30,17 +38,25 @@ export async function tryRenderImage(
     try {
       result = await renderer.render(request);
     } catch (error) {
-      addFailure(ctx, nodeType, "image.render", `Renderer failed: ${errorMessage(error)}`);
+      pendingFailures.push(
+        createFailure(ctx, nodeType, "image.render", `Renderer failed: ${errorMessage(error)}`),
+      );
       continue;
     }
     if (result === null) {
-      addFailure(ctx, nodeType, "image.render", "Renderer declined request");
+      pendingFailures.push(
+        createFailure(ctx, nodeType, "image.render", "Renderer declined request"),
+      );
       continue;
     }
 
     if (result.kind === "url") {
-      if (result.imageUrl.length > IMAGE_URL_MAX_CHARS) {
-        addFailure(ctx, nodeType, "image.url", "Renderer URL exceeds 3000 chars");
+      if (!isValidSlackRendererImageUrl(result.imageUrl)) {
+        const reason =
+          result.imageUrl.length > IMAGE_URL_MAX_CHARS
+            ? "Renderer URL exceeds 3000 chars"
+            : "Renderer URL must be an absolute http or https URL";
+        pendingFailures.push(createFailure(ctx, nodeType, "image.url", reason));
         continue;
       }
       return {
@@ -52,7 +68,9 @@ export async function tryRenderImage(
 
     const uploader: SlackUploader | undefined = ctx.config.uploader;
     if (uploader === undefined) {
-      addFailure(ctx, nodeType, "image.bytes", "Bytes renderer requires options.uploader");
+      pendingFailures.push(
+        createFailure(ctx, nodeType, "image.bytes", "Bytes renderer requires options.uploader"),
+      );
       continue;
     }
 
@@ -60,7 +78,9 @@ export async function tryRenderImage(
     try {
       uploaded = await uploader.upload(result);
     } catch (error) {
-      addFailure(ctx, nodeType, "image.bytes", `Slack upload failed: ${errorMessage(error)}`);
+      pendingFailures.push(
+        createFailure(ctx, nodeType, "image.bytes", `Slack upload failed: ${errorMessage(error)}`),
+      );
       continue;
     }
     return {
@@ -69,17 +89,37 @@ export async function tryRenderImage(
       slack_file: { id: uploaded.fileId },
     };
   }
+  for (const failure of pendingFailures) {
+    ctx.degradations.add(failure);
+  }
   return undefined;
 }
 
-function addFailure(ctx: ConversionContext, nodeType: string, from: string, reason: string): void {
-  ctx.degradations.add({
+function createFailure(
+  ctx: ConversionContext,
+  nodeType: string,
+  from: string,
+  reason: string,
+): Degradation {
+  return {
     nodeType,
     from,
     to: "skip",
     reason,
     path: ctx.path,
-  });
+  };
+}
+
+function isValidSlackRendererImageUrl(imageUrl: string): boolean {
+  if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
+    return false;
+  }
+  try {
+    const url = new URL(imageUrl);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function errorMessage(error: unknown): string {
