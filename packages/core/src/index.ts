@@ -64,6 +64,8 @@ export type {
   BudgetSnapshot,
   ImageRenderer,
   SlackUploader,
+  OperationContext,
+  SlackUploadOutcome,
   RenderRequest,
   RenderedImage,
   BytesImage,
