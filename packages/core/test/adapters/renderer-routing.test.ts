@@ -91,9 +91,7 @@ describe("renderer routing", () => {
     expect(declining.calls).toHaveLength(1);
     expect(succeeding.calls).toHaveLength(1);
     expect(requireUrlImage(result.blocks).image_url).toBe("https://cdn.example.com/dot.png");
-    expect(result.degradations.some((item) => item.reason === "Renderer declined request")).toBe(
-      true,
-    );
+    expect(result.degradations).toEqual([]);
   });
 
   it("uploads byte images for math through the configured uploader", async () => {

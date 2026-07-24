@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+
+import { IMAGE_URL_MAX_CHARS } from "../../src/constants.js";
+import { convert } from "../../src/index.js";
+import type { ConversionResult } from "../../src/types.js";
+import { validateBlocks } from "../../src/validate/validate-blocks.js";
+import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
+import { FakeUploader } from "../fakes/fake-uploader.js";
+
+const VALID_IMAGE_URL = "https://cdn.example.com/rendered.png";
+
+interface RecoveryScenario {
+  readonly name: string;
+  readonly renderer: FakeImageRenderer;
+  readonly uploader: FakeUploader | undefined;
+}
+
+describe("renderer failure truthfulness", () => {
+  it("discards every buffered attempt failure when a later renderer succeeds", async () => {
+    const byteResult = bytesResult();
+    const scenarios: ReadonlyArray<RecoveryScenario> = [
+      {
+        name: "canRender throw",
+        renderer: new FakeImageRenderer({
+          lang: "dot",
+          canRenderError: new Error("capability boom"),
+        }),
+        uploader: undefined,
+      },
+      {
+        name: "render throw",
+        renderer: new FakeImageRenderer({
+          lang: "dot",
+          error: new Error("render boom"),
+        }),
+        uploader: undefined,
+      },
+      {
+        name: "null",
+        renderer: new FakeImageRenderer({ lang: "dot", result: null }),
+        uploader: undefined,
+      },
+      {
+        name: "oversized URL",
+        renderer: new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult(`https://example.com/${"x".repeat(IMAGE_URL_MAX_CHARS)}`),
+        }),
+        uploader: undefined,
+      },
+      {
+        name: "invalid URL",
+        renderer: new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult("data:image/png;base64,AAAA"),
+        }),
+        uploader: undefined,
+      },
+      {
+        name: "bytes without uploader",
+        renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
+        uploader: undefined,
+      },
+      {
+        name: "upload throw",
+        renderer: new FakeImageRenderer({ lang: "dot", result: byteResult }),
+        uploader: new FakeUploader("F_UNUSED", new Error("upload boom")),
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const succeeding = new FakeImageRenderer({
+        lang: "dot",
+        result: urlResult(VALID_IMAGE_URL),
+      });
+      const result = await convert("```dot\ndigraph { a -> b }\n```", {
+        renderers: [scenario.renderer, succeeding],
+        uploader: scenario.uploader,
+      });
+
+      validateBlocks(result.blocks);
+      expect(requireImageUrl(result), scenario.name).toBe(VALID_IMAGE_URL);
+      expect(failureDegradations(result), scenario.name).toEqual([]);
+      expect(result.degradations, scenario.name).toEqual([]);
+    }
+  });
+
+  it("rejects non-http and relative URLs but stays clean after valid recovery", async () => {
+    const invalidRenderers = [
+      new FakeImageRenderer({ lang: "dot", result: urlResult("data:image/png;base64,AAAA") }),
+      new FakeImageRenderer({ lang: "dot", result: urlResult("../diagram.png") }),
+      new FakeImageRenderer({ lang: "dot", result: urlResult("ftp://example.com/diagram.png") }),
+    ];
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [
+        ...invalidRenderers,
+        new FakeImageRenderer({ lang: "dot", result: urlResult(VALID_IMAGE_URL) }),
+      ],
+    });
+
+    validateBlocks(result.blocks);
+    expect(requireImageUrl(result)).toBe(VALID_IMAGE_URL);
+    expect(result.degradations).toEqual([]);
+  });
+
+  it("flushes all invalid URL failures when the chain falls back", async () => {
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult("data:image/png;base64,AAAA"),
+        }),
+        new FakeImageRenderer({ lang: "dot", result: urlResult("/diagram.png") }),
+        new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult("ftp://example.com/diagram.png"),
+        }),
+      ],
+    });
+
+    validateBlocks(result.blocks);
+    expect(hasPreformattedBlock(result)).toBe(true);
+    expect(failureDegradations(result)).toHaveLength(3);
+    expect(
+      failureDegradations(result).every((item) => item.reason.includes("absolute http or https")),
+    ).toBe(true);
+  });
+
+  it("flushes every attempt failure only after the whole chain fails", async () => {
+    const result = await convert("```dot\ndigraph { a -> b }\n```", {
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          canRenderError: new Error("capability boom"),
+        }),
+        new FakeImageRenderer({ lang: "dot", error: new Error("render boom") }),
+        new FakeImageRenderer({ lang: "dot", result: null }),
+        new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult(`https://example.com/${"x".repeat(IMAGE_URL_MAX_CHARS)}`),
+        }),
+        new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult("data:image/png;base64,AAAA"),
+        }),
+        new FakeImageRenderer({ lang: "dot", result: bytesResult() }),
+      ],
+    });
+
+    validateBlocks(result.blocks);
+    expect(hasPreformattedBlock(result)).toBe(true);
+    expect(failureDegradations(result)).toHaveLength(6);
+    expect(failureDegradations(result).every((item) => item.to === "skip")).toBe(true);
+  });
+
+  it("keeps math render, uploader, and missing-uploader failures local and truthful", async () => {
+    const scenarios: ReadonlyArray<RecoveryScenario> = [
+      {
+        name: "math render throw",
+        renderer: new FakeImageRenderer({
+          lang: "math",
+          error: new Error("math render boom"),
+        }),
+        uploader: undefined,
+      },
+      {
+        name: "math bytes without uploader",
+        renderer: new FakeImageRenderer({ lang: "math", result: bytesResult() }),
+        uploader: undefined,
+      },
+      {
+        name: "math upload throw",
+        renderer: new FakeImageRenderer({ lang: "math", result: bytesResult() }),
+        uploader: new FakeUploader("F_UNUSED", new Error("math upload boom")),
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const result = await convert("$$\nx^2\n$$", {
+        enableMath: true,
+        renderers: [scenario.renderer],
+        uploader: scenario.uploader,
+      });
+
+      validateBlocks(result.blocks);
+      expect(hasPreformattedBlock(result), scenario.name).toBe(true);
+      expect(failureDegradations(result), scenario.name).toHaveLength(1);
+      expect(
+        result.degradations.some(
+          (item) => item.nodeType === "math" && item.to === "rich_text_preformatted",
+        ),
+        scenario.name,
+      ).toBe(true);
+    }
+  });
+});
+
+function urlResult(imageUrl: string): {
+  readonly kind: "url";
+  readonly imageUrl: string;
+  readonly altText: string;
+} {
+  return { kind: "url", imageUrl, altText: "rendered diagram" };
+}
+
+function bytesResult(): {
+  readonly kind: "bytes";
+  readonly data: Uint8Array;
+  readonly mimeType: "image/png";
+  readonly filename: string;
+  readonly altText: string;
+} {
+  return {
+    kind: "bytes",
+    data: new Uint8Array([137, 80, 78, 71]),
+    mimeType: "image/png",
+    filename: "rendered.png",
+    altText: "rendered diagram",
+  };
+}
+
+function failureDegradations(result: ConversionResult): ConversionResult["degradations"] {
+  return result.degradations.filter((item) => item.from.startsWith("image."));
+}
+
+function requireImageUrl(result: ConversionResult): string {
+  const image = result.blocks.find((block) => block.type === "image");
+  if (image?.type !== "image" || image.image_url === undefined) {
+    throw new Error("Expected URL image block");
+  }
+  return image.image_url;
+}
+
+function hasPreformattedBlock(result: ConversionResult): boolean {
+  return result.blocks.some(
+    (block) =>
+      block.type === "rich_text" &&
+      block.elements.some((element) => element.type === "rich_text_preformatted"),
+  );
+}

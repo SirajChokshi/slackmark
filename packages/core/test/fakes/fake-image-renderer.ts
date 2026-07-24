@@ -15,6 +15,7 @@ export class FakeImageRenderer implements ImageRenderer {
   readonly result: (RenderedImage & { readonly altText: string }) | null;
   readonly canRenderError: Error | undefined;
   readonly error: Error | undefined;
+  readonly canRenderCalls: RenderRequest[];
   readonly calls: RenderRequest[];
 
   constructor(options: FakeImageRendererOptions = {}) {
@@ -29,10 +30,12 @@ export class FakeImageRenderer implements ImageRenderer {
         : options.result;
     this.canRenderError = options.canRenderError;
     this.error = options.error;
+    this.canRenderCalls = [];
     this.calls = [];
   }
 
   canRender(req: RenderRequest): boolean {
+    this.canRenderCalls.push(req);
     if (this.canRenderError !== undefined) {
       throw this.canRenderError;
     }
