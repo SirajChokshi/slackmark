@@ -13,18 +13,18 @@ import {
   validateBlocks,
 } from "slackmark";
 
+import { NodeRenderError, NodeRenderErrorCode } from "../src/index.js";
+import { KatexRenderer, MermaidRenderer } from "../src/renderers.js";
 import {
-  KatexRenderer,
   LocalKatexAssetLoader,
-  MermaidCliRenderer,
-  NodeRenderError,
-  NodeRenderErrorCode,
+  LocalMermaidAssetLoader,
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
+  type BrowserHandle,
   type BrowserLauncher,
   type KatexAssetLoader,
-} from "../src/index.js";
-import type { BrowserHandle } from "../src/puppeteer-render-runtime.js";
+  type PuppeteerOperationContext,
+} from "../src/puppeteer.js";
 import type { LaunchOptions, Page } from "puppeteer";
 
 const CI_LAUNCH_OPTIONS = {
@@ -39,7 +39,7 @@ it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress",
     launchOptions: CI_LAUNCH_OPTIONS,
     concurrency: 2,
     maxQueueSize: 4,
-    timeoutMs: 30_000,
+    perRenderTimeoutMs: 30_000,
   });
   const server = createServer((_request, response) => {
     serverRequests += 1;
@@ -69,7 +69,10 @@ it("renders and uploads real Mermaid and KaTeX PNGs with denied browser egress",
     const converter = createConverter({
       enableMath: true,
       renderers: [
-        new MermaidCliRenderer({ runtime }),
+        new MermaidRenderer({
+          runtime,
+          assets: new LocalMermaidAssetLoader(),
+        }),
         new KatexRenderer({
           runtime,
           assets: new LocalKatexAssetLoader(),
@@ -122,7 +125,7 @@ it("does not start a render callback after browser startup times out", async () 
   const runtime = new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
     launchOptions: CI_LAUNCH_OPTIONS,
-    timeoutMs: 1,
+    perRenderTimeoutMs: 1,
   });
   let callbackRan = false;
 
@@ -167,7 +170,7 @@ it("bounds KaTeX parsing inside the runtime without exposing source", async () =
 it("surfaces missing KaTeX assets as configuration errors", async () => {
   const runtime = integrationRuntime();
   const assetError = new NodeRenderError(
-    NodeRenderErrorCode.AssetLoadFailed,
+    NodeRenderErrorCode.AssetMissing,
     "Unable to load local KaTeX assets",
     new Error("font file missing"),
   );
@@ -253,7 +256,7 @@ it("never exceeds configured render concurrency", async () => {
 }, 60_000);
 
 it("closes a timed-out render page and recovers the slot", async () => {
-  const runtime = integrationRuntime({ concurrency: 1, timeoutMs: 1_000 });
+  const runtime = integrationRuntime({ concurrency: 1, perRenderTimeoutMs: 1_000 });
   let timedOutPage: Page | undefined;
 
   try {
@@ -295,7 +298,7 @@ it("relaunches Chromium after the shared browser disconnects", async () => {
   const runtime = new PuppeteerRenderRuntime({
     launcher,
     launchOptions: CI_LAUNCH_OPTIONS,
-    timeoutMs: 10_000,
+    perRenderTimeoutMs: 10_000,
   });
 
   try {
@@ -334,6 +337,10 @@ class FailingKatexAssets implements KatexAssetLoader {
   loadCss(): Promise<string> {
     return Promise.reject(this.error);
   }
+
+  loadScript(): Promise<string> {
+    return Promise.reject(this.error);
+  }
 }
 
 class CountingBrowserLauncher implements BrowserLauncher {
@@ -345,23 +352,23 @@ class CountingBrowserLauncher implements BrowserLauncher {
     this.launches = 0;
   }
 
-  launch(options: LaunchOptions): Promise<BrowserHandle> {
+  launch(options: LaunchOptions, operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     this.launches += 1;
-    return this.launcher.launch(options);
+    return this.launcher.launch(options, operation);
   }
 }
 
 function integrationRuntime(
   options: {
     readonly concurrency?: number;
-    readonly timeoutMs?: number;
+    readonly perRenderTimeoutMs?: number;
   } = {},
 ): PuppeteerRenderRuntime {
   return new PuppeteerRenderRuntime({
     launcher: new PuppeteerBrowserLauncher(),
     launchOptions: CI_LAUNCH_OPTIONS,
     concurrency: options.concurrency,
-    timeoutMs: options.timeoutMs ?? 10_000,
+    perRenderTimeoutMs: options.perRenderTimeoutMs ?? 10_000,
   });
 }
 

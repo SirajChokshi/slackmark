@@ -14,6 +14,7 @@ const LEGACY_FONT_SOURCE_RE =
  */
 export interface KatexAssetLoader {
   loadCss(): Promise<string>;
+  loadScript(): Promise<string>;
 }
 
 /**
@@ -21,9 +22,27 @@ export interface KatexAssetLoader {
  */
 export class LocalKatexAssetLoader implements KatexAssetLoader {
   private cssPromise: Promise<string> | undefined;
+  private scriptPromise: Promise<string> | undefined;
 
   constructor() {
     this.cssPromise = undefined;
+    this.scriptPromise = undefined;
+  }
+
+  loadScript(): Promise<string> {
+    this.scriptPromise ??= readFile(resolver.resolve("katex/dist/katex.min.js"), "utf8").catch(
+      (error: unknown) => {
+        this.scriptPromise = undefined;
+        throw normalizeNodeRenderError(
+          error,
+          NodeRenderErrorCode.AssetMissing,
+          "Unable to load local KaTeX script",
+          "asset_load",
+          false,
+        );
+      },
+    );
+    return this.scriptPromise;
   }
 
   loadCss(): Promise<string> {
@@ -31,7 +50,7 @@ export class LocalKatexAssetLoader implements KatexAssetLoader {
       this.cssPromise = undefined;
       throw normalizeNodeRenderError(
         error,
-        NodeRenderErrorCode.AssetLoadFailed,
+        NodeRenderErrorCode.AssetMissing,
         "Unable to load local KaTeX assets",
       );
     });

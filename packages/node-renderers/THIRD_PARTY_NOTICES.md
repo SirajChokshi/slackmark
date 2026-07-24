@@ -2,7 +2,7 @@
 
 `slackmark-node` depends on:
 
-- [`@mermaid-js/mermaid-cli`](https://github.com/mermaid-js/mermaid-cli), MIT License.
+- [`mermaid`](https://github.com/mermaid-js/mermaid), MIT License.
 - [`katex`](https://github.com/KaTeX/KaTeX), MIT License, copyright Khan Academy and contributors.
 - [`puppeteer`](https://github.com/puppeteer/puppeteer), Apache License 2.0, copyright Google LLC.
 

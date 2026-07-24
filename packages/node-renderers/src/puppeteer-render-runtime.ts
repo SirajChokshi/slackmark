@@ -1,21 +1,25 @@
 import { launch as launchPuppeteer } from "puppeteer";
-import type { BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
+import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
+import type { OperationContext } from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
 
 const DEFAULT_CONCURRENCY = 2;
 const DEFAULT_MAX_QUEUE_SIZE = 32;
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_LAUNCH_TIMEOUT_MS = 10_000;
+const DEFAULT_RENDER_TIMEOUT_MS = 10_000;
+const DEFAULT_CLEANUP_TIMEOUT_MS = 2_000;
 const DENY_NETWORK_PROXY = "http://127.0.0.1:9";
 
-export const NetworkPolicy = {
-  Allow: "allow",
-  Deny: "deny",
-} as const;
+export interface PuppeteerOperationContext {
+  readonly signal: AbortSignal;
+  readonly deadline: number;
+}
 
-export type NetworkPolicy = (typeof NetworkPolicy)[keyof typeof NetworkPolicy];
-
-type BrowserRenderJob<T> = (context: BrowserContext) => Promise<T>;
+export type PuppeteerRenderJob<T> = (
+  context: BrowserContext,
+  operation: PuppeteerOperationContext,
+) => Promise<T>;
 
 /**
  * Narrow browser process boundary returned by {@link BrowserLauncher}.
@@ -24,6 +28,7 @@ export interface BrowserHandle {
   readonly connected: boolean;
   createBrowserContext(options?: BrowserContextOptions): Promise<BrowserContext>;
   close(): Promise<void>;
+  forceClose(): Promise<void>;
   on(event: "disconnected", handler: () => void): void;
 }
 
@@ -31,14 +36,15 @@ export interface BrowserHandle {
  * Injectable browser-launch boundary.
  */
 export interface BrowserLauncher {
-  launch(options: LaunchOptions): Promise<BrowserHandle>;
+  launch(options: LaunchOptions, operation: PuppeteerOperationContext): Promise<BrowserHandle>;
 }
 
 /**
  * Shared execution boundary used by byte renderers.
  */
 export interface RenderRuntime {
-  run<T>(job: BrowserRenderJob<T>): Promise<T>;
+  run<T>(job: PuppeteerRenderJob<T>, context?: OperationContext): Promise<T>;
+  warmup(context?: OperationContext): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -47,8 +53,9 @@ export interface PuppeteerRenderRuntimeOptions {
   readonly launchOptions?: LaunchOptions | undefined;
   readonly concurrency?: number | undefined;
   readonly maxQueueSize?: number | undefined;
-  readonly timeoutMs?: number | undefined;
-  readonly networkPolicy?: NetworkPolicy | undefined;
+  readonly launchTimeoutMs?: number | undefined;
+  readonly perRenderTimeoutMs?: number | undefined;
+  readonly cleanupTimeoutMs?: number | undefined;
 }
 
 interface PendingJob {
@@ -59,6 +66,7 @@ interface PendingJob {
 interface JobControl<T> {
   isTimedOut(): boolean;
   setTimeoutHandler(handler: () => void): void;
+  readonly operation: PuppeteerOperationContext;
   resolve(value: T | PromiseLike<T>): void;
   reject(error: unknown): void;
   clearTimeout(): void;
@@ -76,7 +84,9 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
   private readonly launchOptions: LaunchOptions;
   private readonly concurrency: number;
   private readonly maxQueueSize: number;
-  private readonly timeoutMs: number;
+  private readonly launchTimeoutMs: number;
+  private readonly perRenderTimeoutMs: number;
+  private readonly cleanupTimeoutMs: number;
   private readonly contextOptions: BrowserContextOptions;
   private readonly pendingJobs: PendingJob[];
   private readonly idleResolvers: Array<() => void>;
@@ -94,15 +104,15 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     };
     this.concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
     this.maxQueueSize = options.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    this.contextOptions =
-      (options.networkPolicy ?? NetworkPolicy.Deny) === NetworkPolicy.Deny
-        ? {
-            proxyServer: DENY_NETWORK_PROXY,
-            // Chromium bypasses loopback implicitly unless this special token removes it.
-            proxyBypassList: ["<-loopback>"],
-          }
-        : {};
+    this.launchTimeoutMs = options.launchTimeoutMs ?? DEFAULT_LAUNCH_TIMEOUT_MS;
+    this.perRenderTimeoutMs = options.perRenderTimeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
+    this.cleanupTimeoutMs = options.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS;
+    this.contextOptions = {
+      proxyServer: DENY_NETWORK_PROXY,
+      // Chromium bypasses loopback implicitly unless this special token removes it.
+      proxyBypassList: ["<-loopback>"],
+      downloadBehavior: { policy: "deny" },
+    };
     this.pendingJobs = [];
     this.idleResolvers = [];
     this.activeJobs = 0;
@@ -112,10 +122,12 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
 
     validatePositiveInteger(this.concurrency, "concurrency");
     validateNonNegativeInteger(this.maxQueueSize, "maxQueueSize");
-    validatePositiveFinite(this.timeoutMs, "timeoutMs");
+    validatePositiveFinite(this.launchTimeoutMs, "launchTimeoutMs");
+    validatePositiveFinite(this.perRenderTimeoutMs, "perRenderTimeoutMs");
+    validatePositiveFinite(this.cleanupTimeoutMs, "cleanupTimeoutMs");
   }
 
-  run<T>(job: BrowserRenderJob<T>): Promise<T> {
+  run<T>(job: PuppeteerRenderJob<T>, context: OperationContext = {}): Promise<T> {
     if (this.closed) {
       return Promise.reject(
         new NodeRenderError(NodeRenderErrorCode.Closed, "Render runtime is closed"),
@@ -129,14 +141,29 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
         ),
       );
     }
+    if (context.signal?.aborted === true) {
+      return Promise.reject(
+        new NodeRenderError(NodeRenderErrorCode.Aborted, "Render operation aborted", {
+          stage: "admission",
+          retryable: true,
+          cause: context.signal.reason,
+        }),
+      );
+    }
 
     return new Promise<T>((resolve, reject) => {
       let pending: PendingJob;
       let timeoutHandler: (() => void) | undefined;
       let timedOut = false;
       let settled = false;
+      const controller = new AbortController();
+      const deadline = Math.min(
+        Date.now() + this.perRenderTimeoutMs,
+        context.deadline ?? Number.POSITIVE_INFINITY,
+      );
+      const remaining = Math.max(0, deadline - Date.now());
 
-      const timeout = setTimeout(() => {
+      const expire = (error: NodeRenderError): void => {
         timedOut = true;
         const pendingIndex = this.pendingJobs.indexOf(pending);
         if (pendingIndex >= 0) {
@@ -144,16 +171,31 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
         }
         if (!settled) {
           settled = true;
-          reject(
-            new NodeRenderError(
-              NodeRenderErrorCode.Timeout,
-              `Render timed out after ${String(this.timeoutMs)}ms`,
-            ),
-          );
+          reject(error);
         }
+        controller.abort(error);
         timeoutHandler?.();
-      }, this.timeoutMs);
+      };
+
+      const timeout = setTimeout(() => {
+        expire(
+          new NodeRenderError(NodeRenderErrorCode.Timeout, "Render deadline exceeded", {
+            stage: this.pendingJobs.includes(pending) ? "admission" : "render",
+            retryable: true,
+          }),
+        );
+      }, remaining);
+      const abortFromCaller = (): void => {
+        expire(
+          new NodeRenderError(NodeRenderErrorCode.Aborted, "Render operation aborted", {
+            stage: this.pendingJobs.includes(pending) ? "admission" : "render",
+            retryable: true,
+            cause: context.signal?.reason,
+          }),
+        );
+      };
       const control: JobControl<T> = {
+        operation: { signal: controller.signal, deadline },
         isTimedOut: (): boolean => timedOut,
         setTimeoutHandler: (handler: () => void): void => {
           timeoutHandler = handler;
@@ -175,8 +217,10 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
         },
         clearTimeout: (): void => {
           clearTimeout(timeout);
+          context.signal?.removeEventListener("abort", abortFromCaller);
         },
       };
+      context.signal?.addEventListener("abort", abortFromCaller, { once: true });
       pending = {
         start: (): void => {
           if (!timedOut) {
@@ -197,6 +241,10 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     });
   }
 
+  warmup(context: OperationContext = {}): Promise<void> {
+    return this.run(async () => undefined, context);
+  }
+
   close(): Promise<void> {
     if (this.closePromise !== undefined) {
       return this.closePromise;
@@ -214,7 +262,11 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     return this.close();
   }
 
-  private async executeManaged<T>(job: BrowserRenderJob<T>, control: JobControl<T>): Promise<void> {
+  private async executeManaged<T>(
+    job: PuppeteerRenderJob<T>,
+    control: JobControl<T>,
+  ): Promise<void> {
+    let browser: BrowserHandle | undefined;
     let context: BrowserContext | undefined;
     let contextClosePromise: Promise<void> | undefined;
     let outcome: JobOutcome<T> | undefined;
@@ -223,7 +275,14 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       if (context === undefined) {
         return Promise.resolve();
       }
-      contextClosePromise ??= context.close();
+      contextClosePromise ??= cleanupWithDeadline(
+        context.close(),
+        this.cleanupTimeoutMs,
+        async () => {
+          await browser?.forceClose();
+          this.browserPromise = undefined;
+        },
+      );
       return contextClosePromise;
     };
     control.setTimeoutHandler(() => {
@@ -233,15 +292,21 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
     });
 
     try {
-      const browser = await this.getBrowser();
+      browser = await this.getBrowser(control.operation);
       if (control.isTimedOut()) {
         return;
       }
-      context = await browser.createBrowserContext(this.contextOptions);
+      context = await raceWithSignal(
+        browser.createBrowserContext(this.contextOptions),
+        control.operation.signal,
+      );
       if (control.isTimedOut()) {
         return;
       }
-      outcome = { ok: true, value: await job(context) };
+      outcome = {
+        ok: true,
+        value: await raceWithSignal(job(context, control.operation), control.operation.signal),
+      };
     } catch (error) {
       outcome = { ok: false, error };
     } finally {
@@ -268,16 +333,30 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
           outcome.error,
           NodeRenderErrorCode.RenderFailed,
           "Browser rendering failed",
+          "render",
+          true,
         ),
       );
     }
   }
 
-  private getBrowser(): Promise<BrowserHandle> {
+  private getBrowser(operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     if (this.browserPromise === undefined) {
       let tracked: Promise<BrowserHandle>;
-      tracked = this.launcher
-        .launch(this.launchOptions)
+      const launchOperation: PuppeteerOperationContext = {
+        signal: operation.signal,
+        deadline: Math.min(operation.deadline, Date.now() + this.launchTimeoutMs),
+      };
+      const launched = this.launcher.launch(this.launchOptions, launchOperation);
+      void launched.then(
+        async (browser) => {
+          if (operation.signal.aborted) {
+            await browser.forceClose();
+          }
+        },
+        () => undefined,
+      );
+      tracked = raceWithSignal(launched, operation.signal)
         .then((browser) => {
           browser.on("disconnected", () => {
             if (this.browserPromise === tracked) {
@@ -294,6 +373,8 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
             error,
             NodeRenderErrorCode.BrowserFailed,
             "Chromium launch failed",
+            "launch",
+            true,
           );
         });
       this.browserPromise = tracked;
@@ -333,12 +414,14 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
       return;
     }
     try {
-      await browser.close();
+      await cleanupWithDeadline(browser.close(), this.cleanupTimeoutMs, () => browser.forceClose());
     } catch (error) {
       throw normalizeNodeRenderError(
         error,
-        NodeRenderErrorCode.BrowserFailed,
+        NodeRenderErrorCode.CloseFailed,
         "Chromium close failed",
+        "browser_close",
+        true,
       );
     }
   }
@@ -357,9 +440,139 @@ export class PuppeteerRenderRuntime implements RenderRuntime, AsyncDisposable {
  * Default launcher used by the Node composition helper.
  */
 export class PuppeteerBrowserLauncher implements BrowserLauncher {
-  launch(options: LaunchOptions): Promise<BrowserHandle> {
-    return launchPuppeteer(options);
+  async launch(
+    options: LaunchOptions,
+    operation: PuppeteerOperationContext,
+  ): Promise<BrowserHandle> {
+    const timeout = Math.max(1, operation.deadline - Date.now());
+    try {
+      const browser = await raceWithSignal(
+        launchPuppeteer({ ...options, timeout: Math.min(options.timeout ?? timeout, timeout) }),
+        operation.signal,
+      );
+      return new PuppeteerBrowserHandle(browser);
+    } catch (error) {
+      if (isMissingBrowserError(error)) {
+        throw new NodeRenderError(
+          NodeRenderErrorCode.BrowserBinaryMissing,
+          "Chromium executable is unavailable",
+          { stage: "launch", retryable: false, cause: error },
+        );
+      }
+      throw normalizeNodeRenderError(
+        error,
+        NodeRenderErrorCode.BrowserFailed,
+        "Chromium launch failed",
+        "launch",
+        true,
+      );
+    }
   }
+}
+
+class PuppeteerBrowserHandle implements BrowserHandle {
+  private readonly browser: Browser;
+
+  constructor(browser: Browser) {
+    this.browser = browser;
+  }
+
+  get connected(): boolean {
+    return this.browser.connected;
+  }
+
+  createBrowserContext(options?: BrowserContextOptions): Promise<BrowserContext> {
+    return this.browser.createBrowserContext(options);
+  }
+
+  close(): Promise<void> {
+    return this.browser.close();
+  }
+
+  async forceClose(): Promise<void> {
+    this.browser.process()?.kill("SIGKILL");
+    try {
+      await this.browser.disconnect();
+    } catch {
+      // The transport may already be gone after a forced process kill.
+    }
+  }
+
+  on(event: "disconnected", handler: () => void): void {
+    this.browser.on(event, handler);
+  }
+}
+
+function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(abortReason(signal));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      signal.removeEventListener("abort", onAbort);
+      reject(abortReason(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    void promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return (
+    signal.reason ??
+    new NodeRenderError(NodeRenderErrorCode.Aborted, "Render operation aborted", {
+      stage: "render",
+      retryable: true,
+    })
+  );
+}
+
+function cleanupWithDeadline(
+  cleanup: Promise<void>,
+  timeoutMs: number,
+  forceCleanup: () => Promise<void>,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      void forceCleanup().catch(() => undefined);
+      reject(
+        new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Cleanup deadline exceeded", {
+          stage: "context_cleanup",
+          retryable: true,
+        }),
+      );
+    }, timeoutMs);
+    void cleanup.then(
+      () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          resolve();
+        }
+      },
+      (error: unknown) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          reject(error);
+        }
+      },
+    );
+  });
 }
 
 function validatePositiveInteger(value: number, name: string): void {
@@ -378,4 +591,15 @@ function validatePositiveFinite(value: number, name: string): void {
   if (!Number.isFinite(value) || value <= 0) {
     throw new RangeError(`${name} must be positive`);
   }
+}
+
+function isMissingBrowserError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return (
+    error.message.includes("Could not find Chrome") ||
+    error.message.includes("Browser was not found") ||
+    error.message.includes("executable doesn't exist")
+  );
 }

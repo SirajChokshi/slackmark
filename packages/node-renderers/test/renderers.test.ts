@@ -6,15 +6,16 @@ import { ConfigurationError, type RenderRequest } from "slackmark";
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
 import type { KatexAssetLoader } from "../src/katex-assets.js";
-import { KatexRenderer, renderKatexMarkup } from "../src/katex-renderer.js";
+import { KatexRenderer } from "../src/katex-renderer.js";
 import { LocalKatexAssetLoader } from "../src/katex-assets.js";
-import { MermaidCliRenderer } from "../src/mermaid-cli-renderer.js";
+import type { MermaidAssetLoader } from "../src/mermaid-assets.js";
+import { MermaidRenderer } from "../src/mermaid-renderer.js";
 import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
 
-describe("MermaidCliRenderer", () => {
+describe("MermaidRenderer", () => {
   it("accepts only normalized Mermaid requests without starting the runtime", async () => {
     const runtime = new RejectingRuntime();
-    const renderer = new MermaidCliRenderer({ runtime });
+    const renderer = new MermaidRenderer({ runtime, assets: new FakeMermaidAssets() });
 
     expect(renderer.canRender(request(" MERMAID ", "flowchart LR"))).toBe(true);
     expect(renderer.canRender(request("dot", "digraph {}"))).toBe(false);
@@ -24,7 +25,11 @@ describe("MermaidCliRenderer", () => {
 
   it("rejects oversized source before starting Chromium", async () => {
     const runtime = new RejectingRuntime();
-    const renderer = new MermaidCliRenderer({ runtime, maxSourceChars: 4 });
+    const renderer = new MermaidRenderer({
+      runtime,
+      assets: new FakeMermaidAssets(),
+      maxSourceChars: 4,
+    });
 
     await expect(renderer.render(request("mermaid", "12345"))).rejects.toMatchObject({
       name: "NodeRenderError",
@@ -35,9 +40,14 @@ describe("MermaidCliRenderer", () => {
 
   it("validates resource limits at construction", () => {
     const runtime = new RejectingRuntime();
-    expect(() => new MermaidCliRenderer({ runtime, maxOutputBytes: 0 })).toThrow(
-      "maxOutputBytes must be a positive integer",
-    );
+    expect(
+      () =>
+        new MermaidRenderer({
+          runtime,
+          assets: new FakeMermaidAssets(),
+          maxOutputBytes: 0,
+        }),
+    ).toThrow("maxOutputBytes must be a positive integer");
   });
 
   it("does not expose Mermaid source through a render failure cause", async () => {
@@ -49,7 +59,7 @@ describe("MermaidCliRenderer", () => {
         new Error(`Mermaid rejected ${secretSource}`),
       ),
     );
-    const renderer = new MermaidCliRenderer({ runtime });
+    const renderer = new MermaidRenderer({ runtime, assets: new FakeMermaidAssets() });
 
     const error = await captureError(renderer.render(request("mermaid", secretSource)));
 
@@ -66,20 +76,20 @@ describe("MermaidCliRenderer", () => {
 
   it("surfaces Chromium launch failures as actionable configuration errors", async () => {
     const browserError = new NodeRenderError(
-      NodeRenderErrorCode.BrowserFailed,
-      "Chromium launch failed",
-      new Error("spawn ENOENT"),
+      NodeRenderErrorCode.BrowserBinaryMissing,
+      "Chromium executable is unavailable",
+      { stage: "launch", retryable: false, cause: new Error("spawn ENOENT") },
     );
-    const renderer = new MermaidCliRenderer({
+    const renderer = new MermaidRenderer({
       runtime: new RejectingRuntime(browserError),
+      assets: new FakeMermaidAssets(),
     });
 
     const error = await captureError(renderer.render(request("mermaid", "flowchart LR")));
 
     expect(error).toBeInstanceOf(ConfigurationError);
     expect(error).toMatchObject({
-      message:
-        "Unable to launch Chromium for Mermaid rendering; install Puppeteer's browser or set render.launchOptions.executablePath.",
+      message: "Chromium executable is unavailable",
       cause: browserError,
     });
   });
@@ -100,22 +110,6 @@ describe("KatexRenderer", () => {
     expect(runtime.calls).toBe(0);
   });
 
-  it("sanitizes KaTeX parse errors before starting Chromium", async () => {
-    const secretSource = "\\notacommand{TOP_SECRET_SOURCE}";
-    const error = captureThrownError(() => renderKatexMarkup(secretSource, 1_000, 50));
-
-    expect(error).toMatchObject({
-      name: "NodeRenderError",
-      code: NodeRenderErrorCode.RenderFailed,
-      message: "KaTeX rejected render source",
-    });
-    expect(error).toBeInstanceOf(Error);
-    if (error instanceof Error) {
-      expect(error.cause).toBeUndefined();
-    }
-    expect(String(error)).not.toContain(secretSource);
-  });
-
   it("rejects oversized source before KaTeX or Chromium work", async () => {
     const runtime = new RejectingRuntime();
     const renderer = new KatexRenderer({
@@ -132,9 +126,9 @@ describe("KatexRenderer", () => {
 
   it("surfaces Chromium launch failures for math as configuration errors", async () => {
     const browserError = new NodeRenderError(
-      NodeRenderErrorCode.BrowserFailed,
-      "Chromium launch failed",
-      new Error("spawn ENOENT"),
+      NodeRenderErrorCode.BrowserBinaryMissing,
+      "Chromium executable is unavailable",
+      { stage: "launch", retryable: false, cause: new Error("spawn ENOENT") },
     );
     const renderer = new KatexRenderer({
       runtime: new RejectingRuntime(browserError),
@@ -145,8 +139,7 @@ describe("KatexRenderer", () => {
 
     expect(error).toBeInstanceOf(ConfigurationError);
     expect(error).toMatchObject({
-      message:
-        "Unable to launch Chromium for math rendering; install Puppeteer's browser or set render.launchOptions.executablePath.",
+      message: "Chromium executable is unavailable",
       cause: browserError,
     });
   });
@@ -230,10 +223,24 @@ class RejectingRuntime implements RenderRuntime {
   close(): Promise<void> {
     return Promise.resolve();
   }
+
+  warmup(): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 class FakeKatexAssets implements KatexAssetLoader {
   loadCss(): Promise<string> {
+    return Promise.resolve("");
+  }
+
+  loadScript(): Promise<string> {
+    return Promise.resolve("");
+  }
+}
+
+class FakeMermaidAssets implements MermaidAssetLoader {
+  loadScript(): Promise<string> {
     return Promise.resolve("");
   }
 }
@@ -245,6 +252,7 @@ function request(lang: string, source: string): RenderRequest {
 function pngHeader(width: number, height: number): Uint8Array {
   const data = new Uint8Array(24);
   data.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  data.set([73, 72, 68, 82], 12);
   const view = new DataView(data.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);

@@ -1,7 +1,6 @@
 import { defineConfig } from "tsdown";
 
-export default defineConfig({
-  entry: { index: "src/index.ts" },
+const shared = {
   format: ["esm"],
   platform: "node",
   fixedExtension: false,
@@ -10,9 +9,15 @@ export default defineConfig({
   target: "node22",
   outDir: "dist",
   deps: {
-    neverBundle: ["@mermaid-js/mermaid-cli", "katex", "puppeteer", "slackmark", "slackmark/slack"],
+    neverBundle: ["katex", "mermaid", "puppeteer", "slackmark", "slackmark/slack"],
   },
   outputOptions: {
     codeSplitting: false,
   },
-});
+} as const;
+
+export default defineConfig([
+  { ...shared, entry: { index: "src/index.ts" }, clean: true },
+  { ...shared, entry: { renderers: "src/renderers.ts" }, clean: false },
+  { ...shared, entry: { puppeteer: "src/puppeteer.ts" }, clean: false },
+]);

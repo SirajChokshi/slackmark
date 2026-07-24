@@ -4,45 +4,57 @@ import {
   type ConversionMessagesResult,
   type ConversionResult,
   type ConvertOptions,
+  type OperationContext,
+  type SlackUploader,
   type SlackMarkConverter,
 } from "slackmark";
-import { FetchSlackUploader } from "slackmark/slack";
 import type { LaunchOptions } from "puppeteer";
 
 import { KatexRenderer } from "./katex-renderer.js";
 import type { KatexRendererOptions } from "./katex-renderer.js";
 import { LocalKatexAssetLoader } from "./katex-assets.js";
 import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
-import { MermaidCliRenderer } from "./mermaid-cli-renderer.js";
-import type { MermaidCliRendererOptions } from "./mermaid-cli-renderer.js";
-import {
-  NetworkPolicy,
-  PuppeteerBrowserLauncher,
-  PuppeteerRenderRuntime,
-} from "./puppeteer-render-runtime.js";
-import type {
-  NetworkPolicy as NetworkPolicyName,
-  RenderRuntime,
-} from "./puppeteer-render-runtime.js";
+import { LocalMermaidAssetLoader } from "./mermaid-assets.js";
+import { MermaidRenderer } from "./mermaid-renderer.js";
+import type { MermaidRendererOptions } from "./mermaid-renderer.js";
+import { PuppeteerBrowserLauncher, PuppeteerRenderRuntime } from "./puppeteer-render-runtime.js";
+import type { RenderRuntime } from "./puppeteer-render-runtime.js";
+import { ScheduledSlackUploader, UploadScheduler } from "./upload-scheduler.js";
 
-type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader">;
-type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "uploader">;
+type NodeConverterDefaults = Omit<ConvertOptions, "renderers" | "uploader" | "signal" | "deadline">;
+export type NodeConvertOptions = Omit<ConvertOptions, "renderers" | "signal" | "deadline"> & {
+  readonly uploader?: SlackUploader | undefined;
+  readonly signal?: AbortSignal | undefined;
+  /** Whole-conversion deadline relative to call time, in milliseconds. */
+  readonly deadlineMs?: number | undefined;
+};
 
 export interface NodeRenderingOptions {
+  /** Maximum concurrent browser render jobs. Default: 2. */
   readonly concurrency?: number | undefined;
+  /** Maximum browser jobs waiting for admission. Default: 32. */
   readonly maxQueueSize?: number | undefined;
-  readonly timeoutMs?: number | undefined;
-  readonly networkPolicy?: NetworkPolicyName | undefined;
+  /** Browser launch deadline in milliseconds. Default: 10,000. */
+  readonly launchTimeoutMs?: number | undefined;
+  /** Per-render deadline including queue wait, in milliseconds. Default: 10,000. */
+  readonly perRenderTimeoutMs?: number | undefined;
+  /** Context/browser cleanup deadline in milliseconds. Default: 2,000. */
+  readonly cleanupTimeoutMs?: number | undefined;
+  /** Maximum concurrent Slack uploads across conversions. Default: 2. */
+  readonly uploadConcurrency?: number | undefined;
+  /** Maximum Slack uploads waiting for admission. Default: 16. */
+  readonly maxPendingUploads?: number | undefined;
+  /** Puppeteer launch options; changing sandbox/network flags affects security. */
   readonly launchOptions?: LaunchOptions | undefined;
-  readonly mermaid?: Omit<MermaidCliRendererOptions, "runtime"> | undefined;
+  readonly mermaid?: Omit<MermaidRendererOptions, "runtime" | "assets"> | undefined;
   readonly math?: Omit<KatexRendererOptions, "runtime" | "assets"> | undefined;
 }
 
 export interface CreateNodeConverterOptions {
-  readonly slackToken: string;
-  readonly channelId?: string | undefined;
-  readonly render?: NodeRenderingOptions | undefined;
-  readonly convert?: NodeConverterDefaults | undefined;
+  readonly rendering?: NodeRenderingOptions | undefined;
+  readonly conversionDefaults?: NodeConverterDefaults | undefined;
+  /** Optional default uploader; per-call uploader overrides it. */
+  readonly uploader?: SlackUploader | undefined;
 }
 
 /**
@@ -54,7 +66,17 @@ export interface NodeConverter extends AsyncDisposable {
     markdown: string,
     options?: NodeConvertOptions,
   ): Promise<ConversionMessagesResult>;
+  /** Launch Chromium and load local renderer assets without converting Markdown. */
+  warmup(options?: OperationContext): Promise<void>;
   close(): Promise<void>;
+}
+
+export interface ManagedNodeConverterDeps {
+  readonly converter: SlackMarkConverter;
+  readonly runtime: RenderRuntime;
+  readonly defaultUploader: SlackUploader | undefined;
+  readonly uploadScheduler: UploadScheduler;
+  readonly warmupOperation: (context: OperationContext) => Promise<void>;
 }
 
 /**
@@ -64,14 +86,20 @@ export interface NodeConverter extends AsyncDisposable {
 export class ManagedNodeConverter implements NodeConverter {
   private readonly converter: SlackMarkConverter;
   private readonly runtime: RenderRuntime;
+  private readonly defaultUploader: SlackUploader | undefined;
+  private readonly uploadScheduler: UploadScheduler;
+  private readonly warmupOperation: (context: OperationContext) => Promise<void>;
   private readonly idleResolvers: Array<() => void>;
   private activeConversions: number;
   private closePromise: Promise<void> | undefined;
   private closing: boolean;
 
-  constructor(converter: SlackMarkConverter, runtime: RenderRuntime) {
-    this.converter = converter;
-    this.runtime = runtime;
+  constructor(deps: ManagedNodeConverterDeps) {
+    this.converter = deps.converter;
+    this.runtime = deps.runtime;
+    this.defaultUploader = deps.defaultUploader;
+    this.uploadScheduler = deps.uploadScheduler;
+    this.warmupOperation = deps.warmupOperation;
     this.idleResolvers = [];
     this.activeConversions = 0;
     this.closePromise = undefined;
@@ -79,19 +107,23 @@ export class ManagedNodeConverter implements NodeConverter {
   }
 
   convert(markdown: string, options?: NodeConvertOptions): Promise<ConversionResult> {
-    return this.runConversion(() => {
-      validateNodeConvertOptions(options);
-      return this.converter.convert(markdown, options);
-    });
+    return this.runConversion(() => this.convertOne(markdown, options));
   }
 
   convertToMessages(
     markdown: string,
     options?: NodeConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    return this.runConversion(() => {
-      validateNodeConvertOptions(options);
-      return this.converter.convertToMessages(markdown, options);
+    return this.runConversion(() => this.convertMany(markdown, options));
+  }
+
+  warmup(options: OperationContext = {}): Promise<void> {
+    return this.runConversion(async () => {
+      try {
+        await this.warmupOperation(options);
+      } catch (error) {
+        throw setupError(error);
+      }
     });
   }
 
@@ -127,6 +159,30 @@ export class ManagedNodeConverter implements NodeConverter {
       });
   }
 
+  private async convertOne(
+    markdown: string,
+    options: NodeConvertOptions | undefined,
+  ): Promise<ConversionResult> {
+    const prepared = prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler);
+    try {
+      return await this.converter.convert(markdown, prepared.options);
+    } finally {
+      prepared.cleanup();
+    }
+  }
+
+  private async convertMany(
+    markdown: string,
+    options: NodeConvertOptions | undefined,
+  ): Promise<ConversionMessagesResult> {
+    const prepared = prepareConversionOptions(options, this.defaultUploader, this.uploadScheduler);
+    try {
+      return await this.converter.convertToMessages(markdown, prepared.options);
+    } finally {
+      prepared.cleanup();
+    }
+  }
+
   private async finishClose(): Promise<void> {
     if (this.activeConversions > 0) {
       await new Promise<void>((resolve) => {
@@ -140,41 +196,56 @@ export class ManagedNodeConverter implements NodeConverter {
 /**
  * Compose local Mermaid/KaTeX renderers, Slack upload, and core conversion.
  */
-export function createNodeConverter(options: CreateNodeConverterOptions): NodeConverter {
+export function createNodeConverter(options: CreateNodeConverterOptions = {}): NodeConverter {
   try {
     validateNodeOptions(options);
     const launcher = new PuppeteerBrowserLauncher();
     const runtime = new PuppeteerRenderRuntime({
       launcher,
-      launchOptions: options.render?.launchOptions,
-      concurrency: options.render?.concurrency,
-      maxQueueSize: options.render?.maxQueueSize,
-      timeoutMs: options.render?.timeoutMs,
-      networkPolicy: options.render?.networkPolicy ?? NetworkPolicy.Deny,
+      launchOptions: options.rendering?.launchOptions,
+      concurrency: options.rendering?.concurrency,
+      maxQueueSize: options.rendering?.maxQueueSize,
+      launchTimeoutMs: options.rendering?.launchTimeoutMs,
+      perRenderTimeoutMs: options.rendering?.perRenderTimeoutMs,
+      cleanupTimeoutMs: options.rendering?.cleanupTimeoutMs,
     });
-    const assets = new LocalKatexAssetLoader();
+    const mermaidAssets = new LocalMermaidAssetLoader();
+    const katexAssets = new LocalKatexAssetLoader();
     const renderers = [
-      new MermaidCliRenderer({
-        ...options.render?.mermaid,
+      new MermaidRenderer({
+        ...options.rendering?.mermaid,
         runtime,
+        assets: mermaidAssets,
       }),
       new KatexRenderer({
-        ...options.render?.math,
+        ...options.rendering?.math,
         runtime,
-        assets,
+        assets: katexAssets,
       }),
     ];
-    const uploader = new FetchSlackUploader({
-      ...(options.channelId === undefined ? {} : { channelId: options.channelId }),
-      token: options.slackToken,
-    });
     const converter = createConverter({
-      ...options.convert,
-      enableMath: options.convert?.enableMath ?? true,
+      ...options.conversionDefaults,
+      enableMath: options.conversionDefaults?.enableMath ?? true,
       renderers,
-      uploader,
     });
-    return new ManagedNodeConverter(converter, runtime);
+    const uploadScheduler = new UploadScheduler({
+      concurrency: options.rendering?.uploadConcurrency ?? 2,
+      maxQueueSize: options.rendering?.maxPendingUploads ?? 16,
+    });
+    return new ManagedNodeConverter({
+      converter,
+      runtime,
+      defaultUploader: options.uploader,
+      uploadScheduler,
+      warmupOperation: async (context) => {
+        await Promise.all([
+          mermaidAssets.loadScript(),
+          katexAssets.loadScript(),
+          katexAssets.loadCss(),
+          runtime.warmup(context),
+        ]);
+      },
+    });
   } catch (error) {
     if (error instanceof ConfigurationError) {
       throw error;
@@ -187,17 +258,73 @@ export function createNodeConverter(options: CreateNodeConverterOptions): NodeCo
 }
 
 function validateNodeOptions(options: CreateNodeConverterOptions): void {
-  if (options.slackToken.trim().length === 0) {
-    throw new TypeError("slackToken must not be empty");
+  validateKnownKeys(options, ["rendering", "conversionDefaults", "uploader"], "options");
+  if (options.rendering !== undefined) {
+    validateKnownKeys(
+      options.rendering,
+      [
+        "concurrency",
+        "maxQueueSize",
+        "launchTimeoutMs",
+        "perRenderTimeoutMs",
+        "cleanupTimeoutMs",
+        "uploadConcurrency",
+        "maxPendingUploads",
+        "launchOptions",
+        "mermaid",
+        "math",
+      ],
+      "rendering",
+    );
+    if (options.rendering.mermaid !== undefined) {
+      validateKnownKeys(
+        options.rendering.mermaid,
+        [
+          "theme",
+          "backgroundColor",
+          "deviceScaleFactor",
+          "maxSourceChars",
+          "maxEdges",
+          "maxOutputBytes",
+          "maxWidth",
+          "maxHeight",
+        ],
+        "rendering.mermaid",
+      );
+    }
+    if (options.rendering.math !== undefined) {
+      validateKnownKeys(
+        options.rendering.math,
+        [
+          "backgroundColor",
+          "deviceScaleFactor",
+          "fontSizePx",
+          "paddingPx",
+          "maxExpand",
+          "maxSize",
+          "maxSourceChars",
+          "maxOutputBytes",
+          "maxWidth",
+          "maxHeight",
+        ],
+        "rendering.math",
+      );
+    }
   }
-  if (options.slackToken !== options.slackToken.trim()) {
-    throw new TypeError("slackToken must not include leading or trailing whitespace");
-  }
-  if (options.channelId !== undefined && options.channelId.trim().length === 0) {
-    throw new TypeError("channelId must not be empty");
-  }
-  if (options.channelId !== undefined && options.channelId !== options.channelId.trim()) {
-    throw new TypeError("channelId must not include leading or trailing whitespace");
+  if (options.conversionDefaults !== undefined) {
+    validateKnownKeys(
+      options.conversionDefaults,
+      [
+        "capabilities",
+        "capabilityOverrides",
+        "overflow",
+        "strategy",
+        "enableMath",
+        "enableFrontmatter",
+        "mentionResolvers",
+      ],
+      "conversionDefaults",
+    );
   }
 }
 
@@ -208,9 +335,119 @@ function validateNodeConvertOptions(options: unknown): void {
   if (typeof options !== "object" || options === null) {
     throw new ConfigurationError("Node conversion options must be an object");
   }
-  if ("renderers" in options || "uploader" in options) {
+  if ("renderers" in options) {
     throw new ConfigurationError(
-      "NodeConverter owns renderers and uploader; configure custom collaborators with slackmark.createConverter()",
+      "NodeConverter owns renderers; configure custom renderers with slackmark.createConverter()",
     );
   }
+  validateKnownKeys(
+    options,
+    [
+      "capabilities",
+      "capabilityOverrides",
+      "overflow",
+      "strategy",
+      "uploader",
+      "enableMath",
+      "enableFrontmatter",
+      "mentionResolvers",
+      "signal",
+      "deadlineMs",
+    ],
+    "conversion options",
+  );
+}
+
+function prepareConversionOptions(
+  options: NodeConvertOptions | undefined,
+  defaultUploader: SlackUploader | undefined,
+  uploadScheduler: UploadScheduler,
+): {
+  readonly options: ConvertOptions;
+  cleanup(): void;
+} {
+  validateNodeConvertOptions(options);
+  const {
+    deadlineMs,
+    signal: callerSignal,
+    uploader: perCallUploader,
+    ...conversionOptions
+  } = options ?? {};
+  if (deadlineMs !== undefined && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
+    throw new ConfigurationError("deadlineMs must be positive", {
+      code: "invalid_deadline",
+      stage: "configuration",
+    });
+  }
+
+  const controller = new AbortController();
+  const abortFromCaller = (): void => {
+    controller.abort(callerSignal?.reason);
+  };
+  if (callerSignal?.aborted === true) {
+    abortFromCaller();
+  } else {
+    callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
+  }
+  const deadline = deadlineMs === undefined ? undefined : Date.now() + deadlineMs;
+  const timeout =
+    deadlineMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          controller.abort(
+            new NodeRenderError(NodeRenderErrorCode.Timeout, "Conversion deadline exceeded", {
+              stage: "conversion",
+              retryable: true,
+            }),
+          );
+        }, deadlineMs);
+  const uploader = perCallUploader ?? defaultUploader;
+
+  return {
+    options: {
+      ...conversionOptions,
+      uploader:
+        uploader === undefined ? undefined : new ScheduledSlackUploader(uploadScheduler, uploader),
+      signal: controller.signal,
+      deadline,
+    },
+    cleanup: (): void => {
+      if (timeout !== undefined) {
+        clearTimeout(timeout);
+      }
+      callerSignal?.removeEventListener("abort", abortFromCaller);
+    },
+  };
+}
+
+function validateKnownKeys(value: object, allowed: ReadonlyArray<string>, label: string): void {
+  const allowedKeys = new Set(allowed);
+  for (const key of Object.keys(value)) {
+    if (!allowedKeys.has(key)) {
+      throw new ConfigurationError(`Unknown ${label} option: ${key}`, {
+        code: "invalid_option",
+        stage: "configuration",
+      });
+    }
+  }
+}
+
+function setupError(error: unknown): unknown {
+  if (error instanceof NodeRenderError) {
+    if (error.code === NodeRenderErrorCode.BrowserBinaryMissing) {
+      return new ConfigurationError("Chromium executable is unavailable", {
+        code: "browser_binary_missing",
+        stage: "launch",
+        cause: error,
+      });
+    }
+    if (error.code === NodeRenderErrorCode.AssetMissing) {
+      return new ConfigurationError("Renderer browser assets are unavailable", {
+        code: "asset_missing",
+        stage: "asset_load",
+        cause: error,
+      });
+    }
+  }
+  return error;
 }

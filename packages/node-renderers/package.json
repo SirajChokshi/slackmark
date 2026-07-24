@@ -31,6 +31,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./renderers": {
+      "types": "./dist/renderers.d.ts",
+      "default": "./dist/renderers.js"
+    },
+    "./puppeteer": {
+      "types": "./dist/puppeteer.d.ts",
+      "default": "./dist/puppeteer.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -45,8 +53,8 @@
     "typecheck:src": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@mermaid-js/mermaid-cli": "11.16.0",
     "katex": "0.18.1",
+    "mermaid": "^11.16.0",
     "puppeteer": "25.3.0",
     "slackmark": "workspace:*"
   },

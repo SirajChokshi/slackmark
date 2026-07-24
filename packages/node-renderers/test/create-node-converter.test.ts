@@ -11,10 +11,11 @@ import {
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
 import { NodeRenderErrorCode } from "../src/errors.js";
 import type { RenderRuntime } from "../src/puppeteer-render-runtime.js";
+import { UploadScheduler } from "../src/upload-scheduler.js";
 
 describe("createNodeConverter", () => {
   it("converts plain Markdown without eager browser startup", async () => {
-    const converter = createNodeConverter({ slackToken: "xoxb-test" });
+    const converter = createNodeConverter();
     try {
       const result = await converter.convert("# Hello **Slack**");
       expect(result.blocks.length).toBeGreaterThan(0);
@@ -25,7 +26,7 @@ describe("createNodeConverter", () => {
   });
 
   it("rejects conversion after close as lifecycle misuse", async () => {
-    const converter = createNodeConverter({ slackToken: "xoxb-test" });
+    const converter = createNodeConverter();
     await converter.close();
 
     await expect(converter.convert("$$\nx^2\n$$")).rejects.toMatchObject({
@@ -38,7 +39,7 @@ describe("createNodeConverter", () => {
   });
 
   it("closes idempotently before the browser starts", async () => {
-    const converter = createNodeConverter({ slackToken: "xoxb-test" });
+    const converter = createNodeConverter();
     const first = converter.close();
     const second = converter.close();
 
@@ -46,58 +47,10 @@ describe("createNodeConverter", () => {
     await expect(first).resolves.toBeUndefined();
   });
 
-  it("validates Slack uploader configuration immediately", () => {
-    const error = captureThrownError(() => createNodeConverter({ slackToken: "" }));
-
-    expect(error).toBeInstanceOf(ConfigurationError);
-    expect(error).toMatchObject({
-      name: "ConfigurationError",
-      message: "Invalid slackmark-node configuration: slackToken must not be empty",
-    });
-  });
-
-  it("rejects an empty channel ID without exposing the token", () => {
-    const secretToken = "xoxb-TOP_SECRET_TOKEN";
-    const error = captureThrownError(() =>
-      createNodeConverter({
-        slackToken: secretToken,
-        channelId: " ",
-      }),
-    );
-
-    expect(error).toMatchObject({
-      name: "ConfigurationError",
-      message: "Invalid slackmark-node configuration: channelId must not be empty",
-    });
-    expect(String(error)).not.toContain(secretToken);
-  });
-
-  it("rejects surrounding token and channel whitespace instead of passing it to Slack", () => {
-    const tokenError = captureThrownError(() => createNodeConverter({ slackToken: " xoxb-test " }));
-    expect(tokenError).toMatchObject({
-      name: "ConfigurationError",
-      message:
-        "Invalid slackmark-node configuration: slackToken must not include leading or trailing whitespace",
-    });
-
-    const channelError = captureThrownError(() =>
-      createNodeConverter({
-        slackToken: "xoxb-test",
-        channelId: " C123 ",
-      }),
-    );
-    expect(channelError).toMatchObject({
-      name: "ConfigurationError",
-      message:
-        "Invalid slackmark-node configuration: channelId must not include leading or trailing whitespace",
-    });
-  });
-
   it("wraps invalid renderer limits as typed configuration errors", () => {
     const error = captureThrownError(() =>
       createNodeConverter({
-        slackToken: "xoxb-test",
-        render: { concurrency: 0 },
+        rendering: { concurrency: 0 },
       }),
     );
 
@@ -109,8 +62,23 @@ describe("createNodeConverter", () => {
     });
   });
 
+  it("fails closed on unknown JavaScript options", () => {
+    const error = captureThrownError(() =>
+      createNodeConverter({
+        // @ts-expect-error Runtime validation for misspelled/untyped options.
+        rendering: { networkPolicy: "allow" },
+      }),
+    );
+
+    expect(error).toMatchObject({
+      name: "ConfigurationError",
+      code: "invalid_option",
+      message: "Unknown rendering option: networkPolicy",
+    });
+  });
+
   it("rejects JavaScript attempts to replace owned per-call collaborators", async () => {
-    const converter = createNodeConverter({ slackToken: "xoxb-test" });
+    const converter = createNodeConverter();
 
     try {
       await expect(
@@ -119,7 +87,7 @@ describe("createNodeConverter", () => {
       ).rejects.toMatchObject({
         name: "ConfigurationError",
         message:
-          "NodeConverter owns renderers and uploader; configure custom collaborators with slackmark.createConverter()",
+          "NodeConverter owns renderers; configure custom renderers with slackmark.createConverter()",
       });
     } finally {
       await converter.close();
@@ -129,7 +97,13 @@ describe("createNodeConverter", () => {
   it("drains an in-flight conversion before closing its runtime", async () => {
     const parser = new BlockingParser();
     const runtime = new RecordingRuntime();
-    const converter = new ManagedNodeConverter(createConverter({ parser }), runtime);
+    const converter = new ManagedNodeConverter({
+      converter: createConverter({ parser }),
+      runtime,
+      defaultUploader: undefined,
+      uploadScheduler: new UploadScheduler({ concurrency: 1, maxQueueSize: 1 }),
+      warmupOperation: (context) => runtime.warmup(context),
+    });
     const conversion = converter.convert("in flight");
     await parser.started;
 
@@ -166,6 +140,10 @@ class RecordingRuntime implements RenderRuntime {
 
   run<T>(_job: (context: BrowserContext) => Promise<T>): Promise<T> {
     return Promise.reject(new Error("Unexpected render"));
+  }
+
+  warmup(): Promise<void> {
+    return Promise.resolve();
   }
 
   close(): Promise<void> {

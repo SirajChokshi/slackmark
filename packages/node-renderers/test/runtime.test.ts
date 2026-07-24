@@ -6,6 +6,7 @@ import {
   PuppeteerRenderRuntime,
   type BrowserHandle,
   type BrowserLauncher,
+  type PuppeteerOperationContext,
 } from "../src/puppeteer-render-runtime.js";
 
 describe("PuppeteerRenderRuntime", () => {
@@ -15,7 +16,7 @@ describe("PuppeteerRenderRuntime", () => {
       launcher,
       concurrency: 1,
       maxQueueSize: 1,
-      timeoutMs: 10,
+      perRenderTimeoutMs: 10,
     });
 
     const first = runtime.run(async () => "first");
@@ -65,8 +66,10 @@ describe("PuppeteerRenderRuntime", () => {
     const error = await captureError(firstClose);
 
     expect(error).toMatchObject({
-      code: NodeRenderErrorCode.BrowserFailed,
+      code: NodeRenderErrorCode.CloseFailed,
       message: "Chromium close failed",
+      stage: "browser_close",
+      retryable: true,
       cause: closeCause,
     });
   });
@@ -77,7 +80,7 @@ describe("PuppeteerRenderRuntime", () => {
       launcher,
       concurrency: 1,
       maxQueueSize: 1,
-      timeoutMs: 10,
+      perRenderTimeoutMs: 10,
     });
 
     const active = runtime.run(async () => "active");
@@ -118,7 +121,7 @@ class RejectingLauncher implements BrowserLauncher {
     this.error = error;
   }
 
-  launch(_options: LaunchOptions): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     return Promise.reject(this.error);
   }
 }
@@ -132,7 +135,7 @@ class SlowFailingLauncher implements BrowserLauncher {
     this.calls = 0;
   }
 
-  launch(_options: LaunchOptions): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     this.calls += 1;
     return new Promise<BrowserHandle>((_resolve, reject) => {
       setTimeout(() => {
@@ -149,7 +152,7 @@ class StaticBrowserLauncher implements BrowserLauncher {
     this.browser = browser;
   }
 
-  launch(_options: LaunchOptions): Promise<BrowserHandle> {
+  launch(_options: LaunchOptions, _operation: PuppeteerOperationContext): Promise<BrowserHandle> {
     return Promise.resolve(this.browser);
   }
 }
@@ -169,6 +172,10 @@ class CloseFailingBrowser implements BrowserHandle {
 
   close(): Promise<void> {
     return Promise.reject(this.closeError);
+  }
+
+  forceClose(): Promise<void> {
+    return Promise.resolve();
   }
 
   on(_event: "disconnected", _handler: () => void): void {}

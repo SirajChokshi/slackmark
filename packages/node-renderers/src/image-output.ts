@@ -6,6 +6,8 @@ const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
 const PNG_HEADER_BYTES = 24;
+const PNG_IHDR = new Uint8Array([73, 72, 68, 82]);
+const PNG_IHDR_OFFSET = 12;
 
 export interface ImageLimits {
   readonly maxOutputBytes: number;
@@ -71,9 +73,13 @@ function readPngDimensions(
       return undefined;
     }
   }
+  for (const [index, byte] of PNG_IHDR.entries()) {
+    if (data[PNG_IHDR_OFFSET + index] !== byte) {
+      return undefined;
+    }
+  }
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  return {
-    width: view.getUint32(PNG_WIDTH_OFFSET),
-    height: view.getUint32(PNG_HEIGHT_OFFSET),
-  };
+  const width = view.getUint32(PNG_WIDTH_OFFSET);
+  const height = view.getUint32(PNG_HEIGHT_OFFSET);
+  return width > 0 && height > 0 ? { width, height } : undefined;
 }
