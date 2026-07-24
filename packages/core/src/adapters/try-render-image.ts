@@ -208,16 +208,11 @@ async function uploadImage(
     const receipt = receiptFromUploadError(error, renderer.id, image.filename);
     ctx.receipts.add(receipt);
     rethrowNonDegradationError(error, ctx);
+    const metadata = uploadFailureMetadata(error, renderer.id);
     return {
       ok: false,
       failure: createFailure(ctx, nodeType, "image.bytes", "Image upload failed", {
-        code:
-          error instanceof SlackUploadError
-            ? (error.code ?? "slack_upload_failed")
-            : "upload_failed",
-        stage: error instanceof SlackUploadError ? error.stage : "upload",
-        retryable: error instanceof SlackUploadError ? error.retryable : true,
-        rendererId: renderer.id,
+        ...metadata,
       }),
     };
   }
@@ -236,6 +231,47 @@ async function uploadImage(
     };
   }
   return { ok: true, fileId: upload.fileId };
+}
+
+function uploadFailureMetadata(
+  error: unknown,
+  rendererId: string,
+): {
+  readonly code: string;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly rendererId: string;
+} {
+  if (error instanceof SlackUploadError) {
+    return {
+      code: error.code ?? "slack_upload_failed",
+      stage: error.stage,
+      retryable: error.retryable,
+      rendererId,
+    };
+  }
+  if (typeof error === "object" && error !== null) {
+    try {
+      const code = Reflect.get(error, "code");
+      const stage = Reflect.get(error, "stage");
+      const retryable = Reflect.get(error, "retryable");
+      if (
+        isSafeMetadataToken(code) &&
+        isSafeMetadataToken(stage) &&
+        typeof retryable === "boolean"
+      ) {
+        return { code, stage, retryable, rendererId };
+      }
+    } catch {
+      // Unknown errors use conservative upload metadata below.
+    }
+  }
+  return {
+    code: "upload_failed",
+    stage: "upload",
+    retryable: true,
+    rendererId,
+  };
 }
 
 function inspectRenderResult(
