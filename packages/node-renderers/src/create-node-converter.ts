@@ -340,7 +340,12 @@ function validateNodeConvertOptions(options: unknown): void {
   if (options === undefined) {
     return;
   }
-  assertPlainObject(options, "conversion options");
+  if (!isPlainObject(options)) {
+    throw new ConfigurationError("conversion options must be a plain object", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
   if ("renderers" in options) {
     throw new ConfigurationError(
       "NodeConverter owns renderers; configure custom renderers with slackmark.createConverter()",
@@ -364,13 +369,17 @@ function validateNodeConvertOptions(options: unknown): void {
   );
 }
 
-function assertPlainObject(value: unknown, path: string): asserts value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+function assertPlainObject(value: unknown, path: string): void {
+  if (!isPlainObject(value)) {
     throw new ConfigurationError(`${path} must be a plain object`, {
       code: "invalid_option",
       stage: "configuration",
     });
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function prepareConversionOptions(
