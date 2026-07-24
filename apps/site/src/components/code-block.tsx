@@ -17,7 +17,7 @@ export interface CodeBlockProps {
 }
 
 const preShellClass =
-  "docs-pre mb-0 overflow-x-auto rounded-lg border border-soft bg-panel px-4 py-3 pr-12 font-mono text-[13px] leading-relaxed text-ink";
+  "docs-pre mb-0 overflow-x-auto rounded-lg border border-soft bg-panel px-4 py-3 pr-12 font-mono text-sm leading-relaxed text-ink";
 
 const buttonIdleClass =
   "absolute top-2 right-2 z-10 grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted/55 transition-colors hover:bg-[#eeedf0] hover:text-ink focus-visible:bg-[#eeedf0] focus-visible:text-ink";

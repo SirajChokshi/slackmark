@@ -10,11 +10,11 @@ export interface DocsLayoutProps {
 }
 
 function navLinkClass(active: boolean): string {
-  // Mobile keeps 13px / px-2.5. md–<lg: 12px + tighter px for the 176px column;
-  // py-1.5 keeps click height. lg+ restores 13px / px-2.5.
+  // Mobile/desktop: text-sm (14px). md–<lg: text-xs (12px) + tighter px for the
+  // 176px column from #74; py-1.5 keeps click height. lg+ restores text-sm / px-2.5.
   return active
-    ? "block break-words rounded-md bg-panel px-2.5 py-1.5 text-[13px] leading-normal font-semibold text-ink md:px-2 md:text-[12px] md:leading-snug lg:px-2.5 lg:text-[13px] lg:leading-normal"
-    : "block break-words rounded-md px-2.5 py-1.5 text-[13px] leading-normal font-medium text-muted hover:bg-panel/70 hover:text-ink md:px-2 md:text-[12px] md:leading-snug lg:px-2.5 lg:text-[13px] lg:leading-normal";
+    ? "block break-words rounded-md bg-panel px-2.5 py-1.5 text-sm leading-normal font-semibold text-ink md:px-2 md:text-xs md:leading-snug lg:px-2.5 lg:text-sm lg:leading-normal"
+    : "block break-words rounded-md px-2.5 py-1.5 text-sm leading-normal font-medium text-muted hover:bg-panel/70 hover:text-ink md:px-2 md:text-xs md:leading-snug lg:px-2.5 lg:text-sm lg:leading-normal";
 }
 
 function DocsNavList({
@@ -31,7 +31,7 @@ function DocsNavList({
       {sections.map((section) => (
         <div key={section.id}>
           {section.title !== undefined ? (
-            <p className="m-0 mb-1.5 break-words px-2.5 text-[12px] leading-normal font-medium text-muted md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
+            <p className="m-0 mb-1.5 break-words px-2.5 text-xs leading-normal font-medium text-muted md:px-2 md:leading-snug lg:px-2.5 lg:leading-normal">
               {section.title}
             </p>
           ) : null}
@@ -62,7 +62,7 @@ export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps)
     <div className={docsLayoutGridClass}>
       <aside className={docsSidebarClass}>
         <details className="group md:hidden">
-          <summary className="cursor-pointer list-none text-[13px] font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
+          <summary className="cursor-pointer list-none text-sm font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-1.5">
               On this package
               <span className="text-muted group-open:hidden">▾</span>

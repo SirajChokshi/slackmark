@@ -97,7 +97,7 @@ export function ConvertExample({
 
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
-      <pre className="m-0 overflow-x-auto border-b border-soft bg-panel px-4 py-3 font-mono text-[13px] leading-relaxed text-ink">
+      <pre className="m-0 overflow-x-auto border-b border-soft bg-panel px-4 py-3 font-mono text-sm leading-relaxed text-ink">
         {source}
       </pre>
       <div className="overflow-hidden bg-white" ref={hostRef} style={{ height: previewHeight }}>
@@ -133,7 +133,7 @@ export function ConvertExample({
           </PreviewFrame>
         </div>
       </div>
-      <details className="border-t border-soft bg-panel/60 px-4 py-2 text-[12px] text-muted">
+      <details className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         <summary className="cursor-pointer font-semibold">
           Block Kit JSON
           {result !== undefined && result.degradations.length > 0
@@ -152,7 +152,7 @@ export function ConvertExample({
             ))}
           </ul>
         ) : null}
-        <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-[12px] leading-relaxed text-ink">
+        <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-xs leading-relaxed text-ink">
           {state.kind === "loading"
             ? "…"
             : state.kind === "rejected"
