@@ -99,26 +99,13 @@ const converter = createConverter({
 - `QuickChartRenderer` handles `chart`, `chart.js`, `chartjs`, and `quickchart` fences.
 
 For local Mermaid and KaTeX PNGs in a Node bot, install `slackmark-node` and use
-its resource-owning helper:
+its resource-owning helper. See the
+[`slackmark-node` README](../node-renderers/README.md) and the public GitHub source for
+the [Rasterize content guide](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx).
+The guide's canonical lifecycle preserves both primary and close errors.
 
-```ts
-import { createNodeConverter } from "slackmark-node";
-
-const converter = createNodeConverter({
-  slackToken,
-  upload: { channelId },
-});
-
-try {
-  const { blocks, text, degradations } = await converter.convert(agentMarkdown);
-} finally {
-  await converter.close();
-}
-```
-
-It reuses one lazy Chromium instance and uploads rendered bytes through Slack's
-external-file flow. `slackmark-node` requires Node 22.12+; core remains
-universal.
+It reuses one lazy Chromium instance; the uploader lifetime and credentials stay
+separate. `slackmark-node` requires Node 22.12+; core remains universal.
 
 Hosted services receive the diagram source encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
 
@@ -137,7 +124,6 @@ import { FetchSlackUploader } from "slackmark/slack";
 
 const uploader = new FetchSlackUploader({
   token: slackBotToken,
-  channelId: targetChannelId,
 });
 
 const converter = createConverter({
@@ -146,7 +132,7 @@ const converter = createConverter({
 });
 ```
 
-Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write`. Optional `files.info` processing polling additionally needs `files:read`; supplying `channelId` asks Slack to share the upload to that channel.
+Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write`. Optional `files.info` processing polling additionally needs `files:read`; explicit `channelId` sharing can create a separate file-share message.
 
 ## Raw Slack entities
 

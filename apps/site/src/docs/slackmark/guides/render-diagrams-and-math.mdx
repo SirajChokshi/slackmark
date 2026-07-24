@@ -111,8 +111,10 @@ isolates, and Bun cannot run this package—use the hosted renderers from
 Rendering is bounded by default: 2 active jobs, 32 queued jobs, a 10-second
 timeout, source-size limits, 4096×4096 output dimensions, and 10 MB PNGs. A
 queue overflow, timeout, invalid diagram, browser failure, or Slack upload
-failure is recorded in `result.degradations` for that node. Other Markdown
-continues converting, and the affected source becomes a preformatted block.
+failure is buffered while the renderer chain continues. If a later renderer
+succeeds, no failure degradation is emitted. If the whole chain fails, the
+attempt failures appear in `result.degradations`, other Markdown continues
+converting, and the affected source becomes a preformatted block.
 
 Tune process-level limits without changing core:
 
