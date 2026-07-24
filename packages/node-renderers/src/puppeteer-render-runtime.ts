@@ -7,6 +7,12 @@ import {
 } from "slackmark";
 
 import { NodeRenderError, NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
+import {
+  assertNodeMethod,
+  invalidNodeOptions,
+  snapshotNodeOptions,
+  snapshotOpenNodeOptions,
+} from "./node-options.js";
 import { OperationScope, operationReason, raceWithContext } from "./operation-control.js";
 import type { NodeWorkStatus } from "./status.js";
 
@@ -80,14 +86,23 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   private accepting: boolean;
 
   constructor(options: PuppeteerRenderRuntimeOptions) {
-    this.launcher = options.launcher;
+    const validated = snapshotNodeOptions(
+      options,
+      ["launcher", "launchOptions", "concurrency", "maxQueueSize"],
+      "PuppeteerRenderRuntime",
+    );
+    assertNodeMethod(validated.launcher, "launch", "BrowserLauncher");
+    const launchOptions =
+      validated.launchOptions === undefined
+        ? undefined
+        : snapshotOpenNodeOptions(validated.launchOptions, "Puppeteer launchOptions");
+    this.launcher = validated.launcher;
     this.launchOptions = {
       headless: "shell",
-      ...options.launchOptions,
-      args: [...(options.launchOptions?.args ?? [])],
+      ...launchOptions,
     };
-    this.concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
-    this.maxQueueSize = options.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE;
+    this.concurrency = validated.concurrency ?? DEFAULT_CONCURRENCY;
+    this.maxQueueSize = validated.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE;
     this.contextOptions = {
       proxyServer: DENY_NETWORK_PROXY,
       proxyBypassList: ["<-loopback>"],
@@ -227,13 +242,26 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     let browser: BrowserHandle | undefined;
     let context: BrowserContext | undefined;
     let contextClosePromise: Promise<void> | undefined;
+    let contextCleanupPromise: Promise<void> | undefined;
     let outcome:
       | { readonly ok: true; readonly value: T }
       | { readonly ok: false; readonly error: unknown };
+    const closeContext = (): Promise<void> => {
+      if (context === undefined) {
+        return Promise.resolve();
+      }
+      contextClosePromise ??= Promise.resolve().then(() => (context as BrowserContext).close());
+      return contextClosePromise;
+    };
+    const cleanupContext = (): Promise<void> => {
+      contextCleanupPromise ??= cleanupWithDeadline(closeContext(), async () => {
+        await this.forceCloseBrowserOnce(browser);
+      });
+      return contextCleanupPromise;
+    };
     const requestContextClose = (): void => {
       if (context !== undefined) {
-        contextClosePromise ??= context.close();
-        void contextClosePromise.catch(() => undefined);
+        void cleanupContext().catch(() => undefined);
       }
     };
     scope.context.signal?.addEventListener("abort", requestContextClose, { once: true });
@@ -294,10 +322,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     scope.context.signal?.removeEventListener("abort", requestContextClose);
     if (context !== undefined) {
       try {
-        contextClosePromise ??= context.close();
-        await cleanupWithDeadline(contextClosePromise, async () => {
-          await this.forceCloseBrowserOnce(browser);
-        });
+        await cleanupContext();
       } catch (cleanupError) {
         if (
           outcome.ok ||
@@ -661,13 +686,13 @@ function isBrowserDisconnected(error: unknown): boolean {
 
 function validatePositiveInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive integer`);
+    throw invalidNodeOptions(`${name} must be a positive integer`);
   }
 }
 
 function validateNonNegativeInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative integer`);
+    throw invalidNodeOptions(`${name} must be a non-negative integer`);
   }
 }
 

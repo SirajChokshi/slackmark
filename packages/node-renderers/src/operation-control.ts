@@ -4,6 +4,7 @@ import {
   OperationDeadlineExceededError,
   OperationError,
   OperationShutdownError,
+  cloneOperationError,
   type OperationContext,
   type OperationOptions,
 } from "slackmark";
@@ -22,7 +23,7 @@ export class OperationScope {
       const reason = this.parentSignal?.reason;
       this.controller.abort(
         reason instanceof OperationError
-          ? reason
+          ? cloneOperationError(reason, stage)
           : new OperationAbortedError(stage, { cause: reason }),
       );
     };

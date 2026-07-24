@@ -122,6 +122,29 @@ describe("PuppeteerRenderRuntime", () => {
           maxQueueSize: -1,
         }),
     ).toThrow("maxQueueSize must be a non-negative integer");
+    expect(
+      () =>
+        new PuppeteerRenderRuntime({
+          launcher: new RejectingLauncher(),
+          unknown: true,
+        } as never),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
+    expect(() => new PuppeteerRenderRuntime(new Date() as never)).toThrow(
+      expect.objectContaining({ name: "ConfigurationError" }),
+    );
+    expect(
+      () =>
+        new PuppeteerRenderRuntime({
+          launcher: {} as never,
+        }),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
+    expect(
+      () =>
+        new PuppeteerRenderRuntime({
+          launcher: new RejectingLauncher(),
+          launchOptions: new Date() as never,
+        }),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
   });
 
   it("times out close while a custom launcher never settles", async () => {

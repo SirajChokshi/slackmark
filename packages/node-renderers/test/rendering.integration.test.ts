@@ -467,6 +467,33 @@ it("invalidates and relaunches after immediate context cleanup rejection", async
   await runtime.close(CONTEXT);
 }, 60_000);
 
+it("contains synchronous context close throws from cancellation and relaunches", async () => {
+  const launcher = new CountingBrowserLauncher();
+  const runtime = new PuppeteerRenderRuntime({
+    launcher,
+    launchOptions: CI_LAUNCH_OPTIONS,
+  });
+
+  await expect(
+    runtime.run(async (context) => {
+      const page = await context.newPage();
+      Object.defineProperty(context, "close", {
+        value: (): never => {
+          throw new Error("synchronous context close");
+        },
+      });
+      await page.waitForFunction(() => false, { timeout: 0 });
+    }, deadlineControl(100)),
+  ).rejects.toMatchObject({ code: "operation_deadline_exceeded" });
+  await waitUntil(() => runtime.status().active === 0);
+  expect(launcher.handles[0]?.forceCloseCalls).toBe(1);
+  await expect(runtime.run(async () => "recovered", deadlineControl(30_000))).resolves.toBe(
+    "recovered",
+  );
+  expect(launcher.launches).toBe(2);
+  await runtime.close(CONTEXT);
+}, 60_000);
+
 it("preserves primary render failure while forcing rejected context cleanup", async () => {
   const launcher = new CountingBrowserLauncher();
   const runtime = new PuppeteerRenderRuntime({

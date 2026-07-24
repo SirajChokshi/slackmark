@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ConfigurationError,
+  OperationAbortedError,
   OperationError,
   RetrySafety,
   UploadPhase,
@@ -21,6 +22,7 @@ import { SlackUploadError, SlackUploadStage } from "slackmark/slack";
 
 import { createNodeConverter, ManagedNodeConverter } from "../src/create-node-converter.js";
 import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
+import { createOperationScope } from "../src/operation-control.js";
 import type {
   CloseBehavior,
   PuppeteerRenderJob,
@@ -30,6 +32,24 @@ import type {
 import { UploadScheduler } from "../src/upload-scheduler.js";
 
 describe("createNodeConverter", () => {
+  it("creates operation-local errors from a shared external abort reason", () => {
+    const controller = new AbortController();
+    const shared = new OperationAbortedError("external");
+    const first = createOperationScope({ signal: controller.signal }, "first");
+    const second = createOperationScope({ signal: controller.signal }, "second");
+    controller.abort(shared);
+
+    const firstReason = first.context.signal?.reason as OperationError;
+    const secondReason = second.context.signal?.reason as OperationError;
+    expect(firstReason).not.toBe(secondReason);
+    expect(firstReason).not.toBe(shared);
+    expect(secondReason).not.toBe(shared);
+    expect(firstReason.cause).toBe(shared);
+    expect(secondReason.cause).toBe(shared);
+    first.cleanup();
+    second.cleanup();
+  });
+
   it("keeps first use ergonomic and browser startup lazy", async () => {
     const converter = createNodeConverter();
     const result = await converter.convert("# Hello **Slack**");
@@ -203,6 +223,20 @@ describe("createNodeConverter", () => {
     const close = converter.close({ behavior: "invalid" as never });
     await expect(close).rejects.toBeInstanceOf(ConfigurationError);
     await expect(converter.warmup({ timeoutMs: 0 })).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(
+      converter.convert("# getter", {
+        get timeoutMs(): never {
+          throw new Error("timeout getter");
+        },
+      }),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(
+      converter.close({
+        get behavior(): never {
+          throw new Error("behavior getter");
+        },
+      }),
+    ).rejects.toBeInstanceOf(ConfigurationError);
     await converter.close();
   });
 
@@ -349,12 +383,13 @@ describe("createNodeConverter", () => {
         retryable: true,
       }),
     );
+    const uploader = new RecordingUploader("FRECEIPT1");
     const converter = managedConverter(
       createConverter({
         renderers: [new ByteRenderer("dot")],
-        uploader: new RecordingUploader("FRECEIPT1"),
       }),
       runtime,
+      uploader,
     );
     await converter.convert("```dot\nx\n```");
 
@@ -369,11 +404,12 @@ describe("createNodeConverter", () => {
 function managedConverter(
   converter: ReturnType<typeof createConverter>,
   runtime: RenderRuntime,
+  defaultUploader?: SlackUploader,
 ): ManagedNodeConverter {
   return new ManagedNodeConverter({
     converter,
     runtime,
-    defaultUploader: undefined,
+    defaultUploader,
     uploadScheduler: new UploadScheduler({ concurrency: 1, maxQueueSize: 1 }),
     warmupOperation: (operation) => runtime.warmup(operation),
   });

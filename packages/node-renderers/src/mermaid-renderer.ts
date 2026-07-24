@@ -11,6 +11,7 @@ import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { MermaidAssetLoader } from "./mermaid-assets.js";
+import { assertNodeMethod, invalidNodeOptions, snapshotNodeOptions } from "./node-options.js";
 import type { RenderRuntime } from "./puppeteer-render-runtime.js";
 
 const DEFAULT_MAX_SOURCE_CHARS = 50_000;
@@ -72,19 +73,37 @@ export class MermaidRenderer implements BytesImageRenderer {
   private readonly optionsFingerprint: string;
 
   constructor(options: MermaidRendererOptions) {
+    const validated = snapshotNodeOptions(
+      options,
+      [
+        "runtime",
+        "assets",
+        "theme",
+        "backgroundColor",
+        "deviceScaleFactor",
+        "maxSourceChars",
+        "maxEdges",
+        "maxOutputBytes",
+        "maxWidth",
+        "maxHeight",
+      ],
+      "MermaidRenderer",
+    );
+    assertNodeMethod(validated.runtime, "run", "RenderRuntime");
+    assertNodeMethod(validated.assets, "loadScript", "MermaidAssetLoader");
     this.id = "mermaid";
     this.output = "bytes";
-    this.runtime = options.runtime;
-    this.assets = options.assets;
-    this.theme = options.theme ?? "default";
-    this.backgroundColor = options.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
-    this.deviceScaleFactor = options.deviceScaleFactor ?? DEFAULT_DEVICE_SCALE_FACTOR;
-    this.maxSourceChars = options.maxSourceChars ?? DEFAULT_MAX_SOURCE_CHARS;
-    this.maxEdges = options.maxEdges ?? DEFAULT_MAX_EDGES;
+    this.runtime = validated.runtime;
+    this.assets = validated.assets;
+    this.theme = validated.theme ?? "default";
+    this.backgroundColor = validated.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
+    this.deviceScaleFactor = validated.deviceScaleFactor ?? DEFAULT_DEVICE_SCALE_FACTOR;
+    this.maxSourceChars = validated.maxSourceChars ?? DEFAULT_MAX_SOURCE_CHARS;
+    this.maxEdges = validated.maxEdges ?? DEFAULT_MAX_EDGES;
     this.imageLimits = {
-      maxOutputBytes: options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
-      maxWidth: options.maxWidth ?? DEFAULT_MAX_WIDTH,
-      maxHeight: options.maxHeight ?? DEFAULT_MAX_HEIGHT,
+      maxOutputBytes: validated.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
+      maxWidth: validated.maxWidth ?? DEFAULT_MAX_WIDTH,
+      maxHeight: validated.maxHeight ?? DEFAULT_MAX_HEIGHT,
     };
     this.optionsFingerprint = [
       this.theme,
@@ -235,10 +254,10 @@ function validateOptions(renderer: {
   readonly imageLimits: ImageLimits;
 }): void {
   if (typeof renderer.theme !== "string" || !MERMAID_THEMES.has(renderer.theme)) {
-    throw new RangeError("theme must be base, dark, default, forest, or neutral");
+    throw invalidNodeOptions("theme must be base, dark, default, forest, or neutral");
   }
   if (typeof renderer.backgroundColor !== "string" || renderer.backgroundColor.length === 0) {
-    throw new RangeError("backgroundColor must not be empty");
+    throw invalidNodeOptions("backgroundColor must be a nonempty string");
   }
   validatePositiveFinite(renderer.deviceScaleFactor, "deviceScaleFactor");
   validatePositiveInteger(renderer.maxSourceChars, "maxSourceChars");
@@ -250,12 +269,12 @@ function validateOptions(renderer: {
 
 function validatePositiveInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive integer`);
+    throw invalidNodeOptions(`${name} must be a positive integer`);
   }
 }
 
 function validatePositiveFinite(value: number, name: string): void {
   if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be positive`);
+    throw invalidNodeOptions(`${name} must be positive`);
   }
 }

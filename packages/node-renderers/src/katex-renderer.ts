@@ -6,10 +6,11 @@ import {
   type RenderRequest,
 } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
+import { NodeRenderError, NodeRenderErrorCode, NodeRenderStage } from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { KatexAssetLoader } from "./katex-assets.js";
+import { assertNodeMethod, invalidNodeOptions, snapshotNodeOptions } from "./node-options.js";
 import type { RenderRuntime } from "./puppeteer-render-runtime.js";
 
 const DEFAULT_MAX_SOURCE_CHARS = 20_000;
@@ -64,21 +65,42 @@ export class KatexRenderer implements BytesImageRenderer {
   private readonly optionsFingerprint: string;
 
   constructor(options: KatexRendererOptions) {
+    const validated = snapshotNodeOptions(
+      options,
+      [
+        "runtime",
+        "assets",
+        "backgroundColor",
+        "deviceScaleFactor",
+        "fontSizePx",
+        "paddingPx",
+        "maxExpand",
+        "maxSize",
+        "maxSourceChars",
+        "maxOutputBytes",
+        "maxWidth",
+        "maxHeight",
+      ],
+      "KatexRenderer",
+    );
+    assertNodeMethod(validated.runtime, "run", "RenderRuntime");
+    assertNodeMethod(validated.assets, "loadScript", "KatexAssetLoader");
+    assertNodeMethod(validated.assets, "loadCss", "KatexAssetLoader");
     this.id = "katex";
     this.output = "bytes";
-    this.runtime = options.runtime;
-    this.assets = options.assets;
-    this.backgroundColor = options.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
-    this.deviceScaleFactor = options.deviceScaleFactor ?? DEFAULT_DEVICE_SCALE_FACTOR;
-    this.fontSizePx = options.fontSizePx ?? DEFAULT_FONT_SIZE_PX;
-    this.paddingPx = options.paddingPx ?? DEFAULT_PADDING_PX;
-    this.maxExpand = options.maxExpand ?? DEFAULT_MAX_EXPAND;
-    this.maxSize = options.maxSize ?? DEFAULT_MAX_SIZE;
-    this.maxSourceChars = options.maxSourceChars ?? DEFAULT_MAX_SOURCE_CHARS;
+    this.runtime = validated.runtime;
+    this.assets = validated.assets;
+    this.backgroundColor = validated.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
+    this.deviceScaleFactor = validated.deviceScaleFactor ?? DEFAULT_DEVICE_SCALE_FACTOR;
+    this.fontSizePx = validated.fontSizePx ?? DEFAULT_FONT_SIZE_PX;
+    this.paddingPx = validated.paddingPx ?? DEFAULT_PADDING_PX;
+    this.maxExpand = validated.maxExpand ?? DEFAULT_MAX_EXPAND;
+    this.maxSize = validated.maxSize ?? DEFAULT_MAX_SIZE;
+    this.maxSourceChars = validated.maxSourceChars ?? DEFAULT_MAX_SOURCE_CHARS;
     this.imageLimits = {
-      maxOutputBytes: options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
-      maxWidth: options.maxWidth ?? DEFAULT_MAX_WIDTH,
-      maxHeight: options.maxHeight ?? DEFAULT_MAX_HEIGHT,
+      maxOutputBytes: validated.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
+      maxWidth: validated.maxWidth ?? DEFAULT_MAX_WIDTH,
+      maxHeight: validated.maxHeight ?? DEFAULT_MAX_HEIGHT,
     };
     this.optionsFingerprint = [
       this.backgroundColor,
@@ -189,6 +211,7 @@ export class KatexRenderer implements BytesImageRenderer {
           throw new NodeRenderError(
             NodeRenderErrorCode.DimensionLimit,
             `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
+            { stage: NodeRenderStage.Layout, retryable: false },
           );
         }
         return element.screenshot({
@@ -235,7 +258,7 @@ function validateOptions(renderer: {
   readonly imageLimits: ImageLimits;
 }): void {
   if (typeof renderer.backgroundColor !== "string" || renderer.backgroundColor.length === 0) {
-    throw new RangeError("backgroundColor must not be empty");
+    throw invalidNodeOptions("backgroundColor must be a nonempty string");
   }
   validatePositiveFinite(renderer.deviceScaleFactor, "deviceScaleFactor");
   validatePositiveFinite(renderer.fontSizePx, "fontSizePx");
@@ -250,18 +273,18 @@ function validateOptions(renderer: {
 
 function validatePositiveInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive integer`);
+    throw invalidNodeOptions(`${name} must be a positive integer`);
   }
 }
 
 function validatePositiveFinite(value: number, name: string): void {
   if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be positive`);
+    throw invalidNodeOptions(`${name} must be positive`);
   }
 }
 
 function validateNonNegativeFinite(value: number, name: string): void {
   if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be non-negative`);
+    throw invalidNodeOptions(`${name} must be non-negative`);
   }
 }

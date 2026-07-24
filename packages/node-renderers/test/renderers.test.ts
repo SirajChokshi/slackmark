@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { OperationContext, RenderRequest } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode } from "../src/errors.js";
+import { NodeRenderError, NodeRenderErrorCode, NodeRenderStage } from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
 import type { KatexAssetLoader } from "../src/katex-assets.js";
 import { KatexRenderer } from "../src/katex-renderer.js";
@@ -54,6 +54,24 @@ describe("MermaidRenderer", () => {
           maxOutputBytes: 0,
         }),
     ).toThrow("maxOutputBytes must be a positive integer");
+    expect(
+      () =>
+        new MermaidRenderer({
+          runtime,
+          assets: new FakeMermaidAssets(),
+          unknown: true,
+        } as never),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
+    expect(() => new MermaidRenderer(new Date() as never)).toThrow(
+      expect.objectContaining({ name: "ConfigurationError" }),
+    );
+    expect(
+      () =>
+        new MermaidRenderer({
+          runtime: {} as never,
+          assets: new FakeMermaidAssets(),
+        }),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
   });
 
   it("does not expose Mermaid source through a render failure cause", async () => {
@@ -131,6 +149,32 @@ describe("KatexRenderer", () => {
     expect(runtime.calls).toBe(0);
   });
 
+  it("validates owned options and collaborators at construction", () => {
+    expect(
+      () =>
+        new KatexRenderer({
+          runtime: new RejectingRuntime(),
+          assets: new FakeKatexAssets(),
+          backgroundColor: 42 as never,
+        }),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
+    expect(
+      () =>
+        new KatexRenderer({
+          runtime: new RejectingRuntime(),
+          assets: {} as never,
+        }),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
+    expect(
+      () =>
+        new KatexRenderer({
+          runtime: new RejectingRuntime(),
+          assets: new FakeKatexAssets(),
+          unknown: true,
+        } as never),
+    ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
+  });
+
   it("surfaces Chromium launch failures for math as runtime renderer errors", async () => {
     const browserError = new NodeRenderError(
       NodeRenderErrorCode.BrowserBinaryMissing,
@@ -149,6 +193,24 @@ describe("KatexRenderer", () => {
       message: "Chromium executable is unavailable",
     });
     expect(error).toBe(browserError);
+  });
+
+  it("classifies KaTeX pre-screenshot dimension limits as layout", async () => {
+    const dimensionError = new NodeRenderError(
+      NodeRenderErrorCode.DimensionLimit,
+      "Rendered image exceeds dimensions",
+      { stage: NodeRenderStage.Layout, retryable: false },
+    );
+    const renderer = new KatexRenderer({
+      runtime: new RejectingRuntime(dimensionError),
+      assets: new FakeKatexAssets(),
+    });
+
+    await expect(renderer.render(request("math", "x^2"), CONTEXT)).rejects.toMatchObject({
+      code: NodeRenderErrorCode.DimensionLimit,
+      stage: NodeRenderStage.Layout,
+      retryable: false,
+    });
   });
 });
 
