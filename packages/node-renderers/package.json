@@ -59,6 +59,7 @@
     "slackmark": "workspace:*"
   },
   "devDependencies": {
+    "@slack/web-api": "^8.0.0",
     "@types/node": "^22.15.30",
     "tsdown": "^0.22.13",
     "vitest": "^4.1.7"

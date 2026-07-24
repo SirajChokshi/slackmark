@@ -14,7 +14,7 @@ uploading fails.
 ## Install
 
 ```bash
-pnpm add slackmark slackmark-node
+pnpm add @slack/web-api slackmark slackmark-node
 ```
 
 Use Node.js 22.12 or newer. Puppeteer downloads a compatible Chrome for Testing
@@ -26,28 +26,18 @@ during installation. The bot token needs `chat:write`, `files:write`, and
 Create one converter and reuse it for every agent response:
 
 ```ts
+import { WebClient } from "@slack/web-api";
 import { createNodeConverter } from "slackmark-node";
 
+const slack = new WebClient(process.env.SLACK_BOT_TOKEN);
 const slackmark = createNodeConverter({
   slackToken: process.env.SLACK_BOT_TOKEN!,
-  upload: { channelId: "C012345" },
+  channelId: "C012345",
 });
 
 try {
-  const result = await slackmark.convert(agentMarkdown);
-
-  await fetch("https://slack.com/api/chat.postMessage", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${process.env.SLACK_BOT_TOKEN}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      channel: "C012345",
-      blocks: result.blocks,
-      text: result.text,
-    }),
-  });
+  const { blocks, text } = await slackmark.convert(agentMarkdown);
+  await slack.chat.postMessage({ channel: "C012345", blocks, text });
 } finally {
   await slackmark.close();
 }
@@ -99,6 +89,9 @@ code-styled text so sentence structure is preserved.
 
 For a long-lived bot, construct the converter once at process startup and call
 `close()` during shutdown. Concurrent conversions share the browser safely.
+Close is idempotent, stops new conversions, waits for active conversions, and
+then closes Chromium. Conversion after close rejects with `NodeRenderError`
+code `"closed"`.
 
 A warm serverless instance can keep the converter in module scope. If the
 platform does not retain instances, create and close it inside each invocation;
@@ -116,6 +109,18 @@ continues. If a later renderer succeeds, no failure degradation is emitted. If
 the whole chain fails, the attempt failures appear in `result.degradations`,
 other Markdown continues converting, and the affected source becomes a
 preformatted block.
+
+Invalid helper options, missing Chromium, and missing KaTeX assets are setup
+failures: they throw `ConfigurationError` with the staged low-level error in
+`cause`. Runtime pressure and user content—queue overflow, timeout, invalid
+source, dimensions, or bytes—remain local degradations. Public error messages
+exclude Markdown source and Slack tokens.
+
+Slack upload has allocation, byte-upload, completion, and processing stages. A
+failure after Slack accepts bytes can leave an unposted file, and retrying may
+create another. Direct `FetchSlackUploader` users can inspect
+`SlackUploadError.stage`; conversion reports the terminal failure as a
+node-scoped degradation.
 
 Tune process-level limits without changing core:
 
@@ -181,7 +186,8 @@ const converter = createConverter({
 
 `BrowserLauncher`, `RenderRuntime`, and `KatexAssetLoader` are public seams for
 serverless Chromium provisioning and deterministic tests. No module mocking is
-required.
+required. Calling the low-level runtime's `close()` rejects queued jobs and
+drains active jobs; the high-level converter drains whole conversions.
 
 To inspect conversion without starting Node rendering, use the
 [browser playground](/slackmark); diagrams without a browser renderer show
