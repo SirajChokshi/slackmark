@@ -46,12 +46,17 @@ const DOC_MODULES = import.meta.glob<MdxModule>("../docs/**/*.mdx", {
 
 const PACKAGE_IDS = new Set<SitePackageId>(["react-blockkit", "slackmark"]);
 
-function kebabToTitleCase(value: string): string {
-  return value
+/** Directory slug → sentence-case label ("rasterize-content" → "Rasterize content"). */
+function kebabToSentenceCase(value: string): string {
+  const parts = value
     .split("-")
     .filter((part) => part.length > 0)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+    .map((part) => part.toLowerCase());
+  const first = parts[0];
+  if (first === undefined) {
+    return "";
+  }
+  return [first.charAt(0).toUpperCase() + first.slice(1), ...parts.slice(1)].join(" ");
 }
 
 function parseDocPath(filePath: string): {
@@ -172,7 +177,7 @@ export function getDocsNav(packageId: SitePackageId): readonly DocsNavSection[] 
     const sectionPages = (grouped.get(key) ?? []).toSorted(comparePages);
     return {
       id: key === "" ? "root" : key,
-      title: key === "" ? undefined : kebabToTitleCase(key),
+      title: key === "" ? undefined : kebabToSentenceCase(key),
       pages: sectionPages.map((page) => ({
         title: page.title,
         slug: page.slug,
