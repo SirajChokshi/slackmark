@@ -378,9 +378,15 @@ function prepareConversionOptions(
   defaultUploader: SlackUploader | undefined,
   scheduler: UploadScheduler,
 ): ConvertOptions {
-  const uploader = options.uploader ?? defaultUploader;
+  const {
+    signal: _signal,
+    timeoutMs: _timeoutMs,
+    uploader: perCallUploader,
+    ...conversionOptions
+  } = options;
+  const uploader = perCallUploader ?? defaultUploader;
   return {
-    ...pickConversionDefaults(options),
+    ...conversionOptions,
     uploader: uploader === undefined ? undefined : new ScheduledSlackUploader(scheduler, uploader),
   };
 }

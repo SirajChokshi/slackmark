@@ -40,12 +40,13 @@ const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 it("warms the high-level converter without Slack credentials", async () => {
   const converter = createNodeConverter({
     rendering: { launchOptions: CI_LAUNCH_OPTIONS },
+    uploader: new RecordingUploader(),
   });
   try {
     await expect(converter.warmup({ timeoutMs: 30_000 })).resolves.toBeUndefined();
-    await expect(converter.convert("# warm")).resolves.toMatchObject({
-      text: "warm",
-    });
+    const result = await converter.convert("$$\nx^2\n$$", { timeoutMs: 30_000 });
+    expect(result.blocks[0]?.type).toBe("image");
+    expect(result.receipts).toHaveLength(1);
   } finally {
     await converter.close();
   }
