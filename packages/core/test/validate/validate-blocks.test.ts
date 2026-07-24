@@ -94,6 +94,15 @@ describe("validateBlocks — rich text link URL schemes", () => {
 });
 
 describe("validateBlocks — Slack file image boundaries", () => {
+  it("rejects relative and non-http renderer image URLs", () => {
+    expect(() =>
+      validateBlocks([{ type: "image", alt_text: "x", image_url: "/image.png" }]),
+    ).toThrow(/image_url invalid/u);
+    expect(() =>
+      validateBlocks([{ type: "image", alt_text: "x", image_url: "data:image/png;base64,AA" }]),
+    ).toThrow(/image_url invalid/u);
+  });
+
   it("rejects empty file IDs and non-http file URLs", () => {
     expect(() =>
       validateBlocks([{ type: "image", alt_text: "x", slack_file: { id: "" } }]),

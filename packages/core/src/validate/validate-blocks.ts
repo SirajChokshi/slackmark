@@ -131,8 +131,11 @@ function validateBlock(
       if (block.alt_text.length > IMAGE_ALT_MAX_CHARS) {
         issues.push({ path, message: "image alt > 2000" });
       }
-      if (block.image_url !== undefined && block.image_url.length > IMAGE_URL_MAX_CHARS) {
-        issues.push({ path, message: "image_url > 3000" });
+      if (
+        block.image_url !== undefined &&
+        !isAbsoluteHttpUrl(block.image_url, IMAGE_URL_MAX_CHARS)
+      ) {
+        issues.push({ path, message: "image_url invalid" });
       }
       if ("slack_file" in block) {
         if ("id" in block.slack_file && block.slack_file.id.trim().length === 0) {
