@@ -58,6 +58,8 @@ function isRetryable(status: number | undefined, code: string | undefined): bool
     status === 429 ||
     (status !== undefined && status >= 500) ||
     code === "fetch_failed" ||
+    code === "request_timeout" ||
+    code === "aborted" ||
     code === "processing_timeout"
   );
 }
