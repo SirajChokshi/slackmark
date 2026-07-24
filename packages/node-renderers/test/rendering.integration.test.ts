@@ -324,7 +324,11 @@ it("closes a timed-out render page and recovers the slot", async () => {
 }, 60_000);
 
 it("cancels a never-settling custom job and recovers the slot", async () => {
-  const runtime = integrationRuntime({ concurrency: 1, perRenderTimeoutMs: 50 });
+  const runtime = integrationRuntime({
+    concurrency: 1,
+    perRenderTimeoutMs: 500,
+    cleanupTimeoutMs: 50,
+  });
 
   try {
     await expect(runtime.run(async () => new Promise<void>(() => {}))).rejects.toMatchObject({
@@ -444,6 +448,7 @@ function integrationRuntime(
   options: {
     readonly concurrency?: number;
     readonly perRenderTimeoutMs?: number;
+    readonly cleanupTimeoutMs?: number;
   } = {},
 ): PuppeteerRenderRuntime {
   return new PuppeteerRenderRuntime({
@@ -451,6 +456,7 @@ function integrationRuntime(
     launchOptions: CI_LAUNCH_OPTIONS,
     concurrency: options.concurrency,
     perRenderTimeoutMs: options.perRenderTimeoutMs ?? 10_000,
+    cleanupTimeoutMs: options.cleanupTimeoutMs,
   });
 }
 
