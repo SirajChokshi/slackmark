@@ -63,12 +63,8 @@ try {
     "utf8",
   );
   const result = spawnSync(
-    process.execPath,
-    [
-      path.join(ROOT, "node_modules/typescript/lib/_tsc.js"),
-      "-p",
-      path.join(temporary, "tsconfig.json"),
-    ],
+    path.join(ROOT, "node_modules/.bin/tsc"),
+    ["-p", path.join(temporary, "tsconfig.json")],
     { cwd: ROOT, encoding: "utf8" },
   );
   if (result.status !== 0) {
