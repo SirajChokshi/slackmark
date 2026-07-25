@@ -58,11 +58,9 @@ $$
 \\int_0^1 x^2\\,dx = \\frac{1}{3}
 $$`;
 
-// #region converter
 const converter = createNodeConverter({
   uploader: new FetchSlackUploader({ token }),
 });
-// #endregion converter
 
 // #region close
 let primaryError: unknown;

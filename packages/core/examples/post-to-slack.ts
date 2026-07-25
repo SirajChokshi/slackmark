@@ -9,7 +9,6 @@ import { convert, type Block, type UploadReceipt } from "slackmark";
 
 const POST_TIMEOUT_MS = 10_000;
 
-// #region envelope
 /** Everything the post needs, captured before the network call. */
 export interface PreparedPost {
   readonly channel: string;
@@ -35,7 +34,6 @@ export class PostError extends Error {
     this.status = options.status;
   }
 }
-// #endregion envelope
 
 // #region post
 export async function postMarkdown(

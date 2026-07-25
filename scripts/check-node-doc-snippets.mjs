@@ -10,9 +10,9 @@
  *
  *   ```ts snippet=excerpt source="<repo path>" region="<name>"
  *     Byte-compared against the named `// #region` of a real file that the
- *     owning package already typechecks (and often executes). Strongest tier:
- *     the full program is compiled under the repo's own strict config rather
- *     than a synthesized fragment under a looser ad-hoc one.
+ *     owning package already typechecks (and often executes). The *file* gets
+ *     the repo's full strict config; the excerpt itself is a slice and may
+ *     reference identifiers defined elsewhere in that file.
  *
  *   ```ts snippet=fragment note="<why>"
  *     Exempt. The note is required so every exemption is a decision someone
@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_ROOT = path.join(ROOT, "apps/site/src/docs");
-const EXTRA_TARGETS = ["packages/node-renderers/README.md"];
+const EXTRA_TARGETS = ["packages/core/README.md", "packages/node-renderers/README.md"];
 
 /**
  * react-blockkit's docs describe a React component library whose snippets need
@@ -39,8 +39,28 @@ const EXTRA_TARGETS = ["packages/node-renderers/README.md"];
  */
 const EXEMPT_PREFIXES = ["react-blockkit/"];
 
-const CODE_LANGUAGES = new Set(["ts", "tsx", "js", "jsx", "mjs"]);
-const FENCE_RE = /^```(\w+)([^\n]*)\n([\s\S]*?)^```/gmu;
+/**
+ * Must stay in sync with the grammars loaded in `apps/site/mdx-rehype-shiki.ts`:
+ * a fence tag that highlights but is not listed here would be silently
+ * unverified.
+ */
+const CODE_LANGUAGES = new Set([
+  "js",
+  "javascript",
+  "jsx",
+  "mjs",
+  "mts",
+  "ts",
+  "tsx",
+  "typescript",
+]);
+
+// Tolerates indented fences (a fence inside a list item) and more than three
+// backticks. Both used to slip through un-matched, and an un-matched fence is
+// invisible rather than an error.
+const FENCE_RE = /^([ \t]*)(`{3,})(\w+)([^\n]*)\n([\s\S]*?)^\1\2`*$/gmu;
+const REGION_START_RE = /^\s*\/\/ #region (\S+)\s*$/u;
+const REGION_END_RE = /^\s*\/\/ #endregion (\S+)\s*$/u;
 const fix = process.argv.includes("--fix");
 
 /** Reads `key="value"` / `key=value` pairs out of a fence's meta string. */
@@ -54,20 +74,42 @@ function parseMeta(meta) {
 
 /**
  * Extracts a `// #region name` … `// #endregion name` span, dedented by its
- * common indent so an excerpt reads naturally on the page.
+ * common indent so an excerpt reads naturally on the page. Every ambiguous
+ * case is an error rather than a silent guess: a duplicated name, a nested
+ * marker that would render to the reader, or an empty body.
  */
 function readRegion(source, region, where) {
   const lines = source.split("\n");
-  const start = lines.findIndex((line) => line.trim() === `// #region ${region}`);
-  const end = lines.findIndex((line) => line.trim() === `// #endregion ${region}`);
-  if (start === -1 || end === -1 || end < start) {
-    throw new Error(`${where}: no \`// #region ${region}\` … \`// #endregion ${region}\` span`);
+  const starts = [];
+  const ends = [];
+  for (const [index, line] of lines.entries()) {
+    if (REGION_START_RE.exec(line)?.[1] === region) starts.push(index);
+    if (REGION_END_RE.exec(line)?.[1] === region) ends.push(index);
+  }
+  if (starts.length !== 1 || ends.length !== 1) {
+    throw new Error(
+      `${where}: region "${region}" must appear exactly once ` +
+        `(found ${String(starts.length)} start and ${String(ends.length)} end markers)`,
+    );
+  }
+  const [start] = starts;
+  const [end] = ends;
+  if (end < start) {
+    throw new Error(`${where}: region "${region}" ends before it starts`);
   }
   const body = lines.slice(start + 1, end);
+  if (body.some((line) => REGION_START_RE.test(line) || REGION_END_RE.test(line))) {
+    throw new Error(
+      `${where}: region "${region}" contains a nested region marker, which would render to readers`,
+    );
+  }
   const indents = body
     .filter((line) => line.trim() !== "")
     .map((line) => line.length - line.trimStart().length);
-  const strip = indents.length === 0 ? 0 : Math.min(...indents);
+  if (indents.length === 0) {
+    throw new Error(`${where}: region "${region}" is empty`);
+  }
+  const strip = Math.min(...indents);
   return body
     .map((line) => line.slice(strip))
     .join("\n")
@@ -80,7 +122,7 @@ async function walk(directory) {
     const target = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       out.push(...(await walk(target)));
-    } else if (entry.name.endsWith(".mdx")) {
+    } else if (entry.name.endsWith(".mdx") || entry.name.endsWith(".md")) {
       out.push(target);
     }
   }
@@ -98,6 +140,8 @@ const targets = [
 
 const compiled = [];
 const sourceCache = new Map();
+/** source path -> region names the docs actually excerpt, for orphan detection. */
+const usedRegions = new Map();
 let fragments = 0;
 let excerpts = 0;
 let rewritten = 0;
@@ -109,7 +153,7 @@ for (const target of targets) {
   let index = 0;
 
   for (const match of source.matchAll(FENCE_RE)) {
-    const [language, meta, body] = [match[1], match[2] ?? "", match[3] ?? ""];
+    const [language, meta, body] = [match[3], match[4] ?? "", match[5] ?? ""];
     index += 1;
     if (!CODE_LANGUAGES.has(language)) {
       continue;
@@ -139,17 +183,21 @@ for (const target of targets) {
         throw new Error(`${where}: snippet=excerpt requires source="<path>" and region="<name>"`);
       }
       if (!sourceCache.has(from)) {
-        const text = await readFile(path.join(ROOT, from), "utf8").catch(() => undefined);
-        if (text === undefined) {
-          throw new Error(`${where}: source="${from}" does not exist`);
+        let text;
+        try {
+          text = await readFile(path.join(ROOT, from), "utf8");
+        } catch (cause) {
+          throw new Error(`${where}: cannot read source="${from}"`, { cause });
         }
         sourceCache.set(from, text);
       }
+      usedRegions.set(from, (usedRegions.get(from) ?? new Set()).add(region));
       const expected = readRegion(sourceCache.get(from), region, where);
       if (body.trim() !== expected) {
         if (fix) {
           // Splice by offset, never by text search: two fences in one page can
-          // share a body, and replacing the wrong one would silently corrupt it.
+          // share a body, and String.replace would also eat `$$` in the
+          // replacement, which is this project's own display-math syntax.
           const bodyStart = match.index + match[0].indexOf("\n") + 1;
           replacements.push({ bodyStart, bodyEnd: bodyStart + body.length, expected });
           rewritten += 1;
@@ -177,53 +225,78 @@ for (const target of targets) {
   }
 }
 
+// A region nothing excerpts is a marker someone will keep updating for no
+// reader. Fail rather than let the example files accumulate dead scaffolding.
+const orphans = [];
+for (const [from, text] of sourceCache) {
+  const used = usedRegions.get(from) ?? new Set();
+  for (const line of text.split("\n")) {
+    const name = REGION_START_RE.exec(line)?.[1];
+    if (name !== undefined && !used.has(name)) {
+      orphans.push(`${from}#${name}`);
+    }
+  }
+}
+if (orphans.length > 0) {
+  throw new Error(`Regions defined but never excerpted: ${orphans.join(", ")}`);
+}
+
 // The temp directory must live inside packages/node-renderers: `slackmark`
 // resolves through that package's node_modules and `slackmark-node` resolves
 // only via Node's package self-reference, which needs the nearest ancestor
 // package.json to be slackmark-node's own.
-const temporary = await mkdtemp(path.join(ROOT, "packages/node-renderers/.node-doc-snippets-"));
-try {
-  const files = [];
-  for (const [index, snippet] of compiled.entries()) {
-    const filename = `snippet-${String(index)}.mts`;
-    files.push(filename);
-    await writeFile(path.join(temporary, filename), `${snippet.source}\n`, "utf8");
-  }
-  await writeFile(
-    path.join(temporary, "tsconfig.json"),
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          erasableSyntaxOnly: true,
-          exactOptionalPropertyTypes: true,
-          isolatedModules: true,
-          lib: ["es2023", "dom", "esnext.disposable"],
-          module: "nodenext",
-          moduleResolution: "nodenext",
-          noEmit: true,
-          skipLibCheck: true,
-          strict: true,
-          target: "es2023",
-          types: ["node"],
-          verbatimModuleSyntax: true,
+if (compiled.length > 0) {
+  const temporary = await mkdtemp(path.join(ROOT, "packages/node-renderers/.node-doc-snippets-"));
+  try {
+    const files = [];
+    for (const [index, snippet] of compiled.entries()) {
+      const filename = `snippet-${String(index)}.mts`;
+      files.push(filename);
+      await writeFile(path.join(temporary, filename), `${snippet.source}\n`, "utf8");
+    }
+    await writeFile(
+      path.join(temporary, "tsconfig.json"),
+      `${JSON.stringify(
+        {
+          compilerOptions: {
+            erasableSyntaxOnly: true,
+            exactOptionalPropertyTypes: true,
+            isolatedModules: true,
+            lib: ["es2023", "dom", "esnext.disposable"],
+            module: "nodenext",
+            moduleDetection: "force",
+            moduleResolution: "nodenext",
+            noEmit: true,
+            noFallthroughCasesInSwitch: true,
+            noImplicitOverride: true,
+            noImplicitReturns: true,
+            noPropertyAccessFromIndexSignature: true,
+            noUncheckedIndexedAccess: true,
+            noUncheckedSideEffectImports: true,
+            skipLibCheck: true,
+            strict: true,
+            target: "es2023",
+            types: ["node"],
+            verbatimModuleSyntax: true,
+          },
+          files,
         },
-        files,
-      },
-      undefined,
-      2,
-    )}\n`,
-    "utf8",
-  );
-  const result = spawnSync(
-    path.join(ROOT, "node_modules/.bin/tsc"),
-    ["-p", path.join(temporary, "tsconfig.json")],
-    { cwd: ROOT, encoding: "utf8" },
-  );
-  if (result.status !== 0) {
-    throw new Error(result.stdout + result.stderr);
+        undefined,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    const result = spawnSync(
+      path.join(ROOT, "node_modules/.bin/tsc"),
+      ["-p", path.join(temporary, "tsconfig.json")],
+      { cwd: ROOT, encoding: "utf8" },
+    );
+    if (result.status !== 0) {
+      throw new Error(result.stdout + result.stderr);
+    }
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
   }
-} finally {
-  await rm(temporary, { recursive: true, force: true });
 }
 
 process.stdout.write(
