@@ -21,8 +21,8 @@ flow. Only display math becomes an image.
 The built-in `KatexRenderer` loads KaTeX JavaScript, CSS, and fonts from installed package
 bytes, renders inside the isolated browser context, checks dimensions, and returns a PNG.
 It runs with `trust: false`, bounded macro expansion, bounded source, and bounded element
-size. An invalid formula or a tripped render limit leaves readable TeX in the Slack result
-and adds a structured degradation.
+size. When a formula is invalid or hits one of those limits, the Slack result keeps
+readable TeX and picks up a structured degradation.
 
 For font size, padding, background, and limits, see
 [Built-in renderers](/slackmark/docs/reference/node-renderers).

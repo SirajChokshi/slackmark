@@ -21,7 +21,7 @@ has the complete matrix.
 ## A typical agent answer
 
 <ConvertExample
-  previewHeight={400}
+  previewHeight={422}
   source={
     "## Incident summary\n\nRoot cause was a stale cache key in `billing-api`.\nPaging <!here>, details below.\n\n| Service | Errors | Status |\n| --- | ---: | --- |\n| billing-api | 412 | degraded |\n| checkout | 3 | ok |\n\n- [x] Cache key rotated\n- [ ] Postmortem scheduled\n\n> [!WARNING]\n> Retries are still elevated in `us-east-1`."
   }

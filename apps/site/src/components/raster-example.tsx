@@ -65,6 +65,9 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
   ]
     .map((key) => rasterImages[key])
     .filter((image) => image !== undefined);
+  // Only Mermaid/KaTeX go through Chromium. A URL renderer like Kroki never
+  // touches it, so citing the puppeteer version on that figure would mislead.
+  const usesLocalRenderer = Object.keys(example.imagesByFileId).length > 0;
 
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
@@ -83,8 +86,21 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
       </div>
       <figcaption className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         {example.caption} Recorded from a real <code className="font-mono">slackmark-node</code> run
-        rather than rasterized live, so the picture above is the renderer's own PNG.
+        rather than rasterized live
+        {usedImages.length > 0
+          ? `, so the ${usedImages.length === 1 ? "picture" : "pictures"} above came out of the renderer itself.`
+          : ". This one produced no image, which is the point."}
       </figcaption>
+      {example.degradations.length > 0 ? (
+        <ul className="m-0 grid list-none gap-1 border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
+          {example.degradations.map((degradation, index) => (
+            <li key={`${degradation.path}-${String(index)}`}>
+              <code className="font-mono">{degradation.nodeType}</code> {degradation.from} →{" "}
+              {degradation.to} · {degradation.reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <details className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         <summary className="cursor-pointer font-semibold">
           Block Kit JSON
@@ -94,24 +110,15 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
               }`
             : ""}
         </summary>
-        {example.degradations.length > 0 ? (
-          <ul className="mt-2 mb-0 grid list-disc gap-1 pl-5">
-            {example.degradations.map((degradation, index) => (
-              <li key={`${degradation.path}-${String(index)}`}>
-                <code className="font-mono">{degradation.nodeType}</code> {degradation.from} →{" "}
-                {degradation.to} · {degradation.reason}
-              </li>
-            ))}
-          </ul>
-        ) : null}
         <p className="mt-2 mb-1 leading-relaxed">
           Chromium cannot run in a browser, so this figure replays a committed recording of a real{" "}
-          <code className="font-mono">createNodeConverter()</code> run (slackmark-node with mermaid{" "}
-          {rasterToolchain.mermaidVersion}, KaTeX {rasterToolchain.katexVersion}, Chromium via
-          puppeteer {rasterToolchain.puppeteerVersion}). Regenerate it with{" "}
-          <code className="font-mono">pnpm docs:raster-examples</code>.
+          <code className="font-mono">createNodeConverter()</code> run
+          {usesLocalRenderer
+            ? ` (slackmark-node with mermaid ${rasterToolchain.mermaidVersion}, KaTeX ${rasterToolchain.katexVersion}, Chromium via puppeteer ${rasterToolchain.puppeteerVersion})`
+            : ""}
+          . Regenerate it with <code className="font-mono">pnpm docs:raster-examples</code>.
           {usedImages.length > 0
-            ? ` The picture is painted from the renderer's own PNG bytes, committed to this repo (${usedImages
+            ? ` The ${usedImages.length === 1 ? "picture is" : "pictures are"} painted from PNG bytes committed to this repo (${usedImages
                 .map(
                   (image) =>
                     `${String(image.width)}×${String(image.height)}, ${String(
@@ -120,13 +127,13 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
                 )
                 .join(
                   "; ",
-                )}); the figure substitutes them for the payload's image reference, which a browser cannot fetch.`
+                )}), substituted for the payload's image reference because a browser cannot fetch it.`
             : ""}
           {Object.keys(example.imagesByFileId).length > 0
-            ? " The run used a capturing stub in place of the Slack uploader, so the slack_file IDs below are synthetic; a real upload returns workspace file IDs."
+            ? " A capturing stub stood in for the Slack uploader, so the slack_file IDs below are synthetic; a real upload returns workspace file IDs."
             : ""}{" "}
-          With that one substitution, the JSON below is exactly what{" "}
-          <code className="font-mono">convert()</code> returned, unedited.
+          Nothing else was touched: the JSON below is what{" "}
+          <code className="font-mono">convert()</code> returned.
         </p>
         <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-xs leading-relaxed text-ink">
           {JSON.stringify(example.blocks, null, 2)}

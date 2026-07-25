@@ -11,6 +11,8 @@ export interface ExampleGridProps {
  */
 export function ExampleGrid({ children }: ExampleGridProps): ReactElement {
   return (
-    <div className="grid gap-4 lg:grid-cols-2 [&>figure]:mt-4 lg:[&>figure]:mt-0">{children}</div>
+    <div className="grid items-start gap-4 lg:grid-cols-2 [&>figure]:mt-4 lg:[&>figure]:mt-0">
+      {children}
+    </div>
   );
 }

@@ -41,8 +41,7 @@ const { blocks, text, degradations, receipts } = await convert(
 
 With valid options and default collaborators, Markdown content does not throw; unsupported
 content falls back. Configuration, operation, or injected collaborator failures are typed
-errors. A _collaborator_ is a piece you can supply in place of slackmark's own: the
-markdown parser, extra node adapters, the plain-text renderer. The result has four parts:
+errors. The result has four parts:
 
 | Field          | Type              | What it is                                                         |
 | -------------- | ----------------- | ------------------------------------------------------------------ |
@@ -52,11 +51,15 @@ markdown parser, extra node adapters, the plain-text renderer. The result has fo
 | `receipts`     | `UploadReceipt[]` | External upload effects; empty unless an uploader ran              |
 
 <ConvertExample
-  previewHeight={175}
+  previewHeight={158}
   source={
     "# Deploy finished\n\nAll **32** checks passed. Ship notes in `CHANGELOG.md`.\n\n##### Rollback window"
   }
 />
+
+A _collaborator_, here and elsewhere in these docs, is a piece you can supply in place of
+slackmark's own: the markdown parser, extra node adapters, the plain-text renderer. You do
+not need one to get started.
 
 ## Check degradations
 

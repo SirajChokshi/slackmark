@@ -86,9 +86,8 @@ into a single absolute `OperationContext` that renderers and uploaders share.
 - Do not retry source, dimension, output, or invalid-result failures.
 - Conversion `retryable` metadata and upload receipt `retrySafety` are different signals.
   Never retry upload when safety is `"never"`; reconcile `"may-duplicate"` first.
-- If Slack definitely rejected the message, your app may retry the same prepared payload
-  if its policy allows. A timeout or a lost response is ambiguous: reconcile against your
-  own correlation data, or accept the risk of a duplicate.
+- Posting follows the same rule as everywhere else: retry a definite rejection if your
+  policy allows, reconcile or accept a duplicate after a timeout or lost response.
 - A completed upload with `processing: "unverified"` is not a reason to upload again.
 - `NodeShutdownTimeoutError` and `close-failed` are terminal for that converter instance.
 
