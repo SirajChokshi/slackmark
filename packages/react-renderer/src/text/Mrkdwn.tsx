@@ -276,16 +276,20 @@ function TokenView({ token }: TokenViewProps): ReactNode {
 
 export interface MrkdwnProps {
   readonly className?: string | undefined;
+  /**
+   * Render as a `<span>` instead of a `<div>`. Markdown list items need this
+   * so the label stays on the same line as the bullet / checkbox / ordered
+   * marker; a block div would force a wrap under the marker.
+   */
+  readonly inline?: boolean | undefined;
   readonly text: string;
 }
 
-export function Mrkdwn({ className, text }: MrkdwnProps): ReactElement {
+export function Mrkdwn({ className, inline = false, text }: MrkdwnProps): ReactElement {
   const sx = stylex.props(styles.text);
-  return (
-    <div {...sx} className={joinClassNames(sx.className, className)}>
-      {tokenizeMrkdwn(text).map((token, index) => (
-        <TokenView key={`${token.kind}-${String(index)}`} token={token} />
-      ))}
-    </div>
-  );
+  const props = { ...sx, className: joinClassNames(sx.className, className) };
+  const children = tokenizeMrkdwn(text).map((token, index) => (
+    <TokenView key={`${token.kind}-${String(index)}`} token={token} />
+  ));
+  return inline ? <span {...props}>{children}</span> : <div {...props}>{children}</div>;
 }
