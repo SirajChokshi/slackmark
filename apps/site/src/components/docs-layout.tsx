@@ -64,7 +64,7 @@ export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps)
     <div className={docsLayoutGridClass}>
       <aside className={docsSidebarClass}>
         <details className="group md:hidden">
-          <summary className="cursor-pointer list-none text-sm font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
+          <summary className="cursor-pointer list-none select-none text-sm font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-1.5">
               On this package
               <span className="text-muted group-open:hidden">▾</span>
