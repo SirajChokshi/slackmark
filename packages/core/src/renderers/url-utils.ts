@@ -1,3 +1,4 @@
+import { isConfigurationError } from "../errors.js";
 import { invalidRendererOptions } from "./renderer-options.js";
 
 export function normalizeBaseUrl(baseUrl: string): string {
@@ -11,7 +12,7 @@ export function normalizeBaseUrl(baseUrl: string): string {
       throw invalidRendererOptions("baseUrl must be credential-free absolute HTTPS");
     }
   } catch (cause) {
-    if (cause instanceof Error && cause.name === "ConfigurationError") {
+    if (isConfigurationError(cause)) {
       throw cause;
     }
     throw invalidRendererOptions("baseUrl must be credential-free absolute HTTPS", cause);

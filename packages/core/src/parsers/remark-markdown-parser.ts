@@ -17,7 +17,7 @@ export class RemarkMarkdownParser implements MarkdownParser {
       processor.use(remarkFrontmatter, ["yaml", "toml"]);
     }
     if (options.enableMath) {
-      processor.use(remarkMath);
+      processor.use(remarkMath, { singleDollarTextMath: options.enableInlineMath });
     }
     return processor.parse(markdown) as Root;
   }

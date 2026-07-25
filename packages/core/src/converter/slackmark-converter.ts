@@ -7,7 +7,11 @@ import { RecordingDegradationCollector } from "../budget/recording-degradation-c
 import { RecordingReceiptCollector } from "../budget/recording-receipt-collector.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import { createOperationScope, throwIfOperationEnded } from "../budget/operation-scope.js";
-import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
+import {
+  buildFootnoteBlocks,
+  coalescedBlockCount,
+  type MessageAssembler,
+} from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
   MAX_BLOCKS_PER_MESSAGE,
@@ -16,10 +20,11 @@ import {
 } from "../constants.js";
 import {
   ConfigurationError,
-  OperationError,
   attachReceipts,
   cloneConfigurationError,
   cloneOperationError,
+  isConfigurationError,
+  isOperationError,
   isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "../errors.js";
@@ -183,6 +188,7 @@ export class SlackMarkConverter {
 
       const tree = await this.parser.parse(markdown, {
         enableMath: config.enableMath,
+        enableInlineMath: config.enableInlineMath,
         enableFrontmatter: config.enableFrontmatter,
       });
       throwIfOperationEnded(operation, "parse");
@@ -216,7 +222,9 @@ export class SlackMarkConverter {
           precedingHeading = toString(node as Heading);
         }
 
+        const reservedBefore = budget.snapshot().blocks;
         const blocks = await this.registry.emit(node as RootContent, ctx);
+        refundCoalescedBlocks(budget, reservedBefore, emitted.at(-1), blocks);
         emitted.push(...blocks);
         index += 1;
       }
@@ -251,10 +259,10 @@ export class SlackMarkConverter {
         receipts: receipts.all(),
       };
     } catch (err) {
-      if (err instanceof ConfigurationError) {
+      if (isConfigurationError(err)) {
         throw cloneConfigurationError(err);
       }
-      if (err instanceof OperationError) {
+      if (isOperationError(err)) {
         throw err === operation.signal?.reason || isOperationErrorCarrier(err)
           ? err
           : cloneOperationError(err, "conversion");
@@ -353,6 +361,29 @@ export class SlackMarkConverter {
       receipts: receipts.all(),
     };
   }
+}
+
+/**
+ * Reconcile a node's block reservation with the blocks it actually contributes.
+ *
+ * A node reserves its blocks before it emits, which is the only order that can gate an
+ * adapter. Once the node has emitted, adjacent rich_text sections are known to merge
+ * during assembly, so the reservation is reduced to the merged count. Character and chart
+ * totals are untouched: coalescing does not shrink them.
+ */
+function refundCoalescedBlocks(
+  budget: StandardBudgetLedger,
+  reservedBefore: number,
+  previous: Block | undefined,
+  blocks: ReadonlyArray<Block>,
+): void {
+  const snapshot = budget.snapshot();
+  const reserved = snapshot.blocks - reservedBefore;
+  const actual = coalescedBlockCount(previous, blocks);
+  if (reserved <= actual) {
+    return;
+  }
+  budget.restore({ ...snapshot, blocks: snapshot.blocks - (reserved - actual) });
 }
 
 function settleReceiptsWith(promise: Promise<unknown>, receipts: ReceiptCollector): void {

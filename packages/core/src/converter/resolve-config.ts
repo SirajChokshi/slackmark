@@ -22,6 +22,7 @@ const CONVERT_OPTION_KEYS: ReadonlySet<string> = new Set([
   "renderers",
   "uploader",
   "enableMath",
+  "enableInlineMath",
   "enableFrontmatter",
   "mentionResolvers",
   "signal",
@@ -123,6 +124,12 @@ export function resolveConfig(
       stage: "configuration",
     });
   }
+  if (merged.enableInlineMath !== undefined && typeof merged.enableInlineMath !== "boolean") {
+    throw new ConfigurationError("enableInlineMath must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
   if (merged.enableFrontmatter !== undefined && typeof merged.enableFrontmatter !== "boolean") {
     throw new ConfigurationError("enableFrontmatter must be boolean", {
       code: "invalid_option",
@@ -138,6 +145,7 @@ export function resolveConfig(
     renderers,
     uploader: merged.uploader,
     enableMath: merged.enableMath === true,
+    enableInlineMath: merged.enableInlineMath === true,
     enableFrontmatter: merged.enableFrontmatter === true,
     mentionResolvers,
     operation,
@@ -292,6 +300,12 @@ function validateOwnedOptionValues(options: ConvertOptions | undefined): void {
   validateUploader(options.uploader);
   if (options.enableMath !== undefined && typeof options.enableMath !== "boolean") {
     throw new ConfigurationError("enableMath must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (options.enableInlineMath !== undefined && typeof options.enableInlineMath !== "boolean") {
+    throw new ConfigurationError("enableInlineMath must be boolean", {
       code: "invalid_option",
       stage: "configuration",
     });

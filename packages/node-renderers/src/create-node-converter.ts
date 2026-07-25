@@ -1,10 +1,12 @@
 import {
   ConfigurationError,
-  OperationDeadlineExceededError,
+  OperationErrorCode,
   OperationShutdownError,
   RecordingReceiptCollector,
   attachReceipts,
   createConverter,
+  isConfigurationError,
+  isOperationError,
   lockReceiptSnapshot,
   resolveCapabilities,
   type ConversionMessagesResult,
@@ -45,6 +47,7 @@ const CORE_OPTION_KEYS = [
   "overflow",
   "strategy",
   "enableMath",
+  "enableInlineMath",
   "enableFrontmatter",
   "mentionResolvers",
 ] as const;
@@ -288,7 +291,7 @@ export class ManagedNodeConverter implements NodeConverter {
       ]);
       const receiptSnapshot = collectReceiptSnapshot(closingReceipts);
       const settledReceipts = collectSettledReceipts(closingReceipts);
-      if (error instanceof OperationDeadlineExceededError) {
+      if (isOperationError(error) && error.code === OperationErrorCode.DeadlineExceeded) {
         throw new NodeShutdownTimeoutError(this.status(), receiptSnapshot, settledReceipts);
       }
       throw attachReceipts(error, receiptSnapshot, settledReceipts);
@@ -357,7 +360,7 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
         }, operation),
     });
   } catch (error) {
-    if (error instanceof ConfigurationError) {
+    if (isConfigurationError(error)) {
       throw error;
     }
     const detail = error instanceof Error ? `: ${error.message}` : "";
@@ -394,6 +397,7 @@ function pickConversionDefaults(options: NodeConversionDefaults): NodeConversion
     overflow: options.overflow,
     strategy: options.strategy,
     enableMath: options.enableMath,
+    enableInlineMath: options.enableInlineMath,
     enableFrontmatter: options.enableFrontmatter,
     mentionResolvers: options.mentionResolvers,
   };
@@ -452,6 +456,12 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
   resolveCapabilities(options.capabilities, options.capabilityOverrides);
   if (options.enableMath !== undefined && typeof options.enableMath !== "boolean") {
     throw new ConfigurationError("enableMath must be boolean", {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  if (options.enableInlineMath !== undefined && typeof options.enableInlineMath !== "boolean") {
+    throw new ConfigurationError("enableInlineMath must be boolean", {
       code: "invalid_option",
       stage: "configuration",
     });
@@ -644,7 +654,7 @@ async function collectSettledReceipts(
 }
 
 function normalizeConfigurationError(error: unknown): unknown {
-  return error instanceof ConfigurationError
+  return isConfigurationError(error)
     ? error
     : new ConfigurationError("Node converter options could not be read", {
         code: "invalid_option",

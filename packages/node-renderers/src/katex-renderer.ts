@@ -1,5 +1,5 @@
 import {
-  OperationError,
+  isOperationError,
   type BytesImage,
   type BytesImageRenderer,
   type OperationContext,
@@ -220,7 +220,7 @@ export class KatexRenderer implements BytesImageRenderer {
         });
       }, context);
     } catch (error) {
-      if (error instanceof OperationError) {
+      if (isOperationError(error)) {
         throw error;
       }
       if (error instanceof NodeRenderError) {

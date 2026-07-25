@@ -1,7 +1,45 @@
 import type { UploadReceipt } from "./receipts.js";
 
-const RECEIPT_SNAPSHOT_LOCK = Symbol("slackmark.receiptSnapshotLock");
-const OPERATION_ERROR_CARRIER = Symbol("slackmark.operationErrorCarrier");
+/**
+ * Registry-keyed markers, not module-local symbols.
+ *
+ * Each published entry (`slackmark`, `slackmark/renderers`, `slackmark/slack`) is bundled
+ * without code splitting, so every entry carries its own copy of these classes and
+ * `instanceof` is false for an error that crosses an entry boundary. `Symbol.for` keys are
+ * shared by every copy, which is what makes the exported guards below reliable. Prefer
+ * those guards to `instanceof` for any error that can cross an entry.
+ */
+const RECEIPT_SNAPSHOT_LOCK = Symbol.for("slackmark.receiptSnapshotLock");
+const OPERATION_ERROR_CARRIER = Symbol.for("slackmark.operationErrorCarrier");
+const CONFIGURATION_ERROR_BRAND = Symbol.for("slackmark.error.configuration");
+const OPERATION_ERROR_BRAND = Symbol.for("slackmark.error.operation");
+
+/**
+ * Marks a class prototype so instances from any bundled copy answer to one identity.
+ * Subclasses inherit the brand, and instances carry no extra own property.
+ */
+export function brandErrorPrototype(prototype: object, brand: symbol): void {
+  Object.defineProperty(prototype, brand, {
+    configurable: false,
+    enumerable: false,
+    value: true,
+    writable: false,
+  });
+}
+
+/**
+ * Reads a brand without trusting the value: a hostile getter must not escape a guard.
+ */
+export function hasErrorBrand(value: unknown, brand: symbol): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  try {
+    return Reflect.get(value, brand) === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Programmer/configuration error thrown only from the composition root.
@@ -15,6 +53,10 @@ export interface ConfigurationErrorOptions {
 }
 
 export class ConfigurationError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, CONFIGURATION_ERROR_BRAND);
+  }
+
   override readonly name: string;
   readonly code: string;
   readonly stage: string | undefined;
@@ -51,6 +93,10 @@ export interface OperationErrorOptions {
  * Operational control-flow error. These failures are never degradations.
  */
 export class OperationError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, OPERATION_ERROR_BRAND);
+  }
+
   override readonly name: string;
   readonly code: OperationErrorCode;
   readonly stage: string;
@@ -100,6 +146,30 @@ export class OperationShutdownError extends OperationError {
     super("Operation interrupted by shutdown", OperationErrorCode.Shutdown, stage, true, options);
     this.name = "OperationShutdownError";
   }
+}
+
+/**
+ * Identifies a {@link ConfigurationError} from any entry of this package.
+ *
+ * Use this instead of `instanceof` when the error may have been thrown by a different
+ * entry — for example a `ConfigurationError` from `slackmark/renderers` caught by code
+ * that imported the class from `slackmark`.
+ */
+export function isConfigurationError(value: unknown): value is ConfigurationError {
+  return hasErrorBrand(value, CONFIGURATION_ERROR_BRAND);
+}
+
+/**
+ * Identifies an {@link OperationError} — abort, deadline, or shutdown — from any entry of
+ * this package, including its subclasses.
+ *
+ * Use this instead of `instanceof` when the error may have been thrown by a different
+ * entry — for example an abort raised inside `FetchSlackUploader` from `slackmark/slack`
+ * caught by code that imported the class from `slackmark`. Narrow further with `code`
+ * against {@link OperationErrorCode} rather than testing a subclass with `instanceof`.
+ */
+export function isOperationError(value: unknown): value is OperationError {
+  return hasErrorBrand(value, OPERATION_ERROR_BRAND);
 }
 
 export function cloneOperationError(error: OperationError, fallbackStage: string): OperationError {

@@ -1,8 +1,9 @@
 import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 import {
   OperationDeadlineExceededError,
-  OperationError,
+  OperationErrorCode,
   OperationShutdownError,
+  isOperationError,
   type OperationContext,
 } from "slackmark";
 
@@ -457,7 +458,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     try {
       browser = await raceWithContext(browserPromise, operation);
     } catch (error) {
-      if (error instanceof OperationShutdownError) {
+      if (isOperationError(error) && error.code === OperationErrorCode.Shutdown) {
         return;
       }
       await this.forceCloseBrowserOnce();
@@ -473,7 +474,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
       );
     } catch (error) {
       await this.forceCloseBrowserOnce(browser);
-      if (error instanceof OperationError) {
+      if (isOperationError(error)) {
         throw error;
       }
       throw new NodeRenderError(NodeRenderErrorCode.CloseFailed, "Chromium close failed", {
@@ -541,17 +542,49 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   }
 }
 
+/**
+ * The Puppeteer entry point, injected so the orphan guard below can be exercised without
+ * a real Chromium. The default imports `puppeteer` on first launch, not at construction.
+ */
+export type PuppeteerLaunch = (options: LaunchOptions) => Promise<BrowserHandle>;
+
+async function importPuppeteerAndLaunch(options: LaunchOptions): Promise<BrowserHandle> {
+  const { launch } = await import("puppeteer");
+  return new PuppeteerBrowserHandle(await launch(options));
+}
+
 export class PuppeteerBrowserLauncher implements BrowserLauncher {
+  private readonly launchBrowser: PuppeteerLaunch;
+
+  constructor(launchBrowser: PuppeteerLaunch = importPuppeteerAndLaunch) {
+    this.launchBrowser = launchBrowser;
+  }
+
   async launch(options: LaunchOptions, operation: OperationContext): Promise<BrowserHandle> {
     const deadlineMs = operation.deadlineMs ?? Date.now() + INTERNAL_LAUNCH_TIMEOUT_MS;
     const timeout = Math.max(1, deadlineMs - Date.now());
     try {
-      const { launch: launchPuppeteer } = await import("puppeteer");
-      const browser = await raceWithContext(
-        launchPuppeteer({ ...options, timeout: Math.min(options.timeout ?? timeout, timeout) }),
-        operation,
-      );
-      return new PuppeteerBrowserHandle(browser);
+      // `operation.signal` is deliberately not handed to Puppeteer. The launch is shared,
+      // so one caller's abort must not kill a browser other callers are waiting on; the
+      // runtime decides when a launch is abandoned and this method races that decision.
+      const launching = this.launchBrowser({
+        ...options,
+        timeout: Math.min(options.timeout ?? timeout, timeout),
+      });
+      try {
+        return await raceWithContext(launching, operation);
+      } catch (error) {
+        // Losing the race abandons the launch, but Chromium is already starting and this
+        // is the only reference to it. Kill whatever it produces before reporting the
+        // failure, so a cancelled cold start cannot leave a live browser behind and so
+        // the runtime — which awaits this promise before finishing `close()` — cannot
+        // report `closed` while a browser is still coming up.
+        await launching.then(
+          (handle) => handle.forceClose().catch(() => undefined),
+          () => undefined,
+        );
+        throw error;
+      }
     } catch (error) {
       if (isMissingBrowserError(error)) {
         throw new NodeRenderError(

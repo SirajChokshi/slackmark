@@ -42,6 +42,30 @@ describe("budget + assembler", () => {
     ).toBe(true);
   });
 
+  it("keeps every paragraph when 60 of them coalesce into one block", async () => {
+    const parts = Array.from({ length: 60 }, (_, i) => `Paragraph ${String(i + 1)}.`);
+    const result = await convert(parts.join("\n\n"));
+    validateBlocks(result.blocks);
+    // They coalesce into a single rich_text block, so the 50-block budget must not have
+    // been spent one paragraph at a time before assembly merged them.
+    expect(result.blocks).toHaveLength(1);
+    const rendered = JSON.stringify(result.blocks);
+    for (const part of parts) {
+      expect(rendered).toContain(part);
+    }
+    expect(result.text).toContain("Paragraph 60.");
+    expect(result.degradations).toHaveLength(0);
+  });
+
+  it("still caps blocks at 50 when the content cannot coalesce", async () => {
+    const parts = Array.from({ length: 60 }, (_, i) => `## H${String(i)}`);
+    const result = await convert(parts.join("\n\n"));
+    validateBlocks(result.blocks);
+    expect(result.blocks).toHaveLength(50);
+    expect(result.text.trim().length).toBeGreaterThan(0);
+    expect(result.degradations.some((d) => d.reason.includes("budget exhausted"))).toBe(true);
+  });
+
   it("third chart degrades when cap hit", async () => {
     const chart = (n: string): string => `\`\`\`mermaid
 pie title ${n}

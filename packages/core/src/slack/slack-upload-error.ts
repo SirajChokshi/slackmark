@@ -1,4 +1,8 @@
+import { brandErrorPrototype, hasErrorBrand } from "../errors.js";
 import { RetrySafety, UploadPhase, UploadProcessing, type UploadReceipt } from "../types.js";
+
+/** See the brand rationale in `errors.ts`: this class is bundled into more than one entry. */
+const SLACK_UPLOAD_ERROR_BRAND = Symbol.for("slackmark.error.slackUpload");
 
 export const SlackUploadStage = {
   Admission: "admission",
@@ -25,6 +29,10 @@ export interface SlackUploadErrorDetails {
  * Integration error from one explicit stage of Slack's external-upload flow.
  */
 export class SlackUploadError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, SLACK_UPLOAD_ERROR_BRAND);
+  }
+
   override readonly name: string;
   readonly stage: SlackUploadStage;
   readonly status: number | undefined;
@@ -60,6 +68,15 @@ export class SlackUploadError extends Error {
     this.receipts = Object.freeze([this.receipt]);
     this.settledReceipts = Promise.resolve(this.receipts);
   }
+}
+
+/**
+ * Identifies a {@link SlackUploadError} from any entry of this package. `slackmark` and
+ * `slackmark/slack` each bundle their own copy, so `instanceof` is unreliable when the
+ * error crosses between them.
+ */
+export function isSlackUploadError(value: unknown): value is SlackUploadError {
+  return hasErrorBrand(value, SLACK_UPLOAD_ERROR_BRAND);
 }
 
 function isRetryable(status: number | undefined, code: string | undefined): boolean {

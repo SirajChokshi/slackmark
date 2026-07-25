@@ -225,6 +225,39 @@ function cellTextLength(cell: TableCell): number {
   return JSON.stringify(cell).length;
 }
 
+/**
+ * How many blocks `blocks` adds to a message whose last block is `previous`, once
+ * {@link MessageAssembler.assemble} has merged adjacent rich_text sections.
+ *
+ * Emission reserves one block per source node before it knows what the node produces, so
+ * without this a run of 60 paragraphs exhausts the 50-block budget even though it
+ * coalesces into a single block. The converter reconciles the reservation against this
+ * count so the budget tracks what is actually emitted.
+ */
+export function coalescedBlockCount(
+  previous: Block | undefined,
+  blocks: ReadonlyArray<Block>,
+): number {
+  let count = 0;
+  let tail = previous;
+  for (const block of blocks) {
+    if (!mergesIntoTail(tail, block)) {
+      count += 1;
+    }
+    tail = block;
+  }
+  return count;
+}
+
+function mergesIntoTail(tail: Block | undefined, next: Block): boolean {
+  return (
+    tail?.type === "rich_text" &&
+    next.type === "rich_text" &&
+    isCoalescable(tail) &&
+    isCoalescable(next)
+  );
+}
+
 function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   const out: Block[] = [];
   let pending: RichTextElement[] | undefined;
