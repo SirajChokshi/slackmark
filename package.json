@@ -12,13 +12,14 @@
     "format:check": "oxfmt --check .",
     "check:conformance": "pnpm check:conformance:built && bun packages/core/test/conformance/run-runtime.mjs && deno run --allow-read packages/core/test/conformance/run-runtime.mjs",
     "check:conformance:built": "node scripts/run-built-conformance.mjs",
+    "check:error-identity": "node scripts/check-built-error-identity.mjs",
     "check:layers": "node scripts/check-layers.mjs",
     "check:no-vi-mock": "node scripts/check-no-vi-mock.mjs",
     "smoke": "node scripts/pipeline-smoke.mjs",
     "test:visual": "pnpm --filter @slackmark/visual-tests test:visual",
     "version-packages": "changeset version",
     "release": "pnpm -r run build && changeset publish",
-    "verify": "pnpm build && pnpm check:conformance && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:layers && pnpm check:no-vi-mock && pnpm test"
+    "verify": "pnpm build && pnpm check:conformance && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:layers && pnpm check:no-vi-mock && pnpm check:error-identity && pnpm test"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^0.7.0",

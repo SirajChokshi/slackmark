@@ -11,13 +11,16 @@ import {
   ConfigurationError,
   OperationAbortedError,
   OperationDeadlineExceededError,
-  OperationError,
+  OperationErrorCode,
   attachReceipts,
+  isOperationError,
+  type OperationError,
 } from "../errors.js";
 
 import {
   SlackUploadError,
   SlackUploadStage,
+  isSlackUploadError,
   type SlackUploadStage as SlackUploadStageType,
 } from "./slack-upload-error.js";
 
@@ -157,10 +160,10 @@ export class FetchSlackUploader implements SlackUploader {
             processing: UploadProcessing.Verified,
           });
         } catch (error) {
-          if (error instanceof OperationError) {
+          if (isOperationError(error)) {
             throw attachReceipts(error, [receipt]);
           }
-          if (error instanceof SlackUploadError) {
+          if (isSlackUploadError(error)) {
             receipt = slackReceipt({
               ...receipt,
               processing: UploadProcessing.Unverified,
@@ -179,10 +182,10 @@ export class FetchSlackUploader implements SlackUploader {
       }
       return { fileId: target.fileId, receipt };
     } catch (error) {
-      if (error instanceof SlackUploadError) {
+      if (isSlackUploadError(error)) {
         throw withReceipt(error, receipt);
       }
-      if (error instanceof OperationError) {
+      if (isOperationError(error)) {
         throw attachReceipts(error, [receipt]);
       }
       throw error;
@@ -301,7 +304,7 @@ export class FetchSlackUploader implements SlackUploader {
           pollContext,
         );
       } catch (error) {
-        if (pollOwnsDeadline && error instanceof OperationDeadlineExceededError) {
+        if (pollOwnsDeadline && isOperationDeadline(error)) {
           throw processingTimeout(receipt, attempt);
         }
         throw error;
@@ -322,7 +325,7 @@ export class FetchSlackUploader implements SlackUploader {
           this.clock,
         );
       } catch (error) {
-        if (pollOwnsDeadline && error instanceof OperationDeadlineExceededError) {
+        if (pollOwnsDeadline && isOperationDeadline(error)) {
           throw processingTimeout(receipt, attempt);
         }
         throw error;
@@ -608,6 +611,13 @@ function processingTimeout(receipt: UploadReceipt, attempts: number): SlackUploa
       }),
     },
   );
+}
+
+/**
+ * Subclass identity is as bundle-sensitive as the base class, so discriminate on `code`.
+ */
+function isOperationDeadline(error: unknown): boolean {
+  return isOperationError(error) && error.code === OperationErrorCode.DeadlineExceeded;
 }
 
 interface StageSignal {

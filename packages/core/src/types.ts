@@ -204,6 +204,13 @@ export interface ConvertOptions {
   readonly renderers?: ReadonlyArray<ImageRenderer> | undefined;
   readonly uploader?: SlackUploader | undefined;
   readonly enableMath?: boolean | undefined;
+  /**
+   * Treat `$x$` inside a paragraph as inline math. Off by default even when
+   * {@link ConversionOptions.enableMath} is on, because agent prose is far more likely to
+   * contain currency (`$200/mo versus $350/mo`) than inline LaTeX, and reading the span
+   * between two dollar signs as math deletes both signs. `$$…$$` is unaffected.
+   */
+  readonly enableInlineMath?: boolean | undefined;
   readonly enableFrontmatter?: boolean | undefined;
   readonly mentionResolvers?: MentionResolvers | undefined;
   readonly signal?: AbortSignal | undefined;
@@ -275,6 +282,7 @@ export interface MarkdownParser {
 
 export interface ParserOptions {
   readonly enableMath: boolean;
+  readonly enableInlineMath: boolean;
   readonly enableFrontmatter: boolean;
 }
 

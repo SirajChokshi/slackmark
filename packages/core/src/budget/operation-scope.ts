@@ -2,8 +2,8 @@ import {
   ConfigurationError,
   OperationAbortedError,
   OperationDeadlineExceededError,
-  OperationError,
   cloneOperationError,
+  isOperationError,
 } from "../errors.js";
 import type { OperationContext, OperationOptions } from "../types.js";
 
@@ -19,7 +19,7 @@ export function createOperationScope(options: OperationOptions, stage: string): 
   const abortFromCaller = (): void => {
     const reason = options.signal?.reason;
     controller.abort(
-      reason instanceof OperationError
+      isOperationError(reason)
         ? cloneOperationError(reason, stage)
         : new OperationAbortedError(stage, { cause: reason }),
     );
@@ -55,9 +55,7 @@ export function createOperationScope(options: OperationOptions, stage: string): 
 export function throwIfOperationEnded(context: OperationContext, stage: string): void {
   if (context.signal?.aborted === true) {
     const reason = context.signal.reason;
-    throw reason instanceof OperationError
-      ? reason
-      : new OperationAbortedError(stage, { cause: reason });
+    throw isOperationError(reason) ? reason : new OperationAbortedError(stage, { cause: reason });
   }
   if (context.deadlineMs !== undefined && Date.now() >= context.deadlineMs) {
     throw new OperationDeadlineExceededError(stage);

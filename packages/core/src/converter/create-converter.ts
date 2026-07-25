@@ -17,7 +17,7 @@ import { MermaidPieParser } from "../mermaid/mermaid-pie-parser.js";
 import { MermaidXyChartParser } from "../mermaid/mermaid-xychart-parser.js";
 import { RemarkMarkdownParser } from "../parsers/remark-markdown-parser.js";
 import { AdapterRegistry } from "../registry/adapter-registry.js";
-import { ConfigurationError, OperationError } from "../errors.js";
+import { ConfigurationError, isConfigurationError, isOperationError } from "../errors.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
@@ -39,6 +39,7 @@ const CREATE_OPTION_KEYS: ReadonlySet<string> = new Set([
   "renderers",
   "uploader",
   "enableMath",
+  "enableInlineMath",
   "enableFrontmatter",
   "mentionResolvers",
   "adapters",
@@ -100,6 +101,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       renderers: resolveRendererDescriptors(options.renderers),
       uploader: options.uploader,
       enableMath: options.enableMath,
+      enableInlineMath: options.enableInlineMath,
       enableFrontmatter: options.enableFrontmatter,
       mentionResolvers: options.mentionResolvers,
     };
@@ -114,6 +116,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       renderers: resolvedDefaults.renderers,
       uploader: resolvedDefaults.uploader,
       enableMath: resolvedDefaults.enableMath,
+      enableInlineMath: resolvedDefaults.enableInlineMath,
       enableFrontmatter: resolvedDefaults.enableFrontmatter,
       mentionResolvers: resolvedDefaults.mentionResolvers,
     };
@@ -126,7 +129,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       defaultOptions,
     });
   } catch (cause) {
-    if (cause instanceof ConfigurationError) {
+    if (isConfigurationError(cause)) {
       throw cause;
     }
     throw new ConfigurationError("Converter options could not be read", {
@@ -149,7 +152,7 @@ class GuardedMarkdownParser implements MarkdownParser {
     try {
       return await this.parser.parse(markdown, options);
     } catch (cause) {
-      if (cause instanceof ConfigurationError || cause instanceof OperationError) {
+      if (isConfigurationError(cause) || isOperationError(cause)) {
         throw cause;
       }
       throw new ConfigurationError("Injected parser failed", {

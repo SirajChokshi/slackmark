@@ -23,6 +23,7 @@ export interface ResolvedConfig {
   readonly renderers: ReadonlyArray<ImageRenderer>;
   readonly uploader: SlackUploader | undefined;
   readonly enableMath: boolean;
+  readonly enableInlineMath: boolean;
   readonly enableFrontmatter: boolean;
   readonly mentionResolvers: MentionResolvers | undefined;
   readonly operation: OperationContext;
