@@ -90,6 +90,7 @@ async function emitWithFirstClaimDenied(
   const parser = new RemarkMarkdownParser();
   const root = await parser.parse(markdown, {
     enableMath,
+    enableInlineMath: false,
     enableFrontmatter: false,
   });
   const node = root.children[0];

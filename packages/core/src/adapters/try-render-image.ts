@@ -9,12 +9,13 @@ import {
 } from "../constants.js";
 import {
   ConfigurationError,
-  OperationError,
   attachReceipts,
   cloneConfigurationError,
   cloneOperationError,
+  isConfigurationError,
+  isOperationError,
 } from "../errors.js";
-import { SlackUploadError } from "../slack/slack-upload-error.js";
+import { isSlackUploadError } from "../slack/slack-upload-error.js";
 import {
   RetrySafety,
   UploadPhase,
@@ -248,7 +249,7 @@ function uploadFailureMetadata(
   readonly retryable: boolean;
   readonly rendererId: string;
 } {
-  if (error instanceof SlackUploadError) {
+  if (isSlackUploadError(error)) {
     return {
       code: error.code ?? "slack_upload_failed",
       stage: error.stage,
@@ -543,7 +544,7 @@ function receiptFromUploadError(
   rendererId: string,
   filename: string,
 ): UploadReceipt {
-  if (error instanceof SlackUploadError) {
+  if (isSlackUploadError(error)) {
     return (
       normalizeReceipt(error.receipt, rendererId, filename) ?? unknownReceipt(rendererId, filename)
     );
@@ -604,14 +605,14 @@ function createFailure(
 }
 
 function rethrowNonDegradationError(error: unknown, ctx: ConversionContext): void {
-  if (error instanceof ConfigurationError) {
+  if (isConfigurationError(error)) {
     throw attachReceipts(
       cloneConfigurationError(error),
       ctx.receipts.all(),
       ctx.receipts.settled(),
     );
   }
-  if (error instanceof OperationError) {
+  if (isOperationError(error)) {
     throw attachReceipts(
       cloneOperationError(error, "renderer"),
       ctx.receipts.all(),

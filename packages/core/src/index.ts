@@ -59,6 +59,8 @@ export {
   attachReceipts,
   cloneConfigurationError,
   cloneOperationError,
+  isConfigurationError,
+  isOperationError,
   isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "./errors.js";
