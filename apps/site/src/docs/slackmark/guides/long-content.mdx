@@ -21,7 +21,7 @@ messages.
 later constructs are omitted whole, each with a degradation. You never get half
 a paragraph or half a code block:
 
-```ts
+```ts snippet=fragment note="assumes veryLongMarkdown / markdown"
 import { convert } from "slackmark";
 
 const { blocks, text, degradations } = await convert(veryLongMarkdown);
@@ -44,92 +44,40 @@ degradation on `path: "assemble"`).
 messages as needed, splitting between blocks (never inside a table or code
 block):
 
-```ts
-import { convertToMessages, type ConversionMessage, type UploadReceipt } from "slackmark";
-
-interface PreparedBatch {
-  readonly channel: string;
-  readonly messages: ReadonlyArray<ConversionMessage>;
-  readonly receipts: ReadonlyArray<UploadReceipt>;
+```ts snippet=excerpt source="packages/core/examples/post-long-answer.ts" region="split" title="post-long-answer.ts"
+export async function postLongAnswer(
+  markdown: string,
+  botToken: string,
+  channel: string,
+): Promise<PreparedBatch> {
+  const { messages, receipts } = await convertToMessages(markdown, { overflow: "split" });
+  const prepared: PreparedBatch = { channel, messages, receipts };
+  await postBatch(prepared, botToken);
+  return prepared;
 }
+```
 
-class BatchPostError extends Error {
-  readonly prepared: PreparedBatch;
-  readonly failedIndex: number;
-  readonly failedPayload: unknown;
-  readonly ambiguous: boolean;
+Each message carries its own `blocks` and notification `text`;
+`degradations` covers the whole conversion. When output actually splits, a
+degradation records it (`from: "single"`, `to: "3 messages"`).
 
-  constructor(
-    prepared: PreparedBatch,
-    failedIndex: number,
-    failedPayload: unknown,
-    cause: unknown,
-    ambiguous: boolean,
-  ) {
-    super("chat.postMessage failed", { cause });
-    this.prepared = prepared;
-    this.failedIndex = failedIndex;
-    this.failedPayload = failedPayload;
-    this.ambiguous = ambiguous;
-  }
-}
+Post them into one thread, and stop at the first failure:
 
-const { messages, degradations, receipts } = await convertToMessages(longMarkdown, {
-  overflow: "split",
-});
-const prepared: PreparedBatch = { channel, messages, receipts };
-
-let threadTs: string | undefined;
-// botToken and channel as in Getting started.
-for (const [index, message] of prepared.messages.entries()) {
-  const failedPayload = {
-    channel: prepared.channel,
-    blocks: message.blocks,
-    text: message.text,
-    thread_ts: threadTs, // keep continuation messages in one thread
-  };
-  try {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json; charset=utf-8",
-        authorization: `Bearer ${botToken}`,
-      },
-      body: JSON.stringify(failedPayload),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const payload: unknown = await response.json();
-    if (
-      !response.ok ||
-      typeof payload !== "object" ||
-      payload === null ||
-      !("ok" in payload) ||
-      payload.ok !== true
-    ) {
-      throw new BatchPostError(
-        prepared,
-        index,
-        failedPayload,
-        new Error("Slack rejected chat.postMessage"),
-        false,
-      );
-    }
-    const responseTs = "ts" in payload && typeof payload.ts === "string" ? payload.ts : undefined;
-    threadTs ??= responseTs;
-  } catch (cause) {
-    if (cause instanceof BatchPostError) throw cause;
-    throw new BatchPostError(prepared, index, failedPayload, cause, true);
+```ts snippet=excerpt source="packages/core/examples/post-long-answer.ts" region="thread" title="post-long-answer.ts"
+/** Keeps continuation messages in one thread; stops at the first failure. */
+async function postBatch(prepared: PreparedBatch, botToken: string): Promise<void> {
+  let threadTs: string | undefined;
+  for (const [index, message] of prepared.messages.entries()) {
+    const ts = await postOne(prepared, index, message, threadTs, botToken);
+    threadTs ??= ts;
   }
 }
 ```
 
 Retry only the failed prepared payload. A timeout or a lost response is ambiguous: that
 message may already be in the channel, so reconcile against your own correlation data
-before retrying when duplicates are unacceptable.
-
-Each message carries its own `blocks` and notification `text`;
-`degradations` covers the whole conversion. When output actually splits, a
-degradation records it (`from: "single"`, `to: "3 messages"`).
+before retrying when duplicates are unacceptable. `postOne` in the full file carries that
+distinction on a `BatchPostError` along with the index to resume from.
 
 **Posting several messages is not atomic.** If message _k_ fails, messages
 1…_k−1_ are already visible in the channel. Stop on the first failure (as
@@ -157,7 +105,7 @@ degradation instead of letting Slack cut it arbitrarily.
 markdown into Slack `markdown` blocks (12,000-character chunks), letting
 Slack's own markdown renderer do the work:
 
-```ts
+```ts snippet=fragment note="assumes veryLongMarkdown / markdown"
 import { convert } from "slackmark";
 
 const result = await convert(markdown, { strategy: "markdown-block" });

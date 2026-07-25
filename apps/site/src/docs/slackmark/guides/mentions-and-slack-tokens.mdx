@@ -86,7 +86,7 @@ guesses IDs. If your app has a directory, supply resolvers and matching handles
 become real mentions. Anything a resolver declines (returns `undefined`) stays
 text:
 
-```ts
+```ts snippet=fragment note="resolver options shape"
 import { createConverter } from "slackmark";
 
 const converter = createConverter({

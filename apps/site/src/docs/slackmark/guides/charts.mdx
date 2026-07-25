@@ -57,7 +57,7 @@ whether you need a renderer at all. The diagram stays legible; it just is not dr
 
 Two hosted-URL renderers ship in the `slackmark/renderers` subpath:
 
-```ts
+```ts snippet=fragment note="assumes an app-provided converter setup"
 import { createConverter } from "slackmark";
 import { MermaidInkRenderer } from "slackmark/renderers";
 
@@ -72,7 +72,7 @@ network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
 `baseUrl` to point at a self-hosted deployment. Slack must be able to fetch it
 anonymously; self-hosting does not remove source egress in the URL:
 
-```ts
+```ts snippet=fragment note="constructor call, not a program"
 import { KrokiRenderer } from "slackmark/renderers";
 
 new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });

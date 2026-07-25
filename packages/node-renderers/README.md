@@ -12,8 +12,7 @@ pnpm add slackmark slackmark-node
 
 ## Convert
 
-```ts
-// snippet: compile
+```ts snippet=compile
 import { FetchSlackUploader } from "slackmark/slack";
 import type { Block, UploadReceipt } from "slackmark";
 import { createNodeConverter } from "slackmark-node";
@@ -106,13 +105,12 @@ promise wins; any accepted close failure, including caller abort, leaves permane
 
 ## Preserve built-ins while extending
 
-```ts
-// snippet: compile
+```ts snippet=compile
 import type { UrlImageRenderer } from "slackmark";
 import { createNodeConverter } from "slackmark-node";
 
 declare const plantUmlService: {
-  render(source: string, options: { readonly signal?: AbortSignal }): Promise<string>;
+  render(source: string, options: { readonly signal?: AbortSignal | undefined }): Promise<string>;
 };
 
 const plantUml: UrlImageRenderer = {

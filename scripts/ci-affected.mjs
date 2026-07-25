@@ -38,6 +38,14 @@ const ROOT_CONFIG_PATTERNS = [
 /** Prose and site sources. A change confined to these skips the heavy runtime gates. */
 const DOCS_PATTERNS = [/^apps\/site\//, /^docs\//, /\.mdx?$/];
 
+/**
+ * Runnable examples are never prose, whatever their extension. They are the only
+ * code `example:smoke` executes and the docs excerpt them, so a change here has to
+ * reach the heavy gate. Today they are all `.ts` and would fall through anyway;
+ * this makes that an invariant rather than an accident of the pnpm graph.
+ */
+const NEVER_DOCS_PATTERNS = [/^packages\/[^/]+\/examples\//];
+
 function parseArgs(argv) {
   const args = { base: "", event: "" };
   for (let i = 0; i < argv.length; i += 1) {
@@ -102,7 +110,11 @@ function decide({ base, event }) {
   const repoRoot = path.resolve(run("git", ["rev-parse", "--show-toplevel"]).trim());
   const selected = projects.filter((project) => path.resolve(project.path) !== repoRoot);
   const affected = selected.map((project) => project.name).sort();
-  const docsOnly = changed.every((file) => DOCS_PATTERNS.some((pattern) => pattern.test(file)));
+  const docsOnly = changed.every(
+    (file) =>
+      DOCS_PATTERNS.some((pattern) => pattern.test(file)) &&
+      !NEVER_DOCS_PATTERNS.some((pattern) => pattern.test(file)),
+  );
 
   // Prose lives next to code (`.changeset/*.md`, package READMEs) and pnpm attributes those
   // to the workspace root, so path classification wins here: markdown cannot change what gets

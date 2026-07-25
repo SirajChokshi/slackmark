@@ -14,6 +14,8 @@ posts the result as an uploaded image. This is the message the quickstart below 
 
 <RasterExample id="overview-quickstart" previewHeight={340} />
 
+## Install
+
 ```bash
 pnpm add slackmark slackmark-node
 ```
@@ -29,10 +31,11 @@ SLACK_BOT_TOKEN=xoxb-… SLACK_CHANNEL_ID=C… \
   node quickstart.mjs
 ```
 
+## Quickstart
+
 Happy path only, with no retry or crash recovery:
 
-```js
-// quickstart.mjs
+```js snippet=fragment note="runnable quickstart; JS, so the TS harness cannot compile it" title="quickstart.mjs"
 import { FetchSlackUploader } from "slackmark/slack";
 import { createNodeConverter } from "slackmark-node";
 
@@ -40,11 +43,7 @@ const token = process.env.SLACK_BOT_TOKEN;
 const channel = process.env.SLACK_CHANNEL_ID;
 if (!token || !channel) throw new Error("SLACK_BOT_TOKEN and SLACK_CHANNEL_ID required");
 
-const converter = createNodeConverter({
-  uploader: new FetchSlackUploader({ token }),
-});
-try {
-  const markdown = `\`\`\`mermaid
+const markdown = `\`\`\`mermaid
 flowchart LR
   Agent --> Slack
 \`\`\`
@@ -52,104 +51,48 @@ flowchart LR
 $$
 x^2 + y^2 = z^2
 $$`;
-  const result = await converter.convert(markdown, { timeoutMs: 30_000 });
-  const prepared = {
-    channel,
-    blocks: result.blocks,
-    text: result.text,
-    receipts: result.receipts,
-  };
-  try {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json; charset=utf-8",
-      },
-      body: JSON.stringify({
-        channel: prepared.channel,
-        blocks: prepared.blocks,
-        text: prepared.text,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const body = await response.json();
-    if (!response.ok || body.ok !== true) throw new Error("Slack rejected the post");
-  } catch (cause) {
-    throw Object.assign(new Error("Slack post failed", { cause }), { prepared });
-  }
+
+const converter = createNodeConverter({ uploader: new FetchSlackUploader({ token }) });
+try {
+  const { blocks, text } = await converter.convert(markdown, { timeoutMs: 30_000 });
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({ channel, blocks, text }),
+  });
+  const body = await response.json();
+  if (!response.ok || body.ok !== true) throw new Error("Slack rejected the post");
 } finally {
   await converter.close();
 }
 ```
 
-For production, use the hardened envelope below, which separates a definite rejection from
-an ambiguous timeout or lost response and preserves a conversion error and a close error
-together.
+## Shut down cleanly
 
-```ts
-// snippet: compile
-import { FetchSlackUploader } from "slackmark/slack";
-import type { Block, UploadReceipt } from "slackmark";
-import { createNodeConverter } from "slackmark-node";
+For production, the complete program below separates a definite rejection from an ambiguous
+timeout or lost response, and preserves a conversion error and a close error together. That
+last part is the shape worth copying — `converter` is the one built above, and `postPrepared`
+is the prepared-envelope call the full file carries:
 
-interface PreparedSlackPost {
-  readonly channel: string;
-  readonly threadTs?: string;
-  readonly blocks: ReadonlyArray<Block>;
-  readonly text: string;
-  readonly receipts: ReadonlyArray<UploadReceipt>;
-}
-
-class SlackPostError extends Error {
-  readonly prepared: PreparedSlackPost;
-  readonly ambiguous: boolean;
-  readonly status: number | undefined;
-
-  constructor(
-    prepared: PreparedSlackPost,
-    options: { readonly cause: unknown; readonly ambiguous: boolean; readonly status?: number },
-  ) {
-    super("chat.postMessage failed", { cause: options.cause });
-    this.name = "SlackPostError";
-    this.prepared = prepared;
-    this.ambiguous = options.ambiguous;
-    this.status = options.status;
-  }
-}
-
-const token = requiredEnvironment("SLACK_BOT_TOKEN");
-const channel = requiredEnvironment("SLACK_CHANNEL_ID");
-const converter = createNodeConverter({
-  uploader: new FetchSlackUploader({ token }),
-});
-const markdown = `# Report
-
-\`\`\`mermaid
-flowchart LR
-  Agent --> Slack
-\`\`\`
-
-$$
-\\int_0^1 x^2\\,dx = \\frac{1}{3}
-$$`;
-
+```ts snippet=excerpt source="packages/node-renderers/examples/post-rendered-markdown.ts" region="close" title="post-rendered-markdown.ts"
 let primaryError: unknown;
 try {
-  const result = await converter.convert(markdown, { timeoutMs: 30_000 });
-  const prepared: PreparedSlackPost = {
+  const result = await converter.convert(markdown, { timeoutMs: CONVERT_TIMEOUT_MS });
+  await postPrepared(token, {
     channel,
     blocks: result.blocks,
     text: result.text,
     receipts: result.receipts,
-  };
-  await postPrepared(token, prepared, 10_000);
+  });
 } catch (error) {
   primaryError = error;
   throw error;
 } finally {
   try {
-    await converter.close({ behavior: "drain", timeoutMs: 5_000 });
+    await converter.close({ behavior: "drain", timeoutMs: CLOSE_TIMEOUT_MS });
   } catch (closeError) {
     if (primaryError !== undefined) {
       throw new AggregateError([primaryError, closeError], "Operation and close both failed");
@@ -157,53 +100,11 @@ try {
     throw closeError;
   }
 }
-
-async function postPrepared(
-  botToken: string,
-  prepared: PreparedSlackPost,
-  timeoutMs: number,
-): Promise<void> {
-  try {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${botToken}`,
-        "content-type": "application/json; charset=utf-8",
-      },
-      body: JSON.stringify({
-        channel: prepared.channel,
-        thread_ts: prepared.threadTs,
-        blocks: prepared.blocks,
-        text: prepared.text,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    const payload: unknown = await response.json();
-    if (
-      !response.ok ||
-      typeof payload !== "object" ||
-      payload === null ||
-      !("ok" in payload) ||
-      payload.ok !== true
-    ) {
-      throw new SlackPostError(prepared, {
-        cause: new Error("Slack rejected chat.postMessage"),
-        ambiguous: false,
-        status: response.status,
-      });
-    }
-  } catch (cause) {
-    if (cause instanceof SlackPostError) throw cause;
-    throw new SlackPostError(prepared, { cause, ambiguous: true });
-  }
-}
-
-function requiredEnvironment(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value.trim().length === 0) throw new Error(`${name} required`);
-  return value;
-}
 ```
+
+That is the same prepared-envelope pattern as
+[Getting started](/slackmark/docs/getting-started), and it is why a close failure can never
+quietly replace the error that actually broke the run.
 
 On post failure, the thrown error retains the exact prepared envelope.
 

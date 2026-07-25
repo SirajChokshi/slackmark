@@ -24,7 +24,7 @@ renders any Block Kit JSON and pairs perfectly with `slackmark`.
 pnpm add slackmark
 ```
 
-```ts
+```ts snippet=fragment note="assumes an options object shown in the prose above"
 import { convert } from "slackmark";
 
 const { blocks, text, degradations, receipts } = await convert("# Hello **Slack**", {
@@ -34,7 +34,7 @@ const { blocks, text, degradations, receipts } = await convert("# Hello **Slack*
 
 Advanced (inject fakes / custom adapters):
 
-```ts
+```ts snippet=fragment note="assumes markdown"
 import { createConverter } from "slackmark";
 
 const converter = createConverter({
@@ -83,7 +83,7 @@ Hosted URL renderers compose durable public HTTPS PNG URLs (no network I/O in co
 
 Import first-party URL adapters from the dedicated subpath:
 
-```ts
+```ts snippet=fragment note="converter options shape"
 import { createConverter } from "slackmark";
 import { KrokiRenderer, MermaidInkRenderer } from "slackmark/renderers";
 
@@ -109,7 +109,7 @@ separate. `slackmark-node` requires Node 22.12+; core remains universal.
 
 Hosted services receive the diagram source encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
 
-```ts
+```ts snippet=fragment note="renderer list, not a program"
 const privateRenderers = [
   new KrokiRenderer({ baseUrl: "https://kroki.internal.example" }),
   new MermaidInkRenderer({ baseUrl: "https://mermaid.internal.example" }),
@@ -118,7 +118,7 @@ const privateRenderers = [
 
 Bytes results use a `SlackUploader`. A missing uploader is deferred while later renderers can recover, then becomes a terminal `ConfigurationError` only if no renderer succeeds. Upload effects are returned separately in immutable `receipts`, including effects from failed attempts. The fetch implementation uses Slack's external upload flow:
 
-```ts
+```ts snippet=fragment note="assumes markdown"
 import { createConverter } from "slackmark";
 import { FetchSlackUploader } from "slackmark/slack";
 

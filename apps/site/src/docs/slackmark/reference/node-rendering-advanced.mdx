@@ -6,8 +6,14 @@ description: Normative renderer, uploader, receipt, routing, and error contracts
 
 # ImageRenderer API
 
-```ts
-// snippet: fragment — normative public declarations
+These are the declarations an extension implements against.
+
+## Requests and images
+
+A `RenderRequest` is what the converter hands a renderer; the two image shapes are what it
+may hand back. A URL is used as-is, bytes go through the uploader.
+
+```ts snippet=fragment note="restates public declarations"
 interface RenderRequest {
   readonly lang: string;
   readonly source: string;
@@ -27,7 +33,13 @@ interface BytesImage {
   readonly filename: string;
   readonly altText?: string;
 }
+```
 
+## Renderers
+
+`output` narrows the return type, so a `"url"` renderer cannot accidentally return bytes.
+
+```ts snippet=fragment note="restates public declarations"
 type ImageRendererOutput = "url" | "bytes" | "both";
 type RendererImage<T extends ImageRendererOutput> = T extends "url"
   ? UrlImage
@@ -50,7 +62,20 @@ interface ImageRenderer<TOutput extends ImageRendererOutput = ImageRendererOutpu
 type UrlImageRenderer = ImageRenderer<"url">;
 type BytesImageRenderer = ImageRenderer<"bytes">;
 type BothImageRenderer = ImageRenderer<"both">;
+```
 
+Renderer IDs match `^[a-z0-9][a-z0-9._-]{0,63}$` and are unique at converter
+construction. Fenced languages are trimmed and lowercased; display math uses `math`.
+`canRender` is immediate and must return an exact boolean. Thenables are invalid and are
+observed only to prevent unhandled rejection. `render` runs later with the operation
+context. Result alt text overrides the request default only when present.
+
+## Uploads and receipts
+
+An uploader turns bytes into a Slack file. Every upload leaves a receipt, whether or not
+the conversion went on to succeed.
+
+```ts snippet=fragment note="restates public declarations"
 interface SlackUploader {
   upload(
     image: BytesImage,
@@ -73,12 +98,6 @@ interface UploadReceipt {
   readonly retrySafety: "never" | "safe" | "may-duplicate";
 }
 ```
-
-Renderer IDs match `^[a-z0-9][a-z0-9._-]{0,63}$` and are unique at converter
-construction. Fenced languages are trimmed and lowercased; display math uses `math`.
-`canRender` is immediate and must return an exact boolean. Thenables are invalid and are
-observed only to prevent unhandled rejection. `render` runs later with the operation
-context. Result alt text overrides the request default only when present.
 
 Uploader file IDs are trimmed and must match `^[A-Z][A-Z0-9]{1,254}$`. A receipt file ID
 must match the returned ID; an omitted receipt ID is enriched. Mismatch is a local

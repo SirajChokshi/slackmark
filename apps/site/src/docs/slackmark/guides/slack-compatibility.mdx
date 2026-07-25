@@ -34,7 +34,7 @@ Presets are cumulative and keyed to Slack changelog dates:
 | `2026-06`          | `dataVisualization`, `containerBlock`   |
 | `latest` (default) | Everything                              |
 
-```ts
+```ts snippet=fragment note="assumes markdown"
 import { convert } from "slackmark";
 
 const result = await convert(markdown, { capabilities: "2025-08" });
@@ -68,7 +68,7 @@ degradations under the right-hand figure.
 Pass a flags object instead of a preset name, or layer `capabilityOverrides`
 on top of any base. A partial flags object is merged over `latest`:
 
-```ts
+```ts snippet=fragment note="assumes markdown"
 import { convert } from "slackmark";
 
 // Preset plus one override.

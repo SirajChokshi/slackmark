@@ -13,7 +13,7 @@ so they are not safe for unrestricted logs.
 
 Returned by `convert()`:
 
-```ts
+```ts snippet=fragment note="restates a public declaration"
 interface ConversionResult {
   readonly blocks: ReadonlyArray<Block>;
   readonly text: string;
@@ -33,7 +33,7 @@ interface ConversionResult {
 
 Returned by `convertToMessages()`:
 
-```ts
+```ts snippet=fragment note="restates a public declaration"
 interface ConversionMessagesResult {
   readonly messages: ReadonlyArray<ConversionMessage>;
   readonly degradations: ReadonlyArray<Degradation>;
@@ -52,7 +52,7 @@ array always has exactly one entry.
 
 ## Degradation
 
-```ts
+```ts snippet=fragment note="restates a public declaration"
 interface Degradation {
   readonly nodeType: string;
   readonly from: string;
@@ -93,7 +93,7 @@ Treat `reason` as display text, not a parseable format.
 
 ## UploadReceipt
 
-```ts
+```ts snippet=fragment note="restates a public declaration"
 interface UploadReceipt {
   readonly kind: "upload";
   readonly provider: string;

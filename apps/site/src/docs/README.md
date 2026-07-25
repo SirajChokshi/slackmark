@@ -5,7 +5,7 @@ sidebar: folders become sections, files become pages.
 
 ## Layout
 
-```
+```text
 src/docs/
   <package>/                 # react-blockkit | slackmark
     getting-started.mdx      # top-level page
@@ -57,6 +57,7 @@ Supported languages (fine-grained load in `mdx-rehype-shiki.ts`):
 | --- | --- |
 | `ts` / `typescript` | TypeScript |
 | `tsx` | TSX |
+| `js` / `javascript` / `mjs` | JavaScript |
 | `bash` / `sh` / `shell` / `zsh` | Shell |
 | `json` | JSON |
 | `md` / `markdown` | Markdown |
@@ -69,3 +70,41 @@ emitted for a future theme switch but unused while the site is light-only.
 Each fenced `<pre>` gets a quiet icon-only copy control (`CodeBlock` client
 island). Copy reads plain text from the rendered `<code>` DOM — Shiki markup
 is never serialized. Inline `<code>` is unchanged.
+
+## Code block meta
+
+Everything after the language tag is *meta*: build metadata that never reaches
+the reader's clipboard. Two keys render:
+
+| Key | Effect |
+| --- | --- |
+| `title="post.ts"` | Filename header above the block |
+| `source="packages/…/foo.ts"` | Adds a **Full file** link to that path on GitHub |
+
+## Verifying snippets
+
+`pnpm check:node-doc-snippets` walks every page under `src/docs/` and every
+`packages/*/README.md`, and requires each fence tagged with a TypeScript or
+JavaScript grammar from the table above to declare how it is checked. Untagged
+fences are rejected, since an untagged fence still renders but hides from every
+tier — tag prose output `text`.
+
+Both sets are discovered rather than listed, so a new page or a new package
+cannot arrive unverified. The exemptions are `react-blockkit/` and the
+`react-renderer` README, named in the script with the reason.
+
+| Label | Guarantee |
+| --- | --- |
+| `snippet=compile` | Synthesized into a standalone `.mts` and typechecked. Use for short, self-contained snippets. |
+| `snippet=excerpt source="…" region="…"` | Byte-compared against a `// #region …` span of a real file the owning package already typechecks (and often executes). Strongest tier. |
+| `snippet=fragment note="…"` | Exempt. The note is required, so every exemption is written down. |
+
+Prefer `excerpt` for anything long enough that a reader would want the whole
+program: the file is the source of truth, the page shows one slice of it, and
+the **Full file** link carries the reader to the rest. Editing the file without
+updating the page fails CI; `pnpm check:node-doc-snippets --fix` resyncs the
+page from the file.
+
+Example programs live in `packages/*/examples/` and are typechecked by their
+package's `typecheck` script under the repo's full strict config. The two that
+run without credentials are executed by `example:smoke` in CI.

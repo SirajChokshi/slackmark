@@ -5,6 +5,10 @@ type MdxChildProps = {
   readonly children?: ReactNode;
   readonly className?: string;
   readonly href?: string;
+  /** Set by the `docs-meta` Shiki transformer from the fence's `title="…"`. */
+  readonly "data-title"?: string;
+  /** Set by the `docs-meta` Shiki transformer from the fence's `source="…"`. */
+  readonly "data-source"?: string;
 };
 
 function Heading({
@@ -81,7 +85,15 @@ export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
     <th className="px-3 py-2 font-semibold whitespace-nowrap first:pl-0 last:pr-0">{children}</th>
   ),
   td: ({ children }) => <td className="px-3 py-2 text-muted first:pl-0 last:pr-0">{children}</td>,
-  pre: ({ children, className }) => <CodeBlock className={className}>{children}</CodeBlock>,
+  pre: (props) => (
+    <CodeBlock
+      className={props.className}
+      source={props["data-source"]}
+      title={props["data-title"]}
+    >
+      {props.children}
+    </CodeBlock>
+  ),
   code: ({ children, className }) => {
     // Block fences keep `language-*` (via Shiki addLanguageClass); inline stays plain.
     const isBlock = typeof className === "string" && className.includes("language-");

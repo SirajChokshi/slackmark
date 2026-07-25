@@ -6,8 +6,7 @@ description: Factory extensions, relative operation options, receipts, status, a
 
 # Node converter
 
-```ts
-// snippet: fragment — public signature
+```ts snippet=fragment note="public signature"
 function createNodeConverter(options?: CreateNodeConverterOptions): NodeConverter;
 ```
 
@@ -45,8 +44,7 @@ their own options synchronously, while `convert`, `convertToMessages`, `warmup`,
 
 ## Calls
 
-```ts
-// snippet: fragment — high-level operation options
+```ts snippet=fragment note="high-level operation options"
 interface OperationOptions {
   readonly signal?: AbortSignal;
   /** Relative milliseconds from call start. */
@@ -54,8 +52,7 @@ interface OperationOptions {
 }
 ```
 
-```ts
-// snippet: fragment — assumes converter, markdown, uploader, and signal
+```ts snippet=fragment note="assumes converter, markdown, uploader, and signal"
 const result = await converter.convert(markdown, {
   uploader,
   signal,
@@ -84,8 +81,7 @@ collaborator promises nobody is waiting on any more stay tracked.
 
 `status()` returns:
 
-```ts
-// snippet: fragment — status shape
+```ts snippet=fragment note="status shape"
 interface NodeConverterStatus {
   readonly state: "open" | "closing" | "closed" | "close-failed";
   readonly activeOperations: number;
