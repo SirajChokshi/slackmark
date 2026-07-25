@@ -144,12 +144,28 @@ jobs:
         if: hashFiles('packages/node-renderers/package.json') != ''
         run: pnpm --filter slackmark-node run test:integration
 
-      # Smoke-runs the two credential-free examples. Note this is the *only*
-      # tier that executes example code, and it covers neither of the two
-      # things you might assume: the examples the docs excerpt all need Slack
-      # credentials and so run nowhere, and this job is gated on `heavy`, so a
-      # docs-only PR skips it. The byte-compare in `check:node-doc-snippets`
-      # is what actually gates every PR. Runs here because it needs Chromium.
+      # Ubuntu 24.04 confines unprivileged user namespaces with AppArmor, which
+      # is what Chrome's sandbox uses. The integration tests above opt out with
+      # --no-sandbox, but the examples must not: they are copied verbatim by
+      # readers, and `rasterize-content/production` tells those readers to reach
+      # for that flag only when the host already provides equivalent isolation.
+      # So configure the host rather than teach the flag, and let the example
+      # run the same sandboxed default a reader would get.
+      - name: Allow Chrome's sandbox to open user namespaces
+        run: |
+          key=kernel.apparmor_restrict_unprivileged_userns
+          if sysctl -n "$key" >/dev/null 2>&1; then
+            sudo sysctl -w "$key"=0
+          else
+            echo "$key absent on this image; no restriction to lift"
+          fi
+
+      # The only tier that executes example code. It runs the two examples that
+      # need no Slack credentials; the four the docs excerpt all post to Slack,
+      # so they are typechecked and byte-compared but never executed. Gated on
+      # `heavy`, which is right: a docs-only PR cannot change an example, and
+      # excerpt drift is caught unconditionally by `check:node-doc-snippets` in
+      # `verify`. Editing an example is never docs-only, so it lands here.
       - name: Runnable examples
         if: hashFiles('packages/node-renderers/package.json') != ''
         run: pnpm --filter slackmark-node run example:smoke
