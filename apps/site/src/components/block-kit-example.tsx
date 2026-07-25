@@ -64,7 +64,11 @@ export function BlockKitExample({
           {label}
         </div>
       )}
-      <div className={theme === "dark" ? "bg-[#1a1d21] p-4" : "bg-white p-4"}>
+      <div
+        className={
+          theme === "dark" ? "overflow-x-auto bg-[#1a1d21] p-4" : "overflow-x-auto bg-white p-4"
+        }
+      >
         <BlockKit
           data={data}
           onAction={showActions ? setLastAction : undefined}

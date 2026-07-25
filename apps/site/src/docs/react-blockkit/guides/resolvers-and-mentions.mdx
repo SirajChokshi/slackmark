@@ -5,6 +5,8 @@ description: Map Slack IDs to display names and control emoji and date rendering
 ---
 
 import { BlockKitExample } from "../../../components/block-kit-example.js";
+import { ExampleGrid } from "../../../components/example-grid.js";
+import { MENTION_DEMO } from "../../../components/mention-demo-payload.js";
 
 # Resolvers and mentions
 
@@ -77,20 +79,10 @@ Broadcast mentions (`<!here>`, `<!channel>`, `<!everyone>`) render as styled
 This message renders with a demo directory wired into `user`, `channel`, and
 `usergroup`; emoji and the date token use the built-in fallbacks:
 
-<BlockKitExample
-  withResolvers
-  data={{
-    blocks: [
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: "<@U024BE7LH> merged the release branch into <#C024BE91L> :tada:\ncc <!subteam^S0614TZR7>. Freeze starts <!date^1784764800^{date_short}|Jul 23, 2026>.",
-        },
-      },
-    ],
-  }}
-/>
+<ExampleGrid>
+  <BlockKitExample label="with resolvers" withResolvers data={MENTION_DEMO} />
+  <BlockKitExample label="no resolvers" data={MENTION_DEMO} />
+</ExampleGrid>
 
-Remove the resolvers and the same payload still renders. Each mention falls
-back to its payload label or raw ID.
+The right-hand render is the same payload with no resolvers at all. Each mention falls back
+to its payload label or raw ID, and nothing disappears.

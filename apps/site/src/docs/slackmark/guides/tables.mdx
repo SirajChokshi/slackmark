@@ -5,6 +5,7 @@ description: GFM tables become native table or data_table blocks by size, with t
 ---
 
 import { ConvertExample } from "../../../components/convert-example.js";
+import { DATA_TABLE_SOURCE } from "../../../components/example-sources.js";
 
 # Tables
 
@@ -24,21 +25,16 @@ emoji, links, and styling work inside table cells; purely numeric cells become
 typed number cells.
 
 <ConvertExample
-  previewHeight={200}
+  previewHeight={170}
   source={
     "| Region | Errors | Owner |\n| --- | ---: | --- |\n| us-east-1 | 412 | <@U0123456789> |\n| eu-west-1 | 17 | <@U0123456780> |"
   }
 />
 
-Past 50 rows the block changes. A `data_table` paginates at five rows a page and takes its
-caption from the heading above it:
+Past 50 rows the block changes. Here is the same markdown with 56 data rows, which Slack
+renders as a paginated `data_table` with a caption lifted from the heading above it:
 
-<ConvertExample
-  previewHeight={330}
-  source={
-    "### Error budget by region\n\n| Region | Errors | p95 | Owner |\n| --- | ---: | ---: | --- |\n| us-east-1 | 412 | 188 | <@U0123456789> |\n| eu-west-1 | 17 | 176 | <@U0123456780> |\n| ap-south-1 | 233 | 402 | <@U0123456781> |\n| eu-central-1 | 88 | 210 | <@U0123456782> |\n| us-west-2 | 51 | 165 | <@U0123456783> |\n| sa-east-1 | 9 | 320 | <@U0123456784> |\n| ap-northeast-1 | 140 | 198 | <@U0123456785> |"
-  }
-/>
+<ConvertExample previewHeight={470} source={DATA_TABLE_SOURCE} />
 
 Ragged rows are normalized the way GFM specifies: short rows are padded and
 extra cells are dropped, each with a degradation. Malformed model output cannot

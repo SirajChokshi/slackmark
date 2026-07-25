@@ -85,15 +85,24 @@ export function Preview({ data }: { data: BlockKitInput }) {
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never
 rejects a payload because of the selected surface, so a modal-only block still
-renders in a message preview. Here is the same payload on both:
+renders in a message preview. This payload carries an `input` block, which Slack only
+accepts in modals, and the message surface renders it anyway:
 
 <BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
 
-<BlockKitExample label='surface="modal"' surface="modal" data={SURFACE_DEMO} />
+The pixels do not change when you switch surfaces. `surface` feeds context and validation,
+never the render, so the check you want is the validator:
 
-When you need strict surface compatibility (for example, `alert` is modal-only), pass the
-same surface to
-[`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation).
+```ts
+import { assertBlockKitData } from "react-blockkit";
+
+// Throws BlockKitInvariantError with code "surface_mismatch".
+assertBlockKitData(payload, "message");
+```
+
+Pass the same surface to
+[`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation)
+whenever you need strict surface compatibility.
 
 ## Compose individual blocks
 

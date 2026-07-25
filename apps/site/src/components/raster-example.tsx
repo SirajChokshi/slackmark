@@ -82,8 +82,8 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
         </PreviewFrame>
       </div>
       <figcaption className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
-        {example.caption} Recorded from a real <code className="font-mono">slackmark-node</code>{" "}
-        run, not rasterized live.
+        {example.caption} Recorded from a real <code className="font-mono">slackmark-node</code> run
+        rather than rasterized live, so the picture above is the renderer's own PNG.
       </figcaption>
       <details className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         <summary className="cursor-pointer font-semibold">
@@ -104,16 +104,12 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
             ))}
           </ul>
         ) : null}
-        <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-xs leading-relaxed text-ink">
-          {JSON.stringify(example.blocks, null, 2)}
-        </pre>
-        <p className="mt-0 mb-1 leading-relaxed">
+        <p className="mt-2 mb-1 leading-relaxed">
           Chromium cannot run in a browser, so this figure replays a committed recording of a real{" "}
           <code className="font-mono">createNodeConverter()</code> run (slackmark-node with mermaid{" "}
           {rasterToolchain.mermaidVersion}, KaTeX {rasterToolchain.katexVersion}, Chromium via
           puppeteer {rasterToolchain.puppeteerVersion}). Regenerate it with{" "}
-          <code className="font-mono">pnpm docs:raster-examples</code>. The JSON above is exactly
-          what <code className="font-mono">convert()</code> returned, unedited.
+          <code className="font-mono">pnpm docs:raster-examples</code>.
           {usedImages.length > 0
             ? ` The picture is painted from the renderer's own PNG bytes, committed to this repo (${usedImages
                 .map(
@@ -127,9 +123,14 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
                 )}); the figure substitutes them for the payload's image reference, which a browser cannot fetch.`
             : ""}
           {Object.keys(example.imagesByFileId).length > 0
-            ? " The run used a capturing stub in place of the Slack uploader, so the slack_file IDs are synthetic; a real upload returns workspace file IDs."
-            : ""}
+            ? " The run used a capturing stub in place of the Slack uploader, so the slack_file IDs below are synthetic; a real upload returns workspace file IDs."
+            : ""}{" "}
+          With that one substitution, the JSON below is exactly what{" "}
+          <code className="font-mono">convert()</code> returned, unedited.
         </p>
+        <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-xs leading-relaxed text-ink">
+          {JSON.stringify(example.blocks, null, 2)}
+        </pre>
       </details>
     </figure>
   );

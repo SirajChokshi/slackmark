@@ -8,15 +8,15 @@ import { RasterExample } from "../../../components/raster-example.js";
 
 # Custom renderers
 
-`additionalRenderers` runs after the local Mermaid and KaTeX renderers, so it is where you
-reach for a fenced language they do not handle, or an image service you already run.
+`additionalRenderers` runs after the local Mermaid and KaTeX renderers. Reach for it when
+you have a fenced language they do not handle, or an image service you already run.
 
 ## PlantUML URL with Kroki
 
-A `plantuml` fence matches no built-in renderer, so it falls to `KrokiRenderer`, which
-returns a URL rather than bytes:
+No built-in renderer claims a `plantuml` fence, so it falls through to `KrokiRenderer`,
+which returns a URL rather than bytes:
 
-<RasterExample id="kroki-plantuml" previewHeight={240} />
+<RasterExample id="kroki-plantuml" previewHeight={225} />
 
 ```ts
 // snippet: compile
@@ -171,9 +171,9 @@ function requiredEnvironment(name: string): string {
 
 Errors expose only fixed codes and stages, never endpoint responses or source. slackmark's
 core runs its own checks on MIME type, magic bytes, and size after your renderer returns.
-The PlantUML source is POSTed out of the process to the configured service, so endpoint
-authentication, trust, retention, and logging are yours to own even though only the
-returned image bytes reach Slack.
+The PlantUML source is POSTed out of the process to the configured service. Endpoint
+authentication, trust, retention, and logging are therefore yours to own, even though only
+the returned image bytes reach Slack.
 
 If you want to replace the pipeline outright, `slackmark.createConverter()` is still there.
 Extending it the way this page does never means rebuilding the Puppeteer graph.

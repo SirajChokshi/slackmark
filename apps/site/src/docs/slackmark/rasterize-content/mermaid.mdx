@@ -11,7 +11,7 @@ import { RasterExample } from "../../../components/raster-example.js";
 `slackmark-node` handles `mermaid` fences automatically. Here is a fence and the Slack
 message it produces:
 
-<RasterExample id="mermaid-flowchart" previewHeight={220} />
+<RasterExample id="mermaid-flowchart" previewHeight={175} />
 
 Mermaid `pie` and `xychart-beta` prefer Slack's native chart block. Flowcharts, sequence
 diagrams, state diagrams, and other Mermaid forms use the built-in `MermaidRenderer`.
@@ -25,12 +25,12 @@ Rendering returns PNG bytes. During conversion those bytes are passed to the con
 uploader. Without one, slackmark first lets later URL renderers recover, then throws a
 terminal `ConfigurationError` if no renderer succeeds.
 
-Invalid Mermaid and render limits stay local to the fence. The result contains the
-original source as preformatted text plus a structured degradation. Note what survives
+A syntax error or a tripped render limit stays inside its own fence. The result keeps the
+original source as preformatted text and adds a structured degradation. Note what survives
 below: the prose around the broken fence is untouched, and the diagram source is still
 readable in Slack.
 
-<RasterExample id="mermaid-invalid" previewHeight={250} />
+<RasterExample id="mermaid-invalid" previewHeight={190} />
 
 For themes and limits, see [Built-in renderers](/slackmark/docs/reference/node-renderers).
 For Chromium setup, see [Production](/slackmark/docs/rasterize-content/production).

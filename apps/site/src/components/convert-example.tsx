@@ -97,7 +97,7 @@ export function ConvertExample({
 
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
-      <pre className="m-0 overflow-x-auto border-b border-soft bg-panel px-4 py-3 font-mono text-sm leading-relaxed text-ink">
+      <pre className="m-0 max-h-[220px] overflow-auto border-b border-soft bg-panel px-4 py-3 font-mono text-sm leading-relaxed text-ink">
         {source}
       </pre>
       <div className="overflow-hidden bg-white" ref={hostRef} style={{ height: previewHeight }}>
@@ -133,6 +133,16 @@ export function ConvertExample({
           </PreviewFrame>
         </div>
       </div>
+      {result !== undefined && result.degradations.length > 0 ? (
+        <ul className="m-0 grid list-none gap-1 border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
+          {result.degradations.map((degradation, index) => (
+            <li key={`${degradation.path}-${String(index)}`}>
+              <code className="font-mono">{degradation.nodeType}</code> {degradation.from} →{" "}
+              {degradation.to} · {degradation.reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <details className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         <summary className="cursor-pointer font-semibold">
           Block Kit JSON
@@ -142,16 +152,6 @@ export function ConvertExample({
               }`
             : ""}
         </summary>
-        {result !== undefined && result.degradations.length > 0 ? (
-          <ul className="mt-2 mb-0 grid list-disc gap-1 pl-5">
-            {result.degradations.map((degradation, index) => (
-              <li key={`${degradation.path}-${String(index)}`}>
-                <code className="font-mono">{degradation.nodeType}</code> {degradation.from} →{" "}
-                {degradation.to} · {degradation.reason}
-              </li>
-            ))}
-          </ul>
-        ) : null}
         <pre className="mt-2 mb-1 max-h-[320px] overflow-auto rounded border border-soft bg-white px-3 py-2 font-mono text-xs leading-relaxed text-ink">
           {state.kind === "loading"
             ? "…"

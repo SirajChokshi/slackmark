@@ -11,7 +11,7 @@ import { RasterExample } from "../../../components/raster-example.js";
 `createNodeConverter()` enables display-math parsing by default, so a `$$` block needs no
 configuration:
 
-<RasterExample id="math-display-and-inline" previewHeight={260} />
+<RasterExample id="math-display-and-inline" previewHeight={285} />
 
 Single-dollar inline math is off by default, so `Compare $200/mo versus $350/mo` keeps
 both dollar signs. Set `enableInlineMath: true` to read `$x^2$` as math; it stays
@@ -21,8 +21,8 @@ flow. Only display math becomes an image.
 The built-in `KatexRenderer` loads KaTeX JavaScript, CSS, and fonts from installed package
 bytes, renders inside the isolated browser context, checks dimensions, and returns a PNG.
 It runs with `trust: false`, bounded macro expansion, bounded source, and bounded element
-size. Invalid formulas and render limits keep readable TeX in the Slack result and add a
-structured degradation.
+size. An invalid formula or a tripped render limit leaves readable TeX in the Slack result
+and adds a structured degradation.
 
 For font size, padding, background, and limits, see
 [Built-in renderers](/slackmark/docs/reference/node-renderers).

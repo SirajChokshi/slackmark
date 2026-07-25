@@ -5,6 +5,7 @@ description: Slack allows 50 blocks per message; convert long answers into multi
 ---
 
 import { ConvertExample } from "../../../components/convert-example.js";
+import { STRATEGY_COMPARISON_SOURCE } from "../../../components/example-sources.js";
 
 # Long content and splitting
 
@@ -122,8 +123,9 @@ for (const [index, message] of prepared.messages.entries()) {
 }
 ```
 
-Retry only the failed prepared payload. An ambiguous timeout can duplicate that message;
-reconcile before retrying when duplicates are unacceptable.
+Retry only the failed prepared payload. A timeout or a lost response is ambiguous: that
+message may already be in the channel, so reconcile against your own correlation data
+before retrying when duplicates are unacceptable.
 
 Each message carries its own `blocks` and notification `text`;
 `degradations` covers the whole conversion. When output actually splits, a
@@ -166,21 +168,16 @@ detail. It is still a useful baseline when comparing outputs, or when a surface
 renders `markdown` blocks well enough. It requires the `markdownBlock`
 capability; without it the content degrades to a plain section.
 
-The difference is easiest to see on one document. Default mapping first:
+The difference is easiest to see on one document. Default mapping turns this into a header,
+a native chart, and a styled warning quote:
 
-<ConvertExample
-  previewHeight={300}
-  source={
-    "## Weekly rollup\n\n| Region | Errors |\n| --- | ---: |\n| us-east-1 | 412 |\n| eu-west-1 | 17 |\n\n- [x] Triaged\n- [ ] Postmortem"
-  }
-/>
+<ConvertExample previewHeight={650} source={STRATEGY_COMPARISON_SOURCE} />
 
-The same markdown with `strategy: "markdown-block"`:
+The same markdown with `strategy: "markdown-block"` becomes one block, the chart reduced to
+its mermaid source:
 
 <ConvertExample
   options={{ strategy: "markdown-block" }}
   previewHeight={300}
-  source={
-    "## Weekly rollup\n\n| Region | Errors |\n| --- | ---: |\n| us-east-1 | 412 |\n| eu-west-1 | 17 |\n\n- [x] Triaged\n- [ ] Postmortem"
-  }
+  source={STRATEGY_COMPARISON_SOURCE}
 />

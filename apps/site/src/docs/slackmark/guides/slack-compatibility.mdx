@@ -5,6 +5,8 @@ description: Target older Slack surfaces with dated capability presets; unsuppor
 ---
 
 import { ConvertExample } from "../../../components/convert-example.js";
+import { ExampleGrid } from "../../../components/example-grid.js";
+import { COMPATIBILITY_SOURCE } from "../../../components/example-sources.js";
 
 # Slack compatibility
 
@@ -44,29 +46,21 @@ surface renders. See the
 [capability presets reference](/slackmark/docs/reference/capability-presets)
 for what each flag gates and its fallback.
 
-Here is one document under both extremes. Default `latest`:
+Here is one document under both extremes, default `latest` on the left and
+`capabilities: "conservative"` on the right:
 
-<ConvertExample
-  previewHeight={260}
-  source={
-    '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
-  }
-/>
-
-The same document with `capabilities: "conservative"`:
-
-<ConvertExample
-  options={{ capabilities: "conservative" }}
-  previewHeight={260}
-  source={
-    '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
-  }
-/>
+<ExampleGrid>
+  <ConvertExample previewHeight={250} source={COMPATIBILITY_SOURCE} />
+  <ConvertExample
+    options={{ capabilities: "conservative" }}
+    previewHeight={250}
+    source={COMPATIBILITY_SOURCE}
+  />
+</ExampleGrid>
 
 Three things changed. The header dropped its `level`, the task list became unicode
-checkboxes in a rich text list, and the code fence lost its language tag, so the syntax
-highlighting went with it. Open the Block Kit JSON on the second figure and each change has
-a degradation explaining why.
+checkboxes in a rich text list, and the code fence lost its language tag, taking the syntax
+highlighting with it. The degradations under the right-hand figure name each one.
 
 ## Fine-grained flags and overrides
 

@@ -5,6 +5,7 @@ description: Light and dark themes, stylesheet loading, and styling the renderer
 ---
 
 import { BlockKitExample } from "../../../components/block-kit-example.js";
+import { ExampleGrid } from "../../../components/example-grid.js";
 import { THEME_DEMO } from "../../../components/theme-demo-payload.js";
 
 # Theming
@@ -28,9 +29,10 @@ follow along.
 The same payload, light then dark. Watch the chart palette and the button fills, not just
 the background:
 
-<BlockKitExample label='theme="light" (default)' data={THEME_DEMO} />
-
-<BlockKitExample label='theme="dark"' theme="dark" data={THEME_DEMO} />
+<ExampleGrid>
+  <BlockKitExample label='theme="light" (default)' data={THEME_DEMO} />
+  <BlockKitExample label='theme="dark"' theme="dark" data={THEME_DEMO} />
+</ExampleGrid>
 
 The root paints its own background in the active theme's message-surface
 color, so a dark render sits correctly on any host page.

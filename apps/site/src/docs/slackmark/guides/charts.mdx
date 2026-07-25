@@ -13,7 +13,7 @@ Fences tagged `mermaid` whose diagram is `pie` or `xychart-beta` become native
 service involved.
 
 <ConvertExample
-  previewHeight={540}
+  previewHeight={575}
   source={
     '### Error budget by service\n\n```mermaid\npie\n  "billing-api" : 62\n  "checkout" : 28\n  "search" : 10\n```'
   }
@@ -22,9 +22,9 @@ service involved.
 `xychart-beta` produces bar or line charts:
 
 <ConvertExample
-  previewHeight={460}
+  previewHeight={540}
   source={
-    '```mermaid\nxychart-beta\n  title "p95 latency (ms)"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "ms"\n  line [212, 198, 240, 205, 190]\n```'
+    '```mermaid\nxychart-beta\n  title "p95 latency (ms)"\n  x-axis ["Mon", "Tue", "Wed", "Thu", "Fri"]\n  y-axis "ms"\n  line [212, 198, 240, 205, 190]\n```'
   }
 />
 
@@ -50,7 +50,7 @@ Step 2 is what the default converter does, and it is worth seeing before you dec
 whether you need a renderer at all. The diagram stays legible; it just is not drawn:
 
 <ConvertExample
-  previewHeight={230}
+  previewHeight={155}
   source={"```mermaid\nsequenceDiagram\n  Agent->>Slack: post message\n  Slack-->>Agent: ok\n```"}
 />
 
