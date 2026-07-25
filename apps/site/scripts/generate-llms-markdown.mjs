@@ -32,12 +32,11 @@ const OUT_ROOT = path.join(SITE_ROOT, "dist/public");
 
 /**
  * Absolute origin for the links in llms.txt, which is read detached from the
- * URL it was fetched from. Vercel exposes the production hostname at build
- * time; without it the links stay root-relative, which still resolves for a
- * client that fetched the file over HTTP.
+ * URL it was fetched from. The canonical domain is preferred over the Vercel
+ * hostname the build exposes, so preview builds do not publish links that
+ * outlive the preview.
  */
-const productionUrl = process.env["VERCEL_PROJECT_PRODUCTION_URL"];
-const ORIGIN = productionUrl === undefined ? "" : `https://${productionUrl}`;
+const ORIGIN = "https://slack.siraj.page";
 
 const converter = createConverter();
 
