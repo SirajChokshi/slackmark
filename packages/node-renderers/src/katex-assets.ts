@@ -52,6 +52,8 @@ export class LocalKatexAssetLoader implements KatexAssetLoader {
         error,
         NodeRenderErrorCode.AssetMissing,
         "Unable to load local KaTeX assets",
+        "asset_load",
+        false,
       );
     });
     return this.cssPromise;
