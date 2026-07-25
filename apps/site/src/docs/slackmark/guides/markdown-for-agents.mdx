@@ -48,14 +48,14 @@ and known gaps.
 | Bullet / numbered lists (nested)                           | Native rich text lists with indentation                                                                       |
 | `- [x] task` lists                                         | Checkbox list (`markdown` block)                                                                              |
 | GFM tables                                                 | Native `table` or `data_table` by size ([details](/slackmark/docs/guides/tables))                             |
-| Code fences with a language tag                            | Native code block with syntax highlighting                                                                    |
+| Code fences with a language tag                            | Configured image renderer, otherwise native code block with syntax highlighting                               |
 | `mermaid` pie / xychart fences                             | Native `data_visualization` charts ([details](/slackmark/docs/guides/charts))                                 |
 | `> quote` and `> [!NOTE]` admonitions                      | Rich text quote, admonitions with emoji + bold title                                                          |
 | `![alt](https://….png)`                                    | Native `image` block (public http(s) png/jpg/gif)                                                             |
 | `---`                                                      | `divider` block                                                                                               |
 | Footnotes `[^1]`                                           | Numbered markers with a trailing context block                                                                |
 | `<details><summary>` HTML                                  | Collapsible `container` block (title and body as plain text)                                                  |
-| `$…$` / `$$…$$` math (opt-in)                              | Code-styled text — never rendered as images by core                                                           |
+| `$…$` / `$$…$$` math (opt-in)                              | Inline code-styled text; display math uses a configured renderer or preformatted fallback                     |
 
 ## Prompting tips
 
@@ -67,10 +67,12 @@ to GFM. Two additions pay off:
   `<!here>`." IDs must come from your own context (e.g. the incoming event),
   since slackmark passes them through without lookup.
 - **Charts.** Mention that `mermaid` `pie` and `xychart-beta` fences render as
-  native charts.
+  native charts. A Node bot can also
+  [rasterize flowcharts and display math](/slackmark/docs/rasterize-content/overview)
+  as uploaded images.
 
-Ask models to avoid raw block HTML: tags may be stripped. Unsupported math and
-diagram types degrade to readable text.
+Ask models to avoid raw block HTML: tags may be stripped. A diagram or display
+formula without a matching renderer degrades to readable text.
 
 ## Long answers
 

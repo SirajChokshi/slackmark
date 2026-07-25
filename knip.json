@@ -11,8 +11,14 @@
       "project": ["src/**/*.ts", "test/**/*.{ts,tsx}", "*.config.ts"]
     },
     "packages/node-renderers": {
-      "entry": ["test/**/*.{ts,tsx}"],
-      "project": ["src/**/*.ts", "test/**/*.{ts,tsx}", "*.config.ts"]
+      "entry": ["examples/**/*.ts", "scripts/**/*.ts", "test/**/*.{ts,tsx}"],
+      "project": [
+        "examples/**/*.ts",
+        "scripts/**/*.ts",
+        "src/**/*.ts",
+        "test/**/*.{ts,tsx}",
+        "*.config.ts"
+      ]
     },
     "packages/react-renderer": {
       "entry": ["test/**/*.{ts,tsx}"],

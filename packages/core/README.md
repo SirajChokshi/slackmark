@@ -98,6 +98,15 @@ const converter = createConverter({
 - `CodeCogsRenderer` handles display math and `katex`, `latex`, `math`, or `tex` fences.
 - `QuickChartRenderer` handles `chart`, `chart.js`, `chartjs`, and `quickchart` fences.
 
+For local Mermaid and KaTeX PNGs in a Node bot, install `slackmark-node` and use
+its resource-owning helper. See the
+[`slackmark-node` README](../node-renderers/README.md) and the public GitHub source for
+the [Rasterize content guide](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx).
+The guide's canonical lifecycle preserves both primary and close errors.
+
+It reuses one lazy Chromium instance; the uploader lifetime and credentials stay
+separate. `slackmark-node` requires Node 22.12+; core remains universal.
+
 Hosted services receive the diagram source encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
 
 ```ts
@@ -115,7 +124,6 @@ import { FetchSlackUploader } from "slackmark/slack";
 
 const uploader = new FetchSlackUploader({
   token: slackBotToken,
-  channelId: targetChannelId,
 });
 
 const converter = createConverter({
@@ -124,7 +132,7 @@ const converter = createConverter({
 });
 ```
 
-Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write`. Optional `files.info` processing polling additionally needs `files:read`; supplying `channelId` asks Slack to share the upload to that channel.
+Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write`. Optional `files.info` processing polling additionally needs `files:read`; explicit `channelId` sharing can create a separate file-share message.
 
 ## Raw Slack entities
 
@@ -136,7 +144,7 @@ syntax literal, wrap it in a code span (`` `<@U123>` ``).
 
 ## Optional remark plugins
 
-`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Display math is parsed when enabled, then offered to configured renderers before preformatted fallback. Inline math remains code-styled text.
+`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Display math is parsed when enabled, then offered to configured renderers before preformatted fallback. Single-dollar inline math is a separate opt-in (`enableInlineMath`): agent prose is far likelier to contain `$200/mo` than `$x$`, and reading the span between two dollar signs as math deletes both signs. When it is opted into, inline math stays code-styled text.
 
 ## License
 

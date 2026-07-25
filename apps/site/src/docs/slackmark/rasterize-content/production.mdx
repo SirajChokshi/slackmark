@@ -1,0 +1,92 @@
+---
+title: Production
+order: 22
+description: Operate Chromium-backed rasterization with bounded lifecycle and truthful cancellation.
+---
+
+# Production
+
+## Chromium
+
+Puppeteer downloads Chrome and Chrome Headless Shell. Cache its browser directory in CI.
+Containers need Chromium's shared libraries and a usable sandbox. Use `--no-sandbox`
+only when equivalent host/container isolation exists.
+
+A system or serverless Chromium can be selected with
+`rendering.launchOptions.executablePath`. Workers, browsers, edge isolates, and Bun
+cannot run `slackmark-node`; universal `slackmark` remains portable there.
+
+## Long-lived process
+
+```ts
+// snippet: compile
+import { FetchSlackUploader } from "slackmark/slack";
+import { createNodeConverter } from "slackmark-node";
+
+const converter = createNodeConverter({
+  uploader: new FetchSlackUploader({ token: process.env["SLACK_BOT_TOKEN"] ?? "" }),
+  rendering: { concurrency: 2, maxQueueSize: 32 },
+  upload: { concurrency: 2, maxQueueSize: 16 },
+});
+
+await converter.warmup({ timeoutMs: 30_000 });
+
+export async function shutdown(): Promise<void> {
+  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
+}
+```
+
+The built-in Mermaid and KaTeX renderers return bytes, so an `uploader` is required: without
+one, the first diagram or display-math block rejects the whole conversion with a
+`ConfigurationError`. Register `shutdown` with a framework hook that awaits returned
+promises. Do not fire and forget `close()`.
+
+Shutdown order is application-owned: stop ingress, settle or cancel request/post work,
+then close the converter. Preserve both the primary and close errors (for example with
+`AggregateError`) instead of allowing `finally` to hide one.
+
+`close` rejects new operations immediately:
+
+- `drain` lets accepted work finish;
+- `cancel` signals accepted work to stop cooperatively;
+- timeout returns `NodeShutdownTimeoutError` with a `status()` snapshot and known
+  receipts.
+
+JavaScript cannot kill an arbitrary promise. Renderer/upload slots and retained upload
+bytes remain in `status()` until the underlying collaborator settles. Async disposal uses
+a finite cancel timeout.
+
+`status()` is accounting, not a health signal.
+
+## Deployment lifetimes
+
+- **Long-lived service:** one converter per process; warm once; close during awaited
+  shutdown.
+- **Warm-cached serverless:** cache the converter outside the handler and do not close it
+  after each invocation.
+- **True one-shot:** create once inside the invocation, close once in `finally`, and
+  budget for every Chromium cold start.
+
+The application owns ingress byte/concurrency limits, maximum split messages, render/file
+attempts, total uploads, and post policy. slackmark intentionally does not impose global
+workflow quotas.
+
+## Timeouts and retry
+
+High-level `timeoutMs` is relative to each call. `signal` is optional. Internally those
+become one absolute `OperationContext` for renderers and uploaders.
+
+- Do not retry source, dimension, output, or invalid-result failures.
+- Conversion `retryable` metadata and upload receipt `retrySafety` are different signals.
+  Never retry upload when safety is `"never"`; reconcile `"may-duplicate"` first.
+- A definite message-post rejection may retry prepared payload by app policy. An
+  ambiguous timeout/lost response requires reconciliation or accepted duplicate risk.
+- A completed upload with `processing: "unverified"` is not a reason to upload again.
+- `NodeShutdownTimeoutError` and `close-failed` are terminal for that converter instance.
+
+Prompt operation errors contain a frozen receipt snapshot. `settledReceipts` provides
+eventual final receipts for that operation, never rejects, and can remain pending if a
+collaborator never settles; bound waiting with application policy.
+
+See [Node converter](/slackmark/docs/reference/create-node-converter) for lifecycle
+errors and status fields.

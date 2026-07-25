@@ -1,0 +1,68 @@
+---
+title: Upload to Slack
+order: 21
+description: Prepare app-owned Slack posts and apply receipt-aware retry rules.
+---
+
+# Upload to Slack
+
+The application owns posting. Build the complete envelope before the first post attempt:
+
+```ts
+// snippet: fragment — prepared application envelope
+interface PreparedSlackPost {
+  readonly channel: string;
+  readonly threadTs?: string;
+  readonly blocks: ConversionResult["blocks"];
+  readonly text: string;
+  readonly receipts: ConversionResult["receipts"];
+}
+
+const result = await converter.convert(markdown, { timeoutMs: 30_000 });
+const prepared: PreparedSlackPost = {
+  channel,
+  threadTs,
+  blocks: result.blocks,
+  text: result.text,
+  receipts: result.receipts,
+};
+await postPrepared(prepared, { timeoutMs: 10_000 });
+```
+
+On post failure, return or throw this exact envelope. Retry posting it only—never
+reconvert. Persist `prepared -> posted` only when the application needs crash recovery;
+that persistence does not make Slack posting idempotent. A definite Slack rejection may
+retry by app policy. Timeout/lost-response failure is ambiguous: reconcile with
+application correlation or accept duplicate-message risk. slackmark does not provide an
+outbox, worker, database, or posting API.
+
+Scopes:
+
+- `files:write`: default external upload flow;
+- `files:read`: only with `waitForProcessing: true`;
+- `chat:write`: application posting.
+
+`FetchSlackUploader` defaults:
+
+| Option                                  | Default                     |
+| --------------------------------------- | --------------------------- |
+| Per-stage request timeout               | 10 seconds                  |
+| Processing polling                      | off                         |
+| Poll interval / attempts / total window | 250 ms / 20 / 30 seconds    |
+| `channelId`                             | absent (private completion) |
+| Retry / idempotency / orphan cleanup    | none                        |
+
+Stages are admission, upload-URL allocation, byte upload, completion, and optional file
+info. Admission rejection has phase `requested` and retry safety `safe` because the
+uploader was never invoked.
+
+Receipts record phase, file ID, sharing, processing, status, `Retry-After`, provider code,
+and retry safety. `may-duplicate` requires reconciliation; `never` means reuse the
+completed result. A polling failure after completion returns
+`processing: "unverified"` and never triggers replacement upload.
+
+Posting retryability is separate from upload `retrySafety`, and both are separate from
+whether conversion errors are retryable.
+
+Do not broadly log receipts or source-bearing URLs. Files complete without `channelId`,
+but rendering that private ID for viewers remains externally unverified for this release.

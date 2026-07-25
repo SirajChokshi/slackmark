@@ -1,0 +1,168 @@
+---
+title: Custom renderers
+order: 20
+description: Extend built-in Mermaid and math with production-safe URL or byte renderers.
+---
+
+# Custom renderers
+
+`additionalRenderers` runs after local Mermaid and KaTeX.
+
+## PlantUML URL with Kroki
+
+```ts
+// snippet: compile
+import { KrokiRenderer } from "slackmark/renderers";
+import { FetchSlackUploader } from "slackmark/slack";
+import { createNodeConverter } from "slackmark-node";
+
+declare const slackBotToken: string;
+
+const converter = createNodeConverter({
+  additionalRenderers: [new KrokiRenderer()],
+  uploader: new FetchSlackUploader({ token: slackBotToken }),
+});
+
+try {
+  await converter.convert("~~~plantuml\nAlice -> Bob: authenticated request\n~~~");
+} finally {
+  await converter.close();
+}
+```
+
+The renderer ID is `kroki`; PlantUML aliases include `plantuml` and `puml`. Its default is
+the public `https://kroki.io`. Slack later fetches that source-bearing URL, so URL block
+construction proves neither reachability nor rendering. A self-hosted base URL must be
+anonymously reachable by Slack; the source still leaves slackmark in the URL. The
+uploader above keeps built-in Mermaid/KaTeX bytes usable in mixed documents.
+
+## Bounded PlantUML bytes endpoint
+
+```ts
+// snippet: compile
+import { FetchSlackUploader } from "slackmark/slack";
+import type { BytesImage, BytesImageRenderer, OperationContext, RenderRequest } from "slackmark";
+import { createNodeConverter } from "slackmark-node";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+
+class PlantUmlRenderError extends Error {
+  readonly code: string;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly rendererId: string;
+
+  constructor(code: string, stage: string, retryable: boolean) {
+    super("PlantUML rendering failed");
+    this.name = "PlantUmlRenderError";
+    this.code = code;
+    this.stage = stage;
+    this.retryable = retryable;
+    this.rendererId = "plantuml-bytes";
+  }
+}
+
+class PlantUmlBytesRenderer implements BytesImageRenderer {
+  readonly id = "plantuml-bytes";
+  readonly output = "bytes";
+  private readonly endpoint: URL;
+  private readonly authorization: string;
+
+  constructor(endpoint: string, token: string) {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") {
+      throw new Error("PlantUML endpoint must be credential-free HTTPS");
+    }
+    this.endpoint = parsed;
+    this.authorization = `Bearer ${token}`;
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === "plantuml";
+  }
+
+  async render(request: RenderRequest, context: OperationContext): Promise<BytesImage> {
+    let response: Response;
+    try {
+      response = await fetch(this.endpoint, {
+        method: "POST",
+        redirect: "error",
+        headers: {
+          authorization: this.authorization,
+          "content-type": "text/plain; charset=utf-8",
+        },
+        body: request.source,
+        signal: context.signal,
+      });
+    } catch {
+      throw new PlantUmlRenderError("plantuml_transport", "render", true);
+    }
+    if (new URL(response.url).origin !== this.endpoint.origin) {
+      throw new PlantUmlRenderError("plantuml_origin", "validation", false);
+    }
+    if (!response.ok) {
+      throw new PlantUmlRenderError("plantuml_http", "render", response.status >= 500);
+    }
+    if (response.headers.get("content-type")?.split(";")[0] !== "image/png") {
+      throw new PlantUmlRenderError("plantuml_content_type", "validation", false);
+    }
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES) {
+      await response.body?.cancel();
+      throw new PlantUmlRenderError("plantuml_output_limit", "validation", false);
+    }
+    if (response.body === null) {
+      throw new PlantUmlRenderError("plantuml_empty_body", "validation", false);
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      total += item.value.byteLength;
+      if (total > MAX_BYTES) {
+        await reader.cancel();
+        throw new PlantUmlRenderError("plantuml_output_limit", "validation", false);
+      }
+      chunks.push(item.value);
+    }
+    const data = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      data.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return {
+      kind: "bytes",
+      data,
+      mimeType: "image/png",
+      filename: "plantuml.png",
+    };
+  }
+}
+
+const converter = createNodeConverter({
+  additionalRenderers: [
+    new PlantUmlBytesRenderer(
+      requiredEnvironment("PLANTUML_RENDER_URL"),
+      requiredEnvironment("PLANTUML_RENDER_TOKEN"),
+    ),
+  ],
+  uploader: new FetchSlackUploader({
+    token: requiredEnvironment("SLACK_BOT_TOKEN"),
+  }),
+});
+
+function requiredEnvironment(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim().length === 0) throw new Error(`${name} required`);
+  return value;
+}
+```
+
+Errors expose only fixed codes/stages, never endpoint responses or source. Core performs
+its own MIME/magic/size checks after this renderer. The PlantUML source is POSTed outside
+the process to the configured service; endpoint authentication, trust, retention, and
+logging are application-owned even though only returned image bytes go to Slack. Full replacement remains
+`slackmark.createConverter()`; no Puppeteer graph rebuild is needed for extension.

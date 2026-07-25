@@ -1,13 +1,13 @@
 ---
 title: ConversionResult
 order: 21
-description: The shapes returned by convert and convertToMessages, including the Degradation record.
+description: Blocks, degradations, and operational upload receipts returned by conversion.
 ---
 
 # ConversionResult
 
-Both conversion functions return plain, JSON-serializable data — no classes,
-no methods, safe to log or persist as-is.
+Both functions return plain JSON-serializable data. Receipts can contain private file IDs,
+so they are not safe for unrestricted logs.
 
 ## ConversionResult
 
@@ -18,6 +18,7 @@ interface ConversionResult {
   readonly blocks: ReadonlyArray<Block>;
   readonly text: string;
   readonly degradations: ReadonlyArray<Degradation>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 ```
 
@@ -26,6 +27,7 @@ interface ConversionResult {
 | `blocks`       | Block Kit JSON for `chat.postMessage`'s `blocks` field. At most 50 blocks; default conversion always passes `validateBlocks`.                                   |
 | `text`         | Plain-text rendering for the `text` field (push notifications, accessibility). Never empty; clamped to Slack's 40,000-character threshold.                      |
 | `degradations` | Fallbacks and truncations, in document order. Empty means no fallback was recorded ([known gaps for raw block HTML](/slackmark/docs/guides/validating-output)). |
+| `receipts`     | Immutable external upload effects, including attempts hidden by later renderer success. Sensitive operational data.                                             |
 
 ## ConversionMessagesResult
 
@@ -35,6 +37,7 @@ Returned by `convertToMessages()`:
 interface ConversionMessagesResult {
   readonly messages: ReadonlyArray<ConversionMessage>;
   readonly degradations: ReadonlyArray<Degradation>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
 interface ConversionMessage {
@@ -56,6 +59,12 @@ interface Degradation {
   readonly to: string;
   readonly reason: string;
   readonly path: string;
+  readonly details?: {
+    readonly code?: string;
+    readonly stage?: string;
+    readonly retryable?: boolean;
+    readonly rendererId?: string;
+  };
 }
 ```
 
@@ -66,6 +75,7 @@ interface Degradation {
 | `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …                         |
 | `reason`   | Human-readable explanation, including the limit that applied                                                        |
 | `path`     | Position in the source document — `"root[2]"` is the third top-level node; `"assemble"` marks message-level packing |
+| `details`  | Optional safe renderer metadata; absent for ordinary structural fallbacks                                           |
 
 Example — a level-5 heading (Slack headers stop at 4):
 
@@ -79,8 +89,33 @@ Example — a level-5 heading (Slack headers stop at 4):
 }
 ```
 
-The set of `nodeType` / `from` / `to` strings is stable enough to alert on, but
-treat `reason` as display text, not a parseable format.
+Treat `reason` as display text, not a parseable format.
+
+## UploadReceipt
+
+```ts
+interface UploadReceipt {
+  readonly kind: "upload";
+  readonly provider: string;
+  readonly rendererId?: string;
+  readonly filename?: string;
+  readonly phase: "requested" | "allocated" | "uploaded" | "completed" | "shared" | "unknown";
+  readonly fileId?: string;
+  readonly shared: boolean;
+  readonly processing: "not-requested" | "pending" | "verified" | "unverified";
+  readonly status?: number;
+  readonly retryAfterMs?: number;
+  readonly providerCode?: string;
+  readonly retrySafety: "never" | "safe" | "may-duplicate";
+}
+```
+
+Receipts are independent from content fallback and survive later renderer success,
+fallback, and typed errors when known.
+
+Prompt operation/shutdown errors carry a frozen `receipts` snapshot and a non-rejecting
+`settledReceipts` promise tied to that operation. It resolves after underlying
+collaborators settle and may remain pending forever for a never-settling collaborator.
 
 ## Block
 

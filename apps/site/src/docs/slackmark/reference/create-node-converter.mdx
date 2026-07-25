@@ -1,0 +1,151 @@
+---
+title: Node converter
+order: 24
+description: Factory extensions, relative operation options, receipts, status, and shutdown.
+---
+
+# Node converter
+
+```ts
+// snippet: fragment — public signature
+function createNodeConverter(options?: CreateNodeConverterOptions): NodeConverter;
+```
+
+The lazy factory owns local Mermaid and KaTeX plus one shared Chromium runtime.
+
+## Factory
+
+| Option                        | Default | Effect                                    |
+| ----------------------------- | ------- | ----------------------------------------- |
+| Core conversion fields        | core    | Capabilities, strategy, mentions          |
+| `enableMath`                  | `true`  | On unless set `false` (core defaults off) |
+| `enableInlineMath`            | `false` | `$x$` is literal text unless opted in     |
+| `rendering.concurrency`       | `2`     | Active browser jobs                       |
+| `rendering.maxQueueSize`      | `32`    | Queued browser jobs                       |
+| `rendering.launchOptions`     | —       | Executable, sandbox, process options      |
+| `rendering.mermaid` / `.math` | safe    | Built-in renderer style and limits        |
+| `upload.concurrency`          | `2`     | Active uploader calls                     |
+| `upload.maxQueueSize`         | `16`    | Queued uploader calls                     |
+| `additionalRenderers`         | `[]`    | Appended after local Mermaid and KaTeX    |
+| `uploader`                    | —       | Optional default; per-call uploader wins  |
+
+At the 10 MiB per-image limit, default upload admission can retain up to 180 MiB
+(2 active + 16 queued). This is a queue buffer bound, not a process, request, or workflow
+memory bound.
+
+Normal core fields are direct factory options; there is no `conversionDefaults` wrapper.
+Upload scheduling is separate from browser rendering. Duplicate renderer IDs—including
+collisions with `mermaid` or `katex`—throw `ConfigurationError`.
+Factory and per-call uploaders are borrowed; closing the converter never closes them.
+Factories and exported low-level constructors validate owned options synchronously.
+Async `convert`, `convertToMessages`, `warmup`, and `close` reject their promises with
+`ConfigurationError` for invalid call options.
+
+## Calls
+
+```ts
+// snippet: fragment — high-level operation options
+interface OperationOptions {
+  readonly signal?: AbortSignal;
+  /** Relative milliseconds from call start. */
+  readonly timeoutMs?: number;
+}
+```
+
+```ts
+// snippet: fragment — assumes converter, markdown, uploader, and signal
+const result = await converter.convert(markdown, {
+  uploader,
+  signal,
+  timeoutMs: 15_000,
+});
+```
+
+`signal` and relative `timeoutMs` are optional. They cannot be reusable factory defaults.
+`convertToMessages` accepts the same options. `warmup({ signal?, timeoutMs? })` uses the
+same bounded render queue. Convert and warmup have no default timeout.
+
+Warmup launches a browser/context and loads Mermaid/KaTeX assets. It performs no
+render/screenshot, upload, post, or Slack visibility proof.
+
+## Close and status
+
+- `close({ behavior?: "drain" | "cancel", signal?, timeoutMs? })`
+- `status(): NodeConverterStatus`
+
+`close()` defaults to a finite bounded drain and is idempotent. It stops admission
+immediately. Cancel is cooperative: the caller can return promptly while ignored
+collaborator promises remain tracked.
+
+`status()` returns:
+
+```ts
+// snippet: fragment — status shape
+interface NodeConverterStatus {
+  readonly state: "open" | "closing" | "closed" | "close-failed";
+  readonly activeOperations: number;
+  readonly render: {
+    readonly accepting: boolean;
+    readonly active: number;
+    readonly queued: number;
+    readonly retainedBytes: number;
+  };
+  readonly upload: {
+    readonly accepting: boolean;
+    readonly active: number;
+    readonly queued: number;
+    readonly retainedBytes: number;
+  };
+}
+```
+
+The first valid close call wins and its promise is reused. Success ends at `closed`; any
+accepted close failure—including caller abort—ends permanently at `close-failed`, even if counters later reach zero.
+Admission remains closed. Default `close()` is drain/5 seconds; async disposal is
+cancel/5 seconds. Internal browser launch and cleanup ceilings are 10 seconds and
+2 seconds.
+
+Counter invariants:
+
+- `activeOperations` includes conversions, `convertToMessages`, and warmups—including
+  prompt-timed-out calls—until underlying settlement;
+- render `active` covers browser launch, job, and context cleanup;
+- upload `active` counts invoked uploader calls;
+- upload `retainedBytes` includes active and queued image buffers;
+- each queue's `accepting` is local admission state, not service health;
+- local render/upload `accepting` may remain true during converter closing so previously
+  accepted operations can finish scheduling their work;
+- `closed` has zero counters; `close-failed` is terminal historical state even when
+  counters later reach zero.
+
+## Errors and receipts
+
+- `ConfigurationError`: invalid options, collaborators, IDs, or output descriptors.
+- `OperationAbortedError`: caller signal.
+- `OperationDeadlineExceededError`: call timeout.
+- `OperationShutdownError`: admission or cooperative cancellation during shutdown.
+- `NodeShutdownTimeoutError`: underlying work did not settle before close timeout.
+- `NodeRenderError`: browser/asset/render/cleanup failure; browser disconnect is
+  retryable on a fresh browser.
+
+Test these with `isConfigurationError` / `isOperationError` from `slackmark` rather than
+`instanceof`, and narrow operation errors on `code`. The published entries are bundled
+separately, so an error raised inside one entry does not satisfy `instanceof` against a
+class imported from another — see
+[Validating output](/slackmark/docs/guides/validating-output#recognising-an-error-you-caught).
+
+`NodeRenderStage` is closed to `admission`, `asset_load`, `browser`,
+`browser_launch`, `browser_cleanup`, `browser_close`, `context_create`,
+`context_cleanup`, `layout`, `output_validation`, `render`, and
+`source_validation`. Custom universal `StructuredRendererError` stages remain open
+strings.
+
+Operational errors are never degradations. `degradations` describe content changes.
+`receipts` preserve upload effects and can also be attached to thrown errors. Prompt
+errors expose a frozen `receipts` snapshot plus
+`settledReceipts: Promise<ReadonlyArray<UploadReceipt>>` for final receipts from that
+operation. The promise never rejects, can remain pending when a collaborator never
+settles, and callers may bound how long they wait.
+
+Only `NodeShutdownTimeoutError` includes a `status` snapshot. Ordinary
+`NodeRenderError` cleanup failures do not.
