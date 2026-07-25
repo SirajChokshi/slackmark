@@ -606,6 +606,9 @@ for (const page of ordered) {
 // page's. Without this, negotiating on the section root would 404.
 for (const packageId of Object.keys(PACKAGE_BLURBS)) {
   const first = ordered.find((page) => page.packageId === packageId);
+  if (first === undefined) {
+    throw new Error(`PACKAGE_BLURBS lists "${packageId}", which has no docs pages`);
+  }
   await writeFile(path.join(OUT_ROOT, packageId, "docs.md"), first.markdown, "utf8");
 }
 
