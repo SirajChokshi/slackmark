@@ -160,8 +160,8 @@ Mermaid and KaTeX run in isolated browser contexts with strict local assets, bou
 source/output limits, and browser egress denied. Advanced seams live at
 `slackmark-node/renderers` and `slackmark-node/puppeteer`.
 
-Until a public docs domain is verified, use the public GitHub
-[Rasterize content guide source](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx).
+The [Rasterize content guide](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx)
+covers Chromium setup, custom renderers, uploads, and production lifecycle.
 
 ## License
 

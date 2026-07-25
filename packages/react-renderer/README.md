@@ -169,7 +169,7 @@ assertBlockKitData(unknownPayload, "message");
 const typed = parseBlockKitData(json, "message");
 ```
 
-The audited before/after inventory is in
+The complete block and element inventory is in
 [`docs/coverage-matrix.md`](./docs/coverage-matrix.md).
 
 ## Type source
@@ -185,8 +185,7 @@ The package locally augments:
 - `data_table`
 - `data_visualization`
 
-These local definitions should be removed in favor of upstream Slack types as
-the SDK catches up.
+Each is a stopgap for a shape `@slack/types` does not define.
 
 ## Development
 
@@ -199,5 +198,5 @@ pnpm --filter react-blockkit build
 The build emits ESM, CJS, declarations, source maps, and a single
 `dist/styles.css` containing the compiled StyleX atoms and theme variables.
 
-Measured Builder values and the remaining fidelity matrix are tracked in
+Measured Block Kit Builder values and the fidelity matrix are in
 [`docs/slack-style-baseline.md`](./docs/slack-style-baseline.md).
