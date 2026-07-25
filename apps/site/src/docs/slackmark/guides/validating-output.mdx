@@ -109,7 +109,9 @@ import { isSlackUploadError } from "slackmark/slack";
 export function describeFailure(error: unknown): string {
   if (isConfigurationError(error)) return `fix the configuration: ${error.message}`;
   if (isOperationError(error)) {
-    return error.code === OperationErrorCode.DeadlineExceeded ? "timed out" : "cancelled";
+    if (error.code === OperationErrorCode.DeadlineExceeded) return "timed out";
+    if (error.code === OperationErrorCode.Shutdown) return "shutting down";
+    return "cancelled by the caller";
   }
   if (isSlackUploadError(error)) return `slack upload failed at ${error.stage}`;
   return "unexpected failure";
