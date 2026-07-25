@@ -6,4 +6,5 @@ allowBuilds:
   bun: true
   deno: true
   esbuild: true
+  puppeteer: true
   workerd: true
