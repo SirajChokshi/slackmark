@@ -30,6 +30,7 @@
         "test/**/*.{ts,tsx}",
         "waku.config.ts",
         "mdx-rehype-shiki.ts",
+        "scripts/*.mjs",
         "src/styles.css"
       ],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "*.config.ts", "mdx-rehype-shiki.ts"]

@@ -18,6 +18,8 @@ export function DocsPageView({ packageId, slugSegments }: DocsPageViewProps): Re
   }
 
   const Content = page.Component;
+  // Written by scripts/generate-llms-markdown.mjs from this page's own MDX.
+  const markdownHref = `/${packageId}/docs/${page.slug}.md`;
 
   return (
     <>
@@ -25,8 +27,14 @@ export function DocsPageView({ packageId, slugSegments }: DocsPageViewProps): Re
       {page.description !== undefined ? (
         <meta content={page.description} name="description" />
       ) : null}
+      <link href={markdownHref} rel="alternate" type="text/markdown" />
       <SiteShell packageName={packageId} section="docs">
         <DocsLayout activeSlug={page.slug} packageId={packageId}>
+          {/* For LLMs that were handed this page's HTML: hidden from sight and
+              from screen readers, since it is not information a human needs. */}
+          <div aria-hidden="true" className="sr-only">
+            {`A Markdown version of this page is available at ${markdownHref}.`}
+          </div>
           <Content components={mdxComponents} />
         </DocsLayout>
       </SiteShell>

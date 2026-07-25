@@ -1,0 +1,19 @@
+# Every crawler is welcome, including AI crawlers (GPTBot, ClaudeBot,
+# PerplexityBot and the rest). Nothing here is disallowed.
+#
+# Content-Signal is Cloudflare's CC0 preference vocabulary. It expresses what
+# the operator permits, not what is technically enforced:
+#   search    appearing in search results with a link back
+#   ai-input  being fetched as live context for an AI answer
+#   ai-train  being retained in a model training corpus
+#
+# ai-train is deliberately absent: no preference has been expressed either way.
+# Add `ai-train=yes` or `ai-train=no` once the project has made that call.
+User-agent: *
+Content-Signal: search=yes, ai-input=yes
+Allow: /
+
+# Markdown representations of the documentation, for LLMs and coding agents:
+#   /llms.txt        curated index of every page
+#   /llms-full.txt   every page concatenated into one file
+#   <page>.md        one page, e.g. /slackmark/docs/getting-started.md
