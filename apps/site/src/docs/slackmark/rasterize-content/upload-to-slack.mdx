@@ -10,8 +10,7 @@ import { Callout } from "../../../components/callout.js";
 
 Your app owns posting. Build the complete envelope before the first post attempt:
 
-```ts
-// snippet: fragment — prepared application envelope
+```ts snippet=fragment note="prepared application envelope"
 interface PreparedSlackPost {
   readonly channel: string;
   readonly threadTs?: string;

@@ -144,6 +144,12 @@ jobs:
         if: hashFiles('packages/node-renderers/package.json') != ''
         run: pnpm --filter slackmark-node run test:integration
 
+      # The docs excerpt these files, so a broken example is a broken page.
+      # Runs here rather than in `verify` because it needs Chromium.
+      - name: Runnable examples
+        if: hashFiles('packages/node-renderers/package.json') != ''
+        run: pnpm --filter slackmark-node run example:smoke
+
       - name: Runtime conformance (node, browser bundle, workerd, bun, deno)
         run: |
           has_script() { node -e "process.exit((require('./package.json').scripts||{})['$1']?0:1)"; }

@@ -14,7 +14,7 @@ profile, see [Slack compatibility](/slackmark/docs/guides/slack-compatibility).
 
 ## CapabilityFlags
 
-```ts
+```ts snippet=fragment note="restates a public declaration"
 interface CapabilityFlags {
   readonly markdownBlock: boolean;
   readonly tableBlock: boolean;
@@ -54,7 +54,7 @@ and keyed to Slack changelog dates:
 `CapabilityPresetName` is the union of the names above, also available as a
 runtime constant object:
 
-```ts
+```ts snippet=fragment note="expression statements, not a program"
 import { CAPABILITY_PRESETS, CapabilityPresetName } from "slackmark";
 
 CAPABILITY_PRESETS[CapabilityPresetName.Conservative]; // all flags false
@@ -62,7 +62,7 @@ CAPABILITY_PRESETS[CapabilityPresetName.Conservative]; // all flags false
 
 ## resolveCapabilities()
 
-```ts
+```ts snippet=fragment note="public signature"
 function resolveCapabilities(
   input: CapabilityPresetName | CapabilityFlags | CapabilityFlagsPartial | undefined,
   overrides?: CapabilityFlagsPartial,
@@ -81,7 +81,7 @@ needs the effective flags:
 
 The result is a frozen object.
 
-```ts
+```ts snippet=fragment note="expression statements, not a program"
 import { resolveCapabilities } from "slackmark";
 
 const flags = resolveCapabilities("2025-08", { markdownBlock: false });

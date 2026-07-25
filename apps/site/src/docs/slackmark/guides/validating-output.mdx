@@ -34,8 +34,7 @@ Fallback, truncation, omission, or substitution appends a structured record
 full shape). Configuration and operation errors still reject. A useful production
 pattern is to log degradations with message metadata:
 
-```ts
-// snippet: fragment — assumes logger, channel, modelOutput, and postMessage
+```ts snippet=fragment note="assumes logger, channel, modelOutput, and postMessage"
 import { convert } from "slackmark";
 
 const { blocks, text, degradations, receipts } = await convert(modelOutput);
@@ -72,8 +71,7 @@ slackmark emits (block count, per-block text lengths, table dimensions, chart
 limits, link URL schemes, cumulative character budgets) without any network
 call. It throws with a list of path-annotated issues when a limit is violated:
 
-```ts
-// snippet: fragment — assumes channel, markdown, and postMessage
+```ts snippet=fragment note="assumes channel, markdown, and postMessage"
 import { convert, validateBlocks } from "slackmark";
 
 const { blocks, text, receipts } = await convert(markdown);
@@ -120,8 +118,7 @@ conversion is total for content only within its valid configuration boundary.
 
 Use the exported guards rather than `instanceof`:
 
-```ts
-// snippet: compile
+```ts snippet=compile
 import { isConfigurationError, isOperationError, OperationErrorCode } from "slackmark";
 import { isSlackUploadError } from "slackmark/slack";
 
