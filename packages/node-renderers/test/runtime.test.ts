@@ -1,5 +1,5 @@
 import type { BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { OperationShutdownError, type OperationContext } from "slackmark";
 
@@ -224,6 +224,33 @@ describe("PuppeteerRenderRuntime", () => {
       stage: "browser_cleanup",
     });
     expect(browser.forceCloseCalls).toBe(1);
+  });
+
+  it("resolves when graceful close lands while forced teardown is still running", async () => {
+    vi.useFakeTimers();
+    try {
+      const browser = new ControlledCloseBrowser();
+      const runtime = new PuppeteerRenderRuntime({
+        launcher: new StaticBrowserLauncher(browser),
+      });
+      await expect(runtime.run(async () => "unused", CONTEXT)).rejects.toMatchObject({
+        code: NodeRenderErrorCode.ContextFailed,
+      });
+
+      const closing = runtime.close(CONTEXT);
+      const closed = captureSettled(closing);
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(browser.forceCloseCalls).toBe(1);
+
+      browser.finishClose();
+      browser.finishForceClose();
+      await vi.advanceTimersByTimeAsync(0);
+
+      await expect(closing).resolves.toBeUndefined();
+      expect(await closed).toBe("resolved");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a shared launch alive when one waiting job aborts", async () => {
@@ -515,6 +542,48 @@ class ForceFailingBrowser implements BrowserHandle {
   on(_event: "disconnected", _handler: () => void): void {}
 }
 
+/** Close and forceClose both stay pending until the test releases them. */
+class ControlledCloseBrowser implements BrowserHandle {
+  readonly connected: boolean;
+  forceCloseCalls: number;
+  private releaseClose: (() => void) | undefined;
+  private releaseForceClose: (() => void) | undefined;
+
+  constructor() {
+    this.connected = true;
+    this.forceCloseCalls = 0;
+    this.releaseClose = undefined;
+    this.releaseForceClose = undefined;
+  }
+
+  createBrowserContext(_options?: BrowserContextOptions): Promise<BrowserContext> {
+    return Promise.reject(new Error("context creation failed"));
+  }
+
+  close(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.releaseClose = resolve;
+    });
+  }
+
+  forceClose(): Promise<void> {
+    this.forceCloseCalls += 1;
+    return new Promise<void>((resolve) => {
+      this.releaseForceClose = resolve;
+    });
+  }
+
+  finishClose(): void {
+    this.releaseClose?.();
+  }
+
+  finishForceClose(): void {
+    this.releaseForceClose?.();
+  }
+
+  on(_event: "disconnected", _handler: () => void): void {}
+}
+
 class ContextFailingBrowser implements BrowserHandle {
   readonly connected: boolean;
   forceCloseCalls: number;
@@ -544,6 +613,13 @@ class ContextFailingBrowser implements BrowserHandle {
 
 function deadlineControl(milliseconds: number): OperationContext {
   return { signal: undefined, deadlineMs: Date.now() + milliseconds };
+}
+
+function captureSettled(promise: Promise<unknown>): Promise<"resolved" | "rejected"> {
+  return promise.then(
+    () => "resolved" as const,
+    () => "rejected" as const,
+  );
 }
 
 async function captureError(promise: Promise<unknown>): Promise<unknown> {

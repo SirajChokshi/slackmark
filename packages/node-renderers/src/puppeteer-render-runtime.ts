@@ -643,12 +643,20 @@ function cleanupWithDeadline(
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let settled = false;
+    // Graceful cleanup can land while the forced teardown it triggered is still
+    // running. The resource is released either way, so a late success resolves
+    // rather than reporting a healthy render as a cleanup failure.
+    let closedGracefully = false;
     const timeout = setTimeout(() => {
       if (settled) {
         return;
       }
       settled = true;
       void forceCleanup().then(() => {
+        if (closedGracefully) {
+          resolve();
+          return undefined;
+        }
         reject(
           new NodeRenderError(NodeRenderErrorCode.CleanupFailed, "Cleanup deadline exceeded", {
             stage: "context_cleanup",
@@ -660,6 +668,7 @@ function cleanupWithDeadline(
     }, INTERNAL_CLEANUP_TIMEOUT_MS);
     void cleanup.then(
       () => {
+        closedGracefully = true;
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
