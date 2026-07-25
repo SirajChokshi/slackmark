@@ -139,12 +139,19 @@ for (const target of targets) {
         throw new Error(`${where}: snippet=excerpt requires source="<path>" and region="<name>"`);
       }
       if (!sourceCache.has(from)) {
-        sourceCache.set(from, await readFile(path.join(ROOT, from), "utf8"));
+        const text = await readFile(path.join(ROOT, from), "utf8").catch(() => undefined);
+        if (text === undefined) {
+          throw new Error(`${where}: source="${from}" does not exist`);
+        }
+        sourceCache.set(from, text);
       }
       const expected = readRegion(sourceCache.get(from), region, where);
       if (body.trim() !== expected) {
         if (fix) {
-          replacements.push({ start: match.index + match[0].length, body, expected });
+          // Splice by offset, never by text search: two fences in one page can
+          // share a body, and replacing the wrong one would silently corrupt it.
+          const bodyStart = match.index + match[0].indexOf("\n") + 1;
+          replacements.push({ bodyStart, bodyEnd: bodyStart + body.length, expected });
           rewritten += 1;
         } else {
           throw new Error(
@@ -163,8 +170,8 @@ for (const target of targets) {
   }
 
   if (fix && replacements.length > 0) {
-    for (const replacement of replacements.reverse()) {
-      source = source.replace(`${replacement.body}\`\`\``, `${replacement.expected}\n\`\`\``);
+    for (const { bodyStart, bodyEnd, expected } of replacements.reverse()) {
+      source = `${source.slice(0, bodyStart)}${expected}\n${source.slice(bodyEnd)}`;
     }
     await writeFile(absolute, source, "utf8");
   }
