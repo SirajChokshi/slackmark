@@ -144,7 +144,7 @@ syntax literal, wrap it in a code span (`` `<@U123>` ``).
 
 ## Optional remark plugins
 
-`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Display math is parsed when enabled, then offered to configured renderers before preformatted fallback. Inline math remains code-styled text.
+`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Display math is parsed when enabled, then offered to configured renderers before preformatted fallback. Single-dollar inline math is a separate opt-in (`enableInlineMath`): agent prose is far likelier to contain `$200/mo` than `$x$`, and reading the span between two dollar signs as math deletes both signs. When it is opted into, inline math stays code-styled text.
 
 ## License
 

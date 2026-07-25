@@ -21,6 +21,7 @@ full shape). Configuration and operation errors still reject. A useful productio
 pattern is to log degradations with message metadata:
 
 ```ts
+// snippet: fragment — assumes logger, channel, modelOutput, and postMessage
 import { convert } from "slackmark";
 
 const { blocks, text, degradations, receipts } = await convert(modelOutput);
@@ -52,6 +53,7 @@ limits, link URL schemes, cumulative character budgets — without any network
 call. It throws with a list of path-annotated issues when a limit is violated:
 
 ```ts
+// snippet: fragment — assumes channel, markdown, and postMessage
 import { convert, validateBlocks } from "slackmark";
 
 const { blocks, text, receipts } = await convert(markdown);
@@ -94,3 +96,30 @@ code can require proof of validation in its signature.
 
 Configuration errors are deliberate fail-fast programmer errors. Default universal
 conversion is total for content only within its valid configuration boundary.
+
+## Recognising an error you caught
+
+Use the exported guards rather than `instanceof`:
+
+```ts
+// snippet: compile
+import { isConfigurationError, isOperationError, OperationErrorCode } from "slackmark";
+import { isSlackUploadError } from "slackmark/slack";
+
+export function describeFailure(error: unknown): string {
+  if (isConfigurationError(error)) return `fix the configuration: ${error.message}`;
+  if (isOperationError(error)) {
+    return error.code === OperationErrorCode.DeadlineExceeded ? "timed out" : "cancelled";
+  }
+  if (isSlackUploadError(error)) return `slack upload failed at ${error.stage}`;
+  return "unexpected failure";
+}
+```
+
+`slackmark`, `slackmark/renderers`, and `slackmark/slack` are bundled independently, so
+each carries its own copy of the error classes. An error raised inside one entry fails
+`instanceof` against a class imported from another — catching an abort from
+`FetchSlackUploader` and testing it against `OperationError` from `slackmark` is a false
+negative. The guards read a shared registry symbol and are correct from any entry.
+`instanceof` still works when the error and the class come from the same entry, and
+narrowing on `code` is preferred over testing a specific subclass.

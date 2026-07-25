@@ -143,6 +143,11 @@ before every image renderer. Duplicate IDs are rejected. Use universal
 upload effects independently, including failed attempts hidden by later renderer
 recovery. Receipts can contain sensitive Slack file IDs.
 
+Recognise a caught error with `isOperationError` / `isConfigurationError` from `slackmark`
+and `isSlackUploadError` from `slackmark/slack`. Each published entry is bundled
+separately and carries its own copy of the error classes, so `instanceof` across entries
+is a false negative.
+
 Caller abort, deadline, and shutdown are distinct typed errors. Only
 `NodeShutdownTimeoutError` includes a status snapshot; ordinary cleanup
 `NodeRenderError` does not. A timeout rejects promptly but

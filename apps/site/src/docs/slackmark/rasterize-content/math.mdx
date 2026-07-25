@@ -18,8 +18,10 @@ $$
 `KatexRenderer` loads KaTeX JavaScript, CSS, and fonts from installed package bytes,
 renders inside the isolated browser context, checks dimensions, and returns a PNG.
 
-Inline `$x^2$` stays code-styled text. Rasterizing inline formulas would break sentence
-flow, so only display math becomes an image.
+Single-dollar inline math is off by default, so `Compare $200/mo versus $350/mo` keeps
+both dollar signs. Set `enableInlineMath: true` to read `$x^2$` as math; it stays
+code-styled text either way, because rasterizing inline formulas would break sentence
+flow. Only display math becomes an image.
 
 KaTeX runs with `trust: false`, bounded macro expansion, bounded source, and bounded
 element size. Invalid formulas and render limits keep readable TeX in the Slack result

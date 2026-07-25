@@ -56,7 +56,7 @@ HTML degradation reporting is incomplete; see
 | `@handle`, `#channel`                                    | Mentions via `mentionResolvers`; else literal text                                                       |
 | Inline HTML `<b>`, `<i>`, `<s>`, `<code>`, `<a>`, `<br>` | Corresponding styles, links, and line breaks                                                             |
 | Other inline HTML                                        | Stripped to text with a degradation                                                                      |
-| Inline math `$x$` (`enableMath`)                         | Code-styled text with a degradation                                                                      |
+| Inline math `$x$` (`enableInlineMath`)                   | Code-styled text with a degradation; literal text unless opted in                                        |
 | Hard break                                               | Newline within the section                                                                               |
 
 ## Limits enforced during conversion

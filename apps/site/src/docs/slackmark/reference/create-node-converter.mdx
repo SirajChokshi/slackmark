@@ -19,6 +19,7 @@ The lazy factory owns local Mermaid and KaTeX plus one shared Chromium runtime.
 | ----------------------------- | ------- | ----------------------------------------- |
 | Core conversion fields        | core    | Capabilities, strategy, mentions          |
 | `enableMath`                  | `true`  | On unless set `false` (core defaults off) |
+| `enableInlineMath`            | `false` | `$x$` is literal text unless opted in     |
 | `rendering.concurrency`       | `2`     | Active browser jobs                       |
 | `rendering.maxQueueSize`      | `32`    | Queued browser jobs                       |
 | `rendering.launchOptions`     | —       | Executable, sandbox, process options      |
@@ -126,6 +127,12 @@ Counter invariants:
 - `NodeShutdownTimeoutError`: underlying work did not settle before close timeout.
 - `NodeRenderError`: browser/asset/render/cleanup failure; browser disconnect is
   retryable on a fresh browser.
+
+Test these with `isConfigurationError` / `isOperationError` from `slackmark` rather than
+`instanceof`, and narrow operation errors on `code`. The published entries are bundled
+separately, so an error raised inside one entry does not satisfy `instanceof` against a
+class imported from another — see
+[Validating output](/slackmark/docs/guides/validating-output#recognising-an-error-you-caught).
 
 `NodeRenderStage` is closed to `admission`, `asset_load`, `browser`,
 `browser_launch`, `browser_cleanup`, `browser_close`, `context_create`,

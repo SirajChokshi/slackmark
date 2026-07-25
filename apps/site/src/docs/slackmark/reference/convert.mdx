@@ -47,7 +47,8 @@ call. `signal` and `timeoutMs` are per-call only.
 | `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                   |
 | `signal`              | `AbortSignal`                             | —                   | Optional caller cancellation                                                                                   |
 | `timeoutMs`           | `number`                                  | —                   | Relative operation timeout; converted internally to one absolute collaborator context                          |
-| `enableMath`          | `boolean`                                 | `false`             | Parse `$…$` / `$$…$$`; display math is offered to renderers, inline math stays code-styled                     |
+| `enableMath`          | `boolean`                                 | `false`             | Parse `$$…$$` display math and offer it to renderers                                                           |
+| `enableInlineMath`    | `boolean`                                 | `false`             | Also read `$x$` inside a paragraph as math; off so prose keeps its dollar amounts                              |
 | `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
 | `mentionResolvers`    | `{ resolveUser?, resolveChannel? }`       | —                   | Resolve bare `@handle` / `#channel` to Slack IDs ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |
 
