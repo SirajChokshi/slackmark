@@ -67,8 +67,24 @@ export function DocsLayout({ packageId, activeSlug, children }: DocsLayoutProps)
           <summary className="cursor-pointer list-none select-none text-sm font-semibold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-1.5">
               On this package
-              <span className="text-muted group-open:hidden">▾</span>
-              <span className="hidden text-muted group-open:inline">▴</span>
+              {/* ArrowDown01Icon path, inlined because @hugeicons/react does not
+                  resolve in the RSC server environment this layout renders in. */}
+              <svg
+                aria-hidden="true"
+                className="shrink-0 text-muted transition-transform duration-150 group-open:-rotate-180"
+                fill="none"
+                height={14}
+                viewBox="0 0 24 24"
+                width={14}
+              >
+                <path
+                  d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                />
+              </svg>
             </span>
           </summary>
           <div className="mt-3 border-t border-soft pt-3">
