@@ -5,6 +5,8 @@ description: Light and dark themes, stylesheet loading, and styling the renderer
 ---
 
 import { BlockKitExample } from "../../../components/block-kit-example.js";
+import { ExampleGrid } from "../../../components/example-grid.js";
+import { THEME_DEMO } from "../../../components/theme-demo-payload.js";
 
 # Theming
 
@@ -19,39 +21,18 @@ export function Preview({ data }: { data: BlockKitInput }) {
 }
 ```
 
-`theme` is `"light"` (default) or `"dark"`. The theme controls every color in
-the render — text, surfaces, borders, buttons, chart palettes — and sets
+`theme` is `"light"` (default) or `"dark"`. It controls every color in the
+render: text, surfaces, borders, buttons, chart palettes. It also sets
 `color-scheme` so native form controls (selects, date pickers, scrollbars)
 follow along.
 
-<BlockKitExample
-  theme="dark"
-  data={{
-    blocks: [
-      {
-        type: "header",
-        text: { type: "plain_text", text: "Nightly build" },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: "All *214 tests* passed on `main`. :white_check_mark:",
-        },
-      },
-      {
-        type: "actions",
-        elements: [
-          {
-            type: "button",
-            action_id: "view_logs",
-            text: { type: "plain_text", text: "View logs" },
-          },
-        ],
-      },
-    ],
-  }}
-/>
+The same payload, light then dark. Watch the chart palette and the button fills, not just
+the background:
+
+<ExampleGrid>
+  <BlockKitExample label='theme="light" (default)' data={THEME_DEMO} />
+  <BlockKitExample label='theme="dark"' theme="dark" data={THEME_DEMO} />
+</ExampleGrid>
 
 The root paints its own background in the active theme's message-surface
 color, so a dark render sits correctly on any host page.
@@ -64,14 +45,14 @@ All theme variables live in the one precompiled stylesheet:
 import "react-blockkit/styles.css";
 ```
 
-Import it once, after any global reset (Tailwind preflight, normalize) — the
-renderer's rules must come later in the cascade or resets like button and list
+Import it once, after any global reset (Tailwind preflight, normalize). The
+renderer's rules must come later in the cascade, or resets like button and list
 normalization will override them.
 
 ## Styling the root
 
-`<BlockKit />` accepts a `className` that is appended to the root element —
-use it for sizing and placement (width, margin) rather than restyling block
+`<BlockKit />` accepts a `className` that is appended to the root element. Use
+it for sizing and placement (width, margin) rather than restyling block
 internals:
 
 ```tsx

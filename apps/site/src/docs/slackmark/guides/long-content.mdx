@@ -4,6 +4,9 @@ order: 15
 description: Slack allows 50 blocks per message; convert long answers into multiple messages or let them degrade predictably.
 ---
 
+import { ConvertExample } from "../../../components/convert-example.js";
+import { STRATEGY_COMPARISON_SOURCE } from "../../../components/example-sources.js";
+
 # Long content and splitting
 
 A Slack message holds at most 50 blocks, and several block types carry
@@ -15,8 +18,8 @@ messages.
 ## Default: degrade
 
 `convert()` always produces a single message. When the 50-block cap is hit,
-later constructs are omitted whole — you never get half a paragraph or half a
-code block — each with a degradation:
+later constructs are omitted whole, each with a degradation. You never get half
+a paragraph or half a code block:
 
 ```ts
 import { convert } from "slackmark";
@@ -29,8 +32,8 @@ const { blocks, text, degradations } = await convert(veryLongMarkdown);
 ```
 
 Oversized single constructs are cut _within_ the block instead, earlier in
-conversion — a 300-data-row table emits a `data_table` with the first 200 rows,
-`markdown`-strategy output is chunked at the 12,000-character boundary — each
+conversion. A 300-data-row table emits a `data_table` with the first 200 rows,
+and `markdown`-strategy output is chunked at the 12,000-character boundary, each
 with its own degradation. Footnotes keep reserved slots at the end of the
 message (the assembler may clip body blocks to make room, with a `message`
 degradation on `path: "assemble"`).
@@ -120,8 +123,9 @@ for (const [index, message] of prepared.messages.entries()) {
 }
 ```
 
-Retry only the failed prepared payload. An ambiguous timeout can duplicate that message;
-reconcile before retrying when duplicates are unacceptable.
+Retry only the failed prepared payload. A timeout or a lost response is ambiguous: that
+message may already be in the channel, so reconcile against your own correlation data
+before retrying when duplicates are unacceptable.
 
 Each message carries its own `blocks` and notification `text`;
 `degradations` covers the whole conversion. When output actually splits, a
@@ -130,13 +134,13 @@ degradation records it (`from: "single"`, `to: "3 messages"`).
 **Posting several messages is not atomic.** If message _k_ fails, messages
 1…_k−1_ are already visible in the channel. Stop on the first failure (as
 above), keep the returned `ts` values and the index you reached, and retry only
-the remaining messages into the same `thread_ts` — re-running the whole loop
+the remaining messages into the same `thread_ts`. Re-running the whole loop
 would duplicate the earlier chunks. For transient errors (`ratelimited`, HTTP
 429), honor Slack's `Retry-After` header before resuming.
 
 Without `overflow: "split"`, `convertToMessages()` behaves like `convert()`
-and returns a single degraded message — useful when you want the multi-message
-result shape everywhere but splitting only where you opt in.
+and returns a single degraded message. That is useful when you want the
+multi-message result shape everywhere but splitting only where you opt in.
 
 A single block that exceeds an entire empty message's budget is omitted with a
 degradation rather than emitted as an invalid message.
@@ -160,6 +164,20 @@ const result = await convert(markdown, { strategy: "markdown-block" });
 ```
 
 This trades fidelity for simplicity: no native tables, charts, or degradation
-detail — but it is a useful baseline when comparing outputs or when a surface
+detail. It is still a useful baseline when comparing outputs, or when a surface
 renders `markdown` blocks well enough. It requires the `markdownBlock`
 capability; without it the content degrades to a plain section.
+
+The difference is easiest to see on one document. Default mapping turns this into a header,
+a native chart, and a styled warning quote:
+
+<ConvertExample previewHeight={650} source={STRATEGY_COMPARISON_SOURCE} />
+
+The same markdown with `strategy: "markdown-block"` becomes one block, the chart reduced to
+its mermaid source:
+
+<ConvertExample
+  options={{ strategy: "markdown-block" }}
+  previewHeight={267}
+  source={STRATEGY_COMPARISON_SOURCE}
+/>

@@ -6,6 +6,7 @@ import {
   type BlockKitAction,
   type BlockKitInput,
   type BlockKitResolvers,
+  type BlockKitSurface,
   type BlockKitTheme,
 } from "react-blockkit";
 
@@ -39,25 +40,40 @@ function payloadJson(data: BlockKitInput): string {
 export interface BlockKitExampleProps {
   readonly data: BlockKitInput;
   readonly showActions?: boolean | undefined;
+  readonly surface?: BlockKitSurface | undefined;
   readonly theme?: BlockKitTheme | undefined;
   readonly withResolvers?: boolean | undefined;
+  /** Short label above the render, for figures that pair two variants. */
+  readonly label?: string | undefined;
 }
 
 export function BlockKitExample({
   data,
   showActions = false,
+  surface = "message",
   theme = "light",
   withResolvers = false,
+  label,
 }: BlockKitExampleProps): ReactElement {
   const [lastAction, setLastAction] = useState<BlockKitAction | undefined>(undefined);
 
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
-      <div className={theme === "dark" ? "bg-[#1a1d21] p-4" : "bg-white p-4"}>
+      {label === undefined ? null : (
+        <div className="border-b border-soft bg-panel px-4 py-2 text-xs font-semibold text-muted">
+          {label}
+        </div>
+      )}
+      <div
+        className={
+          theme === "dark" ? "overflow-x-auto bg-[#1a1d21] p-4" : "overflow-x-auto bg-white p-4"
+        }
+      >
         <BlockKit
           data={data}
           onAction={showActions ? setLastAction : undefined}
           resolvers={withResolvers ? DEMO_RESOLVERS : undefined}
+          surface={surface}
           theme={theme}
         />
       </div>
@@ -67,7 +83,7 @@ export function BlockKitExample({
           className="border-t border-soft bg-panel px-4 py-2 font-mono text-xs text-muted"
         >
           {lastAction === undefined
-            ? "Interact with the message above — the BlockKitAction appears here."
+            ? "Interact with the message above. The BlockKitAction appears here."
             : JSON.stringify(lastAction)}
         </div>
       ) : null}

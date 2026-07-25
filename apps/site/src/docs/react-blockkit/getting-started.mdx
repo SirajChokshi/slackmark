@@ -24,7 +24,7 @@ stylesheet once, near the root of your application:
 import "react-blockkit/styles.css";
 ```
 
-The stylesheet ships compiled — no StyleX plugin or build configuration is
+The stylesheet ships compiled, so no StyleX plugin or build configuration is
 required. If your app loads a global CSS reset (Tailwind preflight, normalize),
 import `react-blockkit/styles.css` after it so the renderer's rules win the
 cascade.
@@ -70,17 +70,17 @@ export function Preview() {
 Server-side rendering and static generation need no browser globals; the few
 browser-only behaviors (chart width measurement, reading checkbox state) are
 guarded and run after hydration. In a React Server Components framework, mount
-`<BlockKit />` from a module marked `"use client"` — the renderer uses React
-context for resolvers and action handling.
+`<BlockKit />` from a module marked `"use client"`, because the renderer uses
+React context for resolvers and action handling.
 
 ## Next
 
 - Try payloads live in the [playground](/react-blockkit).
-- [Rendering messages](/react-blockkit/docs/guides/rendering-messages) — input
+- [Rendering messages](/react-blockkit/docs/guides/rendering-messages): input
   shapes, surfaces, and composing individual blocks.
-- [Handling actions](/react-blockkit/docs/guides/handling-actions) — wire up
+- [Handling actions](/react-blockkit/docs/guides/handling-actions): wiring up
   buttons, selects, and inputs.
-- [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit) — the
-  full props table.
+- [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit): the full
+  props table.
 - Compiling Markdown to Block Kit? [slackmark](/slackmark/docs) produces
   payloads this renderer accepts.

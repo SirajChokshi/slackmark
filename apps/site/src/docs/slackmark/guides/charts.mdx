@@ -9,32 +9,30 @@ import { ConvertExample } from "../../../components/convert-example.js";
 # Charts
 
 Fences tagged `mermaid` whose diagram is `pie` or `xychart-beta` become native
-`data_visualization` blocks — Slack renders the chart itself, no image service
-involved.
+`data_visualization` blocks. Slack renders the chart itself, with no image
+service involved.
 
 <ConvertExample
-  previewHeight={420}
+  previewHeight={575}
   source={
     '### Error budget by service\n\n```mermaid\npie\n  "billing-api" : 62\n  "checkout" : 28\n  "search" : 10\n```'
   }
 />
 
-`xychart-beta` produces bar or line charts:
+`xychart-beta` produces bar or line charts. This one asks for `line`; swapping the keyword
+to `bar` gives you the other:
 
-````md
-```mermaid
-xychart-beta
-  title "p95 latency (ms)"
-  x-axis [Mon, Tue, Wed, Thu, Fri]
-  y-axis "ms"
-  line [212, 198, 240, 205, 190]
-```
-````
+<ConvertExample
+  previewHeight={540}
+  source={
+    '```mermaid\nxychart-beta\n  title "p95 latency (ms)"\n  x-axis ["Mon", "Tue", "Wed", "Thu", "Fri"]\n  y-axis "ms"\n  line [212, 198, 240, 205, 190]\n```'
+  }
+/>
 
 Slack's chart block caps counts at 12 pie segments, 12 series, and 20 data
 points; a chart that exceeds them falls back down the chain below. Overlong
-text does not cause fallback: titles are truncated to 50 characters and labels
-to 20 in the native block, each with a degradation. Mixed bar-and-line charts
+text does not cause fallback. Instead, titles are truncated to 50 characters and labels to
+20 in the native block, each with a degradation. Mixed bar-and-line charts
 render as bar (Slack charts are single-type), and a missing chart title falls
 back to the nearest preceding heading. slackmark also enforces a defensive cap
 of 2 native charts per message (a community-reported Slack limit).
@@ -44,10 +42,18 @@ of 2 native charts per message (a community-reported Slack limit).
 Only `pie` and `xychart-beta` have native Slack equivalents. Every other
 mermaid diagram (flowcharts, sequence diagrams, …) is handled in order:
 
-1. **Configured image renderers** — `options.renderers` is consulted for
-   the fence language. Renderers turn the diagram into an `image` block.
-2. **Preformatted source** — with no renderer (the default), the mermaid source
+1. **Configured image renderers.** `options.renderers` is consulted for the
+   fence language. Renderers turn the diagram into an `image` block.
+2. **Preformatted source.** With no renderer (the default), the mermaid source
    is emitted as a code block.
+
+Step 2 is what the default converter does, and it is worth seeing before you decide
+whether you need a renderer at all. The diagram stays legible; it just is not drawn:
+
+<ConvertExample
+  previewHeight={155}
+  source={"```mermaid\nsequenceDiagram\n  Agent->>Slack: post message\n  Slack-->>Agent: ok\n```"}
+/>
 
 Two hosted-URL renderers ship in the `slackmark/renderers` subpath:
 
@@ -61,7 +67,7 @@ const converter = createConverter({
 ```
 
 `MermaidInkRenderer` and `KrokiRenderer` compose public image URLs containing
-the encoded diagram source — Slack fetches the image, core still performs no
+the encoded diagram source. Slack fetches the image; core still performs no
 network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
 `baseUrl` to point at a self-hosted deployment. Slack must be able to fetch it
 anonymously; self-hosting does not remove source egress in the URL:

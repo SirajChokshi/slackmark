@@ -4,7 +4,15 @@ order: 17
 description: Render Mermaid and display math, upload images, and prepare an app-owned Slack post.
 ---
 
+import { RasterExample } from "../../../components/raster-example.js";
+import { Callout } from "../../../components/callout.js";
+
 # Rasterize content
+
+Slack has no Mermaid and no LaTeX. `slackmark-node` runs both through a local Chromium and
+posts the result as an uploaded image. This is the message the quickstart below produces:
+
+<RasterExample id="overview-quickstart" previewHeight={340} />
 
 ```bash
 pnpm add slackmark slackmark-node
@@ -21,7 +29,7 @@ SLACK_BOT_TOKEN=xoxb-… SLACK_CHANNEL_ID=C… \
   node quickstart.mjs
 ```
 
-Happy path only—no retry or crash recovery:
+Happy path only, with no retry or crash recovery:
 
 ```js
 // quickstart.mjs
@@ -75,8 +83,9 @@ $$`;
 }
 ```
 
-For production, use the hardened envelope below: it distinguishes definite rejection
-from ambiguous timeout/lost response and preserves dual conversion/close errors.
+For production, use the hardened envelope below, which separates a definite rejection from
+an ambiguous timeout or lost response and preserves a conversion error and a close error
+together.
 
 ```ts
 // snippet: compile
@@ -196,17 +205,24 @@ function requiredEnvironment(name: string): string {
 }
 ```
 
-On post failure, the thrown error retains the exact prepared envelope. Reusing it prevents
-image re-upload, but Slack offers no `chat.postMessage` idempotency: an ambiguous timeout
-or lost response may already have posted, so reconcile with application correlation or
-accept duplicate-message risk. A definite Slack rejection can retry by application
-policy. Never reconvert. Durable
-`prepared -> posted` persistence is optional and belongs to the application when crash
-recovery is required; it does not create Slack idempotency. slackmark has no outbox or
-posting workflow.
+On post failure, the thrown error retains the exact prepared envelope.
 
-Do not broadly log receipts or source-bearing image URLs. Receipts may contain private
-file IDs.
+<Callout>
+
+Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
+but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
+message, your app may retry the same prepared payload if its policy allows. A timeout or a
+lost response is ambiguous: the message may already be in the channel, so reconcile against
+your own correlation data or accept the risk of a duplicate.
+
+</Callout>
+
+Persist `prepared -> posted` only when your app needs crash recovery. That persistence
+still does not make Slack posting idempotent. slackmark has no outbox and no posting
+workflow.
+
+Keep receipts and source-bearing image URLs out of broad logging. Receipts may contain
+private file IDs.
 
 Next: [Custom renderers](/slackmark/docs/rasterize-content/custom-renderers),
 [Upload to Slack](/slackmark/docs/rasterize-content/upload-to-slack), and

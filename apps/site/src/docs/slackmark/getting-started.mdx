@@ -5,12 +5,13 @@ description: Convert LLM-generated markdown into Slack Block Kit and post it wit
 ---
 
 import { ConvertExample } from "../../components/convert-example.js";
+import { Callout } from "../../components/callout.js";
 
 # Getting started
 
-Your agent writes markdown; slackmark converts it into Slack Block Kit JSON
-that renders natively — mentions, tables, code blocks, charts. Pass the result
-to `chat.postMessage`; recorded fallbacks and truncations appear in
+Your agent writes markdown. slackmark converts it into Slack Block Kit JSON
+that renders natively: mentions, tables, code blocks, charts. Pass the result
+to `chat.postMessage`. Anything that fell back or was truncated shows up in
 `degradations`.
 
 ## Install
@@ -39,8 +40,8 @@ const { blocks, text, degradations, receipts } = await convert(
 ```
 
 With valid options and default collaborators, Markdown content does not throw; unsupported
-content falls back. Configuration, operation, or injected collaborator failures are
-typed errors. The result has four parts:
+content falls back. Configuration, operation, or injected collaborator failures are typed
+errors. The result has four parts:
 
 | Field          | Type              | What it is                                                         |
 | -------------- | ----------------- | ------------------------------------------------------------------ |
@@ -50,14 +51,21 @@ typed errors. The result has four parts:
 | `receipts`     | `UploadReceipt[]` | External upload effects; empty unless an uploader ran              |
 
 <ConvertExample
-  previewHeight={210}
-  source={"# Deploy finished\n\nAll **32** checks passed. Ship notes in `CHANGELOG.md`."}
+  previewHeight={158}
+  source={
+    "# Deploy finished\n\nAll **32** checks passed. Ship notes in `CHANGELOG.md`.\n\n##### Rollback window"
+  }
 />
+
+A _collaborator_, here and elsewhere in these docs, is a piece you can supply in place of
+slackmark's own: the markdown parser, extra node adapters, the plain-text renderer. You do
+not need one to get started.
 
 ## Check degradations
 
-Inspect `degradations` before posting: it tells you whether a fallback was
-recorded (a level-5 heading, an oversized table). Log the records at minimum;
+Inspect `degradations` before posting: it tells you whether a fallback was recorded. The
+example above has one, listed under the render. Slack headers stop at level 4, so the
+`#####` line became bold rich text instead. Log the records at minimum;
 see [Validating output](/slackmark/docs/guides/validating-output) for the
 record shape, offline validation, and known reporting gaps.
 
@@ -95,7 +103,7 @@ class PostError extends Error {
   }
 }
 
-// botToken: xoxb-… with chat:write — pass it in from wherever your runtime
+// botToken: xoxb-… with chat:write. Pass it in from wherever your runtime
 // provides secrets (process.env on Node/Bun, an env binding on Workers).
 // channel: a channel the bot has joined, e.g. "C0123456789".
 export async function postMarkdown(markdown: string, botToken: string, channel: string) {
@@ -143,25 +151,34 @@ export async function postMarkdown(markdown: string, botToken: string, channel: 
 }
 ```
 
-Always send `text` alongside `blocks` — Slack uses it for push notifications.
-On failure, retain the exact `prepared` envelope. Definite Slack rejection may retry by
-app policy. Timeout/lost-response failure is ambiguous and can duplicate the message;
-reconcile or accept that risk. Reusing the envelope prevents re-upload, not duplicate
-`chat.postMessage`.
-The posting flow itself is portable across Workers, Bun, Deno, and Node; how
-you inject the token is the only runtime-specific part.
+Always send `text` alongside `blocks`; Slack uses it for push notifications.
+
+If the post fails, hold on to the exact `prepared` envelope.
+
+<Callout>
+
+Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
+but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
+message, your app may retry the same prepared payload if its policy allows. A timeout or a
+lost response is ambiguous: the message may already be in the channel, so reconcile against
+your own correlation data or accept the risk of a duplicate.
+
+</Callout>
+
+The posting flow itself is portable across Workers, Bun, Deno, and Node. How you inject
+the token is the only runtime-specific part.
 
 ## Next
 
-- [Markdown for agents](/slackmark/docs/guides/markdown-for-agents) — what your
+- [Markdown for agents](/slackmark/docs/guides/markdown-for-agents): what your
   LLM can emit and what each construct becomes.
-- [Mentions and Slack tokens](/slackmark/docs/guides/mentions-and-slack-tokens) —
+- [Mentions and Slack tokens](/slackmark/docs/guides/mentions-and-slack-tokens):
   pinging users, channels, and groups from generated markdown, safely.
-- [Rasterize content](/slackmark/docs/rasterize-content/overview) — Mermaid, math,
+- [Rasterize content](/slackmark/docs/rasterize-content/overview): Mermaid, math,
   custom fenced languages, and Slack uploads.
 - Converting many messages, or with non-default options? See
   [`createConverter`](/slackmark/docs/reference/convert).
 - Try your own markdown in the [playground](/slackmark).
 - To preview Block Kit JSON in your own React UI, the separate
-  [react-blockkit](/react-blockkit/docs) package renders it — optional, never
-  required for conversion.
+  [react-blockkit](/react-blockkit/docs) package renders it. It is optional and
+  never required for conversion.

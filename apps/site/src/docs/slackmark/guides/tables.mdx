@@ -5,6 +5,7 @@ description: GFM tables become native table or data_table blocks by size, with t
 ---
 
 import { ConvertExample } from "../../../components/convert-example.js";
+import { DATA_TABLE_SOURCE } from "../../../components/example-sources.js";
 
 # Tables
 
@@ -24,12 +25,17 @@ emoji, links, and styling work inside table cells; purely numeric cells become
 typed number cells.
 
 <ConvertExample
-  previewHeight={300}
+  previewHeight={170}
   source={
     "| Region | Errors | Owner |\n| --- | ---: | --- |\n| us-east-1 | 412 | <@U0123456789> |\n| eu-west-1 | 17 | <@U0123456780> |"
   }
 />
 
-Ragged rows are normalized the way GFM specifies — short rows are padded, extra
-cells are dropped with a degradation — so malformed model output cannot produce
-a misaligned table.
+Past 50 rows the block changes. Here is the same markdown with 56 data rows, which Slack
+renders as a paginated `data_table` with a caption lifted from the heading above it:
+
+<ConvertExample previewHeight={470} source={DATA_TABLE_SOURCE} />
+
+Ragged rows are normalized the way GFM specifies: short rows are padded and
+extra cells are dropped, each with a degradation. Malformed model output cannot
+produce a misaligned table.

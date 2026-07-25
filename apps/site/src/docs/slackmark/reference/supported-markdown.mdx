@@ -4,6 +4,8 @@ order: 23
 description: Complete matrix of markdown constructs, the Slack blocks they become, and their fallback chains.
 ---
 
+import { ConvertExample } from "../../../components/convert-example.js";
+
 # Supported markdown
 
 slackmark accepts CommonMark, the GFM extensions (tables, task lists,
@@ -41,13 +43,23 @@ hit, it falls down an ordered chain and records a
 HTML degradation reporting is incomplete; see
 [Validating output](/slackmark/docs/guides/validating-output).
 
+Several rows above appear nowhere else in these docs. Here is a sampler of them, all
+default options:
+
+<ConvertExample
+  previewHeight={378}
+  source={
+    "> Plain quote with a [link](https://example.com).\n\n1. First\n   1. Nested\n2. Second\n\n---\n\n<details>\n<summary>Rollback plan</summary>\nRevert the deploy, then page the on-call.\n</details>\n\nSee the runbook[^1].\n\n[^1]: https://example.com/runbook"
+  }
+/>
+
 ## Inline constructs
 
 | Markdown                                                 | Output                                                                                                   |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `**bold**`, `*italic*`, `~~strike~~`                     | Rich text styles (combinable)                                                                            |
 | `` `code` ``                                             | Code-styled text; never scanned for mentions or emoji                                                    |
-| `[label](https://…)`, autolinks                          | `link` element; `http(s)` and `mailto` only — other schemes become text + URL                            |
+| `[label](https://…)`, autolinks                          | `link` element; `http(s)` and `mailto` only, other schemes become text + URL                             |
 | Reference links `[label][ref]`                           | Resolved against definitions; unresolved stay text                                                       |
 | Inline image                                             | Hoisted to an `image` block; link left in place                                                          |
 | `<@U…>`, `<#C…>`, `<!here>`, `<!subteam^…>`, `<!date^…>` | Native mention / broadcast / date elements ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |

@@ -5,11 +5,12 @@ description: Input shapes, surfaces, and composing individual blocks with react-
 ---
 
 import { BlockKitExample } from "../../../components/block-kit-example.js";
+import { SURFACE_DEMO } from "../../../components/surface-demo-payload.js";
 
 # Rendering messages
 
 `<BlockKit />` takes one required prop, `data`, and renders the whole payload.
-This guide covers what `data` accepts, how surfaces work, and how to compose
+What follows is what `data` accepts, how surfaces work, and how to compose
 individual blocks when you don't want the all-in-one component.
 
 ## Accepted input shapes
@@ -83,10 +84,25 @@ export function Preview({ data }: { data: BlockKitInput }) {
 ```
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never
-rejects a payload because of the selected surface — a modal-only block still
-renders in a message preview. When you need strict surface compatibility
-(for example, `alert` is modal-only), pass the same surface to
-[`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation).
+rejects a payload because of the selected surface, so a modal-only block still
+renders in a message preview. This payload carries an `input` block, which Slack only
+accepts in modals, and the message surface renders it anyway:
+
+<BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
+
+The pixels do not change when you switch surfaces. `surface` feeds context and validation,
+never the render, so the check you want is the validator:
+
+```ts
+import { assertBlockKitData } from "react-blockkit";
+
+// Throws BlockKitInvariantError with code "surface_mismatch".
+assertBlockKitData(payload, "message");
+```
+
+Pass the same surface to
+[`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation)
+whenever you need strict surface compatibility.
 
 ## Compose individual blocks
 
@@ -124,6 +140,6 @@ elements take `element`, and unknown shapes degrade to visible fallbacks. The
 full component list is in the
 [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit).
 
-Note that `theme` lives on `<BlockKit />`, not on `BlockKitProvider` —
-standalone blocks default to light styling. See
+`theme` lives on `<BlockKit />`, not on `BlockKitProvider`, so standalone
+blocks default to light styling. See
 [Theming](/react-blockkit/docs/guides/theming).

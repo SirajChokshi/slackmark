@@ -4,19 +4,33 @@ order: 16
 description: Read degradation records and use validateBlocks as an offline check before posting.
 ---
 
+import { ConvertExample } from "../../../components/convert-example.js";
+import { Callout } from "../../../components/callout.js";
+
 # Validating output
 
-Two mechanisms tell you whether a message is what the model wrote and whether
-it is within Slack's documented limits: degradation records on every
-conversion, and `validateBlocks` as an offline assertion over slackmark's
-output.
+Every conversion hands back degradation records saying what the converter had to change.
+`validateBlocks` is a separate, offline assertion that the output sits inside Slack's
+documented limits. Between them you can tell whether what reaches Slack is what the model
+wrote.
 
 ## Degradation records
 
+Here is a document that cannot survive intact: Slack headers stop at four, and its table
+is one column wider than the native block allows. The records sit under the render, naming
+what changed and why, and the Block Kit JSON is one disclosure below them:
+
+<ConvertExample
+  previewHeight={190}
+  source={
+    "##### Level five heading\n\nSlack headers stop at four, and this table is one column past the native limit.\n\n| a | b | c | d | e | f | g | h | i | j | k | l | m | n | o | p | q | r | s | t | u |\n| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 |"
+  }
+/>
+
 With valid configuration and default collaborators, unsupported Markdown does not throw.
 Fallback, truncation, omission, or substitution appends a structured record
-(`{ nodeType, from, to, reason, path }` — see the
-[Degradation reference](/slackmark/docs/reference/conversion-result) for the
+(`{ nodeType, from, to, reason, path }`; the
+[Degradation reference](/slackmark/docs/reference/conversion-result) has the
 full shape). Configuration and operation errors still reject. A useful production
 pattern is to log degradations with message metadata:
 
@@ -34,12 +48,18 @@ const prepared = { channel, blocks, text, receipts };
 await postMessage(prepared); // retain prepared on failure
 ```
 
-Never reconvert after post failure. A definite Slack rejection may retry the exact
-payload by application policy; an ambiguous timeout or lost response may already have
-posted and requires reconciliation or accepted duplicate risk.
+<Callout>
 
-Degradations are ordinary and expected — a level-5 heading or a 25-column
-table has no lossless Slack form. A non-empty array tells you precisely what
+Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
+but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
+message, your app may retry the same prepared payload if its policy allows. A timeout or a
+lost response is ambiguous: the message may already be in the channel, so reconcile against
+your own correlation data or accept the risk of a duplicate.
+
+</Callout>
+
+Degradations are ordinary and expected. A level-5 heading or a 25-column table
+has no lossless Slack form. A non-empty array tells you precisely what
 changed and why; an empty array means no fallback was recorded. One known gap:
 raw block HTML handling (tag stripping, `<details>` flattening to plain text)
 does not record every dropped detail today, so treat HTML-heavy input with
@@ -48,8 +68,8 @@ extra care.
 ## validateBlocks: an offline check
 
 `validateBlocks` asserts the documented Block Kit limits for the block types
-slackmark emits — block count, per-block text lengths, table dimensions, chart
-limits, link URL schemes, cumulative character budgets — without any network
+slackmark emits (block count, per-block text lengths, table dimensions, chart
+limits, link URL schemes, cumulative character budgets) without any network
 call. It throws with a list of path-annotated issues when a limit is violated:
 
 ```ts
@@ -64,14 +84,13 @@ const prepared = { channel, blocks: validated, text, receipts };
 await postMessage(prepared); // retain prepared on failure
 ```
 
-Scope it correctly: the input type is slackmark's `Block` union, and only
-those block shapes are checked. It is not a general Block Kit validator —
-block types slackmark never emits (`actions`, `input`, …) are outside the
-union and are not validated — and passing it does not guarantee Slack accepts
-the payload on every surface (that is what
-[capability profiles](/slackmark/docs/guides/slack-compatibility) are for).
+Scope it correctly. The input type is slackmark's `Block` union and only those block
+shapes are checked, which means it is not a general Block Kit validator. Block types
+slackmark never emits (`actions`, `input`, …) are outside the union and go unvalidated.
+Passing it does not guarantee Slack accepts the payload on every surface either, which is
+what [capability profiles](/slackmark/docs/guides/slack-compatibility) are for.
 
-Output from the built-in conversion pipeline always passes — the conversion
+Output from the built-in conversion pipeline always passes. The conversion
 budgets exist precisely so it does, and the fuzz suite enforces it. The
 validator earns its keep at the extension seams:
 
@@ -120,8 +139,8 @@ export function describeFailure(error: unknown): string {
 
 `slackmark`, `slackmark/renderers`, and `slackmark/slack` are bundled independently, so
 each carries its own copy of the error classes. An error raised inside one entry fails
-`instanceof` against a class imported from another — catching an abort from
-`FetchSlackUploader` and testing it against `OperationError` from `slackmark` is a false
-negative. The guards read a shared registry symbol and are correct from any entry.
+`instanceof` against a class imported from another. Catch an abort from
+`FetchSlackUploader`, test it against `OperationError` from `slackmark`, and you get a
+false negative. The guards read a shared registry symbol and are correct from any entry.
 `instanceof` still works when the error and the class come from the same entry, and
 narrowing on `code` is preferred over testing a specific subclass.

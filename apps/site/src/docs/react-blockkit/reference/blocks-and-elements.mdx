@@ -4,11 +4,13 @@ order: 22
 description: The block, element, and text-formatting inventory react-blockkit renders.
 ---
 
+import { BlockKitExample } from "../../../components/block-kit-example.js";
+
 # Blocks and elements
 
 The renderer covers Slack's classic block inventory plus the newer
 message-surface blocks, audited against `@slack/types` and Slack's
-documentation. Anything outside this inventory still renders — as a visible,
+documentation. Anything outside this inventory still renders as a visible,
 labeled fallback (see
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)).
 
@@ -17,7 +19,7 @@ labeled fallback (see
 | Block type           | Notes                                                                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                                   |
-| `rich_text`          | Full container and inline inventory — see below                                                                                     |
+| `rich_text`          | Full container and inline inventory; see below                                                                                      |
 | `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                                 |
 | `context`            | Text and image elements                                                                                                             |
 | `divider`            | —                                                                                                                                   |
@@ -37,6 +39,154 @@ labeled fallback (see
 | `plan`               | Title and task cards                                                                                                                |
 | `task_card`          | —                                                                                                                                   |
 | `video`              | —                                                                                                                                   |
+
+### The newer message blocks
+
+Slack's recent additions are the ones most likely to decide whether this renderer covers
+what you need, and they are hard to picture from a table row. `card` and `carousel`:
+
+<BlockKitExample
+  data={{
+    blocks: [
+      {
+        type: "card",
+        slack_icon: { type: "icon", name: "rocket" },
+        title: { type: "plain_text", text: "Release 2.41.0" },
+        subtitle: { type: "plain_text", text: "Shipped to production" },
+        body: { type: "mrkdwn", text: "32 checks passed. Rollout took *4m 12s*." },
+        subtext: { type: "plain_text", text: "Triggered from main" },
+        actions: [
+          { type: "button", action_id: "open_run", text: { type: "plain_text", text: "Open run" } },
+        ],
+      },
+      {
+        type: "carousel",
+        elements: [
+          {
+            type: "card",
+            title: { type: "plain_text", text: "us-east-1" },
+            body: { type: "plain_text", text: "412 errors, p95 188 ms" },
+          },
+          {
+            type: "card",
+            title: { type: "plain_text", text: "eu-west-1" },
+            body: { type: "plain_text", text: "17 errors, p95 176 ms" },
+          },
+        ],
+      },
+    ],
+  }}
+/>
+
+A collapsible `container`, a paginated `data_table`, and a `bar` chart:
+
+<BlockKitExample
+  data={{
+    blocks: [
+      {
+        type: "container",
+        title: { type: "plain_text", text: "Deployment" },
+        subtitle: { type: "plain_text", text: "Production" },
+        is_collapsible: true,
+        has_header_divider: true,
+        child_blocks: [
+          { type: "section", text: { type: "mrkdwn", text: "*Version:* 2.41.0" } },
+          { type: "divider" },
+          {
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                action_id: "view_logs",
+                text: { type: "plain_text", text: "View logs" },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "data_table",
+        caption: "Error budget by region",
+        page_size: 5,
+        row_header_column_index: 0,
+        rows: [
+          [
+            { type: "raw_text", text: "Region" },
+            { type: "raw_text", text: "Errors" },
+          ],
+          [
+            { type: "raw_text", text: "us-east-1" },
+            { type: "raw_number", value: 412, text: "412" },
+          ],
+          [
+            { type: "raw_text", text: "eu-west-1" },
+            { type: "raw_number", value: 17, text: "17" },
+          ],
+          [
+            { type: "raw_text", text: "ap-south-1" },
+            { type: "raw_number", value: 233, text: "233" },
+          ],
+          [
+            { type: "raw_text", text: "eu-central-1" },
+            { type: "raw_number", value: 88, text: "88" },
+          ],
+          [
+            { type: "raw_text", text: "us-west-2" },
+            { type: "raw_number", value: 51, text: "51" },
+          ],
+          [
+            { type: "raw_text", text: "sa-east-1" },
+            { type: "raw_number", value: 9, text: "9" },
+          ],
+        ],
+      },
+      {
+        type: "data_visualization",
+        title: "Weekly output",
+        chart: {
+          type: "bar",
+          axis_config: { categories: ["Mon", "Tue", "Wed"], y_label: "Tasks" },
+          series: [
+            {
+              name: "Completed",
+              data: [
+                { label: "Mon", value: 8 },
+                { label: "Tue", value: 12 },
+                { label: "Wed", value: 10 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  }}
+/>
+
+`alert` is a modal block, so it renders here on the modal surface:
+
+<BlockKitExample
+  surface="modal"
+  data={{
+    blocks: [
+      { type: "alert", level: "info", text: { type: "plain_text", text: "Canary is live." } },
+      {
+        type: "alert",
+        level: "warning",
+        text: { type: "plain_text", text: "Retries elevated in us-east-1." },
+      },
+      {
+        type: "alert",
+        level: "error",
+        text: { type: "plain_text", text: "Rollout halted at 40%." },
+      },
+      {
+        type: "alert",
+        level: "success",
+        text: { type: "plain_text", text: "All regions healthy." },
+      },
+    ],
+  }}
+/>
 
 ## Rich text
 
@@ -66,23 +216,23 @@ types render a visible fallback.
 | Images          | `image` (element and accessory)                                                                                                                         |
 
 Apart from `workflow_button`, all of these report through `onAction` when
-they carry an `action_id` — see
+they carry an `action_id`. See
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
 
 ## Mrkdwn formatting
 
 Mrkdwn text (`section` text, `fields`, `context` elements) supports:
 
-| Syntax                                 | Rendering                                                                   |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                                 |
-| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                         |
-| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link              |
-| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                         |
-| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                          |
-| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens             |
-| `:shortcode:`                          | Emoji — built-in glyphs for common names, literal `:name:` for unknown ones |
-| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                       |
+| Syntax                                 | Rendering                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                                |
+| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                        |
+| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link             |
+| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                        |
+| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                         |
+| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens            |
+| `:shortcode:`                          | Emoji: built-in glyphs for common names, literal `:name:` for unknown ones |
+| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                      |
 
 Emoji shortcodes require token boundaries, so times and ratios like
 `12:30:45` stay literal text.

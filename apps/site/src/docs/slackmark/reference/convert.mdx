@@ -17,14 +17,14 @@ function convertToMessages(
 function createConverter(options?: CreateConverterOptions): SlackMarkConverter;
 ```
 
-- `convert` — markdown in, one message out (`blocks`, `text`, `degradations`,
+- `convert`: markdown in, one message out (`blocks`, `text`, `degradations`,
   `receipts`). With valid options/default collaborators, unsupported Markdown falls back;
   configuration and operation failures reject.
-- `convertToMessages` — same input, but with `overflow: "split"` long content
+- `convertToMessages`: same input, but with `overflow: "split"` long content
   becomes multiple messages, split between blocks. Without that option it
   returns a single degraded message. See
   [Long content and splitting](/slackmark/docs/guides/long-content).
-- `createConverter` — builds a reusable, stateless converter with default
+- `createConverter`: builds a reusable, stateless converter with default
   options; call `converter.convert(markdown, perCallOptions?)` or
   `converter.convertToMessages(...)`. Per-call options override the defaults.
   Prefer this when converting many messages.
@@ -68,8 +68,8 @@ results remain guarded extension boundaries. Puppeteer `LaunchOptions` belongs t
 
 ## CreateConverterOptions
 
-`createConverter` accepts everything above plus injection seams, which exist
-only at construction — they cannot be passed per call:
+`createConverter` accepts everything above plus injection seams. These exist
+only at construction and cannot be passed per call:
 
 | Option      | Type                | Effect                                               |
 | ----------- | ------------------- | ---------------------------------------------------- |
@@ -88,7 +88,7 @@ network-facing implementations:
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `slackmark`                | `convert`, `convertToMessages`, `createConverter`, `validateBlocks`, `CAPABILITY_PRESETS`, `resolveCapabilities`, all public types |
 | `slackmark/renderers`      | Hosted URL renderers: Mermaid Ink, Kroki (Mermaid and other diagrams), CodeCogs (math), and QuickChart (Chart.js)                  |
-| `slackmark/slack`          | `FetchSlackUploader` — Slack external-upload flow for bytes-producing renderers                                                    |
+| `slackmark/slack`          | `FetchSlackUploader`, the Slack external-upload flow for bytes-producing renderers                                                 |
 | `slackmark-node`           | High-level Node converter, operation types, and public errors ([guide](/slackmark/docs/rasterize-content/overview))                |
 | `slackmark-node/renderers` | Built-in Mermaid and KaTeX byte renderers                                                                                          |
 | `slackmark-node/puppeteer` | Advanced Puppeteer runtime, launcher, and local asset loaders                                                                      |
@@ -99,7 +99,7 @@ Deep imports (`slackmark/dist/...`) are unsupported.
 
 slackmark is universal JavaScript: no Node built-ins, no `Buffer`, no
 `process`, no I/O in core. It runs on Cloudflare Workers, Bun, Deno, and
-Node `^20.19.0 || >=22.12.0`. Default conversion is deterministic — identical
+Node `^20.19.0 || >=22.12.0`. Default conversion is deterministic: identical
 input and options produce byte-identical output. With injected collaborators
 (custom parsers, adapters, renderers, uploaders, mention resolvers), the
 output is only as deterministic as they are.

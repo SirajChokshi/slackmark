@@ -5,6 +5,8 @@ description: Target older Slack surfaces with dated capability presets; unsuppor
 ---
 
 import { ConvertExample } from "../../../components/convert-example.js";
+import { ExampleGrid } from "../../../components/example-grid.js";
+import { COMPATIBILITY_SOURCE } from "../../../components/example-sources.js";
 
 # Slack compatibility
 
@@ -14,7 +16,7 @@ all of them yet. Capability profiles tell slackmark which block types the
 destination accepts; anything gated off falls back to the closest supported
 form, with a degradation record.
 
-The default is `latest` — every capability on. If a message comes back with an
+The default is `latest`, every capability on. If a message comes back with an
 `invalid_blocks` error on some surface, pick the dated preset matching what
 that surface supports instead of hand-filtering blocks.
 
@@ -22,15 +24,15 @@ that surface supports instead of hand-filtering blocks.
 
 Presets are cumulative and keyed to Slack changelog dates:
 
-| Preset             | Adds                                     |
-| ------------------ | ---------------------------------------- |
-| `conservative`     | Nothing — baseline `rich_text` path only |
-| `2025-02`          | `markdownBlock`                          |
-| `2025-08`          | `tableBlock`                             |
-| `2026-03`          | `preformattedLanguage`, `headerLevel`    |
-| `2026-05`          | `dataTable`                              |
-| `2026-06`          | `dataVisualization`, `containerBlock`    |
-| `latest` (default) | Everything                               |
+| Preset             | Adds                                    |
+| ------------------ | --------------------------------------- |
+| `conservative`     | Nothing; baseline `rich_text` path only |
+| `2025-02`          | `markdownBlock`                         |
+| `2025-08`          | `tableBlock`                            |
+| `2026-03`          | `preformattedLanguage`, `headerLevel`   |
+| `2026-05`          | `dataTable`                             |
+| `2026-06`          | `dataVisualization`, `containerBlock`   |
+| `latest` (default) | Everything                              |
 
 ```ts
 import { convert } from "slackmark";
@@ -44,17 +46,22 @@ surface renders. See the
 [capability presets reference](/slackmark/docs/reference/capability-presets)
 for what each flag gates and its fallback.
 
-<ConvertExample
-  options={{ capabilities: "conservative" }}
-  previewHeight={330}
-  source={
-    '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
-  }
-/>
+Here is one document under both extremes, default `latest` on the left and
+`capabilities: "conservative"` on the right:
 
-Open the Block Kit JSON above: with `conservative`, the header drops its
-`level`, the task list becomes unicode checkboxes in a rich text list, and the
-code fence loses its language tag — each with a degradation explaining why.
+<ExampleGrid>
+  <ConvertExample previewHeight={236} source={COMPATIBILITY_SOURCE} />
+  <ConvertExample
+    options={{ capabilities: "conservative" }}
+    previewHeight={236}
+    source={COMPATIBILITY_SOURCE}
+  />
+</ExampleGrid>
+
+Three things changed. The header dropped its `level`, the task list became unicode
+checkboxes in a rich text list, and the code fence lost its language tag. The first two are
+visible in the render; the third is a field in the payload, and all three are named in the
+degradations under the right-hand figure.
 
 ## Fine-grained flags and overrides
 
@@ -76,5 +83,5 @@ await convert(markdown, {
 });
 ```
 
-Unknown preset names throw a `ConfigurationError` when the conversion runs — a
+Unknown preset names throw a `ConfigurationError` when the conversion runs, so a
 typo will not silently enable every capability.
