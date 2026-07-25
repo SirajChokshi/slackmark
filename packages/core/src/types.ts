@@ -6,6 +6,10 @@ import type {
   CapabilityFlagsPartial,
   CapabilityPresetName,
 } from "./capabilities/capabilities.js";
+import type { UploadReceipt } from "./receipts.js";
+
+export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";
+export type { UploadReceipt } from "./receipts.js";
 
 /**
  * Structured degradation emitted when content falls back or is truncated.
@@ -16,6 +20,18 @@ export interface Degradation {
   readonly to: string;
   readonly reason: string;
   readonly path: string;
+  readonly details?: DegradationDetails | undefined;
+}
+
+/**
+ * Optional machine-readable context for a degradation. The core fields above
+ * remain stable and sufficient for human-readable fallback reporting.
+ */
+export interface DegradationDetails {
+  readonly code?: string | undefined;
+  readonly stage?: string | undefined;
+  readonly retryable?: boolean | undefined;
+  readonly rendererId?: string | undefined;
 }
 
 /**
@@ -25,6 +41,7 @@ export interface ConversionResult {
   readonly blocks: ReadonlyArray<Block>;
   readonly text: string;
   readonly degradations: ReadonlyArray<Degradation>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
 /**
@@ -41,6 +58,7 @@ export interface ConversionMessage {
 export interface ConversionMessagesResult {
   readonly messages: ReadonlyArray<ConversionMessage>;
   readonly degradations: ReadonlyArray<Degradation>;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
 }
 
 export const OverflowMode = {
@@ -58,7 +76,8 @@ export const ConversionStrategy = {
 export type ConversionStrategy = (typeof ConversionStrategy)[keyof typeof ConversionStrategy];
 
 /**
- * Request passed to {@link ImageRenderer}.
+ * Normalized fenced content passed to {@link ImageRenderer}. Display math uses
+ * `lang: "math"`; fenced-code languages are lowercase and trimmed.
  */
 export interface RenderRequest {
   readonly lang: string;
@@ -71,38 +90,102 @@ export type BytesImage = {
   readonly data: Uint8Array;
   readonly mimeType: "image/png" | "image/jpeg" | "image/gif";
   readonly filename: string;
+  readonly altText?: string | undefined;
 };
 
 export type UrlImage = {
   readonly kind: "url";
   readonly imageUrl: string;
+  readonly altText?: string | undefined;
 };
 
 export type RenderedImage = UrlImage | BytesImage;
 
 /**
- * Pluggable image renderer. Conversion consults `config.renderers` only for
- * mermaid fences that do not become native charts; math and non-mermaid
- * diagram fences never call this seam.
+ * Safe machine-readable renderer failure metadata. Implementations must keep
+ * untrusted source and collaborator messages out of these fields.
  */
-export interface ImageRenderer {
+export interface StructuredRendererError {
+  readonly code: string;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly rendererId?: string | undefined;
+}
+
+/**
+ * Pluggable image renderer for Mermaid fences that cannot become native
+ * charts, display math, and generic code fences.
+ *
+ * Renderers are consulted in configuration order. {@link canRender} should be
+ * a cheap, synchronous capability check; conversion calls {@link render} only
+ * after it returns true. Return `null` to decline a request after inspection.
+ * Attempt failures are buffered while conversion tries later renderers. A
+ * later success emits no failure degradation; only an all-failed chain records
+ * the buffered failures before text fallback. URL output must be an absolute
+ * HTTPS URL without credentials and within Slack's image URL limit.
+ */
+export const ImageRendererOutput = {
+  Url: "url",
+  Bytes: "bytes",
+  Both: "both",
+} as const;
+
+export type ImageRendererOutput = (typeof ImageRendererOutput)[keyof typeof ImageRendererOutput];
+
+export type RendererImage<TOutput extends ImageRendererOutput> = TOutput extends "url"
+  ? UrlImage
+  : TOutput extends "bytes"
+    ? BytesImage
+    : RenderedImage;
+
+export interface ImageRenderer<TOutput extends ImageRendererOutput = ImageRendererOutput> {
+  /** Stable machine-readable renderer identity. */
+  readonly id: string;
+  /** Declared output contract, enforced against every non-null result. */
+  readonly output: TOutput;
+  /** Whether this renderer accepts the normalized language and request. */
   canRender(req: RenderRequest): boolean;
-  render(req: RenderRequest): Promise<(RenderedImage & { readonly altText: string }) | null>;
+  /** Produce an image or return `null` to let the next renderer try. */
+  render(req: RenderRequest, context: OperationContext): Promise<RendererImage<TOutput> | null>;
+}
+
+export type UrlImageRenderer = ImageRenderer<"url">;
+export type BytesImageRenderer = ImageRenderer<"bytes">;
+export type BothImageRenderer = ImageRenderer<"both">;
+
+/**
+ * Ergonomic high-level operation bounds.
+ */
+export interface OperationOptions {
+  readonly signal?: AbortSignal | undefined;
+  /** Relative milliseconds from call start. */
+  readonly timeoutMs?: number | undefined;
+}
+
+/**
+ * Absolute context passed only to execution collaborators.
+ */
+export interface OperationContext {
+  readonly signal: AbortSignal | undefined;
+  readonly deadlineMs: number | undefined;
 }
 
 /**
  * Uploads bytes-producing renderer output to Slack files API.
  */
 export interface SlackUploader {
-  upload(img: BytesImage): Promise<{ readonly fileId: string }>;
+  upload(
+    img: BytesImage,
+    context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }>;
 }
 
 /**
  * Optional mention resolvers (off by default).
  */
 export interface MentionResolvers {
-  readonly resolveUser?: (handle: string) => string | undefined;
-  readonly resolveChannel?: (name: string) => string | undefined;
+  readonly resolveUser?: ((handle: string) => string | undefined) | undefined;
+  readonly resolveChannel?: ((name: string) => string | undefined) | undefined;
 }
 
 /**
@@ -121,8 +204,17 @@ export interface ConvertOptions {
   readonly renderers?: ReadonlyArray<ImageRenderer> | undefined;
   readonly uploader?: SlackUploader | undefined;
   readonly enableMath?: boolean | undefined;
+  /**
+   * Treat `$x$` inside a paragraph as inline math. Off by default even when
+   * {@link ConversionOptions.enableMath} is on, because agent prose is far more likely to
+   * contain currency (`$200/mo versus $350/mo`) than inline LaTeX, and reading the span
+   * between two dollar signs as math deletes both signs. `$$…$$` is unaffected.
+   */
+  readonly enableInlineMath?: boolean | undefined;
   readonly enableFrontmatter?: boolean | undefined;
   readonly mentionResolvers?: MentionResolvers | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly timeoutMs?: number | undefined;
 }
 
 /**
@@ -131,6 +223,13 @@ export interface ConvertOptions {
 export interface DegradationCollector {
   add(d: Degradation): void;
   all(): ReadonlyArray<Degradation>;
+}
+
+export interface ReceiptCollector {
+  add(receipt: UploadReceipt): void;
+  all(): ReadonlyArray<UploadReceipt>;
+  settle(): void;
+  settled(): Promise<ReadonlyArray<UploadReceipt>>;
 }
 
 /**
@@ -183,6 +282,7 @@ export interface MarkdownParser {
 
 export interface ParserOptions {
   readonly enableMath: boolean;
+  readonly enableInlineMath: boolean;
   readonly enableFrontmatter: boolean;
 }
 

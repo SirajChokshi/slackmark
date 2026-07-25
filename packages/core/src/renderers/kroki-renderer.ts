@@ -1,7 +1,8 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, RenderRequest, UrlImage } from "../types.js";
+import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
 import { deflateBase64Url } from "./encoding.js";
+import { invalidRendererOptions, snapshotRendererOptions } from "./renderer-options.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
 const DEFAULT_KROKI_BASE_URL = "https://kroki.io";
@@ -52,15 +53,26 @@ export interface KrokiRendererOptions {
 /**
  * Produces durable Kroki GET URLs without performing network I/O.
  */
-export class KrokiRenderer implements ImageRenderer {
+export class KrokiRenderer implements UrlImageRenderer {
+  readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly diagramTypes: Readonly<Record<string, string>>;
 
   constructor(options: KrokiRendererOptions = {}) {
-    this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_KROKI_BASE_URL);
+    const validated = snapshotRendererOptions(
+      options,
+      ["baseUrl", "diagramTypes"],
+      "KrokiRenderer",
+    );
+    this.id = "kroki";
+    this.output = "url";
+    this.baseUrl = normalizeBaseUrl(
+      validated.baseUrl === undefined ? DEFAULT_KROKI_BASE_URL : validated.baseUrl,
+    );
     this.diagramTypes = Object.freeze({
       ...KROKI_DIAGRAM_TYPES,
-      ...options.diagramTypes,
+      ...validateDiagramTypes(validated.diagramTypes),
     });
   }
 
@@ -68,7 +80,7 @@ export class KrokiRenderer implements ImageRenderer {
     return this.diagramTypes[normalizeFenceLanguage(req.lang)] !== undefined;
   }
 
-  async render(req: RenderRequest): Promise<(UrlImage & { readonly altText: string }) | null> {
+  async render(req: RenderRequest, _context: OperationContext): Promise<UrlImage | null> {
     const diagramType = this.diagramTypes[normalizeFenceLanguage(req.lang)];
     if (diagramType === undefined) {
       return null;
@@ -87,4 +99,25 @@ export class KrokiRenderer implements ImageRenderer {
       altText: req.altText,
     };
   }
+}
+
+function validateDiagramTypes(
+  value: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> {
+  if (value === undefined) {
+    return {};
+  }
+  let keys: ReadonlyArray<string>;
+  try {
+    keys = Object.keys(value);
+  } catch (cause) {
+    throw invalidRendererOptions("KrokiRenderer.diagramTypes could not be inspected", cause);
+  }
+  const snapshot = snapshotRendererOptions(value, keys, "KrokiRenderer.diagramTypes");
+  for (const [language, diagramType] of Object.entries(snapshot)) {
+    if (language.length === 0 || typeof diagramType !== "string" || diagramType.length === 0) {
+      throw invalidRendererOptions("KrokiRenderer.diagramTypes values must be nonempty strings");
+    }
+  }
+  return snapshot;
 }

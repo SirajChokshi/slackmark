@@ -4,14 +4,30 @@ import { toString } from "mdast-util-to-string";
 import type { Block } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
+import { RecordingReceiptCollector } from "../budget/recording-receipt-collector.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
-import { buildFootnoteBlocks, type MessageAssembler } from "../assemble/message-assembler.js";
+import { createOperationScope, throwIfOperationEnded } from "../budget/operation-scope.js";
+import {
+  buildFootnoteBlocks,
+  coalescedBlockCount,
+  type MessageAssembler,
+} from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
   MAX_BLOCKS_PER_MESSAGE,
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
+import {
+  ConfigurationError,
+  attachReceipts,
+  cloneConfigurationError,
+  cloneOperationError,
+  isConfigurationError,
+  isOperationError,
+  isOperationErrorCarrier,
+  lockReceiptSnapshot,
+} from "../errors.js";
 import { sliceSurrogateSafe, surrogateSafeEnd } from "../utf16.js";
 import type {
   ConversionMessagesResult,
@@ -19,11 +35,13 @@ import type {
   ConvertOptions,
   DegradationCollector,
   MarkdownParser,
+  OperationContext,
   PlainTextRenderer,
+  ReceiptCollector,
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
-import { resolveConfig } from "./resolve-config.js";
+import { readOperationOptions, resolveConfig } from "./resolve-config.js";
 
 export interface SlackMarkConverterDeps {
   readonly parser: MarkdownParser;
@@ -57,15 +75,53 @@ export class SlackMarkConverter {
    * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
-    const multi = await this.convertToMessages(markdown, {
-      ...options,
-      overflow: OverflowMode.Degrade,
+    readOperationOptions(options);
+    resolveConfig(this.defaultOptions, options, {
+      signal: undefined,
+      deadlineMs: undefined,
     });
+    let singleOptions: ConvertOptions;
+    try {
+      singleOptions = { ...options, overflow: OverflowMode.Degrade };
+    } catch (cause) {
+      throw new ConfigurationError("Conversion options could not be read", {
+        code: "invalid_options",
+        stage: "configuration",
+        cause,
+      });
+    }
+    const multi = await this.convertToMessages(markdown, singleOptions);
     const first = multi.messages[0] ?? { blocks: [], text: " " };
     return {
       blocks: first.blocks,
       text: first.text,
       degradations: multi.degradations,
+      receipts: multi.receipts,
+    };
+  }
+
+  /**
+   * Advanced execution seam for orchestrators that already own an absolute
+   * operation context. The returned promise tracks underlying conversion work.
+   */
+  async convertWithContext(
+    markdown: string,
+    options: ConvertOptions | undefined,
+    operation: OperationContext,
+    receipts: ReceiptCollector = new RecordingReceiptCollector(),
+  ): Promise<ConversionResult> {
+    const multi = await this.convertToMessagesWithContext(
+      markdown,
+      { ...options, overflow: OverflowMode.Degrade },
+      operation,
+      receipts,
+    );
+    const first = multi.messages[0] ?? { blocks: [], text: " " };
+    return {
+      blocks: first.blocks,
+      text: first.text,
+      degradations: multi.degradations,
+      receipts: multi.receipts,
     };
   }
 
@@ -76,7 +132,45 @@ export class SlackMarkConverter {
     markdown: string,
     options?: ConvertOptions,
   ): Promise<ConversionMessagesResult> {
-    const config = resolveConfig(this.defaultOptions, options);
+    const receipts = new RecordingReceiptCollector();
+    const operation = createOperationScope(readOperationOptions(options), "conversion");
+    const underlying = this.convertUnderOperation(markdown, options, operation.context, receipts);
+    settleReceiptsWith(underlying, receipts);
+    try {
+      return await operation.race(underlying);
+    } catch (error) {
+      throw lockReceiptSnapshot(attachReceipts(error, receipts.all(), receipts.settled()));
+    } finally {
+      operation.cleanup();
+    }
+  }
+
+  /**
+   * Advanced multi-message seam paired with {@link convertWithContext}.
+   */
+  async convertToMessagesWithContext(
+    markdown: string,
+    options: ConvertOptions | undefined,
+    operation: OperationContext,
+    receipts: ReceiptCollector = new RecordingReceiptCollector(),
+  ): Promise<ConversionMessagesResult> {
+    try {
+      return await this.convertUnderOperation(markdown, options, operation, receipts);
+    } catch (error) {
+      throw attachReceipts(error, receipts.all(), receipts.settled());
+    } finally {
+      receipts.settle();
+    }
+  }
+
+  private async convertUnderOperation(
+    markdown: string,
+    options: ConvertOptions | undefined,
+    operation: OperationContext,
+    receipts: ReceiptCollector,
+  ): Promise<ConversionMessagesResult> {
+    throwIfOperationEnded(operation, "conversion");
+    const config = resolveConfig(this.defaultOptions, options, operation);
     const degradations = new RecordingDegradationCollector();
     // When splitting, lift the block + chart caps during emission; the assembler
     // re-applies per-message budgets. Table/markdown/total char caps stay on so
@@ -89,13 +183,15 @@ export class SlackMarkConverter {
 
     try {
       if (config.strategy === ConversionStrategy.MarkdownBlock) {
-        return this.emitAsMarkdownBlocks(markdown, config, degradations, budget);
+        return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
 
       const tree = await this.parser.parse(markdown, {
         enableMath: config.enableMath,
+        enableInlineMath: config.enableInlineMath,
         enableFrontmatter: config.enableFrontmatter,
       });
+      throwIfOperationEnded(operation, "parse");
 
       const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
       let precedingHeading: string | undefined;
@@ -103,6 +199,7 @@ export class SlackMarkConverter {
 
       let index = 0;
       for (const node of tree.children) {
+        throwIfOperationEnded(operation, "conversion");
         // Message boundaries are chosen after emission. In split mode, validate
         // each semantic unit against an empty message, then let the assembler
         // enforce cumulative limits for the messages it creates.
@@ -113,6 +210,7 @@ export class SlackMarkConverter {
           config,
           budget,
           degradations,
+          receipts,
           definitions,
           footnotes,
           footnoteOrder,
@@ -124,7 +222,9 @@ export class SlackMarkConverter {
           precedingHeading = toString(node as Heading);
         }
 
+        const reservedBefore = budget.snapshot().blocks;
         const blocks = await this.registry.emit(node as RootContent, ctx);
+        refundCoalescedBlocks(budget, reservedBefore, emitted.at(-1), blocks);
         emitted.push(...blocks);
         index += 1;
       }
@@ -144,6 +244,7 @@ export class SlackMarkConverter {
         config,
         budget,
         degradations,
+        receipts,
         definitions,
         footnotes,
         footnoteOrder,
@@ -155,15 +256,29 @@ export class SlackMarkConverter {
       return {
         messages,
         degradations: degradations.all(),
+        receipts: receipts.all(),
       };
     } catch (err) {
+      if (isConfigurationError(err)) {
+        throw cloneConfigurationError(err);
+      }
+      if (isOperationError(err)) {
+        throw err === operation.signal?.reason || isOperationErrorCarrier(err)
+          ? err
+          : cloneOperationError(err, "conversion");
+      }
       // User markdown must never throw — degrade to a single section.
       degradations.add({
         nodeType: "document",
         from: "convert",
         to: "section",
-        reason: err instanceof Error ? err.message : "Unknown conversion error",
+        reason: "Conversion failed; emitted plain-text fallback",
         path: "root",
+        details: {
+          code: "document_conversion_failed",
+          stage: "conversion",
+          retryable: false,
+        },
       });
       const text = safeNotificationText(this.plainText, markdown, degradations);
       return {
@@ -179,6 +294,7 @@ export class SlackMarkConverter {
           },
         ],
         degradations: degradations.all(),
+        receipts: receipts.all(),
       };
     }
   }
@@ -187,6 +303,7 @@ export class SlackMarkConverter {
     markdown: string,
     config: ResolvedConfig,
     degradations: RecordingDegradationCollector,
+    receipts: ReceiptCollector,
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
     const chunks = chunkMarkdown(markdown, 12_000);
@@ -229,6 +346,7 @@ export class SlackMarkConverter {
       config,
       budget,
       degradations,
+      receipts,
       definitions: new Map(),
       footnotes: new Map(),
       footnoteOrder: [],
@@ -240,8 +358,45 @@ export class SlackMarkConverter {
     return {
       messages,
       degradations: degradations.all(),
+      receipts: receipts.all(),
     };
   }
+}
+
+/**
+ * Reconcile a node's block reservation with the blocks it actually contributes.
+ *
+ * A node reserves its blocks before it emits, which is the only order that can gate an
+ * adapter. Once the node has emitted, adjacent rich_text sections are known to merge
+ * during assembly, so the reservation is reduced to the merged count. Character and chart
+ * totals are untouched: coalescing does not shrink them.
+ */
+function refundCoalescedBlocks(
+  budget: StandardBudgetLedger,
+  reservedBefore: number,
+  previous: Block | undefined,
+  blocks: ReadonlyArray<Block>,
+): void {
+  const snapshot = budget.snapshot();
+  const reserved = snapshot.blocks - reservedBefore;
+  const actual = coalescedBlockCount(previous, blocks);
+  if (reserved <= actual) {
+    return;
+  }
+  budget.restore({ ...snapshot, blocks: snapshot.blocks - (reserved - actual) });
+}
+
+function settleReceiptsWith(promise: Promise<unknown>, receipts: ReceiptCollector): void {
+  void promise.then(
+    () => {
+      receipts.settle();
+      return undefined;
+    },
+    () => {
+      receipts.settle();
+      return undefined;
+    },
+  );
 }
 
 function safeNotificationText(

@@ -34,6 +34,7 @@ export type {
 
 export { StandardBudgetLedger } from "./budget/standard-budget-ledger.js";
 export { RecordingDegradationCollector } from "./budget/recording-degradation-collector.js";
+export { RecordingReceiptCollector } from "./budget/recording-receipt-collector.js";
 export { ConversionContext } from "./budget/conversion-context.js";
 export type { ResolvedConfig } from "./budget/conversion-context.js";
 
@@ -48,7 +49,24 @@ export { SlackMarkConverter } from "./converter/slackmark-converter.js";
 export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
 export type { CreateConverterOptions } from "./converter/create-converter.js";
 
-export { ConfigurationError } from "./errors.js";
+export {
+  ConfigurationError,
+  OperationAbortedError,
+  OperationDeadlineExceededError,
+  OperationError,
+  OperationErrorCode,
+  OperationShutdownError,
+  attachReceipts,
+  cloneConfigurationError,
+  cloneOperationError,
+  isConfigurationError,
+  isOperationError,
+  isOperationErrorCarrier,
+  lockReceiptSnapshot,
+} from "./errors.js";
+export type { OperationErrorOptions } from "./errors.js";
+export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";
+export { ImageRendererOutput } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
 export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
 
@@ -58,14 +76,24 @@ export type {
   ConversionMessagesResult,
   ConvertOptions,
   Degradation,
+  DegradationDetails,
   DegradationCollector,
+  ReceiptCollector,
   BudgetClaim,
   BudgetLedger,
   BudgetSnapshot,
   ImageRenderer,
+  UrlImageRenderer,
+  BytesImageRenderer,
+  BothImageRenderer,
+  RendererImage,
   SlackUploader,
+  OperationOptions,
+  OperationContext,
+  UploadReceipt,
   RenderRequest,
   RenderedImage,
+  StructuredRendererError,
   BytesImage,
   UrlImage,
   PlainTextRenderer,

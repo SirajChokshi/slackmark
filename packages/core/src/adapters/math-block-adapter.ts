@@ -5,9 +5,10 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 
 import { preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { tryRenderImage } from "./try-render-image.js";
 
 /**
- * Display math → preformatted TeX (`config.renderers` is not consulted).
+ * Display math → configured image renderer / preformatted TeX.
  */
 export class MathBlockAdapter implements NodeAdapter {
   match(node: RootContent, _ctx: ConversionContext): boolean {
@@ -17,6 +18,21 @@ export class MathBlockAdapter implements NodeAdapter {
   plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
     const value = "value" in node && typeof node.value === "string" ? node.value : "";
     return [
+      {
+        budget: { blocks: 1 },
+        emit: async (ctx: ConversionContext): Promise<ReadonlyArray<Block>> => {
+          const rendered = await tryRenderImage(
+            {
+              lang: "math",
+              source: value,
+              altText: "display math",
+            },
+            "math",
+            ctx,
+          );
+          return rendered === undefined ? [] : [rendered];
+        },
+      },
       {
         requires: ["preformattedLanguage"],
         budget: { blocks: 1 },

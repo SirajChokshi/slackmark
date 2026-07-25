@@ -479,7 +479,7 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
   });
 
   it("emits inline math as code text with an honest degradation reason", async () => {
-    const result = await convert("Area: $x^2$", { enableMath: true });
+    const result = await convert("Area: $x^2$", { enableMath: true, enableInlineMath: true });
     validateBlocks(result.blocks);
     expect(
       result.degradations.some(
@@ -487,6 +487,37 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
           d.nodeType === "inlineMath" && d.reason === "Math is emitted as preformatted/code text",
       ),
     ).toBe(true);
+  });
+
+  it("leaves dollar amounts alone when math is on but inline math is not", async () => {
+    const prose = "Compare $200/mo versus $350/mo before you commit.";
+    const result = await convert(prose, { enableMath: true });
+    validateBlocks(result.blocks);
+    expect(JSON.stringify(result.blocks)).toContain("$200/mo versus $350/mo");
+    expect(result.text).toContain("$200/mo versus $350/mo");
+    expect(result.degradations.some((d) => d.nodeType === "inlineMath")).toBe(false);
+  });
+
+  it("keeps $$…$$ math working while single-dollar spans stay literal", async () => {
+    const result = await convert("Budget is $200.\n\n$$\nE = mc^2\n$$", { enableMath: true });
+    validateBlocks(result.blocks);
+    expect(result.text).toContain("$200");
+    expect(result.text).toContain("E = mc^2");
+    expect(
+      result.degradations.some(
+        (d) => d.nodeType === "math" && d.reason === "Math is emitted as preformatted/code text",
+      ),
+    ).toBe(true);
+  });
+
+  it("restores single-dollar inline math when it is opted into", async () => {
+    const result = await convert("Area: $x^2$ and a $200 fee.", {
+      enableMath: true,
+      enableInlineMath: true,
+    });
+    validateBlocks(result.blocks);
+    expect(result.degradations.some((d) => d.nodeType === "inlineMath")).toBe(true);
+    expect(result.text).toContain("x^2");
   });
 
   it("uses anchor label text for inline HTML links", async () => {

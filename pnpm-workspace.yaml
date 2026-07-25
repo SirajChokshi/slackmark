@@ -3,4 +3,7 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  bun: true
+  deno: true
   esbuild: true
+  workerd: true

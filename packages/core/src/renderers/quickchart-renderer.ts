@@ -1,6 +1,7 @@
 import { IMAGE_URL_MAX_CHARS } from "../constants.js";
-import type { ImageRenderer, RenderRequest, UrlImage } from "../types.js";
+import type { OperationContext, RenderRequest, UrlImage, UrlImageRenderer } from "../types.js";
 
+import { invalidRendererOptions, snapshotRendererOptions } from "./renderer-options.js";
 import { normalizeBaseUrl, normalizeFenceLanguage } from "./url-utils.js";
 
 const DEFAULT_QUICKCHART_BASE_URL = "https://quickchart.io";
@@ -27,7 +28,9 @@ export interface QuickChartRendererOptions {
  * Produces full, durable QuickChart GET URLs. It never uses the expiring
  * `/chart/create` short-URL API.
  */
-export class QuickChartRenderer implements ImageRenderer {
+export class QuickChartRenderer implements UrlImageRenderer {
+  readonly id: string;
+  readonly output: "url";
   private readonly baseUrl: string;
   private readonly width: number;
   private readonly height: number;
@@ -35,20 +38,38 @@ export class QuickChartRenderer implements ImageRenderer {
   private readonly devicePixelRatio: number;
 
   constructor(options: QuickChartRendererOptions = {}) {
-    this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_QUICKCHART_BASE_URL);
-    this.width = options.width ?? DEFAULT_QUICKCHART_WIDTH;
-    this.height = options.height ?? DEFAULT_QUICKCHART_HEIGHT;
-    this.backgroundColor = options.backgroundColor ?? DEFAULT_QUICKCHART_BACKGROUND;
-    this.devicePixelRatio = options.devicePixelRatio ?? DEFAULT_QUICKCHART_DEVICE_PIXEL_RATIO;
+    const validated = snapshotRendererOptions(
+      options,
+      ["baseUrl", "width", "height", "backgroundColor", "devicePixelRatio"],
+      "QuickChartRenderer",
+    );
+    this.id = "quickchart";
+    this.output = "url";
+    this.baseUrl = normalizeBaseUrl(
+      validated.baseUrl === undefined ? DEFAULT_QUICKCHART_BASE_URL : validated.baseUrl,
+    );
+    this.width = validated.width === undefined ? DEFAULT_QUICKCHART_WIDTH : validated.width;
+    this.height = validated.height === undefined ? DEFAULT_QUICKCHART_HEIGHT : validated.height;
+    this.backgroundColor =
+      validated.backgroundColor === undefined
+        ? DEFAULT_QUICKCHART_BACKGROUND
+        : validated.backgroundColor;
+    this.devicePixelRatio =
+      validated.devicePixelRatio === undefined
+        ? DEFAULT_QUICKCHART_DEVICE_PIXEL_RATIO
+        : validated.devicePixelRatio;
 
     if (!Number.isInteger(this.width) || this.width <= 0) {
-      throw new RangeError("width must be a positive integer");
+      throw invalidRendererOptions("width must be a positive integer");
     }
     if (!Number.isInteger(this.height) || this.height <= 0) {
-      throw new RangeError("height must be a positive integer");
+      throw invalidRendererOptions("height must be a positive integer");
     }
     if (!Number.isFinite(this.devicePixelRatio) || this.devicePixelRatio <= 0) {
-      throw new RangeError("devicePixelRatio must be positive");
+      throw invalidRendererOptions("devicePixelRatio must be positive");
+    }
+    if (typeof this.backgroundColor !== "string" || this.backgroundColor.length === 0) {
+      throw invalidRendererOptions("backgroundColor must be a nonempty string");
     }
   }
 
@@ -56,7 +77,7 @@ export class QuickChartRenderer implements ImageRenderer {
     return CHART_FENCE_LANGUAGES.has(normalizeFenceLanguage(req.lang));
   }
 
-  async render(req: RenderRequest): Promise<(UrlImage & { readonly altText: string }) | null> {
+  async render(req: RenderRequest, _context: OperationContext): Promise<UrlImage | null> {
     if (!this.canRender(req)) {
       return null;
     }

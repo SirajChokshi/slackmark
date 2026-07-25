@@ -5,9 +5,10 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 
 import { preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { tryRenderImage } from "./try-render-image.js";
 
 /**
- * Plain code fences → rich_text_preformatted (+language when flagged).
+ * Code fences → configured image renderer / rich_text_preformatted.
  * Mermaid/math dialects are handled by more specific adapters that match first.
  */
 export class CodeFenceAdapter implements NodeAdapter {
@@ -18,7 +19,23 @@ export class CodeFenceAdapter implements NodeAdapter {
   plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
     const code = node as Code;
     const hasLang = code.lang !== null && code.lang !== undefined && code.lang.length > 0;
+    const language = hasLang ? (code.lang ?? "").trim().toLowerCase() : "";
     return [
+      {
+        budget: { blocks: 1 },
+        emit: async (ctx: ConversionContext): Promise<ReadonlyArray<Block>> => {
+          const rendered = await tryRenderImage(
+            {
+              lang: language,
+              source: code.value,
+              altText: `${language.length > 0 ? language : "code"} diagram`,
+            },
+            "code",
+            ctx,
+          );
+          return rendered === undefined ? [] : [rendered];
+        },
+      },
       {
         requires: ["preformattedLanguage"],
         budget: { blocks: 1 },

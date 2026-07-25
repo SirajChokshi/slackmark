@@ -1,11 +1,334 @@
+import type { UploadReceipt } from "./receipts.js";
+
+/**
+ * Registry-keyed markers, not module-local symbols.
+ *
+ * Each published entry (`slackmark`, `slackmark/renderers`, `slackmark/slack`) is bundled
+ * without code splitting, so every entry carries its own copy of these classes and
+ * `instanceof` is false for an error that crosses an entry boundary. `Symbol.for` keys are
+ * shared by every copy, which is what makes the exported guards below reliable. Prefer
+ * those guards to `instanceof` for any error that can cross an entry.
+ */
+const RECEIPT_SNAPSHOT_LOCK = Symbol.for("slackmark.receiptSnapshotLock");
+const OPERATION_ERROR_CARRIER = Symbol.for("slackmark.operationErrorCarrier");
+const CONFIGURATION_ERROR_BRAND = Symbol.for("slackmark.error.configuration");
+const OPERATION_ERROR_BRAND = Symbol.for("slackmark.error.operation");
+
+/**
+ * Marks a class prototype so instances from any bundled copy answer to one identity.
+ * Subclasses inherit the brand, and instances carry no extra own property.
+ */
+export function brandErrorPrototype(prototype: object, brand: symbol): void {
+  Object.defineProperty(prototype, brand, {
+    configurable: false,
+    enumerable: false,
+    value: true,
+    writable: false,
+  });
+}
+
+/**
+ * Reads a brand without trusting the value: a hostile getter must not escape a guard.
+ */
+export function hasErrorBrand(value: unknown, brand: symbol): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  try {
+    return Reflect.get(value, brand) === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Programmer/configuration error thrown only from the composition root.
  */
-export class ConfigurationError extends Error {
-  override readonly name: string;
+export interface ConfigurationErrorOptions {
+  readonly code?: string | undefined;
+  readonly stage?: string | undefined;
+  readonly receipts?: ReadonlyArray<UploadReceipt> | undefined;
+  readonly settledReceipts?: Promise<ReadonlyArray<UploadReceipt>> | undefined;
+  readonly cause?: unknown;
+}
 
-  constructor(message: string, options?: { readonly cause?: unknown }) {
+export class ConfigurationError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, CONFIGURATION_ERROR_BRAND);
+  }
+
+  override readonly name: string;
+  readonly code: string;
+  readonly stage: string | undefined;
+  readonly retryable: false;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
+  readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
+
+  constructor(message: string, options: ConfigurationErrorOptions = {}) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = "ConfigurationError";
+    this.code = options.code ?? "invalid_configuration";
+    this.stage = options.stage;
+    this.retryable = false;
+    this.receipts = freezeReceipts(options.receipts ?? []);
+    this.settledReceipts = options.settledReceipts ?? Promise.resolve(this.receipts);
   }
+}
+
+export const OperationErrorCode = {
+  Aborted: "operation_aborted",
+  DeadlineExceeded: "operation_deadline_exceeded",
+  Shutdown: "operation_shutdown",
+} as const;
+
+export type OperationErrorCode = (typeof OperationErrorCode)[keyof typeof OperationErrorCode];
+
+export interface OperationErrorOptions {
+  readonly receipts?: ReadonlyArray<UploadReceipt> | undefined;
+  readonly settledReceipts?: Promise<ReadonlyArray<UploadReceipt>> | undefined;
+  readonly cause?: unknown;
+}
+
+/**
+ * Operational control-flow error. These failures are never degradations.
+ */
+export class OperationError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, OPERATION_ERROR_BRAND);
+  }
+
+  override readonly name: string;
+  readonly code: OperationErrorCode;
+  readonly stage: string;
+  readonly retryable: boolean;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
+  readonly settledReceipts: Promise<ReadonlyArray<UploadReceipt>>;
+
+  constructor(
+    message: string,
+    code: OperationErrorCode,
+    stage: string,
+    retryable: boolean,
+    options: OperationErrorOptions = {},
+  ) {
+    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+    this.name = "OperationError";
+    this.code = code;
+    this.stage = stage;
+    this.retryable = retryable;
+    this.receipts = freezeReceipts(options.receipts ?? []);
+    this.settledReceipts = options.settledReceipts ?? Promise.resolve(this.receipts);
+  }
+}
+
+export class OperationAbortedError extends OperationError {
+  override readonly name: string;
+
+  constructor(stage: string, options: OperationErrorOptions = {}) {
+    super("Operation aborted by caller", OperationErrorCode.Aborted, stage, false, options);
+    this.name = "OperationAbortedError";
+  }
+}
+
+export class OperationDeadlineExceededError extends OperationError {
+  override readonly name: string;
+
+  constructor(stage: string, options: OperationErrorOptions = {}) {
+    super("Operation deadline exceeded", OperationErrorCode.DeadlineExceeded, stage, true, options);
+    this.name = "OperationDeadlineExceededError";
+  }
+}
+
+export class OperationShutdownError extends OperationError {
+  override readonly name: string;
+
+  constructor(stage: string, options: OperationErrorOptions = {}) {
+    super("Operation interrupted by shutdown", OperationErrorCode.Shutdown, stage, true, options);
+    this.name = "OperationShutdownError";
+  }
+}
+
+/**
+ * Identifies a {@link ConfigurationError} from any entry of this package.
+ *
+ * Use this instead of `instanceof` when the error may have been thrown by a different
+ * entry — for example a `ConfigurationError` from `slackmark/renderers` caught by code
+ * that imported the class from `slackmark`.
+ */
+export function isConfigurationError(value: unknown): value is ConfigurationError {
+  return hasErrorBrand(value, CONFIGURATION_ERROR_BRAND);
+}
+
+/**
+ * Identifies an {@link OperationError} — abort, deadline, or shutdown — from any entry of
+ * this package, including its subclasses.
+ *
+ * Use this instead of `instanceof` when the error may have been thrown by a different
+ * entry — for example an abort raised inside `FetchSlackUploader` from `slackmark/slack`
+ * caught by code that imported the class from `slackmark`. Narrow further with `code`
+ * against {@link OperationErrorCode} rather than testing a subclass with `instanceof`.
+ */
+export function isOperationError(value: unknown): value is OperationError {
+  return hasErrorBrand(value, OPERATION_ERROR_BRAND);
+}
+
+export function cloneOperationError(error: OperationError, fallbackStage: string): OperationError {
+  const stage = error.stage.length > 0 ? error.stage : fallbackStage;
+  const options: OperationErrorOptions = {
+    cause: error,
+    receipts: error.receipts,
+    settledReceipts: error.settledReceipts,
+  };
+  let cloned: OperationError;
+  switch (error.code) {
+    case OperationErrorCode.Aborted:
+      cloned = new OperationAbortedError(stage, options);
+      break;
+    case OperationErrorCode.DeadlineExceeded:
+      cloned = new OperationDeadlineExceededError(stage, options);
+      break;
+    case OperationErrorCode.Shutdown:
+      cloned = new OperationShutdownError(stage, options);
+      break;
+  }
+  Reflect.defineProperty(cloned, OPERATION_ERROR_CARRIER, {
+    configurable: false,
+    enumerable: false,
+    value: true,
+    writable: false,
+  });
+  return cloned;
+}
+
+export function isOperationErrorCarrier(error: OperationError): boolean {
+  return Reflect.get(error, OPERATION_ERROR_CARRIER) === true;
+}
+
+export function cloneConfigurationError(error: ConfigurationError): ConfigurationError {
+  return new ConfigurationError(error.message, {
+    code: error.code,
+    stage: error.stage,
+    cause: error,
+    receipts: error.receipts,
+    settledReceipts: error.settledReceipts,
+  });
+}
+
+export function attachReceipts(
+  error: unknown,
+  receipts: ReadonlyArray<UploadReceipt>,
+  settledReceipts?: Promise<ReadonlyArray<UploadReceipt>>,
+): unknown {
+  if (!(error instanceof Error)) {
+    return error;
+  }
+  try {
+    if (Reflect.get(error, RECEIPT_SNAPSHOT_LOCK) === true) {
+      return error;
+    }
+  } catch {
+    return error;
+  }
+  let existing: ReadonlyArray<UploadReceipt> = [];
+  try {
+    const candidate = Reflect.get(error, "receipts");
+    if (Array.isArray(candidate)) {
+      existing = candidate.filter(isUploadReceipt);
+    }
+  } catch {
+    existing = [];
+  }
+  Reflect.defineProperty(error, "receipts", {
+    configurable: true,
+    enumerable: true,
+    value: freezeReceipts(mergeReceipts(existing, receipts)),
+    writable: false,
+  });
+  if (settledReceipts !== undefined) {
+    const finalReceipts = freezeSettledReceipts(settledReceipts, receipts);
+    Reflect.defineProperty(error, "settledReceipts", {
+      configurable: true,
+      enumerable: true,
+      value: finalReceipts,
+      writable: false,
+    });
+  }
+  return error;
+}
+
+export function lockReceiptSnapshot(error: unknown): unknown {
+  if (error instanceof Error) {
+    Reflect.defineProperty(error, RECEIPT_SNAPSHOT_LOCK, {
+      configurable: false,
+      enumerable: false,
+      value: true,
+      writable: false,
+    });
+  }
+  return error;
+}
+
+async function freezeSettledReceipts(
+  settledReceipts: Promise<ReadonlyArray<UploadReceipt>>,
+  fallback: ReadonlyArray<UploadReceipt>,
+): Promise<ReadonlyArray<UploadReceipt>> {
+  try {
+    return freezeReceipts(await settledReceipts);
+  } catch {
+    return freezeReceipts(fallback);
+  }
+}
+
+function mergeReceipts(
+  existing: ReadonlyArray<UploadReceipt>,
+  incoming: ReadonlyArray<UploadReceipt>,
+): ReadonlyArray<UploadReceipt> {
+  const existingGroups = groupReceipts(existing);
+  const incomingGroups = groupReceipts(incoming);
+  const merged: UploadReceipt[] = [...incoming];
+  for (const [key, values] of existingGroups) {
+    const overlap = incomingGroups.get(key)?.length ?? 0;
+    if (values.length > overlap) {
+      merged.push(...values.slice(overlap));
+    }
+  }
+  return merged;
+}
+
+function groupReceipts(
+  receipts: ReadonlyArray<UploadReceipt>,
+): ReadonlyMap<string, ReadonlyArray<UploadReceipt>> {
+  const grouped = new Map<string, UploadReceipt[]>();
+  for (const receipt of receipts) {
+    const key = receiptKey(receipt);
+    const values = grouped.get(key);
+    if (values === undefined) {
+      grouped.set(key, [receipt]);
+    } else {
+      values.push(receipt);
+    }
+  }
+  return grouped;
+}
+
+function receiptKey(receipt: UploadReceipt): string {
+  return [
+    receipt.provider,
+    receipt.phase,
+    receipt.fileId ?? "",
+    String(receipt.shared),
+    receipt.processing,
+    String(receipt.status ?? ""),
+    String(receipt.retryAfterMs ?? ""),
+    receipt.providerCode ?? "",
+    receipt.retrySafety,
+  ].join("\u0000");
+}
+
+function freezeReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<UploadReceipt> {
+  return Object.freeze(receipts.map((receipt) => Object.freeze({ ...receipt })));
+}
+
+function isUploadReceipt(value: unknown): value is UploadReceipt {
+  return typeof value === "object" && value !== null && Reflect.get(value, "kind") === "upload";
 }

@@ -15,7 +15,7 @@ renders any Block Kit JSON and pairs perfectly with `slackmark`.
 - Ordered fallback chains with `Degradation` records (never silent)
 - Message budgets (50 blocks, table/markdown/chart caps)
 - Mermaid `pie` / `xychart-beta` → native charts; other mermaid diagrams → configured `renderers` or preformatted fallback
-- Math and non-mermaid diagram fences → preformatted/code text (renderers are not consulted)
+- Display math and non-mermaid code fences → configured `renderers` or preformatted/code text
 - OOP + constructor DI; `convert()` convenience for simple use
 
 ## Quickstart
@@ -27,7 +27,9 @@ pnpm add slackmark
 ```ts
 import { convert } from "slackmark";
 
-const { blocks, text, degradations } = await convert("# Hello **Slack**");
+const { blocks, text, degradations, receipts } = await convert("# Hello **Slack**", {
+  timeoutMs: 5_000,
+});
 ```
 
 Advanced (inject fakes / custom adapters):
@@ -54,7 +56,8 @@ const result = await converter.convert(markdown);
 | `ImageRenderer` / `SlackUploader` | Renderer and upload seams |
 | `validateBlocks` | Limit validator |
 
-Result shape: `{ blocks, text, degradations }` — total on user markdown (never throws).
+Result shape: `{ blocks, text, degradations, receipts }`. Receipts report external upload
+effects separately from content fallbacks.
 
 ## Compat profiles
 
@@ -74,9 +77,9 @@ Pass a preset name, a flags object, and/or `capabilityOverrides`.
 
 Built-in adapters cover the mapping matrix. Prepend custom `NodeAdapter`s via `createConverter({ adapters })`.
 
-No renderer or uploader is enabled by default, so default conversion performs no network I/O. **Only the mermaid fence adapter reads `config.renderers`** — and only after native `pie` / `xychart-beta` charts are unavailable. Math always becomes preformatted/code text; non-mermaid diagram fences (PlantUML, D2, Chart.js, …) always become code blocks. Image-rendered math and non-mermaid diagrams are planned as future Node-only packages.
+No renderer or uploader is enabled by default, so default conversion performs no network I/O. Mermaid fences consult `config.renderers` after native `pie` / `xychart-beta` candidates. Display math and generic code fences consult the same ordered renderer list before their preformatted fallback. Each renderer's `canRender` method decides which normalized languages it accepts.
 
-Hosted URL renderers compose durable public PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. An absent or declining renderer falls back to preformatted mermaid source and records a degradation.
+Hosted URL renderers compose durable public HTTPS PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Renderer, uploader, and capability-check failures remain scoped to one Markdown node. Attempt failures are buffered while later renderers run: a later success emits no degradation, while an all-failed chain records structured details before text fallback.
 
 Import first-party URL adapters from the dedicated subpath:
 
@@ -86,13 +89,14 @@ import { KrokiRenderer, MermaidInkRenderer } from "slackmark/renderers";
 
 const converter = createConverter({
   renderers: [new MermaidInkRenderer()],
-  // or: renderers: [new KrokiRenderer()],  // consulted for lang=mermaid only
+  // or: renderers: [new KrokiRenderer()],
 });
 ```
 
 - `MermaidInkRenderer` emits pako-state PNG URLs for mermaid fences with a non-transparent background by default.
-- `KrokiRenderer` can render mermaid fences the same way (its other diagram-type aliases are unused by conversion today).
-- `CodeCogsRenderer` and `QuickChartRenderer` are also exported from `slackmark/renderers` as `ImageRenderer` implementations, but no adapter calls them during conversion.
+- `KrokiRenderer` handles Mermaid and supported diagram fence languages such as `d2`, `dot`, and `plantuml`.
+- `CodeCogsRenderer` handles display math and `katex`, `latex`, `math`, or `tex` fences.
+- `QuickChartRenderer` handles `chart`, `chart.js`, `chartjs`, and `quickchart` fences.
 
 Hosted services receive the diagram source encoded in the URL when Slack fetches the image. Treat them as explicit data-egress opt-ins. Each adapter accepts `baseUrl` for a self-hosted deployment:
 
@@ -103,7 +107,7 @@ const privateRenderers = [
 ];
 ```
 
-Bytes-producing renderers need a `SlackUploader`. The fetch implementation uses Slack's external upload flow and waits for `files.info` to report processed image metadata before returning:
+Bytes results use a `SlackUploader`. A missing uploader is deferred while later renderers can recover, then becomes a terminal `ConfigurationError` only if no renderer succeeds. Upload effects are returned separately in immutable `receipts`, including effects from failed attempts. The fetch implementation uses Slack's external upload flow:
 
 ```ts
 import { createConverter } from "slackmark";
@@ -120,7 +124,7 @@ const converter = createConverter({
 });
 ```
 
-Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write` and `files:read`; supplying `channelId` shares the upload to the target channel for reliable `slack_file` rendering.
+Inject `fetch`, sleep, and clock functions for deterministic tests. The Slack token needs `files:write`. Optional `files.info` processing polling additionally needs `files:read`; supplying `channelId` asks Slack to share the upload to that channel.
 
 ## Raw Slack entities
 
@@ -132,7 +136,7 @@ syntax literal, wrap it in a code span (`` `<@U123>` ``).
 
 ## Optional remark plugins
 
-`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Math is parsed when enabled, then emitted as preformatted/code text.
+`remark-math` and `remark-frontmatter` are dependencies; enable with `enableMath` / `enableFrontmatter`. Display math is parsed when enabled, then offered to configured renderers before preformatted fallback. Inline math remains code-styled text.
 
 ## License
 

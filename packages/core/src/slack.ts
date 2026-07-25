@@ -13,5 +13,9 @@ export type {
   SlackUploadSleep,
 } from "./slack/fetch-slack-uploader.js";
 
-export { SlackUploadError, SlackUploadStage } from "./slack/slack-upload-error.js";
+export {
+  SlackUploadError,
+  SlackUploadStage,
+  isSlackUploadError,
+} from "./slack/slack-upload-error.js";
 export type { SlackUploadErrorDetails } from "./slack/slack-upload-error.js";

@@ -91,6 +91,11 @@ jobs:
           pnpm run --if-present check:layers
           pnpm run --if-present check:no-vi-mock
 
+      # Runs against dist/, where each entry has its own copy of the error classes. The
+      # unit suites import from src/ and cannot see a cross-entry identity regression.
+      - name: Built error identity
+        run: pnpm run --if-present check:error-identity
+
       - name: Knip
         if: hashFiles('knip.json', 'knip.jsonc', 'knip.ts', 'knip.config.ts', '.knip.json') != ''
         run: pnpm exec knip

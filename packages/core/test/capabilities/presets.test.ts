@@ -35,7 +35,7 @@ describe("capability presets", () => {
   it("unknown preset names throw ConfigurationError instead of resolving to latest", () => {
     expect(() => resolveCapabilities("2026-04" as never)).toThrowError(ConfigurationError);
     expect(() => resolveCapabilities("2026-04" as never)).toThrowError(
-      /Unknown capability preset "2026-04"; use one of: latest, conservative/,
+      /Unknown capability preset; use one of: latest, conservative/,
     );
   });
 

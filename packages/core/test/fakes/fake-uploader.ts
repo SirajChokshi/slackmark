@@ -1,4 +1,12 @@
-import type { BytesImage, SlackUploader } from "../../src/types.js";
+import {
+  RetrySafety,
+  UploadPhase,
+  UploadProcessing,
+  type BytesImage,
+  type OperationContext,
+  type SlackUploader,
+  type UploadReceipt,
+} from "../../src/types.js";
 
 /**
  * Shape-complete SlackUploader fake for tests.
@@ -14,11 +22,25 @@ export class FakeUploader implements SlackUploader {
     this.error = error;
   }
 
-  async upload(img: BytesImage): Promise<{ readonly fileId: string }> {
+  async upload(
+    img: BytesImage,
+    _context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
     this.uploads.push(img);
     if (this.error !== undefined) {
       throw this.error;
     }
-    return { fileId: this.fileId };
+    return {
+      fileId: this.fileId,
+      receipt: {
+        kind: "upload",
+        provider: "fake",
+        phase: UploadPhase.Completed,
+        fileId: this.fileId,
+        shared: false,
+        processing: UploadProcessing.NotRequested,
+        retrySafety: RetrySafety.Never,
+      },
+    };
   }
 }

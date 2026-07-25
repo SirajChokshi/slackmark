@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_BLOCKS_PER_MESSAGE } from "../src/constants.js";
 import { convert } from "../src/index.js";
+import type {
+  ImageRenderer,
+  OperationContext,
+  RenderedImage,
+  RenderRequest,
+} from "../src/types.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 
 function mulberry32(seed: number): () => number {
@@ -29,6 +35,8 @@ function hostileMarkdown(rng: () => number): string {
     "![x](data:image/png;base64,xx)",
     "[ref][missing]",
     '```mermaid\npie\n"A" : -1\n```',
+    "```dot\ndigraph { a -> b }\n```",
+    "$$\n\\frac{a}{b}\n$$",
     // Mixed inline HTML: unclosed, unknown, nested, and anchor tags.
     "x <b><i>never closed",
     "a <kbd>k</kbd> <b>b</b> <bad attr='1'>junk</bad>",
@@ -66,4 +74,39 @@ describe("fuzz invariants", () => {
       expect(result.text.length).toBeGreaterThan(0);
     }
   });
+
+  it("keeps hostile renderer failures scoped to renderable nodes", async () => {
+    const rng = mulberry32(0xbadc0de);
+    const renderer = new ThrowingRenderer();
+    for (let i = 0; i < 40; i += 1) {
+      const md = hostileMarkdown(rng);
+      let result;
+      try {
+        result = await convert(md, { enableMath: true, renderers: [renderer] });
+      } catch (err) {
+        throw new Error(`renderer escaped on seed iter ${String(i)}: ${String(err)}\n---\n${md}`);
+      }
+      expect(result.blocks.length).toBeLessThanOrEqual(MAX_BLOCKS_PER_MESSAGE);
+      expect(() => validateBlocks(result.blocks)).not.toThrow();
+      expect(result.text.length).toBeGreaterThan(0);
+    }
+  });
 });
+
+class ThrowingRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "url";
+
+  constructor() {
+    this.id = "throwing";
+    this.output = "url";
+  }
+
+  canRender(req: RenderRequest): boolean {
+    return req.lang === "mermaid" || req.lang === "dot" || req.lang === "math";
+  }
+
+  render(_req: RenderRequest, _context: OperationContext): Promise<RenderedImage | null> {
+    return Promise.reject(new Error("hostile renderer failure"));
+  }
+}

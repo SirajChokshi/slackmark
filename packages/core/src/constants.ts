@@ -21,6 +21,15 @@ export const IMAGE_URL_MAX_CHARS = 3000;
 /** https://docs.slack.dev/reference/block-kit/blocks/image-block */
 export const IMAGE_ALT_MAX_CHARS = 2000;
 
+/** slackmark renderer safety limit for retained/uploaded image bytes. */
+export const RENDERED_IMAGE_MAX_BYTES: number = 10 * 1024 * 1024;
+
+/** Portable filename component limit used by renderer output validation. */
+export const RENDERED_IMAGE_FILENAME_MAX_CHARS = 255;
+
+/** Defensive upper bound for Slack file IDs returned by uploaders. */
+export const SLACK_FILE_ID_MAX_CHARS = 255;
+
 /** https://docs.slack.dev/reference/block-kit/blocks/context-block */
 export const CONTEXT_ELEMENTS_MAX = 10;
 

@@ -131,8 +131,22 @@ function validateBlock(
       if (block.alt_text.length > IMAGE_ALT_MAX_CHARS) {
         issues.push({ path, message: "image alt > 2000" });
       }
-      if (block.image_url !== undefined && block.image_url.length > IMAGE_URL_MAX_CHARS) {
-        issues.push({ path, message: "image_url > 3000" });
+      if (
+        block.image_url !== undefined &&
+        !isAbsoluteHttpUrl(block.image_url, IMAGE_URL_MAX_CHARS)
+      ) {
+        issues.push({ path, message: "image_url invalid" });
+      }
+      if ("slack_file" in block) {
+        if ("id" in block.slack_file && block.slack_file.id.trim().length === 0) {
+          issues.push({ path, message: "slack_file.id empty" });
+        }
+        if (
+          "url" in block.slack_file &&
+          !isAbsoluteHttpUrl(block.slack_file.url, IMAGE_URL_MAX_CHARS)
+        ) {
+          issues.push({ path, message: "slack_file.url invalid" });
+        }
       }
       break;
     case "context":
@@ -197,6 +211,18 @@ function validateBlock(
       void exhaustive;
       break;
     }
+  }
+}
+
+function isAbsoluteHttpUrl(value: string, maxChars: number): boolean {
+  if (value.length === 0 || value.length > maxChars) {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
   }
 }
 
