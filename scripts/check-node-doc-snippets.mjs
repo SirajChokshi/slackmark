@@ -30,14 +30,16 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_ROOT = path.join(ROOT, "apps/site/src/docs");
-const EXTRA_TARGETS = ["packages/core/README.md", "packages/node-renderers/README.md"];
-
 /**
- * react-blockkit's docs describe a React component library whose snippets need
- * a JSX/React toolchain the snippet harness does not set up. They are exempt
- * until that harness exists; everything under slackmark/ is checked.
+ * react-blockkit documents a React component library whose snippets need a
+ * JSX/React toolchain the snippet harness does not set up: the docs pages under
+ * react-blockkit/ and the react-renderer package README that feeds them are
+ * exempt until that harness exists. Everything else is checked, and package
+ * READMEs are discovered rather than listed, so a new package cannot arrive
+ * unverified.
  */
 const EXEMPT_PREFIXES = ["react-blockkit/"];
+const EXEMPT_PACKAGES = new Set(["react-renderer"]);
 
 /**
  * Must stay in sync with the grammars loaded in `apps/site/mdx-rehype-shiki.ts`:
@@ -56,10 +58,14 @@ const CODE_LANGUAGES = new Set([
   "typescript",
 ]);
 
-// Tolerates indented fences (a fence inside a list item) and more than three
-// backticks. Both used to slip through un-matched, and an un-matched fence is
-// invisible rather than an error.
-const FENCE_RE = /^([ \t]*)(`{3,})(\w+)([^\n]*)\n([\s\S]*?)^\1\2`*$/gmu;
+// An un-matched fence is invisible rather than an error, so this has to accept
+// every shape CommonMark does: indented fences, more than three backticks, and
+// a closing fence whose indentation and trailing whitespace need not match the
+// opener's.
+const FENCE_RE = /^([ \t]*)(`{3,})(\w+)([^\n]*)\n([\s\S]*?)^[ \t]*\2`*[ \t]*$/gmu;
+// Same shapes, but capturing the info string so an untagged fence can be
+// rejected instead of skipped.
+const ANY_FENCE_RE = /^([ \t]*)(`{3,})(.*)$/u;
 const REGION_START_RE = /^\s*\/\/ #region (\S+)\s*$/u;
 const REGION_END_RE = /^\s*\/\/ #endregion (\S+)\s*$/u;
 const fix = process.argv.includes("--fix");
@@ -138,10 +144,40 @@ const docsFiles = (await walk(DOCS_ROOT)).filter((file) => {
   const relative = path.relative(DOCS_ROOT, file).replaceAll("\\", "/");
   return !EXEMPT_PREFIXES.some((prefix) => relative.startsWith(prefix));
 });
+const packageReadmes = (await readdir(path.join(ROOT, "packages"), { withFileTypes: true }))
+  .filter((entry) => entry.isDirectory() && !EXEMPT_PACKAGES.has(entry.name))
+  .map((entry) => `packages/${entry.name}/README.md`);
 const targets = [
   ...docsFiles.map((file) => path.relative(ROOT, file).replaceAll("\\", "/")),
-  ...EXTRA_TARGETS,
+  ...packageReadmes,
 ].sort();
+
+/**
+ * An untagged fence still renders (Shiki falls back to plain text), so it is a
+ * place TypeScript can hide from every tier. Tag prose output `text`.
+ */
+function assertFencesTagged(target, source) {
+  const lines = source.split("\n");
+  let open;
+  for (const [line, text] of lines.entries()) {
+    const match = ANY_FENCE_RE.exec(text);
+    if (match === null) {
+      continue;
+    }
+    const [ticks, info] = [match[2] ?? "", (match[3] ?? "").trim()];
+    if (open === undefined) {
+      if (info === "") {
+        throw new Error(
+          `${target}:${String(line + 1)} opens an untagged fence. ` +
+            `Tag it with a language, or 'text' if it is not code.`,
+        );
+      }
+      open = ticks;
+    } else if (ticks.length >= open.length && info === "") {
+      open = undefined;
+    }
+  }
+}
 
 const compiled = [];
 const pendingWrites = new Map();
@@ -166,6 +202,7 @@ let rewritten = 0;
 for (const target of targets) {
   const absolute = path.join(ROOT, target);
   const source = await readFile(absolute, "utf8");
+  assertFencesTagged(target, source);
   const replacements = [];
   let index = 0;
 

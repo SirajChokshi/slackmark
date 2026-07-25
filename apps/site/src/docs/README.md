@@ -5,7 +5,7 @@ sidebar: folders become sections, files become pages.
 
 ## Layout
 
-```
+```text
 src/docs/
   <package>/                 # react-blockkit | slackmark
     getting-started.mdx      # top-level page
@@ -83,11 +83,15 @@ the reader's clipboard. Two keys render:
 
 ## Verifying snippets
 
-`pnpm check:node-doc-snippets` walks every page under `slackmark/` (plus
-`packages/node-renderers/README.md`) and requires each `ts`/`tsx`/`js`/`jsx`/`mjs`
-fence to declare how it is checked. Discovery is automatic — a new page cannot
-be silently unverified — and only `react-blockkit/` is exempt, listed in the
-script.
+`pnpm check:node-doc-snippets` walks every page under `src/docs/` and every
+`packages/*/README.md`, and requires each fence tagged with a TypeScript or
+JavaScript grammar from the table above to declare how it is checked. Untagged
+fences are rejected, since an untagged fence still renders but hides from every
+tier — tag prose output `text`.
+
+Both sets are discovered rather than listed, so a new page or a new package
+cannot arrive unverified. The exemptions are `react-blockkit/` and the
+`react-renderer` README, named in the script with the reason.
 
 | Label | Guarantee |
 | --- | --- |

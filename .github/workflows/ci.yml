@@ -144,8 +144,12 @@ jobs:
         if: hashFiles('packages/node-renderers/package.json') != ''
         run: pnpm --filter slackmark-node run test:integration
 
-      # The docs excerpt these files, so a broken example is a broken page.
-      # Runs here rather than in `verify` because it needs Chromium.
+      # Smoke-runs the two credential-free examples. Note this is the *only*
+      # tier that executes example code, and it covers neither of the two
+      # things you might assume: the examples the docs excerpt all need Slack
+      # credentials and so run nowhere, and this job is gated on `heavy`, so a
+      # docs-only PR skips it. The byte-compare in `check:node-doc-snippets`
+      # is what actually gates every PR. Runs here because it needs Chromium.
       - name: Runnable examples
         if: hashFiles('packages/node-renderers/package.json') != ''
         run: pnpm --filter slackmark-node run example:smoke
