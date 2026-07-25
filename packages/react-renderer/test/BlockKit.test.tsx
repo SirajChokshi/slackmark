@@ -20,6 +20,56 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("Ship")).toBeTruthy();
   });
 
+  it("keeps markdown list labels inline with their markers", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "markdown",
+              text: [
+                "- [ ] Pending",
+                "- [x] Done",
+                "- Regular bullet",
+                "",
+                "1. First ordered",
+                "2. Second ordered",
+              ].join("\n"),
+            },
+          ],
+        }}
+      />,
+    );
+
+    const lists = screen.getAllByRole("list");
+    expect(lists).toHaveLength(2);
+    const bulletItems = [...(lists[0]?.querySelectorAll(":scope > li") ?? [])];
+    const orderedItems = [...(lists[1]?.querySelectorAll(":scope > li") ?? [])];
+    expect(bulletItems).toHaveLength(3);
+    expect(orderedItems).toHaveLength(2);
+
+    const pending = bulletItems[0]?.querySelector('input[type="checkbox"]');
+    const done = bulletItems[1]?.querySelector('input[type="checkbox"]');
+    expect(pending).toBeInstanceOf(HTMLInputElement);
+    expect(done).toBeInstanceOf(HTMLInputElement);
+    expect((pending as HTMLInputElement).checked).toBe(false);
+    expect((done as HTMLInputElement).checked).toBe(true);
+    expect(bulletItems[2]?.querySelector('input[type="checkbox"]')).toBeNull();
+
+    // Task: checkbox slot + inline label. Plain/ordered: single inline label
+    // (a span, not a block div that would wrap under the marker).
+    expect(bulletItems[0]?.children).toHaveLength(2);
+    expect(bulletItems[0]?.querySelector(":scope > span > input[type='checkbox']")).toBeTruthy();
+    expect(bulletItems[0]?.lastElementChild?.tagName).toBe("SPAN");
+    expect(bulletItems[2]?.children).toHaveLength(1);
+    expect(bulletItems[2]?.firstElementChild?.tagName).toBe("SPAN");
+    expect(orderedItems[0]?.children).toHaveLength(1);
+    expect(orderedItems[0]?.firstElementChild?.tagName).toBe("SPAN");
+    expect(bulletItems[0]?.textContent).toContain("Pending");
+    expect(bulletItems[2]?.textContent).toContain("Regular bullet");
+    expect(orderedItems[1]?.textContent).toContain("Second ordered");
+  });
+
   it("renders JSON strings with mrkdwn, links, and mentions", () => {
     const data = JSON.stringify({
       blocks: [
