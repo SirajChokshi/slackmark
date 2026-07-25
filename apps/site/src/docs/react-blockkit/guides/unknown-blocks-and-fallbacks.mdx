@@ -30,6 +30,30 @@ disappearing silently.
   }}
 />
 
+Degradation is not only about whole blocks. This payload clamps an out-of-range header
+level, hits a `slack_file` image with no fetchable URL, renders a zero-total pie, leaves an
+unresolved mention and an unknown emoji visible, and drops an invented accessory inside an
+otherwise fine section:
+
+<BlockKitExample
+  data={{
+    blocks: [
+      { type: "header", text: { type: "plain_text", text: "Clamped to h4" }, level: 9 },
+      { type: "image", alt_text: "quarterly chart", slack_file: { id: "F0123456789" } },
+      {
+        type: "data_visualization",
+        title: "Nothing to plot",
+        chart: { type: "pie", segments: [{ label: "none", value: 0 }] },
+      },
+      {
+        type: "section",
+        text: { type: "mrkdwn", text: "Unresolved: <@U9999999999> :not-a-real-emoji:" },
+        accessory: { type: "hologram_projector", action_id: "beam" },
+      },
+    ],
+  }}
+/>
+
 The fallback keeps a human-readable label in the DOM, tagged with
 `data-unhandled-block` and `data-block-type` attributes so you can detect or
 style degraded content:

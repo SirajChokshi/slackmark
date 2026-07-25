@@ -24,9 +24,19 @@ emoji, links, and styling work inside table cells; purely numeric cells become
 typed number cells.
 
 <ConvertExample
-  previewHeight={300}
+  previewHeight={200}
   source={
     "| Region | Errors | Owner |\n| --- | ---: | --- |\n| us-east-1 | 412 | <@U0123456789> |\n| eu-west-1 | 17 | <@U0123456780> |"
+  }
+/>
+
+Past 50 rows the block changes. A `data_table` paginates at five rows a page and takes its
+caption from the heading above it:
+
+<ConvertExample
+  previewHeight={330}
+  source={
+    "### Error budget by region\n\n| Region | Errors | p95 | Owner |\n| --- | ---: | ---: | --- |\n| us-east-1 | 412 | 188 | <@U0123456789> |\n| eu-west-1 | 17 | 176 | <@U0123456780> |\n| ap-south-1 | 233 | 402 | <@U0123456781> |\n| eu-central-1 | 88 | 210 | <@U0123456782> |\n| us-west-2 | 51 | 165 | <@U0123456783> |\n| sa-east-1 | 9 | 320 | <@U0123456784> |\n| ap-northeast-1 | 140 | 198 | <@U0123456785> |"
   }
 />
 

@@ -16,12 +16,10 @@ message it produces:
 Mermaid `pie` and `xychart-beta` prefer Slack's native chart block. Flowcharts, sequence
 diagrams, state diagrams, and other Mermaid forms use the built-in `MermaidRenderer`.
 
-The renderer:
-
-- loads the pinned Mermaid browser bundle from installed package bytes;
-- uses strict security and a fixed edge limit;
-- blocks external URLs, files, workers, downloads, and WebSockets;
-- checks dimensions before taking a PNG screenshot.
+The renderer loads the pinned Mermaid browser bundle from installed package bytes and runs
+it under strict Mermaid security with a fixed edge limit. External URLs, files, workers,
+downloads, and WebSockets are all blocked, and it checks the dimensions before taking a PNG
+screenshot.
 
 Rendering returns PNG bytes. During conversion those bytes are passed to the configured
 uploader. Without one, slackmark first lets later URL renderers recover, then throws a

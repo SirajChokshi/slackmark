@@ -4,6 +4,8 @@ order: 15
 description: Slack allows 50 blocks per message; convert long answers into multiple messages or let them degrade predictably.
 ---
 
+import { ConvertExample } from "../../../components/convert-example.js";
+
 # Long content and splitting
 
 A Slack message holds at most 50 blocks, and several block types carry
@@ -163,3 +165,22 @@ This trades fidelity for simplicity: no native tables, charts, or degradation
 detail. It is still a useful baseline when comparing outputs, or when a surface
 renders `markdown` blocks well enough. It requires the `markdownBlock`
 capability; without it the content degrades to a plain section.
+
+The difference is easiest to see on one document. Default mapping first:
+
+<ConvertExample
+  previewHeight={300}
+  source={
+    "## Weekly rollup\n\n| Region | Errors |\n| --- | ---: |\n| us-east-1 | 412 |\n| eu-west-1 | 17 |\n\n- [x] Triaged\n- [ ] Postmortem"
+  }
+/>
+
+The same markdown with `strategy: "markdown-block"`:
+
+<ConvertExample
+  options={{ strategy: "markdown-block" }}
+  previewHeight={300}
+  source={
+    "## Weekly rollup\n\n| Region | Errors |\n| --- | ---: |\n| us-east-1 | 412 |\n| eu-west-1 | 17 |\n\n- [x] Triaged\n- [ ] Postmortem"
+  }
+/>

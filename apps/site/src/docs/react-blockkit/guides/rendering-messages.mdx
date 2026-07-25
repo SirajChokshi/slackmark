@@ -5,6 +5,7 @@ description: Input shapes, surfaces, and composing individual blocks with react-
 ---
 
 import { BlockKitExample } from "../../../components/block-kit-example.js";
+import { SURFACE_DEMO } from "../../../components/surface-demo-payload.js";
 
 # Rendering messages
 
@@ -84,8 +85,14 @@ export function Preview({ data }: { data: BlockKitInput }) {
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never
 rejects a payload because of the selected surface, so a modal-only block still
-renders in a message preview. When you need strict surface compatibility
-(for example, `alert` is modal-only), pass the same surface to
+renders in a message preview. Here is the same payload on both:
+
+<BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
+
+<BlockKitExample label='surface="modal"' surface="modal" data={SURFACE_DEMO} />
+
+When you need strict surface compatibility (for example, `alert` is modal-only), pass the
+same surface to
 [`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation).
 
 ## Compose individual blocks

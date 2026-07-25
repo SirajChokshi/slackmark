@@ -28,8 +28,8 @@ export function Preview({ data }: { data: BlockKitInput }) {
 
 `BlockKitAction` is react-blockkit's own local event shape, not the
 interactivity payload Slack POSTs to an app. Nothing is sent to Slack.
-`onAction` hands you the interaction and your app decides what to do with it:
-drive a preview tool, update local state, or call your own backend.
+`onAction` hands you the interaction and your app decides what to do with it, whether that
+is updating local state or calling your own backend.
 
 ## The `BlockKitAction` shape
 
@@ -41,8 +41,8 @@ drive a preview tool, update local state, or call your own backend.
 | `value`    | `string \| undefined`            | Single value (button `value`, selected option, input text) |
 | `values`   | `readonly string[] \| undefined` | Multiple values (multi-selects, checked checkboxes)        |
 
-Elements without an `action_id` never emit. The callback fires only when there
-is an ID to report.
+Elements without an `action_id` never emit, so the callback fires only when there is an ID
+to report.
 
 ## What each element emits
 

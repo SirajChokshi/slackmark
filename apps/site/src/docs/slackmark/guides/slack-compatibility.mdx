@@ -44,18 +44,29 @@ surface renders. See the
 [capability presets reference](/slackmark/docs/reference/capability-presets)
 for what each flag gates and its fallback.
 
+Here is one document under both extremes. Default `latest`:
+
 <ConvertExample
-  options={{ capabilities: "conservative" }}
-  previewHeight={330}
+  previewHeight={260}
   source={
     '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
   }
 />
 
-Open the Block Kit JSON above: with `conservative`, the header drops its
-`level`, the task list becomes unicode checkboxes in a rich text list, and the
-code fence loses its language tag. Each change carries a degradation explaining
-why.
+The same document with `capabilities: "conservative"`:
+
+<ConvertExample
+  options={{ capabilities: "conservative" }}
+  previewHeight={260}
+  source={
+    '#### Rollout status\n\n- [x] Canary\n- [ ] Full fleet\n\n```ts\nawait deploy("prod");\n```'
+  }
+/>
+
+Three things changed. The header dropped its `level`, the task list became unicode
+checkboxes in a rich text list, and the code fence lost its language tag, so the syntax
+highlighting went with it. Open the Block Kit JSON on the second figure and each change has
+a degradation explaining why.
 
 ## Fine-grained flags and overrides
 

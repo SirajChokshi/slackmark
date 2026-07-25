@@ -6,11 +6,15 @@ description: Operate Chromium-backed rasterization with bounded lifecycle and tr
 
 # Production
 
+Running Chromium-backed rasterization in a real service comes down to three things: getting
+a browser onto the box, bounding its lifecycle, and telling the truth about cancellation.
+
 ## Chromium
 
-Puppeteer downloads Chrome and Chrome Headless Shell. Cache its browser directory in CI.
-Containers need Chromium's shared libraries and a usable sandbox. Use `--no-sandbox`
-only when equivalent host/container isolation exists.
+Puppeteer downloads Chrome and Chrome Headless Shell, so cache Puppeteer's browser
+directory in CI. In containers you also need Chromium's shared libraries and a usable
+sandbox; reach for `--no-sandbox` only when the host or container already gives you
+equivalent isolation.
 
 A system or serverless Chromium can be selected with
 `rendering.launchOptions.executablePath`. Workers, browsers, edge isolates, and Bun
@@ -36,21 +40,22 @@ export async function shutdown(): Promise<void> {
 }
 ```
 
-The built-in Mermaid and KaTeX renderers return bytes, so an `uploader` is required: without
-one, the first diagram or display-math block rejects the whole conversion with a
+The built-in Mermaid and KaTeX renderers return bytes, so an `uploader` is required.
+Without one, the first diagram or display-math block rejects the whole conversion with a
 `ConfigurationError`. Register `shutdown` with a framework hook that awaits returned
 promises. Do not fire and forget `close()`.
 
-Shutdown order is application-owned: stop ingress, settle or cancel request/post work,
+You own shutdown order: stop ingress, settle or cancel in-flight request and post work,
 then close the converter. Preserve both the primary and close errors (for example with
 `AggregateError`) instead of allowing `finally` to hide one.
 
-`close` rejects new operations immediately:
+`close` rejects new operations immediately. What happens to work already accepted depends
+on the behavior you pass:
 
-- `drain` lets accepted work finish;
-- `cancel` signals accepted work to stop cooperatively;
-- timeout returns `NodeShutdownTimeoutError` with a `status()` snapshot and known
-  receipts.
+- `drain` lets accepted work finish.
+- `cancel` signals accepted work to stop cooperatively.
+- On timeout you get `NodeShutdownTimeoutError`, carrying a `status()` snapshot and the
+  receipts known at that point.
 
 JavaScript cannot kill an arbitrary promise. Renderer/upload slots and retained upload
 bytes remain in `status()` until the underlying collaborator settles. Async disposal uses
@@ -67,20 +72,22 @@ a finite cancel timeout.
 - **True one-shot:** create once inside the invocation, close once in `finally`, and
   budget for every Chromium cold start.
 
-The application owns ingress byte/concurrency limits, maximum split messages, render/file
-attempts, total uploads, and post policy. slackmark intentionally does not impose global
-workflow quotas.
+Your app sets its own ceilings: how many bytes and how much concurrency it accepts on the
+way in, how many messages a split may produce, how many times to retry a render or an
+upload, how many uploads in total, and what its posting policy is. slackmark deliberately
+imposes no global workflow quotas.
 
 ## Timeouts and retry
 
-High-level `timeoutMs` is relative to each call. `signal` is optional. Internally those
-become one absolute `OperationContext` for renderers and uploaders.
+`timeoutMs` is relative to each call and `signal` is optional. Internally the two collapse
+into a single absolute `OperationContext` that renderers and uploaders share.
 
 - Do not retry source, dimension, output, or invalid-result failures.
 - Conversion `retryable` metadata and upload receipt `retrySafety` are different signals.
   Never retry upload when safety is `"never"`; reconcile `"may-duplicate"` first.
-- A definite message-post rejection may retry prepared payload by app policy. An
-  ambiguous timeout/lost response requires reconciliation or accepted duplicate risk.
+- If Slack definitely rejected a post, your app may retry the same prepared payload if
+  its policy allows. A timeout or a lost response is ambiguous, and needs reconciliation
+  or an accepted duplicate.
 - A completed upload with `processing: "unverified"` is not a reason to upload again.
 - `NodeShutdownTimeoutError` and `close-failed` are terminal for that converter instance.
 

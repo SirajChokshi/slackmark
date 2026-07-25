@@ -82,7 +82,8 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
         </PreviewFrame>
       </div>
       <figcaption className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
-        {example.caption}
+        {example.caption} Recorded from a real <code className="font-mono">slackmark-node</code>{" "}
+        run, not rasterized live.
       </figcaption>
       <details className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         <summary className="cursor-pointer font-semibold">
@@ -107,14 +108,14 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
           {JSON.stringify(example.blocks, null, 2)}
         </pre>
         <p className="mt-0 mb-1 leading-relaxed">
-          Recorded from a real <code className="font-mono">createNodeConverter()</code> run
-          (slackmark-node with mermaid {rasterToolchain.mermaidVersion}, KaTeX{" "}
-          {rasterToolchain.katexVersion}, Chromium via puppeteer {rasterToolchain.puppeteerVersion}
-          ). Chromium cannot run in a browser, so this page replays the recording rather than
-          rasterizing live; regenerate it with{" "}
-          <code className="font-mono">pnpm docs:raster-examples</code>.
+          Chromium cannot run in a browser, so this figure replays a committed recording of a real{" "}
+          <code className="font-mono">createNodeConverter()</code> run (slackmark-node with mermaid{" "}
+          {rasterToolchain.mermaidVersion}, KaTeX {rasterToolchain.katexVersion}, Chromium via
+          puppeteer {rasterToolchain.puppeteerVersion}). Regenerate it with{" "}
+          <code className="font-mono">pnpm docs:raster-examples</code>. The JSON above is exactly
+          what <code className="font-mono">convert()</code> returned, unedited.
           {usedImages.length > 0
-            ? ` The image above is the renderer's own PNG (${usedImages
+            ? ` The picture is painted from the renderer's own PNG bytes, committed to this repo (${usedImages
                 .map(
                   (image) =>
                     `${String(image.width)}×${String(image.height)}, ${String(
@@ -123,7 +124,10 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
                 )
                 .join(
                   "; ",
-                )}). The JSON is unmodified, so its slack_file ID is the recorded upload's, not a URL.`
+                )}); the figure substitutes them for the payload's image reference, which a browser cannot fetch.`
+            : ""}
+          {Object.keys(example.imagesByFileId).length > 0
+            ? " The run used a capturing stub in place of the Slack uploader, so the slack_file IDs are synthetic; a real upload returns workspace file IDs."
             : ""}
         </p>
       </details>

@@ -13,7 +13,7 @@ Fences tagged `mermaid` whose diagram is `pie` or `xychart-beta` become native
 service involved.
 
 <ConvertExample
-  previewHeight={420}
+  previewHeight={540}
   source={
     '### Error budget by service\n\n```mermaid\npie\n  "billing-api" : 62\n  "checkout" : 28\n  "search" : 10\n```'
   }
@@ -21,20 +21,17 @@ service involved.
 
 `xychart-beta` produces bar or line charts:
 
-````md
-```mermaid
-xychart-beta
-  title "p95 latency (ms)"
-  x-axis [Mon, Tue, Wed, Thu, Fri]
-  y-axis "ms"
-  line [212, 198, 240, 205, 190]
-```
-````
+<ConvertExample
+  previewHeight={460}
+  source={
+    '```mermaid\nxychart-beta\n  title "p95 latency (ms)"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "ms"\n  line [212, 198, 240, 205, 190]\n```'
+  }
+/>
 
 Slack's chart block caps counts at 12 pie segments, 12 series, and 20 data
 points; a chart that exceeds them falls back down the chain below. Overlong
-text does not cause fallback: titles are truncated to 50 characters and labels
-to 20 in the native block, each with a degradation. Mixed bar-and-line charts
+text does not cause fallback. Instead, titles are truncated to 50 characters and labels to
+20 in the native block, each with a degradation. Mixed bar-and-line charts
 render as bar (Slack charts are single-type), and a missing chart title falls
 back to the nearest preceding heading. slackmark also enforces a defensive cap
 of 2 native charts per message (a community-reported Slack limit).
@@ -48,6 +45,14 @@ mermaid diagram (flowcharts, sequence diagrams, …) is handled in order:
    fence language. Renderers turn the diagram into an `image` block.
 2. **Preformatted source.** With no renderer (the default), the mermaid source
    is emitted as a code block.
+
+Step 2 is what the default converter does, and it is worth seeing before you decide
+whether you need a renderer at all. The diagram stays legible; it just is not drawn:
+
+<ConvertExample
+  previewHeight={230}
+  source={"```mermaid\nsequenceDiagram\n  Agent->>Slack: post message\n  Slack-->>Agent: ok\n```"}
+/>
 
 Two hosted-URL renderers ship in the `slackmark/renderers` subpath:
 
