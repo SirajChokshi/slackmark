@@ -76,14 +76,12 @@ the bot must be a member of the target channel (`/invite @YourApp`). The
 channel ID (`C…`) is in the channel's details pane. Keep the token in a secret,
 never in code.
 
-```ts snippet=compile
+```ts snippet=compile title="post.ts"
 import { convert } from "slackmark";
 
-// xoxb-… with chat:write, from wherever your runtime keeps secrets
-// (process.env on Node/Bun, an env binding on Workers).
-declare const botToken: string;
-// A channel the bot has joined, e.g. "C0123456789".
-declare const channel: string;
+const botToken = process.env["SLACK_BOT_TOKEN"];
+const channel = process.env["SLACK_CHANNEL_ID"];
+if (!botToken || !channel) throw new Error("SLACK_BOT_TOKEN and SLACK_CHANNEL_ID required");
 
 const { blocks, text } = await convert("# Deploy finished\n\nAll **32** checks passed.");
 
@@ -97,41 +95,39 @@ await fetch("https://slack.com/api/chat.postMessage", {
 });
 ```
 
-That is the whole integration. Always send `text` alongside `blocks`; Slack uses it for push
-notifications.
+That is the whole integration. Run it with `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` set.
+Always send `text` alongside `blocks`; Slack uses it for push notifications.
+
+`process.env` is the Node and Bun spelling; on Workers the token arrives as an env binding
+instead. Nothing else above is runtime-specific.
 
 ## Handle a failed post
 
 Slack can reject the post, and the network can lose it. Both cases are easier to recover
 from if you capture what you sent _before_ the call, and keep it on the error:
 
-```ts snippet=excerpt source="packages/core/examples/post-to-slack.ts" region="envelope" title="post-to-slack.ts"
-/** Everything the post needs, captured before the network call. */
-export interface PreparedPost {
-  readonly channel: string;
-  readonly blocks: ReadonlyArray<Block>;
-  readonly text: string;
-  readonly receipts: ReadonlyArray<UploadReceipt>;
-}
-
-export class PostError extends Error {
-  readonly prepared: PreparedPost;
-  /** True when the post may or may not have landed: a timeout, or a lost response. */
-  readonly ambiguous: boolean;
-  readonly status: number | undefined;
-
-  constructor(
-    prepared: PreparedPost,
-    options: { readonly cause: unknown; readonly ambiguous: boolean; readonly status?: number },
-  ) {
-    super("chat.postMessage failed", { cause: options.cause });
-    this.name = "PostError";
-    this.prepared = prepared;
-    this.ambiguous = options.ambiguous;
-    this.status = options.status;
-  }
+```ts snippet=excerpt source="packages/core/examples/post-to-slack.ts" region="post" title="post-to-slack.ts"
+export async function postMarkdown(
+  markdown: string,
+  botToken: string,
+  channel: string,
+): Promise<PreparedPost> {
+  const result = await convert(markdown);
+  const prepared: PreparedPost = {
+    channel,
+    blocks: result.blocks,
+    text: result.text,
+    receipts: result.receipts,
+  };
+  await postPrepared(prepared, botToken);
+  return prepared;
 }
 ```
+
+`PreparedPost` is a plain record of the four things the call needs. `postPrepared` wraps any
+failure in a `PostError` that carries that record plus an `ambiguous` flag — false when
+Slack definitely rejected the message, true when a timeout or a lost response means it may
+have landed anyway. Both are in the full file.
 
 If the post fails, hold on to the exact `prepared` envelope.
 

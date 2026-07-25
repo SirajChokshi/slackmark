@@ -46,7 +46,9 @@ uploader above keeps built-in Mermaid/KaTeX bytes usable in mixed documents.
 ## Bounded PlantUML bytes endpoint
 
 A renderer is two members: `canRender` claims a fenced language, and `render` returns the
-image. Everything else on this page is about doing that safely.
+image. Everything else on this page is about doing that safely. `send` and `readCappedBody`
+are the two helpers below; `PlantUmlRenderError` is a small `Error` subclass carrying a fixed
+`(code, stage, retryable)` triple.
 
 ```ts snippet=excerpt source="packages/node-renderers/examples/plantuml-bytes-renderer.ts" region="shape" title="plantuml-bytes-renderer.ts"
 export class PlantUmlBytesRenderer implements BytesImageRenderer {
@@ -84,7 +86,7 @@ export class PlantUmlBytesRenderer implements BytesImageRenderer {
 
 The request refuses redirects, then re-checks the origin it actually reached, the content
 type, and the declared length. `readCappedBody` in the full file streams the response and
-abandons it past a byte ceiling, so an oversized reply is never buffered whole:
+abandons it past a 10 MB ceiling, so an oversized reply is never buffered whole:
 
 ```ts snippet=excerpt source="packages/node-renderers/examples/plantuml-bytes-renderer.ts" region="checks" title="plantuml-bytes-renderer.ts"
 /** Refuses redirects, then re-checks the origin actually reached and the content type. */

@@ -14,6 +14,8 @@ posts the result as an uploaded image. This is the message the quickstart below 
 
 <RasterExample id="overview-quickstart" previewHeight={340} />
 
+## Install
+
 ```bash
 pnpm add slackmark slackmark-node
 ```
@@ -28,6 +30,8 @@ first program below as `quickstart.mjs`, then run:
 SLACK_BOT_TOKEN=xoxb-… SLACK_CHANNEL_ID=C… \
   node quickstart.mjs
 ```
+
+## Quickstart
 
 Happy path only, with no retry or crash recovery:
 
@@ -66,9 +70,12 @@ try {
 }
 ```
 
+## Shut down cleanly
+
 For production, the complete program below separates a definite rejection from an ambiguous
 timeout or lost response, and preserves a conversion error and a close error together. That
-last part is the shape worth copying:
+last part is the shape worth copying — `converter` is the one built above, and `postPrepared`
+is the prepared-envelope call the full file carries:
 
 ```ts snippet=excerpt source="packages/node-renderers/examples/post-rendered-markdown.ts" region="close" title="post-rendered-markdown.ts"
 let primaryError: unknown;
@@ -87,21 +94,17 @@ try {
   try {
     await converter.close({ behavior: "drain", timeoutMs: CLOSE_TIMEOUT_MS });
   } catch (closeError) {
-    // Throwing from `finally` is deliberate: a close failure must not be
-    // swallowed, and pairing it with the primary error is the whole point.
     if (primaryError !== undefined) {
-      // oxlint-disable-next-line no-unsafe-finally
       throw new AggregateError([primaryError, closeError], "Operation and close both failed");
     }
-    // oxlint-disable-next-line no-unsafe-finally
     throw closeError;
   }
 }
 ```
 
-`postPrepared` is the prepared-envelope pattern from
-[Getting started](/slackmark/docs/getting-started); the full file carries it along with the
-envelope type and the error class.
+That is the same prepared-envelope pattern as
+[Getting started](/slackmark/docs/getting-started), and it is why a close failure can never
+quietly replace the error that actually broke the run.
 
 On post failure, the thrown error retains the exact prepared envelope.
 

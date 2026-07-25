@@ -1,3 +1,8 @@
+// Throwing from `finally` below is deliberate: a close failure must not be
+// swallowed, and pairing it with the primary error is the whole point. Disabled
+// at file scope so the rule pragma stays out of the excerpt the docs render.
+// oxlint-disable no-unsafe-finally
+
 /**
  * Complete, hardened version of the Rasterize content quickstart: rasterize
  * Mermaid and display math through Chromium, upload the images, post with
@@ -76,13 +81,9 @@ try {
   try {
     await converter.close({ behavior: "drain", timeoutMs: CLOSE_TIMEOUT_MS });
   } catch (closeError) {
-    // Throwing from `finally` is deliberate: a close failure must not be
-    // swallowed, and pairing it with the primary error is the whole point.
     if (primaryError !== undefined) {
-      // oxlint-disable-next-line no-unsafe-finally
       throw new AggregateError([primaryError, closeError], "Operation and close both failed");
     }
-    // oxlint-disable-next-line no-unsafe-finally
     throw closeError;
   }
 }
