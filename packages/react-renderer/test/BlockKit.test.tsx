@@ -20,6 +20,41 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("Ship")).toBeTruthy();
   });
 
+  it("renders markdown task items with a checkbox beside the label", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "markdown",
+              text: "- [ ] Pending\n- [x] Done\n- Regular",
+            },
+          ],
+        }}
+      />,
+    );
+
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+
+    const pending = items[0]?.querySelector('input[type="checkbox"]');
+    const done = items[1]?.querySelector('input[type="checkbox"]');
+    expect(pending).toBeTruthy();
+    expect(pending).toBeInstanceOf(HTMLInputElement);
+    expect(done).toBeTruthy();
+    expect(done).toBeInstanceOf(HTMLInputElement);
+    expect((pending as HTMLInputElement).checked).toBe(false);
+    expect((done as HTMLInputElement).checked).toBe(true);
+    expect(items[2]?.querySelector('input[type="checkbox"]')).toBeNull();
+
+    // Checkbox sits in a marker slot; label is the adjacent sibling.
+    expect(items[0]?.firstElementChild?.tagName).toBe("SPAN");
+    expect(items[0]?.querySelector("span > input[type='checkbox']")).toBeTruthy();
+    expect(items[0]?.children).toHaveLength(2);
+    expect(items[0]?.textContent).toContain("Pending");
+    expect(items[1]?.textContent).toContain("Done");
+  });
+
   it("renders JSON strings with mrkdwn, links, and mentions", () => {
     const data = JSON.stringify({
       blocks: [

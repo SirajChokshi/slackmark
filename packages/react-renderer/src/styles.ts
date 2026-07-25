@@ -100,9 +100,11 @@ type StyleKey =
   | "listBulletSquare"
   | "listItemBullet"
   | "listItemOrdered"
+  | "listItemTask"
   | "listOrdered"
   | "listOrderedAlpha"
   | "listOrderedRoman"
+  | "listTaskCheckbox"
   | "markdown"
   | "mention"
   | "overflowButton"
@@ -296,6 +298,27 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   listItemOrdered: {
     marginInlineStart: tokens.space5,
     paddingInlineStart: tokens.space2,
+  },
+  // Markdown task items: checkbox replaces the bullet glyph. Flex keeps the
+  // label (a block Mrkdwn div) on the same line; the slot mirrors
+  // listItemBullet's ::before gutter (22×15, −28px start + 6px end).
+  listItemTask: {
+    alignItems: "flex-start",
+    display: "flex",
+    listStyleType: "none",
+    marginInlineStart: "28px",
+  },
+  listTaskCheckbox: {
+    alignItems: "center",
+    display: "inline-flex",
+    flexShrink: 0,
+    height: "15px",
+    justifyContent: "center",
+    marginBlockEnd: 0,
+    marginBlockStart: "3px",
+    marginInlineEnd: "6px",
+    marginInlineStart: "-28px",
+    width: "22px",
   },
   listBullet: {
     "::before": {

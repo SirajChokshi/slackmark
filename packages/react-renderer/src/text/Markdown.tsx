@@ -218,19 +218,23 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
         </pre>
       );
     case "list": {
-      const itemStyle = token.ordered
-        ? styles.listItemOrdered
-        : [styles.listItemBullet, styles.listBullet];
-      const children: ReactNode = token.items.map((item, index) => (
-        <li {...stylex.props(itemStyle)} key={`${item.text}-${String(index)}`}>
-          {item.task ? (
-            <>
-              <input checked={item.checked} disabled readOnly type="checkbox" />{" "}
-            </>
-          ) : null}
-          <Mrkdwn text={gfmInlineToMrkdwn(item.text)} />
-        </li>
-      ));
+      const children: ReactNode = token.items.map((item, index) => {
+        const itemStyle = token.ordered
+          ? styles.listItemOrdered
+          : item.task
+            ? styles.listItemTask
+            : [styles.listItemBullet, styles.listBullet];
+        return (
+          <li {...stylex.props(itemStyle)} key={`${item.text}-${String(index)}`}>
+            {item.task ? (
+              <span {...stylex.props(styles.listTaskCheckbox)}>
+                <input checked={item.checked} disabled readOnly type="checkbox" />
+              </span>
+            ) : null}
+            <Mrkdwn text={gfmInlineToMrkdwn(item.text)} />
+          </li>
+        );
+      });
       return token.ordered ? (
         <ol {...stylex.props(styles.list, styles.listOrdered)}>{children}</ol>
       ) : (
