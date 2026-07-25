@@ -45,9 +45,10 @@ const EXEMPT_PREFIXES = ["react-blockkit/"];
  * unverified.
  */
 const CODE_LANGUAGES = new Set([
+  "cjs",
+  "cts",
   "js",
   "javascript",
-  "jsx",
   "mjs",
   "mts",
   "ts",
@@ -64,10 +65,14 @@ const REGION_END_RE = /^\s*\/\/ #endregion (\S+)\s*$/u;
 const fix = process.argv.includes("--fix");
 
 /** Reads `key="value"` / `key=value` pairs out of a fence's meta string. */
-function parseMeta(meta) {
+function parseMeta(meta, where) {
   const out = {};
   for (const match of meta.matchAll(/(\w+)=(?:"([^"]*)"|(\S+))/gu)) {
-    out[match[1]] = match[2] ?? match[3] ?? "";
+    const key = match[1];
+    if (key in out) {
+      throw new Error(`${where}: duplicate meta key "${key}"`);
+    }
+    out[key] = match[2] ?? match[3] ?? "";
   }
   return out;
 }
@@ -139,7 +144,19 @@ const targets = [
 ].sort();
 
 const compiled = [];
+const pendingWrites = new Map();
 const sourceCache = new Map();
+/** Re-indents an excerpt to sit at its fence's indentation. */
+function indentBlock(text, indent) {
+  if (indent === "") {
+    return text;
+  }
+  return text
+    .split("\n")
+    .map((line) => (line === "" ? line : `${indent}${line}`))
+    .join("\n");
+}
+
 /** source path -> region names the docs actually excerpt, for orphan detection. */
 const usedRegions = new Map();
 let fragments = 0;
@@ -148,18 +165,23 @@ let rewritten = 0;
 
 for (const target of targets) {
   const absolute = path.join(ROOT, target);
-  let source = await readFile(absolute, "utf8");
+  const source = await readFile(absolute, "utf8");
   const replacements = [];
   let index = 0;
 
   for (const match of source.matchAll(FENCE_RE)) {
-    const [language, meta, body] = [match[3], match[4] ?? "", match[5] ?? ""];
+    const [indent, language, meta, body] = [
+      match[1] ?? "",
+      match[3],
+      match[4] ?? "",
+      match[5] ?? "",
+    ];
     index += 1;
     if (!CODE_LANGUAGES.has(language)) {
       continue;
     }
     const where = `${target} fence ${String(index)} (${language})`;
-    const options = parseMeta(meta);
+    const options = parseMeta(meta, where);
     const kind = options["snippet"];
 
     if (body.startsWith("// snippet:")) {
@@ -172,7 +194,7 @@ for (const target of targets) {
     if (kind === "compile") {
       compiled.push({ target, index, source: body });
     } else if (kind === "fragment") {
-      if ((options["note"] ?? "") === "") {
+      if ((options["note"] ?? "").trim().length < 8) {
         throw new Error(`${where}: snippet=fragment requires note="why this is exempt"`);
       }
       fragments += 1;
@@ -181,6 +203,15 @@ for (const target of targets) {
       const region = options["region"] ?? "";
       if (from === "" || region === "") {
         throw new Error(`${where}: snippet=excerpt requires source="<path>" and region="<name>"`);
+      }
+      // The tier's whole claim is "this file is compiled by its package". Only
+      // packages/*/examples/ is covered by a tsconfig.examples.json, so anything
+      // else would quietly be an unverified byte-compare.
+      if (!/^packages\/[^/]+\/examples\/[^.]/u.test(from) || from.includes("..")) {
+        throw new Error(
+          `${where}: source="${from}" must be under packages/<pkg>/examples/, ` +
+            "which is what the package typecheck covers",
+        );
       }
       if (!sourceCache.has(from)) {
         let text;
@@ -192,8 +223,8 @@ for (const target of targets) {
         sourceCache.set(from, text);
       }
       usedRegions.set(from, (usedRegions.get(from) ?? new Set()).add(region));
-      const expected = readRegion(sourceCache.get(from), region, where);
-      if (body.trim() !== expected) {
+      const expected = indentBlock(readRegion(sourceCache.get(from), region, where), indent);
+      if (body.trim() !== expected.trim()) {
         if (fix) {
           // Splice by offset, never by text search: two fences in one page can
           // share a body, and String.replace would also eat `$$` in the
@@ -218,10 +249,11 @@ for (const target of targets) {
   }
 
   if (fix && replacements.length > 0) {
+    let next = source;
     for (const { bodyStart, bodyEnd, expected } of replacements.reverse()) {
-      source = `${source.slice(0, bodyStart)}${expected}\n${source.slice(bodyEnd)}`;
+      next = `${next.slice(0, bodyStart)}${expected}\n${next.slice(bodyEnd)}`;
     }
-    await writeFile(absolute, source, "utf8");
+    pendingWrites.set(absolute, next);
   }
 }
 
@@ -297,6 +329,10 @@ if (compiled.length > 0) {
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+for (const [absolute, contents] of pendingWrites) {
+  await writeFile(absolute, contents, "utf8");
 }
 
 process.stdout.write(
