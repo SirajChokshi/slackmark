@@ -63,13 +63,9 @@ the output.
 | `/llms-full.txt` | Every page concatenated |
 | `/robots.txt` | Crawl policy, including Cloudflare `Content-Signal` |
 
-There is no `Accept: text/markdown` content negotiation. Doing it correctly
-means comparing q-values, which needs code per request, and Vercel Routing
-Middleware turned out to fail this project's deployment for reasons its build
-logs would explain and a private deployment will not show. The implementation
-is in this branch's history if someone picks it back up. Until then every
-Markdown representation is reachable by its own URL, which is what the `.md`
-suffix and the `<link rel="alternate">` tag are for.
+There is no `Accept: text/markdown` content negotiation. Every Markdown
+representation is reachable by its own URL, which is what the `.md` suffix and
+the `<link rel="alternate">` tag are for.
 
 The generator imports the docs' own TypeScript data modules — the raster
 recordings and the shared example sources — so the JSON it prints is the JSON
