@@ -46,8 +46,10 @@ uploader above keeps built-in Mermaid/KaTeX bytes usable in mixed documents.
 ## Bounded PlantUML bytes endpoint
 
 A renderer is two members: `canRender` claims a fenced language, and `render` returns the
-image. Everything else on this page is about doing that safely. `send` and `readCappedBody`
-are the two helpers below; `PlantUmlRenderError` is a small `Error` subclass carrying a fixed
+image. `BytesImageRenderer`, `RenderRequest`, `OperationContext` and `BytesImage` are all
+defined in the [ImageRenderer API](/slackmark/docs/reference/node-rendering-advanced).
+Everything else on this page is about doing that safely: `send` and `readCappedBody` are the
+two helpers below, and `PlantUmlRenderError` is a small `Error` subclass carrying a fixed
 `(code, stage, retryable)` triple.
 
 ```ts snippet=excerpt source="packages/node-renderers/examples/plantuml-bytes-renderer.ts" region="shape" title="plantuml-bytes-renderer.ts"
