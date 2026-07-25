@@ -137,7 +137,7 @@ Counter invariants:
 Test these with `isConfigurationError` / `isOperationError` from `slackmark` rather than
 `instanceof`, and narrow operation errors on `code`. The published entries are bundled
 separately, so an error raised inside one entry does not satisfy `instanceof` against a
-class imported from another — see
+class imported from another. See
 [Validating output](/slackmark/docs/guides/validating-output#recognising-an-error-you-caught).
 
 `NodeRenderStage` is closed to `admission`, `asset_load`, `browser`,

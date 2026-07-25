@@ -267,9 +267,10 @@ export const rasterExamples: Readonly<Record<string, RasterExample>> = {
   },
   "math-display-and-inline": {
     id: "math-display-and-inline",
-    caption: "Display math becomes an image; inline math stays in the sentence.",
+    caption:
+      "A $$ block becomes an image. Single dollars are left alone by default, so the prices survive.",
     markdown:
-      "The integral $\\int_0^1 x^2\\,dx$ appears inline here.\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$",
+      "Compare $200/mo versus $350/mo before you read the integral.\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$",
     blocks: [
       {
         type: "rich_text",
@@ -279,18 +280,7 @@ export const rasterExamples: Readonly<Record<string, RasterExample>> = {
             elements: [
               {
                 type: "text",
-                text: "The integral ",
-              },
-              {
-                type: "text",
-                text: "\\int_0^1 x^2\\,dx",
-                style: {
-                  code: true,
-                },
-              },
-              {
-                type: "text",
-                text: " appears inline here.",
+                text: "Compare $200/mo versus $350/mo before you read the integral.",
               },
             ],
           },
@@ -304,16 +294,8 @@ export const rasterExamples: Readonly<Record<string, RasterExample>> = {
         },
       },
     ],
-    text: "The integral \\int_0^1 x^2\\,dx appears inline here.\ndisplay math",
-    degradations: [
-      {
-        nodeType: "inlineMath",
-        from: "inlineMath",
-        to: "style.code",
-        reason: "Math is emitted as preformatted/code text",
-        path: "root[0]",
-      },
-    ],
+    text: "Compare $200/mo versus $350/mo before you read the integral.\ndisplay math",
+    degradations: [],
     receipts: [
       {
         kind: "upload",

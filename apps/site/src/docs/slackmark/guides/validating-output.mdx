@@ -137,8 +137,8 @@ export function describeFailure(error: unknown): string {
 
 `slackmark`, `slackmark/renderers`, and `slackmark/slack` are bundled independently, so
 each carries its own copy of the error classes. An error raised inside one entry fails
-`instanceof` against a class imported from another — catching an abort from
-`FetchSlackUploader` and testing it against `OperationError` from `slackmark` is a false
-negative. The guards read a shared registry symbol and are correct from any entry.
+`instanceof` against a class imported from another. Catch an abort from
+`FetchSlackUploader`, test it against `OperationError` from `slackmark`, and you get a
+false negative. The guards read a shared registry symbol and are correct from any entry.
 `instanceof` still works when the error and the class come from the same entry, and
 narrowing on `code` is preferred over testing a specific subclass.

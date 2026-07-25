@@ -83,9 +83,10 @@ const EXAMPLES = [
   },
   {
     id: "math-display-and-inline",
-    caption: "Display math becomes an image; inline math stays in the sentence.",
+    caption:
+      "A $$ block becomes an image. Single dollars are left alone by default, so the prices survive.",
     markdown:
-      "The integral $\\int_0^1 x^2\\,dx$ appears inline here.\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$",
+      "Compare $200/mo versus $350/mo before you read the integral.\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$",
   },
   {
     id: "kroki-plantuml",
