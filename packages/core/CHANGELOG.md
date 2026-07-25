@@ -1,5 +1,37 @@
 # slackmark
 
+## 0.6.0
+
+### Minor Changes
+
+- [#70](https://github.com/SirajChokshi/slackmark/pull/70) [`01d095a`](https://github.com/SirajChokshi/slackmark/commit/01d095a021d290d233d65bb850b3b60127fb7a88) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Route configured image renderers through Mermaid, display math, and generic code fences. Renderers declare a correlated URL/bytes output contract, execution receives an internal `OperationContext`, high-level conversion accepts relative `timeoutMs`, and immutable upload `receipts` preserve external effects independently from content degradations.
+
+### Patch Changes
+
+- [#70](https://github.com/SirajChokshi/slackmark/pull/70) [`01d095a`](https://github.com/SirajChokshi/slackmark/commit/01d095a021d290d233d65bb850b3b60127fb7a88) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Fix three defects that only appeared in built or long-form output.
+
+  - Error identity now survives entry boundaries. Each published entry bundles its own copy
+    of the error classes, so an abort raised inside `slackmark/slack` failed an `instanceof`
+    check made from `slackmark` and was silently demoted to a content degradation on the
+    `convertWithContext` seam. The classes carry a registry-symbol brand, and `slackmark`
+    exports `isOperationError` / `isConfigurationError` and `slackmark/slack` exports
+    `isSlackUploadError` for consumers with the same problem. `instanceof` keeps working
+    within one entry.
+  - Single-dollar inline math is off by default. `enableMath` no longer reads `$200/mo
+versus $350/mo` as math, which deleted both dollar signs and restyled the span as code
+    in blocks and in the notification text. `$$…$$` is unchanged; set the new
+    `enableInlineMath: true` to restore `$x$`.
+  - The 50-block budget is charged against emitted blocks rather than source nodes. A run of
+    60 paragraphs coalesces into one block but previously dropped the last ten.
+
+- [#82](https://github.com/SirajChokshi/slackmark/pull/82) [`6c9a240`](https://github.com/SirajChokshi/slackmark/commit/6c9a2406a0fd5161120f38cab00ca3a6587f8e38) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Remove internal project narrative from the published READMEs. Documentation links no
+  longer explain the repository's own hosting situation, the `react-blockkit` type notes
+  no longer read as a maintainer to-do, and the coverage and style-baseline pointers
+  describe what those documents contain rather than the review that produced them. No
+  documented behaviour changes.
+
+- [#59](https://github.com/SirajChokshi/slackmark/pull/59) [`ec3b2cd`](https://github.com/SirajChokshi/slackmark/commit/ec3b2cde5b89c4df576bae95ec66c78ce87ee0f8) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Core now builds with tsdown (tsup's maintained successor); no API or behavior changes.
+
 ## 0.5.0
 
 ### Minor Changes

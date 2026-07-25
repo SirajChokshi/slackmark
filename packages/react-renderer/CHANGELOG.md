@@ -1,5 +1,17 @@
 # react-blockkit
 
+## 0.3.3
+
+### Patch Changes
+
+- [#80](https://github.com/SirajChokshi/slackmark/pull/80) [`be8ea05`](https://github.com/SirajChokshi/slackmark/commit/be8ea0520c38b608d06ab4c1d193062049b59ad2) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Fix markdown task-list layout so the checkbox replaces the bullet and the label sits on the same line.
+
+- [#82](https://github.com/SirajChokshi/slackmark/pull/82) [`6c9a240`](https://github.com/SirajChokshi/slackmark/commit/6c9a2406a0fd5161120f38cab00ca3a6587f8e38) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Remove internal project narrative from the published READMEs. Documentation links no
+  longer explain the repository's own hosting situation, the `react-blockkit` type notes
+  no longer read as a maintainer to-do, and the coverage and style-baseline pointers
+  describe what those documents contain rather than the review that produced them. No
+  documented behaviour changes.
+
 ## 0.3.2
 
 ### Patch Changes
