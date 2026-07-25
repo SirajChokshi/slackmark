@@ -15,16 +15,10 @@ Skip a changeset for docs-only, CI-only, or internal refactors that do not affec
 
 ## How to add one
 
-From the repo root (after Integration TODO lands `@changesets/cli`):
+From the repo root:
 
 ```bash
 pnpm changeset
-```
-
-Until then:
-
-```bash
-pnpm dlx @changesets/cli@2.31.1
 ```
 
 Pick the affected package(s), bump type (`patch` / `minor` / `major`), and write a short summary focused on the consumer-facing why.

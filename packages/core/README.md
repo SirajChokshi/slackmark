@@ -100,9 +100,9 @@ const converter = createConverter({
 
 For local Mermaid and KaTeX PNGs in a Node bot, install `slackmark-node` and use
 its resource-owning helper. See the
-[`slackmark-node` README](../node-renderers/README.md) and the public GitHub source for
-the [Rasterize content guide](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx).
-The guide's canonical lifecycle preserves both primary and close errors.
+[`slackmark-node` README](../node-renderers/README.md) and the
+[Rasterize content guide](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx),
+whose lifecycle example preserves both the primary error and a close error.
 
 It reuses one lazy Chromium instance; the uploader lifetime and credentials stay
 separate. `slackmark-node` requires Node 22.12+; core remains universal.

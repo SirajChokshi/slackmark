@@ -36,8 +36,6 @@ For any user-facing or publishable change, add a changeset in the same PR:
 
 ```bash
 pnpm changeset
-# until @changesets/cli is a root dep:
-pnpm dlx @changesets/cli@2.31.1
 ```
 
 Write a short, consumer-focused summary. Skip changesets for CI-only, docs-only, or pure internal refactors that do not affect published packages.
@@ -57,7 +55,7 @@ See [`.changeset/README.md`](.changeset/README.md).
 2. The `Release` workflow opens/updates a **Version Packages** PR
 3. Merging that PR publishes via npm OIDC trusted publishing (`release.yml`), creates tags, and GitHub Releases
 
-Do not set `NPM_TOKEN` for CI publish. First publish of a brand-new package name must be bootstrapped manually before Trusted Publisher can be configured — see the release PR checklist.
+Do not set `NPM_TOKEN` for CI publish. First publish of a brand-new package name must be bootstrapped manually before Trusted Publisher can be configured.
 
 ### `slackmark-node` release blockers
 

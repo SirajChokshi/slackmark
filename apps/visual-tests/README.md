@@ -6,8 +6,8 @@ themes against Builder-captured goldens. No site chrome, no Tailwind — only th
 minimal CSS environment the goldens expect.
 
 The corpus covers every current layout block and the complete interactive-element
-families. Fixtures marked `pendingParity` are skipped until their Builder
-harvest lands.
+families. Fixtures marked `pendingParity` are skipped until a Builder golden
+exists for them.
 
 ## Development
 

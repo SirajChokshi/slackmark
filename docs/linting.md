@@ -28,7 +28,7 @@ to its enforcement mechanism.
 | Deterministic conversion | Manual review + tests | No clocks/random in src |
 | String build: array+join / careful `+=` | Manual review | No dedicated oxlint rule |
 | Shape-stable object creation | Manual review + TS | `exactOptionalPropertyTypes`; ctor field init pattern |
-| Module-scope regexes; ReDoS-safe patterns | Partial **oxlint** + **future CI** | oxlint has `no-invalid-regexp` / related eslint rules but **no** `regexp/no-super-linear-backtracking`. Discipline + note **`recheck` for CI depth** (not wired yet) |
+| Module-scope regexes; ReDoS-safe patterns | Partial **oxlint** + manual review | oxlint has `no-invalid-regexp` / related eslint rules but **no** `regexp/no-super-linear-backtracking`, so backtracking depth is **unenforced (manual review)**; `recheck` is not part of `pnpm verify` |
 | Dispatch tables / Map lookup | Manual review | |
 | Budget O(1) | Manual review + budget tests | |
 | Exhaustive `switch` + `assertNever` | **oxlint type-aware** | `typescript/switch-exhaustiveness-check` |
@@ -53,7 +53,7 @@ to its enforcement mechanism.
 
 `typescript@7.0.2` (native) is the repo pin. `@typescript/native-preview` remains a root devDependency so `tsgo` is available if needed; primary `tsc` is TS 7. **oxlint `--type-aware`** uses `oxlint-tsgolint` (requires TS 7).
 
-**Build note:** `packages/core` bundles with `tsdown` (`dts: false`) and emits declarations via `tsc -p tsconfig.build.json` (`emitDeclarationOnly`). tsdown’s isolatedDeclarations dts path bundles/hashes `.d.ts` into a different file tree than the prior tsc emit, so the separate `tsc` step is kept for pack-list parity.
+**Build note:** `packages/core` bundles with `tsdown` (`dts: false`) and emits declarations via `tsc -p tsconfig.build.json` (`emitDeclarationOnly`). tsdown’s isolatedDeclarations dts path bundles/hashes `.d.ts` into a different file tree than the `tsc` emit, so the separate `tsc` step keeps the pack list stable.
 
 ## Scripts
 

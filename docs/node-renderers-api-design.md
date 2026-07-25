@@ -1,6 +1,4 @@
-# Node image rendering: final API design
-
-Status: implemented in the draft PR stack on 2026-07-24.
+# Node image rendering: API design
 
 ## Decisions
 
@@ -8,8 +6,8 @@ Status: implemented in the draft PR stack on 2026-07-24.
 - Local Mermaid uses `mermaid@11.16.0` in a controlled browser harness, not Mermaid CLI
   internals.
 - Math uses `katex@0.18.1`; both share `puppeteer@25.3.0`.
-- Satori remains rejected because it would add a second layout/font system without
-  matching Mermaid and KaTeX browser output.
+- Satori is not used: it would add a second layout/font system without matching Mermaid
+  and KaTeX browser output.
 
 Mermaid and KaTeX are MIT; Puppeteer is Apache-2.0. Chrome binaries retain their own
 distribution/platform requirements.
@@ -156,6 +154,3 @@ Two external release blockers remain:
 1. bootstrap the first npm publish before OIDC Trusted Publisher setup;
 2. run the private-file Slack probe and confirm the no-`channel_id` `slack_file.id` path
    renders in a real workspace.
-
-A verified unauthenticated public docs domain is a separate hosting blocker; public
-README links use the GitHub source until that exists.
