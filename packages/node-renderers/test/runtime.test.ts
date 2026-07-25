@@ -1,10 +1,11 @@
 import type { BrowserContext, BrowserContextOptions, LaunchOptions } from "puppeteer";
 import { describe, expect, it } from "vitest";
 
-import type { OperationContext } from "slackmark";
+import { OperationShutdownError, type OperationContext } from "slackmark";
 
 import { NodeRenderErrorCode } from "../src/errors.js";
 import {
+  PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,
   type BrowserHandle,
   type BrowserLauncher,
@@ -248,6 +249,120 @@ describe("PuppeteerRenderRuntime", () => {
     await runtime.close(CONTEXT);
   });
 });
+
+describe("PuppeteerBrowserLauncher", () => {
+  it("kills a browser that finishes launching after the launch was abandoned", async () => {
+    const browser = new ContextFailingBrowser();
+    const launch = new ManualPuppeteerLaunch(browser);
+    const launcher = new PuppeteerBrowserLauncher((options) => launch.start(options));
+    const controller = new AbortController();
+    const shutdown = new OperationShutdownError("browser_launch");
+
+    const launching = launcher.launch({}, { signal: controller.signal, deadlineMs: undefined });
+    // Synchronise on the launch actually being in flight rather than on elapsed time.
+    await launch.started;
+    controller.abort(shutdown);
+    await settleMicrotasks();
+    expect(browser.forceCloseCalls).toBe(0);
+
+    // Chromium finishes coming up only now, long after everyone gave up on it.
+    launch.finish();
+    await expect(launching).rejects.toBe(shutdown);
+    expect(browser.forceCloseCalls).toBe(1);
+    expect(launch.calls).toBe(1);
+  });
+
+  it("hands the browser over untouched when the launch wins the race", async () => {
+    const browser = new ContextFailingBrowser();
+    const launch = new ManualPuppeteerLaunch(browser);
+    const launcher = new PuppeteerBrowserLauncher((options) => launch.start(options));
+
+    const launching = launcher.launch({}, CONTEXT);
+    await launch.started;
+    launch.finish();
+
+    await expect(launching).resolves.toBe(browser);
+    expect(browser.forceCloseCalls).toBe(0);
+  });
+});
+
+describe("cold-start shutdown", () => {
+  it("does not finish a cancel close while an abandoned cold start is still coming up", async () => {
+    const browser = new ContextFailingBrowser();
+    const launch = new ManualPuppeteerLaunch(browser);
+    const runtime = new PuppeteerRenderRuntime({
+      launcher: new PuppeteerBrowserLauncher((options) => launch.start(options)),
+    });
+
+    const warm = runtime.warmup(CONTEXT);
+    await launch.started;
+
+    const closing = runtime.close(CONTEXT, "cancel");
+    let closeSettled = false;
+    void closing.then(
+      () => {
+        closeSettled = true;
+        return undefined;
+      },
+      () => {
+        closeSettled = true;
+        return undefined;
+      },
+    );
+
+    // Nothing downstream can settle while the launch promise is unresolved, so this is a
+    // fact about the design rather than a timing window.
+    await settleMicrotasks();
+    expect(closeSettled).toBe(false);
+    expect(browser.forceCloseCalls).toBe(0);
+
+    launch.finish();
+    await closing;
+    expect(closeSettled).toBe(true);
+    expect(browser.forceCloseCalls).toBe(1);
+    await expect(warm).rejects.toMatchObject({ code: "operation_shutdown" });
+  });
+});
+
+/** A launch the test starts and finishes explicitly: no timers, no elapsed-time races. */
+class ManualPuppeteerLaunch {
+  readonly started: Promise<void>;
+  readonly browser: BrowserHandle;
+  calls: number;
+  private readonly markStarted: () => void;
+  private settle: ((handle: BrowserHandle) => void) | undefined;
+
+  constructor(browser: BrowserHandle) {
+    let markStarted: () => void = () => {};
+    this.started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    this.browser = browser;
+    this.calls = 0;
+    this.markStarted = markStarted;
+    this.settle = undefined;
+  }
+
+  start(_options: LaunchOptions): Promise<BrowserHandle> {
+    this.calls += 1;
+    const pending = new Promise<BrowserHandle>((resolve) => {
+      this.settle = resolve;
+    });
+    this.markStarted();
+    return pending;
+  }
+
+  finish(): void {
+    this.settle?.(this.browser);
+    this.settle = undefined;
+  }
+}
+
+async function settleMicrotasks(): Promise<void> {
+  for (let turn = 0; turn < 20; turn += 1) {
+    await Promise.resolve();
+  }
+}
 
 class RejectingLauncher implements BrowserLauncher {
   readonly error: Error;

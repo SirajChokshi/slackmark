@@ -50,6 +50,21 @@ describe("createNodeConverter", () => {
     second.cleanup();
   });
 
+  it("keeps dollar amounts literal even though it forces enableMath on", async () => {
+    const converter = createNodeConverter();
+    const result = await converter.convert("Compare $200/mo versus $350/mo.");
+    expect(result.text).toContain("$200/mo versus $350/mo");
+    expect(result.degradations.some((d) => d.nodeType === "inlineMath")).toBe(false);
+    await converter.close();
+  });
+
+  it("restores single-dollar math when the factory opts into it", async () => {
+    const converter = createNodeConverter({ enableInlineMath: true });
+    const result = await converter.convert("Area: $x^2$.");
+    expect(result.degradations.some((d) => d.nodeType === "inlineMath")).toBe(true);
+    await converter.close();
+  });
+
   it("keeps first use ergonomic and browser startup lazy", async () => {
     const converter = createNodeConverter();
     const result = await converter.convert("# Hello **Slack**");
@@ -212,6 +227,7 @@ describe("createNodeConverter", () => {
     { upload: { maxQueueSize: -1 } },
     { capabilities: { tableBlock: "yes" } },
     { enableMath: "yes" },
+    { enableInlineMath: "yes" },
   ])("rejects malformed owned Node values", (options) => {
     expect(() => createNodeConverter(options as never)).toThrow(
       expect.objectContaining({ name: "ConfigurationError" }),

@@ -9,6 +9,7 @@ export type {
   BrowserHandle,
   BrowserLauncher,
   CloseBehavior,
+  PuppeteerLaunch,
   PuppeteerRenderJob,
   PuppeteerRenderRuntimeOptions,
   RenderRuntime,

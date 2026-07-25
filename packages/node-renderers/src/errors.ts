@@ -1,4 +1,9 @@
-import { OperationError, type StructuredRendererError, type UploadReceipt } from "slackmark";
+import {
+  isOperationError,
+  type OperationError,
+  type StructuredRendererError,
+  type UploadReceipt,
+} from "slackmark";
 
 import type { NodeConverterStatus } from "./status.js";
 
@@ -101,7 +106,7 @@ export function normalizeNodeRenderError(
   stage: NodeRenderStage = NodeRenderStage.Render,
   retryable = false,
 ): NodeRenderError | OperationError {
-  return error instanceof NodeRenderError || error instanceof OperationError
+  return error instanceof NodeRenderError || isOperationError(error)
     ? error
     : new NodeRenderError(code, message, { stage, retryable, cause: error });
 }

@@ -2,10 +2,11 @@ import {
   ConfigurationError,
   OperationAbortedError,
   OperationDeadlineExceededError,
-  OperationError,
   OperationShutdownError,
   cloneOperationError,
+  isOperationError,
   type OperationContext,
+  type OperationError,
   type OperationOptions,
 } from "slackmark";
 
@@ -22,7 +23,7 @@ export class OperationScope {
     this.abortFromParent = (): void => {
       const reason = this.parentSignal?.reason;
       this.controller.abort(
-        reason instanceof OperationError
+        isOperationError(reason)
           ? cloneOperationError(reason, stage)
           : new OperationAbortedError(stage, { cause: reason }),
       );
@@ -111,7 +112,7 @@ export function raceWithContext<T>(promise: Promise<T>, context: OperationContex
 }
 
 export function operationReason(signal: AbortSignal): OperationError {
-  return signal.reason instanceof OperationError
+  return isOperationError(signal.reason)
     ? signal.reason
     : new OperationAbortedError("operation", { cause: signal.reason });
 }
