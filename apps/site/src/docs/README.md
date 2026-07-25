@@ -31,7 +31,7 @@ description: Short blurb # optional — meta description
 ```
 
 Section labels come from the folder name (`guides` → “Guides”). Prefer kebab-case
-folder names; only add a `_meta` convention if that ever stops being enough.
+folder names.
 
 ## Adding a page
 
@@ -65,7 +65,7 @@ Supported languages (fine-grained load in `mdx-rehype-shiki.ts`):
 
 Inline `` `code` `` is left unhighlighted on purpose. Theme is GitHub Light
 (quiet tokens on the site panel chrome); dual-theme CSS variables for dark are
-emitted for a future theme switch but unused while the site is light-only.
+emitted but unused while the site is light-only.
 
 Each fenced `<pre>` gets a quiet icon-only copy control (`CodeBlock` client
 island). Copy reads plain text from the rendered `<code>` DOM — Shiki markup
