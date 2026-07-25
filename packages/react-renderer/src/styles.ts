@@ -299,8 +299,8 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginInlineStart: tokens.space5,
     paddingInlineStart: tokens.space2,
   },
-  // Markdown task items: checkbox replaces the bullet glyph. Flex keeps the
-  // label (a block Mrkdwn div) on the same line; the slot mirrors
+  // Markdown task items: checkbox replaces the bullet glyph. Flex rows the
+  // checkbox slot beside an inline Mrkdwn label; the slot mirrors
   // listItemBullet's ::before gutter (22×15, −28px start + 6px end).
   listItemTask: {
     alignItems: "flex-start",

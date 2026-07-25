@@ -231,7 +231,7 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
                 <input checked={item.checked} disabled readOnly type="checkbox" />
               </span>
             ) : null}
-            <Mrkdwn text={gfmInlineToMrkdwn(item.text)} />
+            <Mrkdwn inline text={gfmInlineToMrkdwn(item.text)} />
           </li>
         );
       });
