@@ -65,9 +65,21 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
   ]
     .map((key) => rasterImages[key])
     .filter((image) => image !== undefined);
-  // Only Mermaid/KaTeX go through Chromium. A URL renderer like Kroki never
-  // touches it, so citing the puppeteer version on that figure would mislead.
-  const usesLocalRenderer = Object.keys(example.imagesByFileId).length > 0;
+  // A URL renderer like Kroki never touches Chromium and never uploads, so the
+  // caption and the toolchain line have to branch on what the recording holds
+  // rather than on whether it holds an image at all.
+  const rendererIds = new Set(
+    example.receipts.map((receipt) => receipt.rendererId).filter((id) => id !== undefined),
+  );
+  const localBytes = usedImages.filter((image) => image.origin === "renderer bytes");
+  const fetchedFromUrl = usedImages.filter((image) => image.origin !== "renderer bytes");
+  const toolchain = [
+    rendererIds.has("mermaid") ? `mermaid ${rasterToolchain.mermaidVersion}` : undefined,
+    rendererIds.has("katex") ? `KaTeX ${rasterToolchain.katexVersion}` : undefined,
+    localBytes.length > 0
+      ? `Chromium via puppeteer ${rasterToolchain.puppeteerVersion}`
+      : undefined,
+  ].filter((entry) => entry !== undefined);
 
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
@@ -86,10 +98,12 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
       </div>
       <figcaption className="border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
         {example.caption} Recorded from a real <code className="font-mono">slackmark-node</code> run
-        rather than rasterized live
-        {usedImages.length > 0
-          ? `, so the ${usedImages.length === 1 ? "picture" : "pictures"} above came out of the renderer itself.`
-          : ". This one produced no image, which is the point."}
+        rather than produced live
+        {localBytes.length > 0
+          ? `, so the ${localBytes.length === 1 ? "picture is the renderer's own PNG" : "pictures are the renderer's own PNGs"}.`
+          : fetchedFromUrl.length > 0
+            ? ". The renderer returned a URL, and the picture is what that URL served at recording time."
+            : ". This one produced no image, which is the point."}
       </figcaption>
       {example.degradations.length > 0 ? (
         <ul className="m-0 grid list-none gap-1 border-t border-soft bg-panel/60 px-4 py-2 text-xs text-muted">
@@ -111,12 +125,12 @@ export function RasterExample({ id, previewHeight = 260 }: RasterExampleProps): 
             : ""}
         </summary>
         <p className="mt-2 mb-1 leading-relaxed">
-          Chromium cannot run in a browser, so this figure replays a committed recording of a real{" "}
+          {localBytes.length > 0
+            ? "Chromium cannot run in a browser, so this figure replays a committed recording of a real "
+            : "This figure replays a committed recording of a real "}
           <code className="font-mono">createNodeConverter()</code> run
-          {usesLocalRenderer
-            ? ` (slackmark-node with mermaid ${rasterToolchain.mermaidVersion}, KaTeX ${rasterToolchain.katexVersion}, Chromium via puppeteer ${rasterToolchain.puppeteerVersion})`
-            : ""}
-          . Regenerate it with <code className="font-mono">pnpm docs:raster-examples</code>.
+          {toolchain.length > 0 ? ` (slackmark-node with ${toolchain.join(", ")})` : ""}. Regenerate
+          it with <code className="font-mono">pnpm docs:raster-examples</code>.
           {usedImages.length > 0
             ? ` The ${usedImages.length === 1 ? "picture is" : "pictures are"} painted from PNG bytes committed to this repo (${usedImages
                 .map(

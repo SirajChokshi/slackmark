@@ -16,9 +16,9 @@ wrote.
 
 ## Degradation records
 
-A level-5 heading and a 21-column table both have to give something up. The records sit
-under the render, naming what changed and why; the Block Kit JSON is one disclosure below
-them:
+Here is a document that cannot survive intact: Slack headers stop at four, and its table
+is one column wider than the native block allows. The records sit under the render, naming
+what changed and why, and the Block Kit JSON is one disclosure below them:
 
 <ConvertExample
   previewHeight={190}
@@ -50,10 +50,11 @@ await postMessage(prepared); // retain prepared on failure
 
 <Callout>
 
-Never reconvert after a failed post. If Slack definitely rejected the message, your app may
-retry the same prepared payload if its policy allows. A timeout or a lost response is
-ambiguous: the message may already be in the channel, so reconcile against your own
-correlation data or accept the risk of a duplicate.
+Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
+but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
+message, your app may retry the same prepared payload if its policy allows. A timeout or a
+lost response is ambiguous: the message may already be in the channel, so reconcile against
+your own correlation data or accept the risk of a duplicate.
 
 </Callout>
 

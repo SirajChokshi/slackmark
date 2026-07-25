@@ -97,7 +97,7 @@ export function ConvertExample({
 
   return (
     <figure className="m-0 mt-4 overflow-hidden rounded-lg border border-soft">
-      <pre className="m-0 max-h-[220px] overflow-auto border-b border-soft bg-panel px-4 py-3 font-mono text-sm leading-relaxed text-ink">
+      <pre className="m-0 max-h-[400px] overflow-auto border-b border-soft bg-panel px-4 py-3 font-mono text-sm leading-relaxed text-ink">
         {source}
       </pre>
       <div className="overflow-hidden bg-white" ref={hostRef} style={{ height: previewHeight }}>

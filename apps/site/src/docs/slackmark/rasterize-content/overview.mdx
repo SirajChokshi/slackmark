@@ -205,21 +205,21 @@ function requiredEnvironment(name: string): string {
 }
 ```
 
-On post failure, the thrown error retains the exact prepared envelope. Reusing it prevents
-a second image upload, which is the expensive part; it buys you nothing against duplicate
-posts, because Slack offers no `chat.postMessage` idempotency.
+On post failure, the thrown error retains the exact prepared envelope.
 
 <Callout>
 
-Never reconvert after a failed post. If Slack definitely rejected the message, your app may
-retry the same prepared payload if its policy allows. A timeout or a lost response is
-ambiguous: the message may already be in the channel, so reconcile against your own
-correlation data or accept the risk of a duplicate.
+Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
+but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
+message, your app may retry the same prepared payload if its policy allows. A timeout or a
+lost response is ambiguous: the message may already be in the channel, so reconcile against
+your own correlation data or accept the risk of a duplicate.
 
 </Callout>
 
-Durable `prepared -> posted` persistence is optional and belongs to your app when it needs
-to survive a crash. slackmark has no outbox and no posting workflow.
+Persist `prepared -> posted` only when your app needs crash recovery. That persistence
+still does not make Slack posting idempotent. slackmark has no outbox and no posting
+workflow.
 
 Keep receipts and source-bearing image URLs out of broad logging. Receipts may contain
 private file IDs.
