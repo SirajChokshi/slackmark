@@ -15,8 +15,8 @@ output.
 
 With valid configuration and default collaborators, unsupported Markdown does not throw.
 Fallback, truncation, omission, or substitution appends a structured record
-(`{ nodeType, from, to, reason, path }` — see the
-[Degradation reference](/slackmark/docs/reference/conversion-result) for the
+(`{ nodeType, from, to, reason, path }`; the
+[Degradation reference](/slackmark/docs/reference/conversion-result) has the
 full shape). Configuration and operation errors still reject. A useful production
 pattern is to log degradations with message metadata:
 
@@ -38,8 +38,8 @@ Never reconvert after post failure. A definite Slack rejection may retry the exa
 payload by application policy; an ambiguous timeout or lost response may already have
 posted and requires reconciliation or accepted duplicate risk.
 
-Degradations are ordinary and expected — a level-5 heading or a 25-column
-table has no lossless Slack form. A non-empty array tells you precisely what
+Degradations are ordinary and expected. A level-5 heading or a 25-column table
+has no lossless Slack form. A non-empty array tells you precisely what
 changed and why; an empty array means no fallback was recorded. One known gap:
 raw block HTML handling (tag stripping, `<details>` flattening to plain text)
 does not record every dropped detail today, so treat HTML-heavy input with
@@ -48,8 +48,8 @@ extra care.
 ## validateBlocks: an offline check
 
 `validateBlocks` asserts the documented Block Kit limits for the block types
-slackmark emits — block count, per-block text lengths, table dimensions, chart
-limits, link URL schemes, cumulative character budgets — without any network
+slackmark emits (block count, per-block text lengths, table dimensions, chart
+limits, link URL schemes, cumulative character budgets) without any network
 call. It throws with a list of path-annotated issues when a limit is violated:
 
 ```ts
@@ -65,13 +65,13 @@ await postMessage(prepared); // retain prepared on failure
 ```
 
 Scope it correctly: the input type is slackmark's `Block` union, and only
-those block shapes are checked. It is not a general Block Kit validator —
-block types slackmark never emits (`actions`, `input`, …) are outside the
-union and are not validated — and passing it does not guarantee Slack accepts
-the payload on every surface (that is what
-[capability profiles](/slackmark/docs/guides/slack-compatibility) are for).
+those block shapes are checked. It is not a general Block Kit validator: block
+types slackmark never emits (`actions`, `input`, …) are outside the union and
+are not validated. Passing it does not guarantee Slack accepts the payload on
+every surface, which is what
+[capability profiles](/slackmark/docs/guides/slack-compatibility) are for.
 
-Output from the built-in conversion pipeline always passes — the conversion
+Output from the built-in conversion pipeline always passes. The conversion
 budgets exist precisely so it does, and the fuzz suite enforces it. The
 validator earns its keep at the extension seams:
 

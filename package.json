@@ -21,7 +21,8 @@
     "test:visual": "pnpm --filter @slackmark/visual-tests test:visual",
     "version-packages": "changeset version",
     "release": "pnpm -r run build && changeset publish",
-    "verify": "pnpm build && pnpm check:conformance && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:docs-links && pnpm check:node-doc-snippets && pnpm check:layers && pnpm check:no-vi-mock && pnpm check:error-identity && pnpm test"
+    "verify": "pnpm build && pnpm check:conformance && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:docs-links && pnpm check:node-doc-snippets && pnpm check:layers && pnpm check:no-vi-mock && pnpm check:error-identity && pnpm test",
+    "docs:raster-examples": "node scripts/generate-docs-raster-examples.mjs"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^0.7.0",

@@ -29,7 +29,7 @@ const prepared: PreparedSlackPost = {
 await postPrepared(prepared, { timeoutMs: 10_000 });
 ```
 
-On post failure, return or throw this exact envelope. Retry posting it only—never
+On post failure, return or throw this exact envelope. Retry posting it. Never
 reconvert. Persist `prepared -> posted` only when the application needs crash recovery;
 that persistence does not make Slack posting idempotent. A definite Slack rejection may
 retry by app policy. Timeout/lost-response failure is ambiguous: reconcile with

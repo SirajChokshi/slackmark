@@ -47,7 +47,7 @@ HTML degradation reporting is incomplete; see
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `**bold**`, `*italic*`, `~~strike~~`                     | Rich text styles (combinable)                                                                            |
 | `` `code` ``                                             | Code-styled text; never scanned for mentions or emoji                                                    |
-| `[label](https://…)`, autolinks                          | `link` element; `http(s)` and `mailto` only — other schemes become text + URL                            |
+| `[label](https://…)`, autolinks                          | `link` element; `http(s)` and `mailto` only, other schemes become text + URL                             |
 | Reference links `[label][ref]`                           | Resolved against definitions; unresolved stay text                                                       |
 | Inline image                                             | Hoisted to an `image` block; link left in place                                                          |
 | `<@U…>`, `<#C…>`, `<!here>`, `<!subteam^…>`, `<!date^…>` | Native mention / broadcast / date elements ([details](/slackmark/docs/guides/mentions-and-slack-tokens)) |

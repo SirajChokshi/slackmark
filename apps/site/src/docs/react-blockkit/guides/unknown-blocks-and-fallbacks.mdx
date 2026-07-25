@@ -10,9 +10,9 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 Rendering is **total** for block-shaped JSON: every entry in the payload
 produces visible output. Slack ships new block types regularly, and payloads
-retrieved from the API can contain shapes the renderer has never seen — those
+retrieved from the API can contain shapes the renderer has never seen. Those
 render as a labeled, bounded fallback instead of crashing the tree or
-silently disappearing.
+disappearing silently.
 
 <BlockKitExample
   data={{
@@ -51,7 +51,7 @@ Fallbacks below the block level carry their own attributes:
 | Unknown element or accessory inside a known block         | The block renders; the element becomes a labeled fallback                                               |
 | Unknown rich-text container or inline element             | Visible text/reference fallback inside the rich text                                                    |
 | Out-of-range presentation values (e.g. `header.level: 9`) | Clamped to the legal range                                                                              |
-| `image` with a `slack_file` ID                            | Alt-labeled placeholder — a file ID has no renderable URL                                               |
+| `image` with a `slack_file` ID                            | Alt-labeled placeholder, because a file ID has no renderable URL                                        |
 | Unresolved mentions and custom emoji                      | ID or `:shortcode:` stays visible (see [Resolvers](/react-blockkit/docs/guides/resolvers-and-mentions)) |
 | Empty collections (no rows, no chart data)                | Render safely; a zero-total pie chart shows a labeled "No chart data" state                             |
 

@@ -19,8 +19,8 @@ export function Preview({ data }: { data: BlockKitInput }) {
 }
 ```
 
-`theme` is `"light"` (default) or `"dark"`. The theme controls every color in
-the render — text, surfaces, borders, buttons, chart palettes — and sets
+`theme` is `"light"` (default) or `"dark"`. It controls every color in the
+render: text, surfaces, borders, buttons, chart palettes. It also sets
 `color-scheme` so native form controls (selects, date pickers, scrollbars)
 follow along.
 
@@ -64,14 +64,14 @@ All theme variables live in the one precompiled stylesheet:
 import "react-blockkit/styles.css";
 ```
 
-Import it once, after any global reset (Tailwind preflight, normalize) — the
-renderer's rules must come later in the cascade or resets like button and list
+Import it once, after any global reset (Tailwind preflight, normalize). The
+renderer's rules must come later in the cascade, or resets like button and list
 normalization will override them.
 
 ## Styling the root
 
-`<BlockKit />` accepts a `className` that is appended to the root element —
-use it for sizing and placement (width, margin) rather than restyling block
+`<BlockKit />` accepts a `className` that is appended to the root element. Use
+it for sizing and placement (width, margin) rather than restyling block
 internals:
 
 ```tsx

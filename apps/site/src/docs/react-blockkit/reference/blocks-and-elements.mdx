@@ -8,7 +8,7 @@ description: The block, element, and text-formatting inventory react-blockkit re
 
 The renderer covers Slack's classic block inventory plus the newer
 message-surface blocks, audited against `@slack/types` and Slack's
-documentation. Anything outside this inventory still renders — as a visible,
+documentation. Anything outside this inventory still renders as a visible,
 labeled fallback (see
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)).
 
@@ -17,7 +17,7 @@ labeled fallback (see
 | Block type           | Notes                                                                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                                   |
-| `rich_text`          | Full container and inline inventory — see below                                                                                     |
+| `rich_text`          | Full container and inline inventory; see below                                                                                      |
 | `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                                 |
 | `context`            | Text and image elements                                                                                                             |
 | `divider`            | —                                                                                                                                   |
@@ -66,23 +66,23 @@ types render a visible fallback.
 | Images          | `image` (element and accessory)                                                                                                                         |
 
 Apart from `workflow_button`, all of these report through `onAction` when
-they carry an `action_id` — see
+they carry an `action_id`. See
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
 
 ## Mrkdwn formatting
 
 Mrkdwn text (`section` text, `fields`, `context` elements) supports:
 
-| Syntax                                 | Rendering                                                                   |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                                 |
-| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                         |
-| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link              |
-| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                         |
-| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                          |
-| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens             |
-| `:shortcode:`                          | Emoji — built-in glyphs for common names, literal `:name:` for unknown ones |
-| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                       |
+| Syntax                                 | Rendering                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                                |
+| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                        |
+| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link             |
+| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                        |
+| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                         |
+| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens            |
+| `:shortcode:`                          | Emoji: built-in glyphs for common names, literal `:name:` for unknown ones |
+| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                      |
 
 Emoji shortcodes require token boundaries, so times and ratios like
 `12:30:45` stay literal text.

@@ -4,11 +4,18 @@ order: 20
 description: Extend built-in Mermaid and math with production-safe URL or byte renderers.
 ---
 
+import { RasterExample } from "../../../components/raster-example.js";
+
 # Custom renderers
 
 `additionalRenderers` runs after local Mermaid and KaTeX.
 
 ## PlantUML URL with Kroki
+
+A `plantuml` fence matches no built-in renderer, so it falls to `KrokiRenderer`, which
+returns a URL rather than bytes:
+
+<RasterExample id="kroki-plantuml" previewHeight={240} />
 
 ```ts
 // snippet: compile

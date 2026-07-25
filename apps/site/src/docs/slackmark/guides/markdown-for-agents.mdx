@@ -9,22 +9,21 @@ import { ConvertExample } from "../../../components/convert-example.js";
 # Markdown for agents
 
 There is no new syntax to teach your model. slackmark accepts the markdown LLMs
-already write — CommonMark plus the GitHub extensions (tables, task lists,
-strikethrough, autolinks, footnotes) — and adds Slack-native behavior on top:
+already write, CommonMark plus the GitHub extensions (tables, task lists,
+strikethrough, autolinks, footnotes), and adds Slack-native behavior on top:
 raw Slack mention tokens pass through as real mentions, mermaid charts become
 native visualizations, and GitHub admonitions become styled quotes.
 
-Let the model write naturally and convert the output verbatim. This page shows
-what each construct becomes; the [supported markdown
-reference](/slackmark/docs/reference/supported-markdown) has the complete
-matrix.
+Let the model write naturally and convert the output verbatim. The
+[supported markdown reference](/slackmark/docs/reference/supported-markdown)
+has the complete matrix.
 
 ## A typical agent answer
 
 <ConvertExample
   previewHeight={480}
   source={
-    "## Incident summary\n\nRoot cause was a stale cache key in `billing-api`. Paging <!here> — details below.\n\n| Service | Errors | Status |\n| --- | ---: | --- |\n| billing-api | 412 | degraded |\n| checkout | 3 | ok |\n\n- [x] Cache key rotated\n- [ ] Postmortem scheduled\n\n> [!WARNING]\n> Retries are still elevated in `us-east-1`."
+    "## Incident summary\n\nRoot cause was a stale cache key in `billing-api`. Paging <!here>, details below.\n\n| Service | Errors | Status |\n| --- | ---: | --- |\n| billing-api | 412 | degraded |\n| checkout | 3 | ok |\n\n- [x] Cache key rotated\n- [ ] Postmortem scheduled\n\n> [!WARNING]\n> Retries are still elevated in `us-east-1`."
   }
 />
 
@@ -32,7 +31,7 @@ Everything above is stock GFM plus one Slack token (`<!here>`), and every part
 renders natively: a header block, a table block, a checkbox list, a styled
 warning quote, and an `@here` that notifies the channel. Content that cannot
 render natively falls back to the closest supported form, reported in
-`result.degradations` — see
+`result.degradations`. See
 [Validating output](/slackmark/docs/guides/validating-output) for the pattern
 and known gaps.
 
@@ -59,8 +58,8 @@ and known gaps.
 
 ## Prompting tips
 
-You rarely need markdown instructions in your system prompt — models default
-to GFM. Two additions pay off:
+You rarely need markdown instructions in your system prompt, since models
+default to GFM. Two additions pay off:
 
 - **Mentions.** Tell the model the raw Slack token forms when it should ping
   people: "To mention a user write `<@U0123456789>`; for the channel write

@@ -76,7 +76,7 @@ interface UploadReceipt {
 
 Renderer IDs match `^[a-z0-9][a-z0-9._-]{0,63}$` and are unique at converter
 construction. Fenced languages are trimmed and lowercased; display math uses `math`.
-`canRender` is immediate and must return an exact boolean—thenables are invalid and are
+`canRender` is immediate and must return an exact boolean. Thenables are invalid and are
 observed only to prevent unhandled rejection. `render` runs later with the operation
 context. Result alt text overrides the request default only when present.
 
@@ -98,9 +98,9 @@ invalid-result failure with a conservative receipt.
 | Malformed runtime capability/result              | Next renderer                       | Safe validation degradation on terminal fallback | Receipt retained if upload ran              |
 | Configuration, abort, deadline, shutdown         | Stop conversion                     | Never a degradation                              | Typed top-level error with known receipts   |
 
-Core never fetches renderer URLs. It does validate every URL a renderer returns — absolute,
+Core never fetches renderer URLs. It does validate every URL a renderer returns: absolute,
 HTTPS, no credentials, no control or surrounding whitespace, within Slack's 3000-character
-limit — and a violation is rejected like any other renderer failure: the chain advances and
+limit. A violation is rejected like any other renderer failure: the chain advances and
 records a degradation. Slack's later fetch can still fail and produces no conversion receipt.
 
 Use `createNodeConverter({ additionalRenderers })` for extension. Universal

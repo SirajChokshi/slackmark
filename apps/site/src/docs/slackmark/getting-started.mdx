@@ -8,9 +8,9 @@ import { ConvertExample } from "../../components/convert-example.js";
 
 # Getting started
 
-Your agent writes markdown; slackmark converts it into Slack Block Kit JSON
-that renders natively — mentions, tables, code blocks, charts. Pass the result
-to `chat.postMessage`; recorded fallbacks and truncations appear in
+Your agent writes markdown. slackmark converts it into Slack Block Kit JSON
+that renders natively: mentions, tables, code blocks, charts. Pass the result
+to `chat.postMessage`. Anything that fell back or was truncated shows up in
 `degradations`.
 
 ## Install
@@ -95,7 +95,7 @@ class PostError extends Error {
   }
 }
 
-// botToken: xoxb-… with chat:write — pass it in from wherever your runtime
+// botToken: xoxb-… with chat:write. Pass it in from wherever your runtime
 // provides secrets (process.env on Node/Bun, an env binding on Workers).
 // channel: a channel the bot has joined, e.g. "C0123456789".
 export async function postMarkdown(markdown: string, botToken: string, channel: string) {
@@ -143,7 +143,8 @@ export async function postMarkdown(markdown: string, botToken: string, channel: 
 }
 ```
 
-Always send `text` alongside `blocks` — Slack uses it for push notifications.
+Always send `text` alongside `blocks`, because Slack uses it for push
+notifications.
 On failure, retain the exact `prepared` envelope. Definite Slack rejection may retry by
 app policy. Timeout/lost-response failure is ambiguous and can duplicate the message;
 reconcile or accept that risk. Reusing the envelope prevents re-upload, not duplicate
@@ -153,15 +154,15 @@ you inject the token is the only runtime-specific part.
 
 ## Next
 
-- [Markdown for agents](/slackmark/docs/guides/markdown-for-agents) — what your
+- [Markdown for agents](/slackmark/docs/guides/markdown-for-agents): what your
   LLM can emit and what each construct becomes.
-- [Mentions and Slack tokens](/slackmark/docs/guides/mentions-and-slack-tokens) —
+- [Mentions and Slack tokens](/slackmark/docs/guides/mentions-and-slack-tokens):
   pinging users, channels, and groups from generated markdown, safely.
-- [Rasterize content](/slackmark/docs/rasterize-content/overview) — Mermaid, math,
+- [Rasterize content](/slackmark/docs/rasterize-content/overview): Mermaid, math,
   custom fenced languages, and Slack uploads.
 - Converting many messages, or with non-default options? See
   [`createConverter`](/slackmark/docs/reference/convert).
 - Try your own markdown in the [playground](/slackmark).
 - To preview Block Kit JSON in your own React UI, the separate
-  [react-blockkit](/react-blockkit/docs) package renders it — optional, never
-  required for conversion.
+  [react-blockkit](/react-blockkit/docs) package renders it. It is optional and
+  never required for conversion.

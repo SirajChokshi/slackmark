@@ -14,7 +14,7 @@ all of them yet. Capability profiles tell slackmark which block types the
 destination accepts; anything gated off falls back to the closest supported
 form, with a degradation record.
 
-The default is `latest` — every capability on. If a message comes back with an
+The default is `latest`, every capability on. If a message comes back with an
 `invalid_blocks` error on some surface, pick the dated preset matching what
 that surface supports instead of hand-filtering blocks.
 
@@ -22,15 +22,15 @@ that surface supports instead of hand-filtering blocks.
 
 Presets are cumulative and keyed to Slack changelog dates:
 
-| Preset             | Adds                                     |
-| ------------------ | ---------------------------------------- |
-| `conservative`     | Nothing — baseline `rich_text` path only |
-| `2025-02`          | `markdownBlock`                          |
-| `2025-08`          | `tableBlock`                             |
-| `2026-03`          | `preformattedLanguage`, `headerLevel`    |
-| `2026-05`          | `dataTable`                              |
-| `2026-06`          | `dataVisualization`, `containerBlock`    |
-| `latest` (default) | Everything                               |
+| Preset             | Adds                                    |
+| ------------------ | --------------------------------------- |
+| `conservative`     | Nothing; baseline `rich_text` path only |
+| `2025-02`          | `markdownBlock`                         |
+| `2025-08`          | `tableBlock`                            |
+| `2026-03`          | `preformattedLanguage`, `headerLevel`   |
+| `2026-05`          | `dataTable`                             |
+| `2026-06`          | `dataVisualization`, `containerBlock`   |
+| `latest` (default) | Everything                              |
 
 ```ts
 import { convert } from "slackmark";
@@ -54,7 +54,8 @@ for what each flag gates and its fallback.
 
 Open the Block Kit JSON above: with `conservative`, the header drops its
 `level`, the task list becomes unicode checkboxes in a rich text list, and the
-code fence loses its language tag — each with a degradation explaining why.
+code fence loses its language tag. Each change carries a degradation explaining
+why.
 
 ## Fine-grained flags and overrides
 
@@ -76,5 +77,5 @@ await convert(markdown, {
 });
 ```
 
-Unknown preset names throw a `ConfigurationError` when the conversion runs — a
+Unknown preset names throw a `ConfigurationError` when the conversion runs, so a
 typo will not silently enable every capability.

@@ -12,14 +12,14 @@ against the renderer without conversion.
 
 ## Payloads
 
-| Type              | Shape                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| `BlockKitInput`   | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, or unvalidated arrays/objects      |
-| `BlockKitData`    | `readonly RenderableBlock[] \| BlockKitPayload` — the validated form returned by `parseBlockKitData` |
-| `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }`                                                    |
-| `RenderableBlock` | Union of every supported block type                                                                  |
-| `BlockKitSurface` | `"message" \| "modal" \| "home"`                                                                     |
-| `BlockKitTheme`   | `"light" \| "dark"`                                                                                  |
+| Type              | Shape                                                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| `BlockKitInput`   | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, or unvalidated arrays/objects     |
+| `BlockKitData`    | `readonly RenderableBlock[] \| BlockKitPayload`; the validated form returned by `parseBlockKitData` |
+| `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }`                                                   |
+| `RenderableBlock` | Union of every supported block type                                                                 |
+| `BlockKitSurface` | `"message" \| "modal" \| "home"`                                                                    |
+| `BlockKitTheme`   | `"light" \| "dark"`                                                                                 |
 
 Use `satisfies` to keep literal payloads checked while preserving their
 inferred shape:
@@ -34,7 +34,7 @@ export const payload = {
 
 ## Per-block data types
 
-Every block type has a corresponding `…Data` type — the exact shape its
+Every block type has a corresponding `…Data` type, the exact shape its
 component accepts: `ActionsBlockData`, `AlertBlockData`, `CardBlockData`,
 `CarouselBlockData`, `ContainerBlockData`, `ContextBlockData`,
 `ContextActionsBlockData`, `DataTableBlockData`, `DataVisualizationBlockData`,
@@ -49,17 +49,17 @@ Element and text-object shapes follow the same pattern:
 
 ## Interactions and resolvers
 
-| Type                | Shape                                                                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BlockKitAction`    | `{ actionId, type, blockId?, value?, values? }` — see [Handling actions](/react-blockkit/docs/guides/handling-actions)                                            |
-| `BlockKitResolvers` | Optional `user`, `channel`, `usergroup`, `team`, `emoji`, and `date` functions — see [Resolvers and mentions](/react-blockkit/docs/guides/resolvers-and-mentions) |
+| Type                | Shape                                                                                                                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BlockKitAction`    | `{ actionId, type, blockId?, value?, values? }`; see [Handling actions](/react-blockkit/docs/guides/handling-actions)                                            |
+| `BlockKitResolvers` | Optional `user`, `channel`, `usergroup`, `team`, `emoji`, and `date` functions; see [Resolvers and mentions](/react-blockkit/docs/guides/resolvers-and-mentions) |
 
 ## Errors and tokens
 
 | Type                       | Shape                                                                                                           |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `BlockKitInvariantCode`    | Union of the stable error codes listed in the [validation reference](/react-blockkit/docs/reference/validation) |
-| `BlockKitInvariantDetails` | `{ code, path }` — the constructor details for `BlockKitInvariantError`                                         |
+| `BlockKitInvariantDetails` | `{ code, path }`; the constructor details for `BlockKitInvariantError`                                          |
 | `MrkdwnToken`              | Discriminated union produced by `tokenizeMrkdwn`                                                                |
 
 ## Component props

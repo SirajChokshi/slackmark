@@ -4,7 +4,14 @@ order: 17
 description: Render Mermaid and display math, upload images, and prepare an app-owned Slack post.
 ---
 
+import { RasterExample } from "../../../components/raster-example.js";
+
 # Rasterize content
+
+Slack has no Mermaid and no LaTeX. `slackmark-node` runs both through a local Chromium and
+posts the result as an uploaded image. This is the message the quickstart below produces:
+
+<RasterExample id="overview-quickstart" previewHeight={340} />
 
 ```bash
 pnpm add slackmark slackmark-node
@@ -21,7 +28,7 @@ SLACK_BOT_TOKEN=xoxb-… SLACK_CHANNEL_ID=C… \
   node quickstart.mjs
 ```
 
-Happy path only—no retry or crash recovery:
+Happy path only, with no retry or crash recovery:
 
 ```js
 // quickstart.mjs

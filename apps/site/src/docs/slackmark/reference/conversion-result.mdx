@@ -68,16 +68,16 @@ interface Degradation {
 }
 ```
 
-| Field      | Contents                                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| `nodeType` | Markdown node or subsystem that degraded — `"heading"`, `"table"`, `"code.mermaid"`, `"message"`, …                 |
-| `from`     | What was attempted: a block form (`"header.h5"`), a size (`"63 body blocks"`), or a source value                    |
-| `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …                         |
-| `reason`   | Human-readable explanation, including the limit that applied                                                        |
-| `path`     | Position in the source document — `"root[2]"` is the third top-level node; `"assemble"` marks message-level packing |
-| `details`  | Optional safe renderer metadata; absent for ordinary structural fallbacks                                           |
+| Field      | Contents                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| `nodeType` | Markdown node or subsystem that degraded: `"heading"`, `"table"`, `"code.mermaid"`, `"message"`, …                 |
+| `from`     | What was attempted: a block form (`"header.h5"`), a size (`"63 body blocks"`), or a source value                   |
+| `to`       | What was emitted instead: `"rich_text.bold"`, `"data_table"`, `"truncated"`, `"omitted"`, …                        |
+| `reason`   | Human-readable explanation, including the limit that applied                                                       |
+| `path`     | Position in the source document. `"root[2]"` is the third top-level node; `"assemble"` marks message-level packing |
+| `details`  | Optional safe renderer metadata; absent for ordinary structural fallbacks                                          |
 
-Example — a level-5 heading (Slack headers stop at 4):
+A level-5 heading, for example (Slack headers stop at 4):
 
 ```json
 {
@@ -119,8 +119,8 @@ collaborators settle and may remain pending forever for a never-settling collabo
 
 ## Block
 
-`blocks` entries are typed by the exported `Block` union — `rich_text`,
+`blocks` entries are typed by the exported `Block` union (`rich_text`,
 `header`, `section`, `image`, `context`, `divider`, `markdown`, `table`,
-`data_table`, `data_visualization`, and `container` — matching Slack's wire
+`data_table`, `data_visualization`, and `container`), matching Slack's wire
 format field-for-field. All block and rich text element types are exported for
 use in your own code (`RichTextBlock`, `TableBlock`, `RichTextInline`, …).

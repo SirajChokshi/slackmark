@@ -8,9 +8,8 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Handling actions
 
-Interactive elements — buttons, selects, overflow menus, checkboxes, radio
-buttons, and inputs — report user interaction through a single `onAction`
-callback:
+Buttons, selects, overflow menus, checkboxes, radio buttons, and inputs all
+report user interaction through a single `onAction` callback:
 
 ```tsx
 import { BlockKit, type BlockKitAction, type BlockKitInput } from "react-blockkit";
@@ -27,9 +26,9 @@ export function Preview({ data }: { data: BlockKitInput }) {
 }
 ```
 
-`BlockKitAction` is react-blockkit's own local event shape — it is not the
-interactivity payload Slack POSTs to an app, and nothing is sent to Slack.
-`onAction` hands you the interaction and your app decides what to do with it —
+`BlockKitAction` is react-blockkit's own local event shape, not the
+interactivity payload Slack POSTs to an app. Nothing is sent to Slack.
+`onAction` hands you the interaction and your app decides what to do with it:
 drive a preview tool, update local state, or call your own backend.
 
 ## The `BlockKitAction` shape
@@ -42,8 +41,8 @@ drive a preview tool, update local state, or call your own backend.
 | `value`    | `string \| undefined`            | Single value (button `value`, selected option, input text) |
 | `values`   | `readonly string[] \| undefined` | Multiple values (multi-selects, checked checkboxes)        |
 
-Elements without an `action_id` never emit — the callback fires only when
-there is an ID to report.
+Elements without an `action_id` never emit. The callback fires only when there
+is an ID to report.
 
 ## What each element emits
 
@@ -52,11 +51,11 @@ there is an ID to report.
 | Button                       | Click            | `value` when the button declares one; URL buttons render as links and still emit |
 | Overflow menu                | Click            | `actionId` and `type` only                                                       |
 | Select (all variants)        | Selection change | `value`, or `values` for `multi_*` variants                                      |
-| Checkboxes                   | Toggle           | `values` — every currently checked option                                        |
+| Checkboxes                   | Toggle           | `values`: every currently checked option                                         |
 | Radio buttons                | Selection        | `value` of the chosen option                                                     |
-| Text/email/URL/number inputs | Each change      | `value` — the current text                                                       |
-| Date picker                  | Click            | `value` — the `initial_date`, or an empty string (renders as a button)           |
-| Time and datetime pickers    | Each change      | `value` — the control's current value                                            |
+| Text/email/URL/number inputs | Each change      | `value`: the current text                                                        |
+| Date picker                  | Click            | `value`: the `initial_date`, or an empty string (renders as a button)            |
+| Time and datetime pickers    | Each change      | `value`: the control's current value                                             |
 
 ## Try it
 
@@ -105,8 +104,8 @@ emits appears under the render.
 
 ## Composed blocks
 
-When rendering blocks individually, put `onAction` on `BlockKitProvider` —
-the same context `<BlockKit />` uses internally:
+When rendering blocks individually, put `onAction` on `BlockKitProvider`, the
+same context `<BlockKit />` uses internally:
 
 ```tsx
 import {

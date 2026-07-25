@@ -34,8 +34,8 @@ At the 10 MiB per-image limit, default upload admission can retain up to 180 MiB
 memory bound.
 
 Normal core fields are direct factory options; there is no `conversionDefaults` wrapper.
-Upload scheduling is separate from browser rendering. Duplicate renderer IDs—including
-collisions with `mermaid` or `katex`—throw `ConfigurationError`.
+Upload scheduling is separate from browser rendering. Duplicate renderer IDs throw
+`ConfigurationError`, including collisions with `mermaid` or `katex`.
 Factory and per-call uploaders are borrowed; closing the converter never closes them.
 Factories and exported low-level constructors validate owned options synchronously.
 Async `convert`, `convertToMessages`, `warmup`, and `close` reject their promises with
@@ -100,15 +100,15 @@ interface NodeConverterStatus {
 ```
 
 The first valid close call wins and its promise is reused. Success ends at `closed`; any
-accepted close failure—including caller abort—ends permanently at `close-failed`, even if counters later reach zero.
+accepted close failure ends permanently at `close-failed`, caller abort included, even if counters later reach zero.
 Admission remains closed. Default `close()` is drain/5 seconds; async disposal is
 cancel/5 seconds. Internal browser launch and cleanup ceilings are 10 seconds and
 2 seconds.
 
 Counter invariants:
 
-- `activeOperations` includes conversions, `convertToMessages`, and warmups—including
-  prompt-timed-out calls—until underlying settlement;
+- `activeOperations` includes conversions, `convertToMessages`, and warmups until
+  underlying settlement, prompt-timed-out calls included;
 - render `active` covers browser launch, job, and context cleanup;
 - upload `active` counts invoked uploader calls;
 - upload `retainedBytes` includes active and queued image buffers;
