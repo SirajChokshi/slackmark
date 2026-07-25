@@ -4,7 +4,8 @@ import { createNodeConverter } from "slackmark-node";
 
 const token = requiredEnvironment("SLACK_BOT_TOKEN");
 const channel = requiredEnvironment("SLACK_CHANNEL_ID");
-const slack = new WebClient(token);
+// No SDK retries: a probe must observe exactly one post attempt.
+const slack = new WebClient(token, { retryConfig: { retries: 0 } });
 const uploader = new FetchSlackUploader({ token, waitForProcessing: true });
 const converter = createNodeConverter({ uploader });
 

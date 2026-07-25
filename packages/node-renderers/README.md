@@ -49,42 +49,35 @@ const converter = createNodeConverter({
   uploader: new FetchSlackUploader({ token: slackBotToken }),
 });
 
+// Reuse this converter for every request; it owns one shared Chromium.
 export async function deliver(): Promise<void> {
-  let primary: unknown;
+  const result = await converter.convert(agentMarkdown, { timeoutMs: 30_000 });
+  const prepared: PreparedPost = {
+    channel,
+    blocks: result.blocks,
+    text: result.text,
+    receipts: result.receipts,
+  };
   try {
-    const result = await converter.convert(agentMarkdown, { timeoutMs: 30_000 });
-    const prepared: PreparedPost = {
-      channel,
-      blocks: result.blocks,
-      text: result.text,
-      receipts: result.receipts,
-    };
-    try {
-      const outcome = await postPrepared(prepared, 10_000);
-      if (!outcome.ok) {
-        throw new PostError(
-          prepared,
-          new Error(`Slack rejected with HTTP ${String(outcome.status)}`),
-          false,
-        );
-      }
-    } catch (cause) {
-      if (cause instanceof PostError) throw cause;
-      throw new PostError(prepared, cause, true);
+    const outcome = await postPrepared(prepared, 10_000);
+    if (!outcome.ok) {
+      throw new PostError(
+        prepared,
+        new Error(`Slack rejected with HTTP ${String(outcome.status)}`),
+        false,
+      );
     }
-  } catch (error) {
-    primary = error;
-    throw error;
-  } finally {
-    try {
-      await converter.close({ behavior: "drain", timeoutMs: 5_000 });
-    } catch (closeError) {
-      if (primary !== undefined) {
-        throw new AggregateError([primary, closeError]);
-      }
-      throw closeError;
-    }
+  } catch (cause) {
+    if (cause instanceof PostError) throw cause;
+    throw new PostError(prepared, cause, true);
   }
+}
+
+// Close once, during awaited process shutdown — never per request. A closed converter
+// rejects every later call. For a one-shot script that converts and exits, close in a
+// `finally` and preserve the primary error with `AggregateError`.
+export async function shutdown(): Promise<void> {
+  await converter.close({ behavior: "drain", timeoutMs: 5_000 });
 }
 ```
 

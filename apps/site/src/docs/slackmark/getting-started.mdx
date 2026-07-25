@@ -20,8 +20,9 @@ pnpm add slackmark
 # or: npm install slackmark
 ```
 
-The core package posts with standard `fetch`; it does not require a Slack SDK. If your
-application prefers the official client, install `@slack/web-api` separately.
+`slackmark` performs no I/O: it returns Block Kit JSON and your application posts it. The
+examples here post with standard `fetch`, so no Slack SDK is required. If your application
+prefers the official client, install `@slack/web-api` separately.
 
 Runs on Cloudflare Workers, Bun, Deno, and Node (20.19+ within Node 20, or
 22.12+).
@@ -29,29 +30,8 @@ Runs on Cloudflare Workers, Bun, Deno, and Node (20.19+ within Node 20, or
 ## Convert
 
 ```ts
-import { convert, type Block, type UploadReceipt } from "slackmark";
-
-interface PreparedPost {
-  readonly channel: string;
-  readonly blocks: ReadonlyArray<Block>;
-  readonly text: string;
-  readonly receipts: ReadonlyArray<UploadReceipt>;
-}
-
-class PostError extends Error {
-  readonly prepared: PreparedPost;
-  readonly ambiguous: boolean;
-  readonly status: number | undefined;
-  constructor(
-    prepared: PreparedPost,
-    options: { readonly cause: unknown; readonly ambiguous: boolean; readonly status?: number },
-  ) {
-    super("chat.postMessage failed", { cause: options.cause });
-    this.prepared = prepared;
-    this.ambiguous = options.ambiguous;
-    this.status = options.status;
-  }
-}
+// snippet: compile
+import { convert } from "slackmark";
 
 const { blocks, text, degradations, receipts } = await convert(
   "# Deploy finished\n\nAll **32** checks passed.",
@@ -90,7 +70,30 @@ channel ID (`C…`) is in the channel's details pane. Keep the token in a secret
 never in code.
 
 ```ts
-import { convert } from "slackmark";
+// snippet: compile
+import { convert, type Block, type UploadReceipt } from "slackmark";
+
+interface PreparedPost {
+  readonly channel: string;
+  readonly blocks: ReadonlyArray<Block>;
+  readonly text: string;
+  readonly receipts: ReadonlyArray<UploadReceipt>;
+}
+
+class PostError extends Error {
+  readonly prepared: PreparedPost;
+  readonly ambiguous: boolean;
+  readonly status: number | undefined;
+  constructor(
+    prepared: PreparedPost,
+    options: { readonly cause: unknown; readonly ambiguous: boolean; readonly status?: number },
+  ) {
+    super("chat.postMessage failed", { cause: options.cause });
+    this.prepared = prepared;
+    this.ambiguous = options.ambiguous;
+    this.status = options.status;
+  }
+}
 
 // botToken: xoxb-… with chat:write — pass it in from wherever your runtime
 // provides secrets (process.env on Node/Bun, an env binding on Workers).

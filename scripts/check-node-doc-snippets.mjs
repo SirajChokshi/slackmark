@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TARGETS = [
   "packages/node-renderers/README.md",
+  "apps/site/src/docs/slackmark/getting-started.mdx",
   "apps/site/src/docs/slackmark/rasterize-content/overview.mdx",
   "apps/site/src/docs/slackmark/rasterize-content/custom-renderers.mdx",
   "apps/site/src/docs/slackmark/rasterize-content/upload-to-slack.mdx",

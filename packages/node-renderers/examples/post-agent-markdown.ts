@@ -6,7 +6,9 @@ import { createNodeConverter } from "slackmark-node";
 const POST_TIMEOUT_MS = 10_000;
 const token = requiredEnvironment("SLACK_BOT_TOKEN");
 const channel = requiredEnvironment("SLACK_CHANNEL_ID");
-const slack = new WebClient(token, { timeout: POST_TIMEOUT_MS });
+// The SDK retries ten times over ~30 minutes by default, which would silently duplicate
+// posts and make POST_TIMEOUT_MS per-attempt. Retrying a post is the application's call.
+const slack = new WebClient(token, { timeout: POST_TIMEOUT_MS, retryConfig: { retries: 0 } });
 const uploader = new FetchSlackUploader({ token });
 const converter = createNodeConverter({
   capabilities: "latest",
