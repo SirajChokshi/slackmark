@@ -370,6 +370,62 @@ export function countHoistableImages(
   return count;
 }
 
+/**
+ * Record images that a link label swallows.
+ *
+ * A Slack rich text link element carries plain text, not child elements, so an image
+ * nested in a link (`[![badge](img.png)](href)` — the README badge idiom) cannot be
+ * represented and is not hoisted either, since hoisting would detach it from its link.
+ * Only the alt text survives. That is a content omission and has to be flagged.
+ */
+function flagImagesLostInLabel(
+  nodes: ReadonlyArray<PhrasingContent>,
+  ctx: ConversionContext,
+): void {
+  for (const node of nodes) {
+    switch (node.type) {
+      case "image": {
+        addImageLostInLabel(node.url, ctx);
+        break;
+      }
+      case "imageReference": {
+        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        addImageLostInLabel(def?.url ?? node.identifier, ctx);
+        break;
+      }
+      case "strong":
+      case "emphasis":
+      case "delete": {
+        flagImagesLostInLabel(node.children, ctx);
+        break;
+      }
+      case "text":
+      case "inlineCode":
+      case "break":
+      case "link":
+      case "linkReference":
+      case "footnoteReference":
+      case "html":
+      case "inlineMath":
+        break;
+      default: {
+        // Other phrasing (e.g. extensions) cannot carry images.
+        break;
+      }
+    }
+  }
+}
+
+function addImageLostInLabel(url: string, ctx: ConversionContext): void {
+  ctx.degradations.add({
+    nodeType: "image",
+    from: "image",
+    to: "text",
+    reason: `Image nested in a link is dropped; only its alt text survives (${url})`,
+    path: ctx.path,
+  });
+}
+
 export function truncateLabel(label: string, max: number): { text: string; truncated: boolean } {
   if (label.length <= max) {
     return { text: label, truncated: false };
@@ -715,6 +771,7 @@ function reassembleSlackLabeledLink(
 function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
   const url = node.url;
   const text = phrasingToPlain(node.children);
+  flagImagesLostInLabel(node.children, ctx);
   // Slack-style labeled autolink <https://url|label>: remark folds the pipe and
   // label into the URL of an autolink. Split them back apart.
   const pipeIndex = url.indexOf("|");
@@ -752,6 +809,7 @@ function emitLinkReference(
 ): RichTextInline[] {
   const def = ctx.definitions.get(node.identifier.toLowerCase());
   if (def === undefined) {
+    flagImagesLostInLabel(node.children, ctx);
     return [
       {
         type: "text",
