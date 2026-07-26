@@ -76,11 +76,6 @@ const MESSAGE_BLOCKS: readonly RenderableBlock[] = [
     alt_text: "Example",
     image_url: "https://example.com/image.png",
   },
-  {
-    type: "input",
-    label: { type: "plain_text", text: "Name" },
-    element: { type: "plain_text_input", action_id: "name" },
-  },
   { type: "markdown", text: "## Markdown" },
   {
     type: "plan",
@@ -177,6 +172,27 @@ describe("Block Kit invariants", () => {
     expect(() => {
       assertBlockKitData(data, "message");
     }).toThrow(/only legal on modal surfaces/);
+  });
+
+  it("rejects input blocks on the message surface", () => {
+    const data = {
+      blocks: [
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Name" },
+          element: { type: "plain_text_input", action_id: "name" },
+        },
+      ],
+    };
+
+    for (const surface of ["modal", "home"] as const) {
+      expect(() => {
+        assertBlockKitData(data, surface);
+      }).not.toThrow();
+    }
+    expect(() => {
+      assertBlockKitData(data, "message");
+    }).toThrow(/only legal on modal and home surfaces/);
   });
 
   it("parses JSON strings and preserves typed blocks", () => {

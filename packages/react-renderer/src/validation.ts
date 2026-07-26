@@ -703,10 +703,16 @@ function assertActionsBlock(value: unknown, path: string): void {
   });
 }
 
-function assertInputBlock(value: unknown, path: string): void {
+function assertInputBlock(value: unknown, surface: BlockKitSurface, path: string): void {
   assertRecord(value, path);
   assertType(value, "input", path);
   assertBlockBase(value, path);
+  invariant(
+    surface !== "message",
+    "surface_mismatch",
+    path,
+    "input blocks are only legal on modal and home surfaces",
+  );
   assertPlainText(value["label"], `${path}.label`, 2000);
   if (value["hint"] !== undefined) {
     assertPlainText(value["hint"], `${path}.hint`, 2000);
@@ -1337,7 +1343,7 @@ export function assertRenderableBlock(
       assertImageBlock(value, path);
       return;
     case "input":
-      assertInputBlock(value, path);
+      assertInputBlock(value, surface, path);
       return;
     case "markdown":
       assertMessageOnly(surface, path, value["type"]);

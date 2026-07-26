@@ -7,6 +7,7 @@ import {
   parseBlockKitData,
   type BlockKitAction,
   type BlockKitData,
+  type BlockKitSurface,
 } from "react-blockkit";
 import { CodeMirror, EDITOR_SETUP } from "../lib/playground-editor.js";
 import {
@@ -47,10 +48,10 @@ type ParseResult =
   | { readonly data: BlockKitData; readonly ok: true }
   | { readonly message: string; readonly ok: false };
 
-function parsePayload(value: string): ParseResult {
+function parsePayload(value: string, surface: BlockKitSurface): ParseResult {
   try {
     return {
-      data: parseBlockKitData(value),
+      data: parseBlockKitData(value, surface),
       ok: true,
     };
   } catch (error) {
@@ -69,9 +70,13 @@ function actionLabel(action: BlockKitAction): string {
 export function Playground(): ReactElement {
   const [source, setSource] = useState(INITIAL_TEMPLATE.json);
   const [selectedTemplateId, setSelectedTemplateId] = useState(INITIAL_TEMPLATE.id);
+  const [surface, setSurface] = useState<BlockKitSurface>(INITIAL_TEMPLATE.surface);
   const [lastAction, setLastAction] = useState<string | undefined>(undefined);
   const deferredSource = useDeferredValue(source);
-  const parseResult = useMemo(() => parsePayload(deferredSource), [deferredSource]);
+  const parseResult = useMemo(
+    () => parsePayload(deferredSource, surface),
+    [deferredSource, surface],
+  );
   const selectedTemplate = findTemplate(selectedTemplateId);
   const templateOptions =
     selectedTemplateId === CUSTOM_TEMPLATE_ID
@@ -94,6 +99,7 @@ export function Playground(): ReactElement {
                     const template = requireTemplate(next);
                     setSelectedTemplateId(template.id);
                     setSource(template.json);
+                    setSurface(template.surface);
                     setLastAction(undefined);
                   }}
                   options={templateOptions}
@@ -125,9 +131,7 @@ export function Playground(): ReactElement {
             {source !== deferredSource ? (
               <p className={editorHelpClass}>Validating…</p>
             ) : parseResult.ok ? (
-              <p className={editorHelpClass}>
-                Strictly validated against the current Block Kit surface.
-              </p>
+              <p className={editorHelpClass}>Strictly validated for the {surface} surface.</p>
             ) : (
               <p className={editorErrorClass}>{parseResult.message}</p>
             )}
@@ -154,6 +158,7 @@ export function Playground(): ReactElement {
                       onAction={(action) => {
                         setLastAction(actionLabel(action));
                       }}
+                      surface={surface}
                     />
                   ) : (
                     <div className="preview-empty">
