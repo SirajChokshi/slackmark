@@ -1,4 +1,4 @@
-import type { BlockKitData } from "react-blockkit";
+import type { BlockKitData, BlockKitSurface } from "react-blockkit";
 
 export interface SiteTemplate {
   readonly data: BlockKitData;
@@ -6,6 +6,7 @@ export interface SiteTemplate {
   readonly id: string;
   readonly json: string;
   readonly label: string;
+  readonly surface: BlockKitSurface;
 }
 
 interface TemplateSource {
@@ -13,11 +14,13 @@ interface TemplateSource {
   readonly description: string;
   readonly id: string;
   readonly label: string;
+  readonly surface: BlockKitSurface;
 }
 
 const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   {
     id: "release",
+    surface: "message",
     label: "Release update",
     description: "Header, context, fields, and actions",
     data: {
@@ -74,6 +77,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "approval",
+    surface: "message",
     label: "Approval request",
     description: "Card, metadata, and decision actions",
     data: {
@@ -125,6 +129,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "incident",
+    surface: "message",
     label: "Incident response",
     description: "Status, timeline, and response controls",
     data: {
@@ -188,6 +193,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "metrics",
+    surface: "message",
     label: "Metrics dashboard",
     description: "Chart and paginated data table",
     data: {
@@ -248,6 +254,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "agent",
+    surface: "message",
     label: "Agent research",
     description: "Plan, task progress, sources, and feedback",
     data: {
@@ -319,6 +326,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "form",
+    surface: "modal",
     label: "Team survey",
     description: "Inputs, radio choices, and date picker",
     data: {
@@ -375,6 +383,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "catalog",
+    surface: "message",
     label: "Product catalog",
     description: "Carousel cards and request actions",
     data: {
@@ -431,6 +440,7 @@ const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   },
   {
     id: "changelog",
+    surface: "message",
     label: "Changelog",
     description: "Version notes with sections and links",
     data: {
