@@ -8,8 +8,9 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Handling actions
 
-Buttons, selects, overflow menus, checkboxes, radio buttons, and inputs all
-report user interaction through a single `onAction` callback:
+Buttons, selects, overflow menus, checkboxes, radio buttons, inputs, and the
+`context_actions` elements all report user interaction through a single
+`onAction` callback:
 
 ```tsx
 import { BlockKit, type BlockKitAction, type BlockKitInput } from "react-blockkit";
@@ -46,16 +47,20 @@ to report.
 
 ## What each element emits
 
-| Element                      | Fires on         | Payload                                                                          |
-| ---------------------------- | ---------------- | -------------------------------------------------------------------------------- |
-| Button                       | Click            | `value` when the button declares one; URL buttons render as links and still emit |
-| Overflow menu                | Click            | `actionId` and `type` only                                                       |
-| Select (all variants)        | Selection change | `value`, or `values` for `multi_*` variants                                      |
-| Checkboxes                   | Toggle           | `values`: every currently checked option                                         |
-| Radio buttons                | Selection        | `value` of the chosen option                                                     |
-| Text/email/URL/number inputs | Each change      | `value`: the current text                                                        |
-| Date picker                  | Click            | `value`: the `initial_date`, or an empty string (renders as a button)            |
-| Time and datetime pickers    | Each change      | `value`: the control's current value                                             |
+| Element                      | Fires on         | Payload                                                                                 |
+| ---------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| Button                       | Click            | `value` when the button declares one; URL buttons render as links and still emit        |
+| Overflow menu                | Click            | `actionId` and `type` only; the ellipsis button opens no menu, so no option is reported |
+| Select (all variants)        | Selection change | `value`, or `values` for `multi_*` variants                                             |
+| Checkboxes                   | Toggle           | `values`: every currently checked option                                                |
+| Radio buttons                | Selection        | `value` of the chosen option                                                            |
+| Text/email/URL/number inputs | Each change      | `value`: the current text                                                               |
+| Rich text input              | Each change      | `value`: the editor's plain text                                                        |
+| File input                   | Selection        | `value`: the first selected file's name                                                 |
+| Date picker                  | Click            | `value`: the `initial_date`, or an empty string (renders as a button)                   |
+| Time and datetime pickers    | Each change      | `value`: the control's current value                                                    |
+| Icon button                  | Click            | `value` when the element declares one                                                   |
+| Feedback buttons             | Click            | `value` from the pressed button's `positive_button.value` or `negative_button.value`    |
 
 ## Try it
 

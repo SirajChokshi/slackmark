@@ -55,7 +55,8 @@ whether you need a renderer at all. The diagram stays legible; it just is not dr
   source={"```mermaid\nsequenceDiagram\n  Agent->>Slack: post message\n  Slack-->>Agent: ok\n```"}
 />
 
-Two hosted-URL renderers ship in the `slackmark/renderers` subpath:
+Four hosted-URL renderers ship in the `slackmark/renderers` subpath, and two of
+them handle mermaid:
 
 ```ts snippet=fragment note="assumes an app-provided converter setup"
 import { createConverter } from "slackmark";

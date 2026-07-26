@@ -120,8 +120,12 @@ Standalone components use the same tolerant rendering behavior as
 
 Rendering does not reject payloads based on the selected surface. Pass the same
 surface to `assertBlockKitData` or `parseBlockKitData` when strict compatibility
-checks are required. For example, `alert` is modal-only, while `container`,
-`data_table`, and `data_visualization` are currently documented for messages.
+checks are required. Thirteen block types are surface-restricted: `alert` is
+modal-only, `input` is modal or home, and eleven message blocks (`card`,
+`carousel`, `container`, `context_actions`, `data_table`, `data_visualization`,
+`file`, `markdown`, `plan`, `table`, `task_card`) are message-only. The full
+table is in the
+[validation reference](https://slack.siraj.page/react-blockkit/docs/reference/validation).
 
 ## Resolve workspace references
 
@@ -169,8 +173,9 @@ assertBlockKitData(unknownPayload, "message");
 const typed = parseBlockKitData(json, "message");
 ```
 
-The complete block and element inventory is in
-[`docs/coverage-matrix.md`](./docs/coverage-matrix.md).
+The full block, element, and rich-text inventory, with the degradation
+behaviour for each, is in the
+[blocks and elements reference](https://slack.siraj.page/react-blockkit/docs/reference/blocks-and-elements).
 
 ## Type source
 
@@ -198,5 +203,6 @@ pnpm --filter react-blockkit build
 The build emits ESM, CJS, declarations, source maps, and a single
 `dist/styles.css` containing the compiled StyleX atoms and theme variables.
 
-Measured Block Kit Builder values and the fidelity matrix are in
+The measured Slack Block Kit Builder values this renderer reproduces, covering
+typography, block geometry, and per-control metrics in both themes, are in
 [`docs/slack-style-baseline.md`](./docs/slack-style-baseline.md).

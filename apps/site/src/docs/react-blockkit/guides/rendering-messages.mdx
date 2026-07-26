@@ -84,9 +84,9 @@ export function Preview({ data }: { data: BlockKitInput }) {
 ```
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never
-rejects a payload because of the selected surface, so a modal-only block still
-renders in a message preview. This payload carries an `input` block, which Slack only
-accepts in modals, and the message surface renders it anyway:
+rejects a payload because of the selected surface, so a block Slack would not
+accept there still renders. This payload carries an `input` block, which Slack
+accepts only in modals and home tabs, and the message surface renders it anyway:
 
 <BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
 
@@ -96,13 +96,15 @@ never the render, so the check you want is the validator:
 ```ts
 import { assertBlockKitData } from "react-blockkit";
 
-// Throws BlockKitInvariantError with code "surface_mismatch".
+// Throws BlockKitInvariantError, code "surface_mismatch", at
+// data.blocks[2]: "input blocks are only legal on modal and home surfaces".
 assertBlockKitData(payload, "message");
 ```
 
 Pass the same surface to
 [`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation)
-whenever you need strict surface compatibility.
+whenever you need strict surface compatibility. That page lists every
+surface-restricted block.
 
 ## Compose individual blocks
 

@@ -23,7 +23,7 @@
   "style": "./dist/styles.css",
   "files": [
     "dist",
-    "docs",
+    "docs/slack-style-baseline.md",
     "LICENSE",
     "README.md"
   ],

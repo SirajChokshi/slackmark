@@ -8,10 +8,10 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Blocks and elements
 
-The renderer covers Slack's classic block inventory plus the newer
-message-surface blocks, following `@slack/types` and Slack's
-documentation. Anything outside this inventory still renders as a visible,
-labeled fallback (see
+Every block and element type in `@slack/types` 3.0.0 renders, as do the newer
+message-surface blocks Slack has documented but not yet typed (`container`,
+`data_table`, and `data_visualization`). Anything outside that inventory still
+renders as a visible, labeled fallback (see
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)).
 
 ## Blocks
@@ -208,15 +208,15 @@ types render a visible fallback.
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Buttons         | `button` (default, `primary`, `danger`; URL buttons render as links)                                                                                    |
 | Selects         | `static_select`, `external_select`, `users_select`, `channels_select`, `conversations_select`, and their `multi_*` variants                             |
-| Menus           | `overflow`                                                                                                                                              |
+| Menus           | `overflow` (Slack's ellipsis button; the menu does not open and `options` are not displayed)                                                            |
 | Choices         | `checkboxes`, `radio_buttons`                                                                                                                           |
 | Inputs          | `plain_text_input`, `email_text_input`, `url_text_input`, `number_input`, `datepicker`, `timepicker`, `datetimepicker`, `file_input`, `rich_text_input` |
 | Workflow        | `workflow_button` (renders as a button; does not emit `onAction`)                                                                                       |
 | Context actions | `icon_button`, `feedback_buttons` (inside `context_actions`)                                                                                            |
 | Images          | `image` (element and accessory)                                                                                                                         |
 
-Apart from `workflow_button`, all of these report through `onAction` when
-they carry an `action_id`. See
+Apart from `workflow_button` and `image`, all of these report through
+`onAction` when they carry an `action_id`. See
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
 
 ## Mrkdwn formatting
