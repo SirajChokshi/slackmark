@@ -38,16 +38,16 @@ const { blocks, text, degradations, receipts } = await convert(
 );
 ```
 
-With valid options and default collaborators, Markdown content does not throw; unsupported
-content falls back. Configuration, operation, or injected collaborator failures are typed
-errors. The result has four parts:
+Markdown never makes this call throw. Anything Slack cannot render falls back to the
+closest supported form and is recorded in `degradations`. Bad options, a cancelled call,
+or a timeout reject instead. The result has four parts:
 
 | Field          | Type              | What it is                                                         |
 | -------------- | ----------------- | ------------------------------------------------------------------ |
 | `blocks`       | `Block[]`         | Block Kit JSON, ready for the `blocks` field of `chat.postMessage` |
 | `text`         | `string`          | Plain-text fallback for notifications and screen readers           |
 | `degradations` | `Degradation[]`   | Records of anything that fell back or was truncated                |
-| `receipts`     | `UploadReceipt[]` | External upload effects; empty unless an uploader ran              |
+| `receipts`     | `UploadReceipt[]` | Files uploaded to Slack; empty until you add image rendering       |
 
 <ConvertExample
   previewHeight={158}
@@ -55,10 +55,6 @@ errors. The result has four parts:
     "# Deploy finished\n\nAll **32** checks passed. Ship notes in `CHANGELOG.md`.\n\n##### Rollback window"
   }
 />
-
-A _collaborator_, here and elsewhere in these docs, is a piece you can supply in place of
-slackmark's own: the markdown parser, extra node adapters, the plain-text renderer. You do
-not need one to get started.
 
 ## Check degradations
 

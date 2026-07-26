@@ -27,7 +27,8 @@ what changed and why, and the Block Kit JSON is one disclosure below them:
   }
 />
 
-With valid configuration and default collaborators, unsupported Markdown does not throw.
+With valid configuration and slackmark's own
+[collaborators](/slackmark/docs/reference/convert), unsupported Markdown does not throw.
 Fallback, truncation, omission, or substitution appends a structured record
 (`{ nodeType, from, to, reason, path }`; the
 [Degradation reference](/slackmark/docs/reference/conversion-result) has the
@@ -111,8 +112,8 @@ code can require proof of validation in its signature.
 | Caller abort, timeout, or shutdown                                 | Rejects typed operation error          |
 | Limit violation in `validateBlocks`                                | Throws with path-annotated issues      |
 
-Configuration errors are deliberate fail-fast programmer errors. Default universal
-conversion is total for content only within its valid configuration boundary.
+Configuration errors are programmer errors and fail fast on purpose. Once the
+configuration is valid, no markdown input can make `convert()` throw.
 
 ## Recognising an error you caught
 

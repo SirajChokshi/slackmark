@@ -30,7 +30,8 @@ to `bar` gives you the other:
 />
 
 Slack's chart block caps counts at 12 pie segments, 12 series, and 20 data
-points; a chart that exceeds them falls back down the chain below. Overlong
+points. A chart that exceeds them falls back to the same chain other mermaid
+diagrams use: a configured renderer, then preformatted source. Overlong
 text does not cause fallback. Instead, titles are truncated to 50 characters and labels to
 20 in the native block, each with a degradation. Mixed bar-and-line charts
 render as bar (Slack charts are single-type), and a missing chart title falls
@@ -68,10 +69,10 @@ const converter = createConverter({
 ```
 
 `MermaidInkRenderer` and `KrokiRenderer` compose public image URLs containing
-the encoded diagram source. Slack fetches the image; core still performs no
+the encoded diagram source. Slack fetches the image. Core still performs no
 network I/O. Treat hosted renderers as an explicit data-egress opt-in, and pass
-`baseUrl` to point at a self-hosted deployment. Slack must be able to fetch it
-anonymously; self-hosting does not remove source egress in the URL:
+`baseUrl` to point at a self-hosted deployment. Slack must be able to fetch that
+deployment anonymously, and the diagram source is still in the URL either way:
 
 ```ts snippet=fragment note="constructor call, not a program"
 import { KrokiRenderer } from "slackmark/renderers";
@@ -80,12 +81,12 @@ new KrokiRenderer({ baseUrl: "https://kroki.internal.example" });
 ```
 
 A renderer that produces image _bytes_ instead of a URL additionally needs an
-uploader; `FetchSlackUploader` from `slackmark/slack` implements Slack's
-external upload flow (`files:write`; add `files:read` only when processing polling is
-enabled).
+uploader. `FetchSlackUploader` from `slackmark/slack` implements Slack's
+external upload flow. It needs the `files:write` scope, and `files:read` as well
+if you set `waitForProcessing: true`.
 
 The same renderer list handles other fenced languages. `KrokiRenderer` accepts
-PlantUML, D2, Graphviz, and its other supported aliases; `QuickChartRenderer`
+PlantUML, D2, Graphviz, and its other supported aliases. `QuickChartRenderer`
 accepts Chart.js JSON. Display math is offered to `CodeCogsRenderer` or a local
 bytes renderer before its preformatted fallback.
 
