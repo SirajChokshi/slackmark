@@ -6,7 +6,12 @@ import {
   type RenderRequest,
 } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode, NodeRenderStage } from "./errors.js";
+import {
+  isNodeRenderError,
+  NodeRenderError,
+  NodeRenderErrorCode,
+  NodeRenderStage,
+} from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { KatexAssetLoader } from "./katex-assets.js";
@@ -223,7 +228,7 @@ export class KatexRenderer implements BytesImageRenderer {
       if (isOperationError(error)) {
         throw error;
       }
-      if (error instanceof NodeRenderError) {
+      if (isNodeRenderError(error)) {
         const sanitizedRenderFailure =
           error.code === NodeRenderErrorCode.RenderFailed && error.cause === undefined;
         if (error.code !== NodeRenderErrorCode.RenderFailed || sanitizedRenderFailure) {

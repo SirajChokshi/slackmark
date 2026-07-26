@@ -2,6 +2,10 @@
  * First-party hosted image renderers. None are enabled by default.
  */
 
+// Re-exported per entry: this entry throws both, and the guards are the documented
+// replacement for `instanceof` precisely because each entry carries its own class copy.
+export { isConfigurationError, isOperationError } from "./errors.js";
+
 export { KrokiRenderer, KROKI_DIAGRAM_TYPES } from "./renderers/kroki-renderer.js";
 export type { KrokiRendererOptions } from "./renderers/kroki-renderer.js";
 

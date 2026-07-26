@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DIST = path.join(ROOT, "packages/core/dist");
+const NODE_DIST = path.join(ROOT, "packages/node-renderers/dist");
 const PNG_HEADER = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
 const distIndex = await importDist("index.js");
@@ -31,7 +32,9 @@ await checkUploaderOperationError();
 await checkUploaderSlackUploadError();
 checkRendererConfigurationError();
 checkGuardsRejectForeignValues();
+checkGuardsReachableFromEveryEntry();
 await checkConversionRejectsOnUploadAbort();
+await checkNodeRenderErrorCrossesEntries();
 
 if (failures.length > 0) {
   throw new Error(`check-built-error-identity failed:\n- ${failures.join("\n- ")}`);
@@ -211,6 +214,103 @@ async function checkConversionRejectsOnUploadAbort() {
   );
 }
 
+/**
+ * A guard nobody can reach is not a replacement for `instanceof`. Every entry that can
+ * throw one of these errors must also export the guard for it.
+ */
+function checkGuardsReachableFromEveryEntry() {
+  for (const [name, entry] of [
+    ["index.js", distIndex],
+    ["slack.js", distSlack],
+    ["renderers.js", distRenderers],
+  ]) {
+    for (const guard of ["isOperationError", "isConfigurationError"]) {
+      expect(
+        typeof Reflect.get(entry, guard) === "function",
+        `slackmark ${name} does not export ${guard}()`,
+      );
+    }
+  }
+}
+
+/**
+ * The same defect, one package over.
+ *
+ * `slackmark-node` splits its entries the same way, and its renderers are structurally
+ * guaranteed to cross a boundary: `KatexRenderer`/`MermaidRenderer` ship from
+ * `/renderers` while the `PuppeteerRenderRuntime` that throws at them ships from
+ * `/puppeteer`. With `instanceof` there, a structured runtime failure was rewritten as a
+ * bare `render_failed`, losing `stage` and flipping `retryable` — which also silently
+ * removed the documented way to tell backpressure apart from a genuine render failure.
+ */
+async function checkNodeRenderErrorCrossesEntries() {
+  const nodeIndex = await importNodeDist("index.js");
+  const nodeRenderers = await importNodeDist("renderers.js");
+  const nodePuppeteer = await importNodeDist("puppeteer.js");
+
+  for (const [name, entry] of [
+    ["index.js", nodeIndex],
+    ["renderers.js", nodeRenderers],
+    ["puppeteer.js", nodePuppeteer],
+  ]) {
+    expect(
+      typeof Reflect.get(entry, "isNodeRenderError") === "function",
+      `slackmark-node ${name} does not export isNodeRenderError()`,
+    );
+  }
+
+  const operation = { signal: new AbortController().signal, deadlineMs: undefined };
+  // A launcher that never settles keeps every job resident, so the queue fills and the
+  // runtime rejects with the structured admission failure this check is about.
+  const runtime = new nodePuppeteer.PuppeteerRenderRuntime({
+    launcher: { launch: () => new Promise(() => {}) },
+    concurrency: 1,
+    maxQueueSize: 1,
+  });
+  void runtime.run({ run: async () => undefined }, operation).catch(() => undefined);
+  void runtime.run({ run: async () => undefined }, operation).catch(() => undefined);
+
+  let direct;
+  try {
+    await runtime.run({ run: async () => undefined }, operation);
+  } catch (error) {
+    direct = error;
+  }
+  expect(
+    direct?.code === nodeIndex.NodeRenderErrorCode.QueueFull,
+    `expected the runtime to reject with queue_full, got ${label(direct)}`,
+  );
+  expect(
+    nodeIndex.isNodeRenderError(direct) === true,
+    "isNodeRenderError() from slackmark-node did not recognise an error thrown by slackmark-node/puppeteer",
+  );
+
+  const renderer = new nodeRenderers.KatexRenderer({
+    runtime,
+    assets: { loadCss: async () => "", loadScript: async () => "" },
+  });
+  let throughRenderer;
+  try {
+    await renderer.render({ lang: "math", source: "x^2", altText: "x^2" }, operation);
+  } catch (error) {
+    throughRenderer = error;
+  }
+  expect(
+    throughRenderer?.code === nodeIndex.NodeRenderErrorCode.QueueFull,
+    `a renderer from /renderers rewrote a structured failure from /puppeteer: expected queue_full, got ${String(
+      throughRenderer?.code,
+    )}`,
+  );
+  expect(
+    throughRenderer?.stage === nodeIndex.NodeRenderStage.Admission,
+    `expected stage ${nodeIndex.NodeRenderStage.Admission}, got ${String(throughRenderer?.stage)}`,
+  );
+  expect(
+    throughRenderer?.retryable === true,
+    `expected retryable to survive the entry boundary, got ${String(throughRenderer?.retryable)}`,
+  );
+}
+
 async function captureUploadError(setup) {
   const { controller, fetch: fetcher } = setup();
   const uploader = new distSlack.FetchSlackUploader({
@@ -236,6 +336,10 @@ async function captureUploadError(setup) {
 
 async function importDist(entry) {
   return import(pathToFileURL(path.join(DIST, entry)).href);
+}
+
+async function importNodeDist(entry) {
+  return import(pathToFileURL(path.join(NODE_DIST, entry)).href);
 }
 
 function expect(condition, message) {
