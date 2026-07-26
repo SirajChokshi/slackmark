@@ -121,11 +121,8 @@ export class NodeRenderError extends Error implements StructuredRendererError {
 }
 
 /**
- * Identifies a {@link NodeRenderError} from any entry of this package.
- *
- * Use this instead of `instanceof`: a renderer imported from `slackmark-node/renderers`
- * observes errors thrown by a runtime imported from `slackmark-node/puppeteer`, and the
- * two entries carry separate copies of the class.
+ * Identifies a {@link NodeRenderError} from any entry of this package. Prefer this to
+ * `instanceof`, which is false across an entry boundary.
  */
 export function isNodeRenderError(value: unknown): value is NodeRenderError {
   if (typeof value !== "object" || value === null) {

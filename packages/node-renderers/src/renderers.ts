@@ -1,5 +1,3 @@
-// Re-exported per entry: a caught error may come from any copy of the class, so the guard
-// has to be reachable from whichever entry the caller imported.
 export { isNodeRenderError } from "./errors.js";
 
 export { KatexRenderer } from "./katex-renderer.js";
