@@ -223,16 +223,16 @@ Apart from `workflow_button` and `image`, all of these report through
 
 Mrkdwn text (`section` text, `fields`, `context` elements) supports:
 
-| Syntax                                 | Rendering                                                                  |
-| -------------------------------------- | -------------------------------------------------------------------------- |
-| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                                |
-| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                        |
-| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link             |
-| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                        |
-| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                         |
-| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens            |
-| `:shortcode:`                          | Emoji: built-in glyphs for common names, literal `:name:` for unknown ones |
-| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                      |
+| Syntax                                 | Rendering                                                             |
+| -------------------------------------- | --------------------------------------------------------------------- |
+| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                           |
+| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                   |
+| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link        |
+| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                   |
+| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                    |
+| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens       |
+| `:shortcode:`                          | Emoji: 36 built-in glyphs, literal `:name:` for every other shortcode |
+| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                 |
 
 Emoji shortcodes require token boundaries, so times and ratios like
 `12:30:45` stay literal text.
