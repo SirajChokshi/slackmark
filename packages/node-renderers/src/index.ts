@@ -9,6 +9,7 @@ export type {
 } from "./create-node-converter.js";
 
 export {
+  isNodeRenderError,
   NodeRenderError,
   NodeRenderErrorCode,
   NodeRenderStage,

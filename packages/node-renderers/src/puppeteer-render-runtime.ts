@@ -7,7 +7,12 @@ import {
   type OperationContext,
 } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode, normalizeNodeRenderError } from "./errors.js";
+import {
+  isNodeRenderError,
+  NodeRenderError,
+  NodeRenderErrorCode,
+  normalizeNodeRenderError,
+} from "./errors.js";
 import {
   assertNodeMethod,
   invalidNodeOptions,
@@ -327,7 +332,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
       } catch (cleanupError) {
         if (
           outcome.ok ||
-          (cleanupError instanceof NodeRenderError && cleanupError.stage === "browser_cleanup")
+          (isNodeRenderError(cleanupError) && cleanupError.stage === "browser_cleanup")
         ) {
           outcome = { ok: false, error: cleanupError };
         }

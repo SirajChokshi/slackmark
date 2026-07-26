@@ -1,3 +1,5 @@
+export { isNodeRenderError } from "./errors.js";
+
 export { LocalKatexAssetLoader } from "./katex-assets.js";
 export type { KatexAssetLoader } from "./katex-assets.js";
 

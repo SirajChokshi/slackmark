@@ -7,6 +7,18 @@ import {
 
 import type { NodeConverterStatus } from "./status.js";
 
+/**
+ * Registry-keyed marker, not a module-local symbol.
+ *
+ * Each published entry (`slackmark-node`, `slackmark-node/renderers`,
+ * `slackmark-node/puppeteer`) is bundled without code splitting, so every entry carries
+ * its own copy of {@link NodeRenderError} and `instanceof` is false for an error that
+ * crosses an entry boundary. A renderer always crosses one: the renderers live in
+ * `/renderers` and the runtime that throws at them lives in `/puppeteer`. `Symbol.for`
+ * keys are shared by every copy, which is what makes {@link isNodeRenderError} reliable.
+ */
+const NODE_RENDER_ERROR_BRAND = Symbol.for("slackmark.error.nodeRender");
+
 export const NodeRenderErrorCode = {
   AssetMissing: "asset_missing",
   BrowserBinaryMissing: "browser_binary_missing",
@@ -77,6 +89,15 @@ export class NodeShutdownTimeoutError extends Error {
  * Sanitized failure from the Node rendering boundary.
  */
 export class NodeRenderError extends Error implements StructuredRendererError {
+  static {
+    Object.defineProperty(this.prototype, NODE_RENDER_ERROR_BRAND, {
+      configurable: false,
+      enumerable: false,
+      value: true,
+      writable: false,
+    });
+  }
+
   readonly code: NodeRenderErrorCode;
   readonly stage: NodeRenderStage;
   readonly retryable: boolean;
@@ -99,6 +120,22 @@ export class NodeRenderError extends Error implements StructuredRendererError {
   }
 }
 
+/**
+ * Identifies a {@link NodeRenderError} from any entry of this package. Prefer this to
+ * `instanceof`, which is false across an entry boundary.
+ */
+export function isNodeRenderError(value: unknown): value is NodeRenderError {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  try {
+    return Reflect.get(value, NODE_RENDER_ERROR_BRAND) === true;
+  } catch {
+    // A hostile getter must not escape the guard.
+    return false;
+  }
+}
+
 export function normalizeNodeRenderError(
   error: unknown,
   code: NodeRenderErrorCode,
@@ -106,7 +143,7 @@ export function normalizeNodeRenderError(
   stage: NodeRenderStage = NodeRenderStage.Render,
   retryable = false,
 ): NodeRenderError | OperationError {
-  return error instanceof NodeRenderError || isOperationError(error)
+  return isNodeRenderError(error) || isOperationError(error)
     ? error
     : new NodeRenderError(code, message, { stage, retryable, cause: error });
 }

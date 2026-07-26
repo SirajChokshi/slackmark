@@ -2,6 +2,8 @@
  * First-party hosted image renderers. None are enabled by default.
  */
 
+export { isConfigurationError, isOperationError } from "./errors.js";
+
 export { KrokiRenderer, KROKI_DIAGRAM_TYPES } from "./renderers/kroki-renderer.js";
 export type { KrokiRendererOptions } from "./renderers/kroki-renderer.js";
 

@@ -1,3 +1,5 @@
+export { isNodeRenderError } from "./errors.js";
+
 export { KatexRenderer } from "./katex-renderer.js";
 export type { KatexRendererOptions } from "./katex-renderer.js";
 

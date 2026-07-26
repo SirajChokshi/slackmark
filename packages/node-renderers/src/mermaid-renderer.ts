@@ -7,7 +7,7 @@ import {
   type RenderRequest,
 } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode } from "./errors.js";
+import { isNodeRenderError, NodeRenderError, NodeRenderErrorCode } from "./errors.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { MermaidAssetLoader } from "./mermaid-assets.js";
@@ -220,7 +220,7 @@ export class MermaidRenderer implements BytesImageRenderer {
       if (isOperationError(error)) {
         throw error;
       }
-      if (error instanceof NodeRenderError) {
+      if (isNodeRenderError(error)) {
         if (error.code !== NodeRenderErrorCode.RenderFailed) {
           throw error;
         }

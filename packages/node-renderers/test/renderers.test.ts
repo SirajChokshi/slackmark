@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { OperationContext, RenderRequest } from "slackmark";
 
-import { NodeRenderError, NodeRenderErrorCode, NodeRenderStage } from "../src/errors.js";
+import {
+  isNodeRenderError,
+  NodeRenderError,
+  NodeRenderErrorCode,
+  NodeRenderStage,
+} from "../src/errors.js";
 import { assertPngLimits, deterministicPngFilename } from "../src/image-output.js";
 import type { KatexAssetLoader } from "../src/katex-assets.js";
 import { KatexRenderer } from "../src/katex-renderer.js";
@@ -224,6 +229,41 @@ describe("LocalKatexAssetLoader", () => {
     expect(first).toContain("data:font/woff2;base64,");
     expect(first).not.toContain("url(fonts/");
     expect(first).not.toContain("https://");
+  });
+});
+
+describe("isNodeRenderError", () => {
+  it("recognises an error carrying the brand from another copy of the class", () => {
+    // Stands in for the published build, where /renderers and /puppeteer each bundle
+    // their own NodeRenderError and `instanceof` is false between them.
+    class OtherCopy extends Error {
+      readonly code = NodeRenderErrorCode.QueueFull;
+      readonly stage = NodeRenderStage.Admission;
+      readonly retryable = true;
+    }
+    Object.defineProperty(OtherCopy.prototype, Symbol.for("slackmark.error.nodeRender"), {
+      value: true,
+    });
+    const error = new OtherCopy("queue full");
+
+    expect(error instanceof NodeRenderError).toBe(false);
+    expect(isNodeRenderError(error)).toBe(true);
+  });
+
+  it("rejects look-alikes, hostile getters, and non-objects", () => {
+    const lookAlike = new Error("not ours");
+    lookAlike.name = "NodeRenderError";
+    const hostile = {
+      get [Symbol.for("slackmark.error.nodeRender")](): never {
+        throw new Error("hostile getter");
+      },
+    };
+
+    expect(isNodeRenderError(lookAlike)).toBe(false);
+    expect(isNodeRenderError(hostile)).toBe(false);
+    for (const value of [undefined, null, 0, "", {}, []]) {
+      expect(isNodeRenderError(value)).toBe(false);
+    }
   });
 });
 
