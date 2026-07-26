@@ -1,6 +1,7 @@
 # react-blockkit
 
-React components that render Slack Block Kit JSON exactly as Slack does.
+React components that render Slack Block Kit JSON at Slack's measured pixel
+geometry, in both light and dark themes.
 
 `react-blockkit` accepts any Block Kit payload; it is not coupled to a Markdown
 source or compiler. The package uses Slack's official `@slack/types`
