@@ -345,6 +345,26 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.blocks.some((b) => b.type === "image")).toBe(true);
   });
 
+  it("flags images dropped from inside a link", async () => {
+    // The README badge idiom. Slack's rich_text link element carries plain text, so a
+    // nested image cannot survive — but losing it unrecorded is the bug.
+    const result = await convert(
+      "[![Build](https://img.shields.io/badge/build-passing.png)](https://ci.example.com)",
+    );
+    validateBlocks(result.blocks);
+    const dropped = result.degradations.find((d) => d.nodeType === "image" && d.to === "text");
+    expect(dropped).toBeDefined();
+    expect(JSON.stringify(result.blocks)).toContain("https://ci.example.com");
+  });
+
+  it("flags images dropped from inside a reference link", async () => {
+    const result = await convert(
+      "[![Logo](https://example.com/logo.png)][home]\n\n[home]: https://example.com",
+    );
+    validateBlocks(result.blocks);
+    expect(result.degradations.some((d) => d.nodeType === "image" && d.to === "text")).toBe(true);
+  });
+
   it("applies mentionResolvers for @user and #channel", async () => {
     const result = await convert("Hi @alice and #general", {
       mentionResolvers: {

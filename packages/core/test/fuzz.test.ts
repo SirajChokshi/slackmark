@@ -75,6 +75,31 @@ describe("fuzz invariants", () => {
     }
   });
 
+  it("never loses an image URL without saying so", async () => {
+    // Generalises the nested-image case: wherever an image goes, either its URL reaches
+    // the output or a degradation accounts for it. Silent omission is the bug.
+    const wrappers = [
+      (img: string) => img,
+      (img: string) => `[${img}](https://example.com/target)`,
+      (img: string) => `> ${img}`,
+      (img: string) => `- ${img}`,
+      (img: string) => `# ${img}`,
+      (img: string) => `**${img}**`,
+      (img: string) => `| a |\n| --- |\n| ${img} |`,
+      (img: string) => `[**${img}** and text](https://example.com/target)`,
+    ];
+    for (const [index, wrap] of wrappers.entries()) {
+      const url = `https://example.com/img${String(index)}.png`;
+      const result = await convert(wrap(`![alt${String(index)}](${url})`));
+      const reached = JSON.stringify(result.blocks).includes(url) || result.text.includes(url);
+      const accounted = result.degradations.some((d) => d.nodeType === "image");
+      expect(
+        reached || accounted,
+        `image URL vanished with no degradation from: ${wrap("![alt](url)")}`,
+      ).toBe(true);
+    }
+  });
+
   it("keeps hostile renderer failures scoped to renderable nodes", async () => {
     const rng = mulberry32(0xbadc0de);
     const renderer = new ThrowingRenderer();
