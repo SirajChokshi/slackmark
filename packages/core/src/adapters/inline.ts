@@ -371,12 +371,8 @@ export function countHoistableImages(
 }
 
 /**
- * Record images that a link label swallows.
- *
- * A Slack rich text link element carries plain text, not child elements, so an image
- * nested in a link (`[![badge](img.png)](href)` — the README badge idiom) cannot be
- * represented and is not hoisted either, since hoisting would detach it from its link.
- * Only the alt text survives. That is a content omission and has to be flagged.
+ * Record images a link label swallows. Slack link elements carry plain text, and hoisting
+ * would detach the image from its link, so only the alt text survives.
  */
 function flagImagesLostInLabel(
   nodes: ReadonlyArray<PhrasingContent>,
