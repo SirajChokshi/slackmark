@@ -315,10 +315,14 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      # The 20.19 leg exists to prove the published libraries work on the oldest Node they
+      # advertise, so it is scoped to `packages/*` rather than an app deny-list: the private
+      # apps declare `^22.15.0` and never supported Node 20, and a path filter keeps any
+      # future one out automatically. `slackmark-node` opts out because it floors at 22.12.
       - if: matrix.node == '20.19'
-        run: pnpm --filter '!slackmark-node' -r run --if-present build
+        run: pnpm --filter './packages/*' --filter '!slackmark-node' -r run --if-present build
       - if: matrix.node == '20.19'
-        run: pnpm --filter '!slackmark-node' -r run --if-present test
+        run: pnpm --filter './packages/*' --filter '!slackmark-node' -r run --if-present test
       - if: matrix.node != '20.19'
         run: pnpm -r run --if-present build
       - if: matrix.node != '20.19'
