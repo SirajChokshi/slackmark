@@ -165,12 +165,14 @@ describe("table fallbacks", () => {
     expect(table?.type).toBe("table");
     if (table?.type !== "table") return;
     expect(table.rows.map((row) => row.length)).toEqual([3, 3, 3]);
+    // Padding cells carry a single space: Slack rejects empty `raw_text` text.
     expect(table.rows[1]).toEqual([
       { type: "raw_number", value: 1, text: "1" },
-      { type: "raw_text", text: "" },
-      { type: "raw_text", text: "" },
+      { type: "raw_text", text: " " },
+      { type: "raw_text", text: " " },
     ]);
     expect(table.column_settings?.length).toBe(3);
+    expect(result.degradations.some((d) => d.reason.includes("empty table cell text"))).toBe(true);
   });
 
   it("drops cells beyond the header column count with a degradation", async () => {
