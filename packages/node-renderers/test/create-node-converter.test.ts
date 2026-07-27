@@ -289,10 +289,12 @@ describe("createNodeConverter", () => {
   it("exposes exact eventual receipts for late uploader fulfillment and rejection", async () => {
     const fulfilled = new DeferredUploader();
     const fulfilledConverter = managedByteConverter(fulfilled);
+    const fulfilledAbort = new AbortController();
     const fulfilledPromise = fulfilledConverter.convert("```dot\nx\n```", {
-      timeoutMs: 5,
+      signal: fulfilledAbort.signal,
     });
     await fulfilled.started;
+    fulfilledAbort.abort();
     const fulfilledError = await captureError(fulfilledPromise);
     expect(fulfilledError).toBeInstanceOf(OperationError);
     const fulfilledOperation = fulfilledError as OperationError;
@@ -310,10 +312,12 @@ describe("createNodeConverter", () => {
 
     const rejected = new DeferredUploader();
     const rejectedConverter = managedByteConverter(rejected);
+    const rejectedAbort = new AbortController();
     const rejectedPromise = rejectedConverter.convert("```dot\nx\n```", {
-      timeoutMs: 5,
+      signal: rejectedAbort.signal,
     });
     await rejected.started;
+    rejectedAbort.abort();
     const rejectedError = (await captureError(rejectedPromise)) as OperationError;
     rejected.reject(
       new SlackUploadError("late failure", {

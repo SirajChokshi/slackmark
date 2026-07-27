@@ -5,6 +5,8 @@ type MdxChildProps = {
   readonly children?: ReactNode;
   readonly className?: string;
   readonly href?: string;
+  /** Set by `rehype-slug`, so in-page anchor links have a target. */
+  readonly id?: string;
   /** Set by the `docs-meta` Shiki transformer from the fence's `title="…"`. */
   readonly "data-title"?: string;
   /** Set by the `docs-meta` Shiki transformer from the fence's `source="…"`. */
@@ -15,35 +17,42 @@ function Heading({
   as: Tag,
   className,
   children,
+  id,
 }: {
   readonly as: "h1" | "h2" | "h3" | "h4";
   readonly className: string;
   readonly children?: ReactNode;
+  readonly id?: string | undefined;
 }): ReactElement {
-  return <Tag className={className}>{children}</Tag>;
+  return (
+    <Tag className={className} id={id}>
+      {children}
+    </Tag>
+  );
 }
 
 export const mdxComponents: Record<string, ComponentType<MdxChildProps>> = {
-  h1: ({ children }) => (
+  h1: ({ children, id }) => (
     <Heading
       as="h1"
       className="font-display m-0 text-3xl font-[650] tracking-tight text-ink lg:text-4xl"
+      id={id}
     >
       {children}
     </Heading>
   ),
-  h2: ({ children }) => (
-    <Heading as="h2" className="mt-10 mb-3 text-base font-bold tracking-tight text-ink">
+  h2: ({ children, id }) => (
+    <Heading as="h2" className="mt-10 mb-3 text-base font-bold tracking-tight text-ink" id={id}>
       {children}
     </Heading>
   ),
-  h3: ({ children }) => (
-    <Heading as="h3" className="mt-8 mb-2 text-sm font-bold tracking-tight text-ink">
+  h3: ({ children, id }) => (
+    <Heading as="h3" className="mt-8 mb-2 text-sm font-bold tracking-tight text-ink" id={id}>
       {children}
     </Heading>
   ),
-  h4: ({ children }) => (
-    <Heading as="h4" className="mt-6 mb-2 text-xs font-bold tracking-tight text-ink">
+  h4: ({ children, id }) => (
+    <Heading as="h4" className="mt-6 mb-2 text-xs font-bold tracking-tight text-ink" id={id}>
       {children}
     </Heading>
   ),
