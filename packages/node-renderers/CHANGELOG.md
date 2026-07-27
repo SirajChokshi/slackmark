@@ -1,5 +1,26 @@
 # slackmark-node
 
+## 0.1.2
+
+### Patch Changes
+
+- [#85](https://github.com/SirajChokshi/slackmark/pull/85) [`f5e7161`](https://github.com/SirajChokshi/slackmark/commit/f5e71612dea87809ef4da88f4fbaf3db143e7117) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep structured render failures intact across package entries.
+
+  `slackmark-node` bundles each entry without code splitting, so `slackmark-node/renderers`
+  and `slackmark-node/puppeteer` carried separate copies of `NodeRenderError`. Because a
+  renderer always observes errors thrown by a runtime from the other entry, the `instanceof`
+  check in `KatexRenderer` and `MermaidRenderer` never matched: a backpressure rejection
+  arrived at the caller as a bare `render_failed` with `stage: "render"` and
+  `retryable: false`, discarding both the real stage and the fact that a retry would help.
+
+  `NodeRenderError` now carries a registry-keyed brand and `isNodeRenderError()` is exported
+  from all three entries. `isOperationError()` and `isConfigurationError()` are likewise now
+  exported from `slackmark/slack` and `slackmark/renderers`, which throw them but previously
+  offered no way to identify them.
+
+- Updated dependencies [[`2bd73f2`](https://github.com/SirajChokshi/slackmark/commit/2bd73f28ca408c9f18ae4722260a052b8eeaf2a8), [`f2b6ebc`](https://github.com/SirajChokshi/slackmark/commit/f2b6ebc7494de4a62343fa8a1e1291ee9dbe947e), [`f5e7161`](https://github.com/SirajChokshi/slackmark/commit/f5e71612dea87809ef4da88f4fbaf3db143e7117), [`220dd90`](https://github.com/SirajChokshi/slackmark/commit/220dd90f465f356f422f348d84b31926ce4d89ca), [`a09dacf`](https://github.com/SirajChokshi/slackmark/commit/a09dacf588a52d1313098e4c27ffe219a28d7d7d)]:
+  - slackmark@0.6.1
+
 ## 0.1.0
 
 ### Minor Changes

@@ -1,5 +1,35 @@
 # react-blockkit
 
+## 0.4.0
+
+### Minor Changes
+
+- [#86](https://github.com/SirajChokshi/slackmark/pull/86) [`df01411`](https://github.com/SirajChokshi/slackmark/commit/df014119800fee1aedec4cadca2a17bada7ed07a) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Reject `input` blocks on the message surface.
+
+  Slack accepts `input` only in modals and home tabs, but `assertBlockKitData(data, "message")` let one through. It now throws `BlockKitInvariantError` with code `surface_mismatch`, matching how `alert` is already checked for modals.
+
+  **Breaking for validation callers.** A payload containing an `input` block that validated against the message surface before will now throw. Pass `"modal"` or `"home"` for such payloads. Rendering is unaffected: `<BlockKit />` still draws `input` blocks on every surface.
+
+### Patch Changes
+
+- [#93](https://github.com/SirajChokshi/slackmark/pull/93) [`2d65810`](https://github.com/SirajChokshi/slackmark/commit/2d658106ad1b2406802cb06e49528ffe0254f750) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Never throw when a block field holds a non-string value.
+
+  `react-blockkit` renders untrusted Block Kit JSON, so any leaf can be the wrong type. Three
+  fields passed their value straight to React as a child, and an object there throws
+  `Objects are not valid as a React child`, which takes down the host app's whole tree rather
+  than degrading one block: `file.external_id`, `raw_text`/`raw_number` cell `text` in both
+  `table` and `data_table`, and `icon_button.icon` in `context_actions`. Each now falls back to
+  the visible labelled fallback instead.
+
+  Two related fields stringified into DOM attributes as `[object Object]` and are now guarded
+  the same way: a non-string `block_id`, and `timepicker.initial_time` / `file_input.filetypes`.
+
+  A new `total-rendering` suite enumerates every leaf of every seeded block and element payload,
+  replaces it with an object, and asserts no throw and no `[object Object]`, so the next field
+  added is covered without anyone remembering to.
+
+- [#87](https://github.com/SirajChokshi/slackmark/pull/87) [`e24e7df`](https://github.com/SirajChokshi/slackmark/commit/e24e7dfd5466df567a28b585e9ada88387d9b9e2) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - README corrections: the surface-compatibility note now lists all thirteen surface-restricted blocks instead of three, and the inventory and fidelity links point at the docs site rather than at `docs/coverage-matrix.md`, a Before/After remediation log that no longer ships in the tarball.
+
 ## 0.3.3
 
 ### Patch Changes
