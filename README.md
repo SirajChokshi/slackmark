@@ -24,6 +24,7 @@ pnpm install
 pnpm verify   # typecheck + oxlint + oxfmt --check + layer/vi-mock checks + test
 pnpm build
 pnpm smoke    # offline pipeline smoke (requires build first)
+pnpm fuzz     # deep seeded fuzz campaign (opt-in; `pnpm verify` runs a bounded slice)
 pnpm test:visual  # Block Kit Builder golden parity (local; see apps/visual-tests)
 ```
 
