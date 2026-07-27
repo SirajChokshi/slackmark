@@ -22,6 +22,12 @@ const distIndex = await importDist("index.js");
 const distSlack = await importDist("slack.js");
 const distRenderers = await importDist("renderers.js");
 
+const CORE_ENTRIES = [
+  ["index.js", distIndex],
+  ["slack.js", distSlack],
+  ["renderers.js", distRenderers],
+];
+
 const failures = [];
 
 // The premise. If these ever become true, the bundles started sharing one copy and the
@@ -32,7 +38,7 @@ await checkUploaderOperationError();
 await checkUploaderSlackUploadError();
 checkRendererConfigurationError();
 checkGuardsRejectForeignValues();
-checkGuardsReachableFromEveryEntry();
+await checkCoreGuardMatrix();
 await checkConversionRejectsOnUploadAbort();
 await checkNodeRenderErrorCrossesEntries();
 
@@ -215,21 +221,100 @@ async function checkConversionRejectsOnUploadAbort() {
 }
 
 /**
- * A guard nobody can reach is not a replacement for `instanceof`. Every entry that can
- * throw one of these errors must also export the guard for it.
+ * A guard nobody can reach is not a replacement for `instanceof` — but neither is a
+ * guard nobody exercises. Each entry carries its own copy of the class *and* its own
+ * copy of the guard, so every (minting entry, reading entry) pair is a distinct code
+ * path. Asserting `typeof guard === "function"` proved the export existed and nothing
+ * about whether it works, which is how a bundle-identity defect shipped twice, the
+ * second time with a gate already watching for it.
  */
-function checkGuardsReachableFromEveryEntry() {
-  for (const [name, entry] of [
-    ["index.js", distIndex],
-    ["slack.js", distSlack],
-    ["renderers.js", distRenderers],
-  ]) {
-    for (const guard of ["isOperationError", "isConfigurationError"]) {
-      expect(
-        typeof Reflect.get(entry, guard) === "function",
-        `slackmark ${name} does not export ${guard}()`,
-      );
+async function checkCoreGuardMatrix() {
+  const abortFromSlack = await captureUploadError(() => {
+    const controller = new AbortController();
+    controller.abort();
+    return { controller, fetch: async () => unreachable("fetch") };
+  });
+  const configurationFromRenderers = captureThrow(() => {
+    new distRenderers.KrokiRenderer({ baseUrl: "http://insecure.example" });
+  });
+  const operationFromIndex = new distIndex.OperationAbortedError("minted by index.js");
+  const configurationFromIndex = new distIndex.ConfigurationError("minted by index.js");
+
+  checkGuardMatrix({
+    packageName: "slackmark",
+    guard: "isOperationError",
+    className: "OperationError",
+    brandKey: "slackmark.error.operation",
+    readers: CORE_ENTRIES,
+    matching: [
+      ["slack.js (aborted upload)", abortFromSlack],
+      ["index.js (constructed)", operationFromIndex],
+    ],
+    foreign: [
+      ["a ConfigurationError from renderers.js", configurationFromRenderers],
+      ["a ConfigurationError from index.js", configurationFromIndex],
+    ],
+  });
+
+  checkGuardMatrix({
+    packageName: "slackmark",
+    guard: "isConfigurationError",
+    className: "ConfigurationError",
+    brandKey: "slackmark.error.configuration",
+    readers: CORE_ENTRIES,
+    matching: [
+      ["renderers.js (insecure baseUrl)", configurationFromRenderers],
+      ["index.js (constructed)", configurationFromIndex],
+    ],
+    foreign: [
+      ["an OperationError from slack.js", abortFromSlack],
+      ["an OperationError from index.js", operationFromIndex],
+    ],
+  });
+}
+
+/**
+ * One guard, read from every entry that exports it, against every error every other
+ * entry can mint — plus the values a brand check has to survive: a look-alike named
+ * like the real class, an object whose brand property throws, and non-objects.
+ */
+function checkGuardMatrix({ packageName, guard, className, brandKey, readers, matching, foreign }) {
+  const lookAlike = new Error("not ours");
+  lookAlike.name = className;
+  const hostile = {
+    get [Symbol.for(brandKey)]() {
+      throw new Error("hostile getter");
+    },
+  };
+  const rejected = [
+    ...foreign,
+    [`a plain Error named ${className}`, lookAlike],
+    ...[undefined, null, 0, "", {}, []].map((value) => [
+      `the non-error ${JSON.stringify(value) ?? "undefined"}`,
+      value,
+    ]),
+  ];
+
+  for (const [readerName, reader] of readers) {
+    const where = `${guard}() from ${packageName} ${readerName}`;
+    const fn = Reflect.get(reader, guard);
+    if (typeof fn !== "function") {
+      failures.push(`${packageName} ${readerName} does not export ${guard}()`);
+      continue;
     }
+    for (const [origin, error] of matching) {
+      expect(fn(error) === true, `${where} did not recognise the error minted by ${origin}`);
+    }
+    for (const [description, value] of rejected) {
+      expect(fn(value) === false, `${where} matched ${description}`);
+    }
+    let threw = false;
+    try {
+      fn(hostile);
+    } catch {
+      threw = true;
+    }
+    expect(threw === false, `${where} propagated a hostile brand getter`);
   }
 }
 
@@ -248,22 +333,26 @@ async function checkNodeRenderErrorCrossesEntries() {
   const nodeRenderers = await importNodeDist("renderers.js");
   const nodePuppeteer = await importNodeDist("puppeteer.js");
 
-  for (const [name, entry] of [
-    ["index.js", nodeIndex],
-    ["renderers.js", nodeRenderers],
-    ["puppeteer.js", nodePuppeteer],
-  ]) {
-    expect(
-      typeof Reflect.get(entry, "isNodeRenderError") === "function",
-      `slackmark-node ${name} does not export isNodeRenderError()`,
-    );
-  }
-
   const operation = { signal: new AbortController().signal, deadlineMs: undefined };
-  // A launcher that never settles keeps every job resident, so the queue fills and the
-  // runtime rejects with the structured admission failure this check is about.
+  // A launch that stays pending keeps every job resident, so the queue fills and the
+  // runtime rejects with the structured admission failure this check is about. Holding
+  // the reject lets the launch be settled afterwards: the runtime arms a launch-deadline
+  // timer that is only cleared when the launch settles, and until then it holds the
+  // event loop open — which used to leave this script idling for its full ten seconds
+  // after every assertion had already passed.
+  let launchesFailFast = false;
+  const heldLaunches = new Set();
   const runtime = new nodePuppeteer.PuppeteerRenderRuntime({
-    launcher: { launch: () => new Promise(() => {}) },
+    launcher: {
+      launch: () =>
+        new Promise((_resolve, reject) => {
+          if (launchesFailFast) {
+            reject(new Error("launch released by check-built-error-identity"));
+            return;
+          }
+          heldLaunches.add(reject);
+        }),
+    },
     concurrency: 1,
     maxQueueSize: 1,
   });
@@ -309,6 +398,50 @@ async function checkNodeRenderErrorCrossesEntries() {
     throughRenderer?.retryable === true,
     `expected retryable to survive the entry boundary, got ${String(throughRenderer?.retryable)}`,
   );
+
+  // An error `/renderers` raises without `/puppeteer` being involved at all, so the
+  // matrix has a sample minted by each of the three entries.
+  const sourceLimited = new nodeRenderers.MermaidRenderer({
+    runtime: { run: async () => unreachable("runtime") },
+    assets: { loadScript: async () => "" },
+    maxSourceChars: 4,
+  });
+  const fromRenderers = await captureRejection(() =>
+    sourceLimited.render({ lang: "mermaid", source: "x".repeat(64), altText: "x" }, operation),
+  );
+  expect(
+    fromRenderers?.code === nodeIndex.NodeRenderErrorCode.SourceLimit,
+    `expected /renderers to raise source_limit on its own, got ${label(fromRenderers)}`,
+  );
+
+  checkGuardMatrix({
+    packageName: "slackmark-node",
+    guard: "isNodeRenderError",
+    className: "NodeRenderError",
+    brandKey: "slackmark.error.nodeRender",
+    readers: [
+      ["index.js", nodeIndex],
+      ["renderers.js", nodeRenderers],
+      ["puppeteer.js", nodePuppeteer],
+    ],
+    matching: [
+      ["puppeteer.js (queue full)", direct],
+      ["renderers.js (source limit)", fromRenderers],
+      [
+        "index.js (constructed)",
+        new nodeIndex.NodeRenderError(nodeIndex.NodeRenderErrorCode.RenderFailed, "minted"),
+      ],
+    ],
+    foreign: [["an OperationError from slackmark", new distIndex.OperationAbortedError("m")]],
+  });
+
+  // Release every held launch, and make any launch a queued job starts on the way out
+  // fail immediately, so no deadline timer is left armed.
+  launchesFailFast = true;
+  for (const reject of heldLaunches) {
+    reject(new Error("launch released by check-built-error-identity"));
+  }
+  heldLaunches.clear();
 }
 
 async function captureUploadError(setup) {
@@ -328,6 +461,24 @@ async function captureUploadError(setup) {
       },
       { signal: controller?.signal, deadlineMs: undefined },
     );
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+function captureThrow(run) {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+async function captureRejection(run) {
+  try {
+    await run();
   } catch (error) {
     return error;
   }
