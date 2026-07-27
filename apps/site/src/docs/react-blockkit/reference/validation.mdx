@@ -51,9 +51,23 @@ messages. Pass your own when validating a fragment of a larger document.
 - Data-table header, row width, page size, and row-header invariants
 - Chart category/series/point consistency
 - Card, carousel, container, task-card, and plan constraints
-- Surface compatibility (for example, `alert` is modal-only, while
-  `container`, `data_table`, and `data_visualization` are currently documented
-  for messages)
+- Surface compatibility, listed in full below
+
+## Surface compatibility
+
+Thirteen block types are legal on some surfaces and not others.
+`assertBlockKitData` throws `surface_mismatch` when one appears on the wrong
+surface:
+
+| Legal surface     | Blocks                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `message` only    | `card`, `carousel`, `container`, `context_actions`, `data_table`, `data_visualization`, `file`, `markdown`, `plan`, `table`, `task_card` |
+| `modal` only      | `alert`                                                                                                                                  |
+| `modal` or `home` | `input`                                                                                                                                  |
+
+Every other block validates on all three surfaces. Rendering ignores surface
+entirely; see
+[Rendering messages](/react-blockkit/docs/guides/rendering-messages).
 
 ## `BlockKitInvariantError`
 

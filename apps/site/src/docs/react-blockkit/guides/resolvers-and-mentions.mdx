@@ -63,9 +63,11 @@ wins.
 - **Users, channels, usergroups**: your resolver → the payload's fallback
   label (the part after `|` in `<@U024BE7LH|maya>`) → the raw ID.
 - **Emoji**: your resolver → the payload's explicit `unicode` code point
-  (rich text only) → a built-in glyph table covering common shortcodes
-  (`:tada:`, `:warning:`, `:white_check_mark:`, …) → the literal `:name:`
-  text. Unknown and custom emoji names always stay readable.
+  (rich text only) → a built-in glyph table of 36 shortcodes, the set
+  `slackmark` emits (`:tada:`, `:warning:`, `:white_check_mark:`, and similar)
+  → the literal `:name:` text. Unknown and custom emoji names always stay
+  readable. That table is a floor, not full Slack emoji coverage, so supply an
+  `emoji` resolver if you are rendering arbitrary workspace payloads.
 - **Dates**: your resolver → deterministic UTC formatting of Slack's date
   tokens (`{date}`, `{date_num}`, `{date_short}`, `{time}`, and variants) →
   the payload's fallback text for relative or unrecognized tokens (`{ago}`
