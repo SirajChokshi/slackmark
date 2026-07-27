@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement } from "../elements/Elements.js";
 import { SLACK_ICON_COMPONENTS, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
-import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   ActionsBlockData,
@@ -40,7 +40,13 @@ function isFeedbackButtons(value: unknown): value is FeedbackButtonsData {
 }
 
 function isIconButton(value: unknown): value is IconButtonData {
-  return isRecord(value) && value["type"] === "icon_button" && hasButtonText(value);
+  return (
+    isRecord(value) &&
+    value["type"] === "icon_button" &&
+    hasButtonText(value) &&
+    // The unknown-icon fallback renders the raw name as a text node.
+    typeof value["icon"] === "string"
+  );
 }
 
 export function ActionsBlock({
@@ -54,7 +60,7 @@ export function ActionsBlock({
     <div
       {...sx}
       className={joinClassNames(sx.className, className)}
-      data-block-id={block.block_id}
+      data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
       {elements.map((element, index) => (
@@ -84,7 +90,7 @@ export function InputBlock({
     <div
       {...sx}
       className={joinClassNames(sx.className, className)}
-      data-block-id={block.block_id}
+      data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
       <div {...stylex.props(styles.inputLabel)}>
@@ -133,7 +139,7 @@ export function ContextActionsBlock({
     <div
       {...sx}
       className={joinClassNames(sx.className, className)}
-      data-block-id={block.block_id}
+      data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
       {Array.isArray(elements) ? (

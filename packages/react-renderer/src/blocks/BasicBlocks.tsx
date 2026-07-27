@@ -36,11 +36,12 @@ interface FrameProps {
 /** Shared per-block wrapper (data attributes + base style); internal to blocks/. */
 export function Frame({ blockId, blockType, children, className }: FrameProps): ReactElement {
   const sx = stylex.props(styles.block);
+  const runtimeBlockId: unknown = blockId;
   return (
     <div
       {...sx}
       className={joinClassNames(sx.className, className)}
-      data-block-id={blockId}
+      data-block-id={typeof runtimeBlockId === "string" ? runtimeBlockId : undefined}
       data-block-type={blockType}
     >
       {children}
@@ -253,7 +254,11 @@ export function FileBlock({ block, className }: BlockComponentProps<FileBlockDat
         </span>
         <div>
           <strong>Remote file</strong>
-          <div {...stylex.props(styles.smallText)}>{block.external_id}</div>
+          <div {...stylex.props(styles.smallText)}>
+            {typeof block.external_id === "string"
+              ? block.external_id
+              : fallbackLabel(block, "remote file")}
+          </div>
         </div>
       </div>
     </Frame>
