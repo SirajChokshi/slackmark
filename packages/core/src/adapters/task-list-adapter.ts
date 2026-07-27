@@ -1,5 +1,4 @@
-import type { List, ListItem, RootContent } from "mdast";
-import { toString } from "mdast-util-to-string";
+import type { Definition, List, ListItem, PhrasingContent, RootContent } from "mdast";
 
 import type {
   Block,
@@ -11,60 +10,166 @@ import type {
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
-import { collectFlattenedUrls, type FlattenedUrl } from "./block-to-plain-text.js";
+import {
+  blockToPlainText,
+  collectFlattenedUrls,
+  type FlattenedUrl,
+} from "./block-to-plain-text.js";
+import {
+  countHoistableImages,
+  emitPhrasing,
+  hoistedImageBlock,
+  type HoistedImage,
+} from "./inline.js";
 import { isTaskList } from "./list-adapter.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { phrasingToMarkdown } from "./phrasing-to-markdown.js";
 
 /**
  * Task lists → markdown block (checkboxes); fallback unicode in rich_text_list.
+ *
+ * Both rungs carry inline links: Slack renders `[label](url)` in a `markdown`
+ * block, and a rich_text section holds real `link` elements next to the unicode
+ * checkbox. Only a block child of an item (a table, a code fence) still has to
+ * be flattened, and only that flattening drops URLs.
  */
 export class TaskListAdapter implements NodeAdapter {
   match(node: RootContent, _ctx: ConversionContext): boolean {
     return node.type === "list" && isTaskList(node);
   }
 
-  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+  plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const list = node as List;
-    const md = serializeTaskList(list);
-    return [
+    const md = serializeTaskList(list, ctx.definitions);
+    const hoistCount = countHoistableImagesInTaskList(list, ctx);
+    const candidates: Candidate[] = [
       {
         requires: ["markdownBlock"],
         budget: { blocks: 1, markdownChars: md.length },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-          flagFlattenedUrls(list, ctx);
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          flagBlockChildUrlLoss(list, emitCtx);
+          flagImagesRenderedAsLinks(list, emitCtx);
           const block: MarkdownBlock = { type: "markdown", text: md };
           return [block];
         },
       },
       {
-        budget: { blocks: 1 },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-          flagFlattenedUrls(list, ctx);
-          ctx.degradations.add({
-            nodeType: "list",
-            from: "markdown.task_list",
-            to: "rich_text_list.unicode_checkbox",
-            reason: "markdownBlock unavailable or budget exhausted",
-            path: ctx.path,
-          });
-          return [unicodeTaskList(list, ctx)];
+        budget: { blocks: 1 + hoistCount },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          flagUnicodeCheckboxes(list, emitCtx);
+          return emitUnicodeTaskBlocks(list, emitCtx, true);
         },
       },
     ];
+    if (hoistCount > 0) {
+      candidates.push({
+        budget: { blocks: 1 },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+          flagUnicodeCheckboxes(list, emitCtx);
+          emitCtx.degradations.add({
+            nodeType: "list",
+            from: "rich_text+images",
+            to: "rich_text",
+            reason: "Budget exhausted for hoisted task list images; emitting text only",
+            path: emitCtx.path,
+          });
+          return emitUnicodeTaskBlocks(list, emitCtx, false);
+        },
+      });
+    }
+    return candidates;
   }
 }
 
-function serializeTaskList(list: List, indent = 0): string {
+function flagUnicodeCheckboxes(list: List, ctx: ConversionContext): void {
+  flagBlockChildUrlLoss(list, ctx);
+  ctx.degradations.add({
+    nodeType: "list",
+    from: "markdown.task_list",
+    to: "rich_text_list.unicode_checkbox",
+    reason: "markdownBlock unavailable or budget exhausted",
+    path: ctx.path,
+  });
+}
+
+/**
+ * URLs inside a block child of an item. Both rungs flatten a table or code fence
+ * to plain text, which keeps labels only, so this loss is real on either path.
+ * Inline links in a paragraph are not flagged: both rungs now carry them.
+ */
+function flagBlockChildUrlLoss(list: List, ctx: ConversionContext): void {
+  for (const item of list.children) {
+    for (const child of item.children) {
+      if (child.type === "list") {
+        flagBlockChildUrlLoss(child, ctx);
+        continue;
+      }
+      if (child.type === "paragraph") {
+        continue;
+      }
+      const urls: FlattenedUrl[] = [];
+      collectFlattenedUrls(child, urls);
+      for (const { nodeType, url } of urls) {
+        ctx.degradations.add({
+          nodeType,
+          from: url,
+          to: "label_only",
+          reason: "Block child of task list item flattened into text; URL dropped",
+          path: ctx.path,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Slack renders `![alt](url)` in a `markdown` block as link text, so on that rung
+ * the URL survives but the image does not. A fidelity note, not a dropped URL.
+ * The rich_text rung hoists images into real image blocks instead.
+ */
+function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
+  for (const item of list.children) {
+    for (const child of item.children) {
+      if (child.type === "list") {
+        flagImagesRenderedAsLinks(child, ctx);
+        continue;
+      }
+      if (child.type !== "paragraph") {
+        continue;
+      }
+      const urls: FlattenedUrl[] = [];
+      collectFlattenedUrls(child, urls);
+      for (const { nodeType, url } of urls) {
+        if (nodeType !== "image") {
+          continue;
+        }
+        ctx.degradations.add({
+          nodeType,
+          from: url,
+          to: "link",
+          reason: "Slack renders images in a markdown block as link text",
+          path: ctx.path,
+        });
+      }
+    }
+  }
+}
+
+function serializeTaskList(
+  list: List,
+  definitions: ReadonlyMap<string, Definition>,
+  indent = 0,
+): string {
   const pad = "  ".repeat(indent);
   const lines: string[] = [];
   for (const item of list.children) {
     const checked = item.checked === true;
     const box = checked ? "[x]" : "[ ]";
-    const text = itemText(item);
+    const text = itemMarkdown(item, definitions);
     lines.push(`${pad}- ${box} ${text}`);
     for (const child of item.children) {
       if (child.type === "list") {
-        lines.push(serializeTaskList(child, indent + 1));
+        lines.push(serializeTaskList(child, definitions, indent + 1));
       }
     }
   }
@@ -72,47 +177,75 @@ function serializeTaskList(list: List, indent = 0): string {
 }
 
 /**
- * Both task-list rungs render item content as plain text ({@link itemText}),
- * so a `[label](url)` or `![alt](url)` inside an item keeps only its label.
+ * Item content as inline markdown. Slack renders links, emphasis and code in a
+ * `markdown` block, so flattening those to bare text would discard fidelity the
+ * destination carries natively.
  */
-function flagFlattenedUrls(list: List, ctx: ConversionContext): void {
-  const dropped: FlattenedUrl[] = [];
-  collectFlattenedUrls(list, dropped);
-  for (const { nodeType, url } of dropped) {
-    ctx.degradations.add({
-      nodeType,
-      from: url,
-      to: "label_only",
-      reason: "Task list item rendered as plain text; URL dropped",
-      path: ctx.path,
-    });
-  }
-}
-
-function itemText(item: ListItem): string {
+function itemMarkdown(item: ListItem, definitions: ReadonlyMap<string, Definition>): string {
   const parts: string[] = [];
   for (const child of item.children) {
     if (child.type === "paragraph") {
-      parts.push(toString(child));
+      parts.push(phrasingToMarkdown(child.children, definitions));
     } else if (child.type !== "list") {
-      parts.push(toString(child));
+      // A table or code fence has no inline markdown form that survives inside a
+      // single list item; `flagMarkdownRungLosses` accounts for what this drops.
+      parts.push(blockToPlainText(child));
     }
   }
   return parts.join(" ").trim();
 }
 
-function unicodeTaskList(list: List, ctx: ConversionContext): RichTextBlock {
-  return {
-    type: "rich_text",
-    elements: emitUnicodeTaskTree(list, 0, ctx),
-  };
+/** Phrasing content of a task item, for hoist counting and for emission. */
+function taskItemPhrasing(item: ListItem): PhrasingContent[] {
+  const phrasing: PhrasingContent[] = [];
+  for (const child of item.children) {
+    if (child.type === "paragraph") {
+      phrasing.push(...child.children);
+    } else if (child.type !== "list") {
+      const text = blockToPlainText(child);
+      if (text.length > 0) {
+        phrasing.push({ type: "text", value: text });
+      }
+    }
+  }
+  return phrasing;
+}
+
+function countHoistableImagesInTaskList(list: List, ctx: ConversionContext): number {
+  let count = 0;
+  for (const item of list.children) {
+    count += countHoistableImages(taskItemPhrasing(item), ctx);
+    for (const child of item.children) {
+      if (child.type === "list") {
+        count += countHoistableImagesInTaskList(child, ctx);
+      }
+    }
+  }
+  return count;
+}
+
+function emitUnicodeTaskBlocks(
+  list: List,
+  ctx: ConversionContext,
+  hoistImages: boolean,
+): ReadonlyArray<Block> {
+  const { elements, hoistedImages } = emitUnicodeTaskTree(list, 0, ctx);
+  const block: RichTextBlock = { type: "rich_text", elements };
+  const blocks: Block[] = [block];
+  if (!hoistImages) {
+    return blocks;
+  }
+  for (const image of hoistedImages) {
+    blocks.push(hoistedImageBlock(image, ctx));
+  }
+  return blocks;
 }
 
 function emitUnicodeTaskTree(
   list: List,
   indent: number,
   ctx: ConversionContext,
-): Array<RichTextList> {
+): { elements: Array<RichTextList>; hoistedImages: HoistedImage[] } {
   let effectiveIndent = indent;
   if (effectiveIndent > RICH_TEXT_LIST_INDENT_MAX) {
     ctx.degradations.add({
@@ -128,6 +261,7 @@ function emitUnicodeTaskTree(
   // Same interleaving as the list adapter: nest under the last item of each
   // same-indent chunk (Slack's flat indent model).
   const out: RichTextList[] = [];
+  const hoistedImages: HoistedImage[] = [];
   let pendingSections: RichTextSection[] = [];
 
   const flush = (): void => {
@@ -145,9 +279,19 @@ function emitUnicodeTaskTree(
 
   for (const item of list.children) {
     const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
+    // The checkbox is a character, not a Slack element, so it is simply the
+    // first text run — leaving the rest of the item free to hold real links.
+    const inline = emitPhrasing(taskItemPhrasing(item), ctx);
+    hoistedImages.push(...inline.hoistedImages);
+    // An empty text run is not valid Slack, so the prefix is only its own
+    // element when there is one, and an empty item still needs something.
+    const elements =
+      prefix === ""
+        ? [...inline.elements]
+        : [{ type: "text" as const, text: prefix }, ...inline.elements];
     pendingSections.push({
       type: "rich_text_section",
-      elements: [{ type: "text", text: `${prefix}${itemText(item)}` }],
+      elements: elements.length > 0 ? elements : [{ type: "text", text: " " }],
     });
     const childLists: List[] = [];
     for (const child of item.children) {
@@ -160,7 +304,9 @@ function emitUnicodeTaskTree(
     }
     flush();
     for (const child of childLists) {
-      out.push(...emitUnicodeTaskTree(child, effectiveIndent + 1, ctx));
+      const nested = emitUnicodeTaskTree(child, effectiveIndent + 1, ctx);
+      out.push(...nested.elements);
+      hoistedImages.push(...nested.hoistedImages);
     }
   }
   flush();
@@ -174,5 +320,5 @@ function emitUnicodeTaskTree(
     });
   }
 
-  return out;
+  return { elements: out, hoistedImages };
 }
