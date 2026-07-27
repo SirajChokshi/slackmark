@@ -1,5 +1,86 @@
 # slackmark
 
+## 0.6.1
+
+### Patch Changes
+
+- [#94](https://github.com/SirajChokshi/slackmark/pull/94) [`2bd73f2`](https://github.com/SirajChokshi/slackmark/commit/2bd73f28ca408c9f18ae4722260a052b8eeaf2a8) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Stop losing link and image URLs when a block is flattened, and keep the flattened text readable.
+
+  Several paths flatten a block into a plain text run, and `mdast-util-to-string` keeps only
+  labels and alt text. Two things went wrong as a result.
+
+  **URLs disappeared.** A link or image inside a GFM task list item lost its URL with an empty
+  `degradations` array — `- [x] see [the manual](https://example.com/manual)` emitted
+  `- [x] see the manual` and said nothing. The same happened in footnote bodies, and in four
+  nested wrapper shapes (a table inside a blockquote, a block child of a list item, a table
+  inside a list item, a list inside a blockquote) where only a generic flattening degradation
+  was recorded. Task lists are ubiquitous in PR descriptions and agent-written markdown, so this
+  was the most likely of the group to be hit. Every discarded URL now emits a `link`/`image`
+  degradation naming it, extending the accounting that [#90](https://github.com/SirajChokshi/slackmark/pull/90)
+  introduced for images inside links.
+
+  **The surviving text ran together.** Descendants were concatenated with no separator, so a
+  table in a blockquote became `"ab12"` and a two-paragraph footnote became
+  `"para onepara two"`. Flattened tables now keep their cell and row separators, lists keep
+  their bullets, and sibling blocks keep their newlines.
+
+  This makes the loss visible and the text readable; it does not yet preserve the URLs
+  themselves, which is a rendering change rather than a reporting fix.
+
+- [#96](https://github.com/SirajChokshi/slackmark/pull/96) [`f2b6ebc`](https://github.com/SirajChokshi/slackmark/commit/f2b6ebc7494de4a62343fa8a1e1291ee9dbe947e) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Validate caller options on the `convertWithContext` seam.
+
+  `SlackMarkConverter.convertWithContext()` forces `overflow: "degrade"` before handing options
+  down, which hid an invalid caller value from `resolveConfig` entirely. An invalid `overflow`
+  was therefore silently discarded on that one seam, while `convert()`,
+  `convertToMessages()` and the `createNodeConverter()` factory all correctly threw
+  `ConfigurationError`. It is the seam `slackmark-node` uses for every conversion, so a typo in
+  its per-call `overflow` went unnoticed.
+
+  Caller options are now validated before the override is applied. No output changes for any
+  valid input; the standards call for programmer errors to fail fast, and three of four sibling
+  surfaces already did.
+
+- [#85](https://github.com/SirajChokshi/slackmark/pull/85) [`f5e7161`](https://github.com/SirajChokshi/slackmark/commit/f5e71612dea87809ef4da88f4fbaf3db143e7117) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep structured render failures intact across package entries.
+
+  `slackmark-node` bundles each entry without code splitting, so `slackmark-node/renderers`
+  and `slackmark-node/puppeteer` carried separate copies of `NodeRenderError`. Because a
+  renderer always observes errors thrown by a runtime from the other entry, the `instanceof`
+  check in `KatexRenderer` and `MermaidRenderer` never matched: a backpressure rejection
+  arrived at the caller as a bare `render_failed` with `stage: "render"` and
+  `retryable: false`, discarding both the real stage and the fact that a retry would help.
+
+  `NodeRenderError` now carries a registry-keyed brand and `isNodeRenderError()` is exported
+  from all three entries. `isOperationError()` and `isConfigurationError()` are likewise now
+  exported from `slackmark/slack` and `slackmark/renderers`, which throw them but previously
+  offered no way to identify them.
+
+- [#95](https://github.com/SirajChokshi/slackmark/pull/95) [`220dd90`](https://github.com/SirajChokshi/slackmark/commit/220dd90f465f356f422f348d84b31926ce4d89ca) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Never emit a table cell whose `text` is empty.
+
+  A blank cell in a markdown table — or a cell GFM pads into a ragged row — produced
+  `{"type":"raw_text","text":""}`. Slack's published `data_table` schema declares
+  `"text": {"type": "string", "minLength": 1}` on both `raw_text` and `raw_number`, so such a
+  payload should be rejected with `invalid_blocks`, and a rejected message is total failure
+  rather than degradation. Blank cells are ordinary markdown and there was no workaround.
+
+  Blank cells are now padded to a single space, matching how section text already guards
+  itself, and the substitution is recorded as one degradation per table naming how many cells
+  were padded. `validateBlocks` also learned to reject empty cell text, so the gap cannot
+  reopen silently — it previously accepted the invalid shape, and a test pinned it.
+
+  The `data_table` caption limit, which was an inline `150`, is now the named
+  `DATA_TABLE_CAPTION_MAX_CHARS`.
+
+- [#90](https://github.com/SirajChokshi/slackmark/pull/90) [`a09dacf`](https://github.com/SirajChokshi/slackmark/commit/a09dacf588a52d1313098e4c27ffe219a28d7d7d) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Flag images dropped from inside a link.
+
+  A Slack rich text link element carries plain text, not child elements, so an image nested
+  in a link — `[![badge](badge.png)](href)`, the README badge idiom — cannot be represented
+  and is not hoisted either. Only the alt text survived, and nothing said so: the URL
+  disappeared from both `blocks` and `text` with an empty `degradations` array.
+
+  The omission is now recorded as an `image → text` degradation naming the lost URL. A new
+  fuzz invariant asserts that an image URL either reaches the output or is accounted for by
+  a degradation, in every position an image can appear.
+
 ## 0.6.0
 
 ### Minor Changes
