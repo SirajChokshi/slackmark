@@ -24,11 +24,18 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
       parts.push(src[i] ?? "");
       i += 1;
     }
-    const raw = parts
-      .join("")
+    const raw = slackEntitiesToPlain(parts.join(""))
       .replace(/!\[[^\]]{0,200}\]\([^)]{0,3000}\)/g, " ")
       .replace(/\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
-      .replace(/[#>*_`~]/g, "")
+      // `#` and `>` are markup only at the start of a line. Stripping them
+      // everywhere also ate the `#` of a channel reference and the `>` closing
+      // every Slack entity.
+      .replace(/^[ \t]*#{1,6}[ \t]*/gm, "")
+      .replace(/^[ \t]*>[ \t]?/gm, "")
+      .replace(/[*_`~]/g, "")
+      // A backslash escape is markup: the reader should see the character, not
+      // the backslash that stopped markdown from acting on it.
+      .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
       .replace(/\s+/g, " ")
       .trim();
     return raw.length > 0 ? raw : " ";
@@ -92,10 +99,53 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
 }
 
 function stripMrkdwn(text: string): string {
-  return text
-    .replace(/<([^|>]{1,3000})\|([^>]{0,500})>/g, "$2")
-    .replace(/<([^>]{1,3000})>/g, "$1")
-    .replace(/[*_~`]/g, "");
+  return slackEntitiesToPlain(text).replace(/[*_~`]/g, "");
+}
+
+/**
+ * Slack entity syntax rendered the way {@link inlinesToPlain} renders the
+ * equivalent structured element, so a mention reads the same whether it reached
+ * the output as a `rich_text` element or as literal text in a `markdown` block.
+ *
+ * This has to run before markdown punctuation is stripped. `>` closes every one
+ * of these forms and also marks a blockquote, and `#` opens a channel reference
+ * and also a heading, so stripping those characters first leaves `<@U123` behind.
+ */
+function slackEntitiesToPlain(text: string): string {
+  return text.replace(/<([^<>]{1,3000})>/g, (_match, body: string) => {
+    const [target, label] = splitOnce(body, "|");
+    if (target.startsWith("@")) {
+      return `@${target.slice(1)}`;
+    }
+    if (target.startsWith("#")) {
+      return `#${target.slice(1)}`;
+    }
+    if (target.startsWith("!")) {
+      return specialToPlain(target.slice(1), label);
+    }
+    // A link: Slack shows the label when there is one, else the bare URL.
+    return label ?? target;
+  });
+}
+
+/** `<!here>`, `<!subteam^S1|@x>`, `<!date^…|fallback>` and friends. */
+function specialToPlain(command: string, label: string | undefined): string {
+  const [name, argument] = splitOnce(command, "^");
+  if (name === "subteam") {
+    return `@${argument ?? ""}`;
+  }
+  if (name === "date") {
+    return label ?? command;
+  }
+  return `@${name}`;
+}
+
+function splitOnce(value: string, separator: string): [string, string | undefined] {
+  const index = value.indexOf(separator);
+  if (index === -1) {
+    return [value, undefined];
+  }
+  return [value.slice(0, index), value.slice(index + separator.length)];
 }
 
 function richTextToPlain(elements: ReadonlyArray<RichTextElement>): string {

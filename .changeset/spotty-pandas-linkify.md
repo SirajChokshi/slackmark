@@ -30,3 +30,23 @@ What is still disclosed, because it is still true:
 - A block child of an item — a table or code fence — has no inline form on either rung and
   is still flattened to text, so URLs inside it are still reported as dropped. This was
   previously unreported on the `rich_text` rung; both rungs now account for it.
+
+Two further defects in the same output, both meaning-changing:
+
+**A plain bullet in a mixed list was rendered as an unchecked task.** `checked` has three
+states — `true`, `false` and `undefined` — and the serializer collapsed them into two, so
+`- plain item` inside a task list became `- [ ] plain item`: unfinished work the author never
+wrote. A plain item now keeps a plain bullet, which is what the `rich_text` rung already did,
+so the two rungs no longer disagree. An item whose literal text begins with `[x]` is escaped,
+since a bare bullet in front of it would otherwise re-create the checkbox.
+
+**Slack entity syntax was mangled in the notification text.** `- [x] task <@U123> x` produced
+a `text` fallback of `- [x] task <@U123 x`. The `markdown` block's plain-text projection
+stripped `#` and `>` everywhere, and those characters close every Slack entity and open a
+channel reference. Every entity form was affected — `<#C123|general>` also lost its `#`, and
+`<!here>`, `<!subteam^…>`, `<!date^…>` and labelled links all lost their closing bracket.
+Entities are now projected the way the structured `rich_text` path projects the equivalent
+element, so a mention reads the same whichever route it took, and `#`/`>` are only treated as
+markup at the start of a line. Backslash escapes are also resolved, so the reader sees the
+character rather than the escape.
+

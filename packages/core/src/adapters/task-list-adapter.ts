@@ -163,10 +163,8 @@ function serializeTaskList(
   const pad = "  ".repeat(indent);
   const lines: string[] = [];
   for (const item of list.children) {
-    const checked = item.checked === true;
-    const box = checked ? "[x]" : "[ ]";
     const text = itemMarkdown(item, definitions);
-    lines.push(`${pad}- ${box} ${text}`);
+    lines.push(`${pad}${taskMarker(item.checked)}${escapeLeadingCheckbox(item.checked, text)}`);
     for (const child of item.children) {
       if (child.type === "list") {
         lines.push(serializeTaskList(child, definitions, indent + 1));
@@ -174,6 +172,36 @@ function serializeTaskList(
     }
   }
   return lines.join("\n");
+}
+
+/**
+ * `checked` has three states, and a plain bullet is not an unchecked task. A
+ * mixed list holds both, so collapsing `undefined` into `false` renders work the
+ * author never wrote as unfinished. The rich_text rung already omits the prefix
+ * for these items; this keeps the two rungs saying the same thing.
+ */
+function taskMarker(checked: boolean | null | undefined): string {
+  if (checked === true) {
+    return "- [x] ";
+  }
+  if (checked === false) {
+    return "- [ ] ";
+  }
+  return "- ";
+}
+
+/**
+ * A plain item whose text happens to start with `[x]` would be re-parsed as a
+ * checked task once the marker in front of it is a bare bullet, which is the same
+ * meaning change {@link taskMarker} exists to avoid. `- [x] ` with a trailing
+ * space is exactly this: GFM reads it as a plain item whose literal text is
+ * `[x]`. Escaping the bracket keeps it literal.
+ */
+function escapeLeadingCheckbox(checked: boolean | null | undefined, text: string): string {
+  if (checked !== undefined && checked !== null) {
+    return text;
+  }
+  return /^\[[ xX]\]/.test(text) ? `\\${text}` : text;
 }
 
 /**
