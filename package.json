@@ -18,6 +18,7 @@
     "check:layers": "node scripts/check-layers.mjs",
     "check:no-vi-mock": "node scripts/check-no-vi-mock.mjs",
     "smoke": "node scripts/pipeline-smoke.mjs",
+    "fuzz": "node scripts/fuzz-campaign.mjs",
     "test:visual": "pnpm --filter @slackmark/visual-tests test:visual",
     "version-packages": "changeset version",
     "release": "pnpm -r run build && changeset publish",

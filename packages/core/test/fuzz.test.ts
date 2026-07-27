@@ -1,122 +1,208 @@
+// Invariant fuzzing over the seeded grammar generator in
+// test/helpers/markdown-generator.ts.
+//
+// Bounded and seeded so it can sit in the default suite: 60 documents x 4 option
+// sets, each converted twice, ~1.4s. Nothing reads a clock, so a failure always
+// reproduces from the seed in the message. `pnpm fuzz` runs these same
+// invariants over a much wider seed space.
+//
+// Each invariant collects every violation and asserts the collection is empty,
+// rather than failing on the first one: when a fuzz run breaks, the set of
+// failing seeds is the useful output.
 import { describe, expect, it } from "vitest";
 
-import { MAX_BLOCKS_PER_MESSAGE } from "../src/constants.js";
+import { MAX_BLOCKS_PER_MESSAGE, MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../src/constants.js";
 import { convert } from "../src/index.js";
 import type {
+  ConvertOptions,
   ImageRenderer,
   OperationContext,
   RenderedImage,
   RenderRequest,
 } from "../src/types.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
+import { generateMarkdown, mulberry32 } from "./helpers/markdown-generator.js";
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a += 0x6d2b79f5;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/**
+ * The deep campaign (`pnpm fuzz`) widens these; the defaults are what CI runs.
+ * Both paths run identical assertions, so a campaign failure reproduces in the
+ * normal suite by passing the same two numbers back.
+ */
+const SEED = envInt("SLACKMARK_FUZZ_SEED", 0xc0ffee);
+const DOCUMENTS = envInt("SLACKMARK_FUZZ_DOCUMENTS", 60);
 
-function hostileMarkdown(rng: () => number): string {
-  const chunks = [
-    "**[",
-    "```\nunclosed",
-    "# ".repeat(5) + "deep",
-    "- ".repeat(20) + "item",
-    "| a | b |\n| - | - |\n" + "| x | y |\n".repeat(30),
-    ":wave: :not_a_real_emoji_zzz:",
-    "中文 العربية עברית",
-    "\u0001\u0002\u0000",
-    "> [!CAUTION]\n> boom",
-    "![x](data:image/png;base64,xx)",
-    "[ref][missing]",
-    '```mermaid\npie\n"A" : -1\n```',
-    "```dot\ndigraph { a -> b }\n```",
-    "$$\n\\frac{a}{b}\n$$",
-    // Mixed inline HTML: unclosed, unknown, nested, and anchor tags.
-    "x <b><i>never closed",
-    "a <kbd>k</kbd> <b>b</b> <bad attr='1'>junk</bad>",
-    '<a href="https://x.example/a">l</a> <code>c</code> <br/> tail',
-    "<@U0AA11> <b><!here></b> &lt;fake&gt;",
-  ];
-  const n = 3 + Math.floor(rng() * 8);
-  const parts: string[] = [];
-  for (let i = 0; i < n; i += 1) {
-    const idx = Math.floor(rng() * chunks.length);
-    parts.push(chunks[idx] ?? "");
-  }
-  // 100-deep list
-  if (rng() > 0.5) {
-    parts.push(
-      Array.from({ length: 100 }, (_, i) => `${"  ".repeat(i % 10)}- L${String(i)}`).join("\n"),
-    );
-  }
-  return parts.join("\n\n");
-}
+/** Enough failures to see the pattern, few enough to stay readable. */
+const MAX_REPORTED = 10;
+
+const OPTION_SETS: ReadonlyArray<{ readonly name: string; readonly options: ConvertOptions }> = [
+  { name: "defaults", options: {} },
+  {
+    name: "everything on",
+    options: {
+      capabilities: "latest",
+      enableMath: true,
+      enableInlineMath: true,
+      enableFrontmatter: true,
+    },
+  },
+  { name: "conservative", options: { capabilities: "conservative" } },
+  { name: "split overflow", options: { capabilities: "latest", overflow: "split" } },
+];
 
 describe("fuzz invariants", () => {
-  it("never throws; always valid ≤50 blocks; non-empty text", async () => {
-    const rng = mulberry32(0xc0ffee);
-    for (let i = 0; i < 40; i += 1) {
-      const md = hostileMarkdown(rng);
-      let result;
-      try {
-        result = await convert(md);
-      } catch (err) {
-        throw new Error(`threw on seed iter ${String(i)}: ${String(err)}\n---\n${md}`);
+  it("never throws; always valid ≤50 blocks; non-empty bounded text", async () => {
+    const failures = new FailureLog();
+    for (let index = 0; index < DOCUMENTS && !failures.full; index += 1) {
+      const markdown = documentFor(index);
+      for (const { name, options } of OPTION_SETS) {
+        let result;
+        try {
+          result = await convert(markdown, options);
+        } catch (err) {
+          failures.add(index, name, markdown, `convert threw: ${String(err)}`);
+          continue;
+        }
+        if (result.blocks.length > MAX_BLOCKS_PER_MESSAGE) {
+          failures.add(index, name, markdown, `emitted ${String(result.blocks.length)} blocks`);
+        }
+        try {
+          validateBlocks(result.blocks);
+        } catch (err) {
+          failures.add(index, name, markdown, `invalid blocks: ${String(err)}`);
+        }
+        if (result.text.length === 0) {
+          failures.add(index, name, markdown, "fallback text was empty");
+        }
+        if (result.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+          failures.add(index, name, markdown, `text was ${String(result.text.length)} chars`);
+        }
       }
-      expect(result.blocks.length).toBeLessThanOrEqual(MAX_BLOCKS_PER_MESSAGE);
-      expect(() => validateBlocks(result.blocks)).not.toThrow();
-      expect(result.text.length).toBeGreaterThan(0);
     }
+    expect(failures.reported).toEqual([]);
   });
 
-  it("never loses an image URL without saying so", async () => {
-    // Generalises the nested-image case: wherever an image goes, either its URL reaches
-    // the output or a degradation accounts for it. Silent omission is the bug.
-    const wrappers = [
-      (img: string) => img,
-      (img: string) => `[${img}](https://example.com/target)`,
-      (img: string) => `> ${img}`,
-      (img: string) => `- ${img}`,
-      (img: string) => `# ${img}`,
-      (img: string) => `**${img}**`,
-      (img: string) => `| a |\n| --- |\n| ${img} |`,
-      (img: string) => `[**${img}** and text](https://example.com/target)`,
-    ];
-    for (const [index, wrap] of wrappers.entries()) {
-      const url = `https://example.com/img${String(index)}.png`;
-      const result = await convert(wrap(`![alt${String(index)}](${url})`));
-      const reached = JSON.stringify(result.blocks).includes(url) || result.text.includes(url);
-      const accounted = result.degradations.some((d) => d.nodeType === "image");
-      expect(
-        reached || accounted,
-        `image URL vanished with no degradation from: ${wrap("![alt](url)")}`,
-      ).toBe(true);
+  it("is deterministic: the same input and options convert identically twice", async () => {
+    const failures = new FailureLog();
+    for (let index = 0; index < DOCUMENTS && !failures.full; index += 1) {
+      const markdown = documentFor(index);
+      for (const { name, options } of OPTION_SETS) {
+        const first = JSON.stringify(await convert(markdown, options));
+        const second = JSON.stringify(await convert(markdown, options));
+        if (first !== second) {
+          failures.add(index, name, markdown, "second conversion differed from the first");
+        }
+      }
     }
+    expect(failures.reported).toEqual([]);
+  });
+
+  it("never loses a link or image URL without saying so", async () => {
+    // Wherever a link or image ends up, either its URL reaches the output or a
+    // degradation accounts for it. Silent omission is the bug.
+    const wrappers: ReadonlyArray<(target: string) => string> = [
+      (target) => target,
+      (target) => `> ${target}`,
+      (target) => `- ${target}`,
+      (target) => `- [x] ${target}`,
+      (target) => `# ${target}`,
+      (target) => `**${target}**`,
+      (target) => `| a |\n| --- |\n| ${target} |`,
+      (target) => `> | a |\n> | --- |\n> | ${target} |`,
+      (target) => `- item\n\n  > ${target}`,
+      (target) => `see[^a]\n\n[^a]: ${target}`,
+    ];
+    const silent: string[] = [];
+    for (const [index, wrap] of wrappers.entries()) {
+      for (const kind of ["image", "link"] as const) {
+        const url = `https://example.com/${kind}${String(index)}.png`;
+        const target = kind === "image" ? `![alt](${url})` : `[label](${url})`;
+        const markdown = wrap(target);
+        const result = await convert(markdown);
+        const reached = JSON.stringify(result.blocks).includes(url) || result.text.includes(url);
+        const accounted = result.degradations.some((d) => d.from === url || d.nodeType === kind);
+        if (!reached && !accounted) {
+          silent.push(markdown);
+        }
+      }
+    }
+    expect(silent).toEqual([]);
   });
 
   it("keeps hostile renderer failures scoped to renderable nodes", async () => {
-    const rng = mulberry32(0xbadc0de);
     const renderer = new ThrowingRenderer();
-    for (let i = 0; i < 40; i += 1) {
-      const md = hostileMarkdown(rng);
+    const failures = new FailureLog();
+    for (let index = 0; index < DOCUMENTS && !failures.full; index += 1) {
+      const markdown = documentFor(index);
       let result;
       try {
-        result = await convert(md, { enableMath: true, renderers: [renderer] });
+        result = await convert(markdown, { enableMath: true, renderers: [renderer] });
       } catch (err) {
-        throw new Error(`renderer escaped on seed iter ${String(i)}: ${String(err)}\n---\n${md}`);
+        failures.add(index, "throwing renderer", markdown, `escaped convert(): ${String(err)}`);
+        continue;
       }
-      expect(result.blocks.length).toBeLessThanOrEqual(MAX_BLOCKS_PER_MESSAGE);
-      expect(() => validateBlocks(result.blocks)).not.toThrow();
-      expect(result.text.length).toBeGreaterThan(0);
+      if (result.blocks.length > MAX_BLOCKS_PER_MESSAGE) {
+        failures.add(
+          index,
+          "throwing renderer",
+          markdown,
+          `emitted ${String(result.blocks.length)} blocks`,
+        );
+      }
+      try {
+        validateBlocks(result.blocks);
+      } catch (err) {
+        failures.add(index, "throwing renderer", markdown, `invalid blocks: ${String(err)}`);
+      }
+      if (result.text.length === 0) {
+        failures.add(index, "throwing renderer", markdown, "fallback text was empty");
+      }
     }
+    expect(failures.reported).toEqual([]);
   });
 });
+
+/**
+ * One document per seed rather than one PRNG drawn down across the whole run, so
+ * document N reproduces on its own instead of only as the Nth draw of a chain.
+ */
+function documentFor(index: number): string {
+  return generateMarkdown(mulberry32(SEED + index));
+}
+
+/** Violations found so far, each carrying the command that reproduces it. */
+class FailureLog {
+  readonly reported: string[] = [];
+
+  get full(): boolean {
+    return this.reported.length >= MAX_REPORTED;
+  }
+
+  add(index: number, optionSet: string, markdown: string, what: string): void {
+    if (this.full) {
+      return;
+    }
+    this.reported.push(
+      [
+        what,
+        `option set: ${optionSet}`,
+        `reproduce: SLACKMARK_FUZZ_SEED=${String(SEED + index)} SLACKMARK_FUZZ_DOCUMENTS=1 pnpm --filter slackmark test fuzz`,
+        `markdown: ${JSON.stringify(markdown.slice(0, 400))}`,
+      ].join("\n"),
+    );
+  }
+}
+
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new Error(`${name} must be a positive integer, got ${raw}`);
+  }
+  return parsed;
+}
 
 class ThrowingRenderer implements ImageRenderer {
   readonly id: string;

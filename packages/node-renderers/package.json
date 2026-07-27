@@ -1,6 +1,6 @@
 {
   "name": "slackmark-node",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Node.js image renderers for slackmark diagrams and display math",
   "keywords": [
     "block kit",
