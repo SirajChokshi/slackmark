@@ -10,3 +10,6 @@ pnpm-debug.log*
 .turbo/
 **/src/pages.gen.ts
 **/test-results/
+# run-built-conformance.mjs cleans this up itself, but a killed run leaves it
+# behind, where it becomes untracked bundle output that fails the next lint.
+.conformance-*/
