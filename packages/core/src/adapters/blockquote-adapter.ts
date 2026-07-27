@@ -1,9 +1,13 @@
 import type { Blockquote, RootContent } from "mdast";
-import { toString } from "mdast-util-to-string";
 
 import type { Block, RichTextBlock, RichTextInline } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 
+import {
+  blockToPlainText,
+  collectFlattenedUrls,
+  type FlattenedUrl,
+} from "./block-to-plain-text.js";
 import { emitPhrasing } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
@@ -82,9 +86,10 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
         reason: "Nested list inside blockquote flattened",
         path: ctx.path,
       });
+      flagFlattenedUrls(child, ctx);
       if (parts.length > 0) parts.push({ type: "text", text: "\n" });
       for (const item of child.children) {
-        parts.push({ type: "text", text: `• ${toString(item)}\n` });
+        parts.push({ type: "text", text: `• ${blockToPlainText(item)}\n` });
       }
     } else if (child.type === "code") {
       ctx.degradations.add({
@@ -104,10 +109,26 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
         reason: "Nested block inside blockquote flattened",
         path: ctx.path,
       });
+      flagFlattenedUrls(child, ctx);
       if (parts.length > 0) parts.push({ type: "text", text: "\n" });
-      parts.push({ type: "text", text: toString(child) });
+      parts.push({ type: "text", text: blockToPlainText(child) });
     }
   }
 
   return parts.length > 0 ? parts : [{ type: "text", text: " " }];
+}
+
+/** Flattening keeps labels and alt text only; every dropped URL gets a record. */
+function flagFlattenedUrls(node: RootContent, ctx: ConversionContext): void {
+  const dropped: FlattenedUrl[] = [];
+  collectFlattenedUrls(node, dropped);
+  for (const { nodeType, url } of dropped) {
+    ctx.degradations.add({
+      nodeType,
+      from: url,
+      to: "label_only",
+      reason: "Block flattened into quote text; URL dropped",
+      path: ctx.path,
+    });
+  }
 }

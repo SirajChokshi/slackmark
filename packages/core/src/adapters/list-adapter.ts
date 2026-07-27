@@ -1,10 +1,14 @@
 import type { List, ListItem, PhrasingContent, RootContent } from "mdast";
-import { toString } from "mdast-util-to-string";
 
 import type { Block, RichTextBlock, RichTextList, RichTextSection } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
+import {
+  blockToPlainText,
+  collectFlattenedUrls,
+  type FlattenedUrl,
+} from "./block-to-plain-text.js";
 import {
   countHoistableImages,
   emitPhrasing,
@@ -209,8 +213,22 @@ function emitListItem(
         reason: "Block child of list item flattened into text",
         path: ctx.path,
       });
-      const text = toString(child);
+      const dropped: FlattenedUrl[] = [];
+      collectFlattenedUrls(child, dropped);
+      for (const { nodeType, url } of dropped) {
+        ctx.degradations.add({
+          nodeType,
+          from: url,
+          to: "label_only",
+          reason: "Block flattened into list item text; URL dropped",
+          path: ctx.path,
+        });
+      }
+      const text = blockToPlainText(child);
       if (text.length > 0) {
+        if (sawBlock) {
+          phrasing.push({ type: "text", value: "\n" });
+        }
         phrasing.push({ type: "text", value: text });
       }
       sawBlock = true;
