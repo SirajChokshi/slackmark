@@ -188,9 +188,10 @@ function isRenderableInput(element: unknown): boolean {
     case "datepicker":
       return isOptionalString(element["initial_date"]);
     case "file_input":
-      return element["filetypes"] === undefined || Array.isArray(element["filetypes"]);
-    case "datetimepicker":
+      return element["filetypes"] === undefined || isStringList(element["filetypes"]);
     case "timepicker":
+      return isOptionalString(element["initial_time"]);
+    case "datetimepicker":
     case "rich_text_input":
       return true;
     default:

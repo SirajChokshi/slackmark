@@ -34,6 +34,18 @@ import type {
 } from "../types.js";
 import { Frame } from "./BasicBlocks.js";
 
+/**
+ * Cells are untrusted runtime payloads: only primitives are legal React
+ * children, so an object in `text`/`value` must degrade to the visible
+ * fallback instead of crashing the tree.
+ */
+function primitiveCellText(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+  return typeof value === "number" || typeof value === "boolean" ? String(value) : undefined;
+}
+
 export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
   readonly cell: TableCellData;
@@ -71,10 +83,13 @@ export function TableCell({
         content = <RichText block={cell} path={path} />;
         break;
       case "raw_number":
-        content = cell.text ?? String(cell.value);
+        content =
+          primitiveCellText(cell.text) ??
+          primitiveCellText(cell.value) ??
+          fallbackLabel(cell, "table cell");
         break;
       case "raw_text":
-        content = cell.text;
+        content = primitiveCellText(cell.text) ?? fallbackLabel(cell, "table cell");
         break;
       default:
         content = fallbackLabel(cell, "table cell");
@@ -162,9 +177,13 @@ function DataTableCellContent({ cell, path }: DataTableCellContentProps): ReactN
     case "rich_text":
       return <RichText block={cell} path={path} />;
     case "raw_number":
-      return cell.text ?? String(cell.value);
+      return (
+        primitiveCellText(cell.text) ??
+        primitiveCellText(cell.value) ??
+        fallbackLabel(cell, "table cell")
+      );
     case "raw_text":
-      return cell.text;
+      return primitiveCellText(cell.text) ?? fallbackLabel(cell, "table cell");
     default:
       return fallbackLabel(cell, "table cell");
   }
