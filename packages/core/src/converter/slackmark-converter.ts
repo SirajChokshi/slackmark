@@ -1,6 +1,7 @@
 import type { Definition, FootnoteDefinition, Heading, Root, RootContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
+import { collectFlattenedUrls, type FlattenedUrl } from "../adapters/block-to-plain-text.js";
 import type { Block } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
@@ -233,6 +234,19 @@ export class SlackMarkConverter {
       footnoteOrder.forEach((id, i) => footnoteNumbers.set(id, i + 1));
       const footnoteEntries = footnoteOrder.map((id, i) => {
         const def = footnotes.get(id);
+        if (def !== undefined) {
+          const dropped: FlattenedUrl[] = [];
+          collectFlattenedUrls(def, dropped);
+          for (const { nodeType, url } of dropped) {
+            degradations.add({
+              nodeType,
+              from: url,
+              to: "label_only",
+              reason: "Footnote body renders as plain context text; URL dropped",
+              path: `footnote[${String(i + 1)}]`,
+            });
+          }
+        }
         return {
           n: i + 1,
           text: def !== undefined ? footnoteBodyText(def, footnoteNumbers).trim() : id,
@@ -504,6 +518,20 @@ function collectRefs(
 }
 
 /**
+ * Separator inserted between the children of a flattened footnote body node.
+ * Without these, sibling paragraphs and table cells run together as
+ * "para onepara two" / "ab12".
+ */
+const FOOTNOTE_CHILD_SEPARATORS: ReadonlyMap<string, string> = new Map([
+  ["footnoteDefinition", "\n"],
+  ["blockquote", "\n"],
+  ["list", "\n"],
+  ["listItem", "\n"],
+  ["table", "\n"],
+  ["tableRow", " | "],
+]);
+
+/**
  * Footnote definition body as plain text with nested footnote references
  * rendered as their `[n]` markers (mdast-util-to-string drops them entirely).
  */
@@ -533,7 +561,9 @@ function footnoteBodyText(node: unknown, numbers: ReadonlyMap<string, number>): 
     for (const child of record.children) {
       parts.push(footnoteBodyText(child, numbers));
     }
-    return parts.join("");
+    const separator =
+      record.type !== undefined ? (FOOTNOTE_CHILD_SEPARATORS.get(record.type) ?? "") : "";
+    return parts.join(separator);
   }
   return "";
 }

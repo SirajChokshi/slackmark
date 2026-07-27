@@ -11,6 +11,7 @@ import type {
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
+import { collectFlattenedUrls, type FlattenedUrl } from "./block-to-plain-text.js";
 import { isTaskList } from "./list-adapter.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
@@ -29,7 +30,8 @@ export class TaskListAdapter implements NodeAdapter {
       {
         requires: ["markdownBlock"],
         budget: { blocks: 1, markdownChars: md.length },
-        emit: (): ReadonlyArray<Block> => {
+        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+          flagFlattenedUrls(list, ctx);
           const block: MarkdownBlock = { type: "markdown", text: md };
           return [block];
         },
@@ -37,6 +39,7 @@ export class TaskListAdapter implements NodeAdapter {
       {
         budget: { blocks: 1 },
         emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+          flagFlattenedUrls(list, ctx);
           ctx.degradations.add({
             nodeType: "list",
             from: "markdown.task_list",
@@ -66,6 +69,24 @@ function serializeTaskList(list: List, indent = 0): string {
     }
   }
   return lines.join("\n");
+}
+
+/**
+ * Both task-list rungs render item content as plain text ({@link itemText}),
+ * so a `[label](url)` or `![alt](url)` inside an item keeps only its label.
+ */
+function flagFlattenedUrls(list: List, ctx: ConversionContext): void {
+  const dropped: FlattenedUrl[] = [];
+  collectFlattenedUrls(list, dropped);
+  for (const { nodeType, url } of dropped) {
+    ctx.degradations.add({
+      nodeType,
+      from: url,
+      to: "label_only",
+      reason: "Task list item rendered as plain text; URL dropped",
+      path: ctx.path,
+    });
+  }
 }
 
 function itemText(item: ListItem): string {
