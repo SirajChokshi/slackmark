@@ -18,6 +18,7 @@ import {
   MAX_BLOCKS_PER_MESSAGE,
   SECTION_TEXT_MAX_CHARS,
   TABLE_CELL_CHARS_MAX,
+  TABLE_CELL_MIN_CHARS,
   TABLE_MAX_COLS,
   TABLE_MAX_ROWS,
 } from "../constants.js";
@@ -293,8 +294,11 @@ function validateTableCells(
     }
     for (const [c, cell] of row.entries()) {
       chars += cellCharCount(cell);
+      const cellPath = `${path}.rows[${String(r)}][${String(c)}]`;
       if (cell.type === "rich_text") {
-        validateRichTextBlock(cell, `${path}.rows[${String(r)}][${String(c)}]`, issues);
+        validateRichTextBlock(cell, cellPath, issues);
+      } else if (cell.text.length < TABLE_CELL_MIN_CHARS) {
+        issues.push({ path: cellPath, message: "table cell text is empty" });
       }
     }
   }

@@ -45,6 +45,13 @@ export const TABLE_MAX_COLS = 20;
 /** https://docs.slack.dev/reference/block-kit/blocks/table-block */
 export const TABLE_CELL_CHARS_MAX = 10_000;
 
+/**
+ * `raw_text.text` / `raw_number.text` declare `minLength: 1`; a blank markdown
+ * cell must be padded or Slack rejects the payload with `invalid_blocks`.
+ * https://docs.slack.dev/reference/block-kit/blocks/data-table-block
+ */
+export const TABLE_CELL_MIN_CHARS = 1;
+
 /** Spec decision: prefer `table` up to this many rows (incl. header). */
 export const TABLE_PREFERRED_MAX_ROWS = 50;
 
@@ -53,6 +60,9 @@ export const DATA_TABLE_MAX_DATA_ROWS = 200;
 
 /** https://docs.slack.dev/reference/block-kit/blocks/data-table-block */
 export const DATA_TABLE_CELL_CHARS_MAX = 20_000;
+
+/** Spec decision: caption is required but unbounded in Slack's docs; match header. */
+export const DATA_TABLE_CAPTION_MAX_CHARS = 150;
 
 /** https://docs.slack.dev/reference/block-kit/blocks/data-visualization-block */
 export const CHART_TITLE_MAX_CHARS = 50;

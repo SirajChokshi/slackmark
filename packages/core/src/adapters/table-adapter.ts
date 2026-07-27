@@ -13,7 +13,9 @@ import type {
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import {
+  DATA_TABLE_CAPTION_MAX_CHARS,
   DATA_TABLE_MAX_DATA_ROWS,
+  TABLE_CELL_MIN_CHARS,
   TABLE_CELL_WRAP_THRESHOLD,
   TABLE_MAX_COLS,
   TABLE_PREFERRED_MAX_ROWS,
@@ -189,14 +191,45 @@ function markdownThenAscii(table: Table, cellChars: number, reason: string): Can
 }
 
 function buildTableBlock(table: Table, ctx: ConversionContext): TableBlock {
-  const rows = table.children.map((row, rowIndex) =>
-    row.children.map((cell) => cellToSlack(cell, ctx, rowIndex === 0)),
-  );
   return {
     type: "table",
-    rows,
+    rows: buildRows(table, ctx, "table"),
     column_settings: columnSettings(table),
   };
+}
+
+/**
+ * Emit every cell and flag the blanks that had to be padded to satisfy Slack's
+ * `minLength: 1` on `raw_text`/`raw_number` text.
+ */
+function buildRows(
+  table: Table,
+  ctx: ConversionContext,
+  mode: "table" | "data_table",
+): ReadonlyArray<ReadonlyArray<TableCell>> {
+  let padded = 0;
+  const rows = table.children.map((row, rowIndex) =>
+    row.children.map((cell) => {
+      const emitted =
+        mode === "data_table"
+          ? cellForDataTable(cell, ctx, rowIndex)
+          : cellToSlack(cell, ctx, rowIndex === 0);
+      if (emitted.type === "raw_text" && emitted.text === EMPTY_CELL_TEXT) {
+        padded += 1;
+      }
+      return emitted;
+    }),
+  );
+  if (padded > 0) {
+    ctx.degradations.add({
+      nodeType: "table",
+      from: `${String(padded)} empty cells`,
+      to: "single-space cells",
+      reason: "Slack rejects empty table cell text; padded to one space",
+      path: ctx.path,
+    });
+  }
+  return rows;
 }
 
 function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
@@ -204,8 +237,8 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
     ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
       ? ctx.precedingHeading
       : "Table";
-  const caption = sliceSurrogateSafe(captionRaw, 150);
-  if (captionRaw.length > 150) {
+  const caption = sliceSurrogateSafe(captionRaw, DATA_TABLE_CAPTION_MAX_CHARS);
+  if (captionRaw.length > DATA_TABLE_CAPTION_MAX_CHARS) {
     ctx.degradations.add({
       nodeType: "table",
       from: "data_table.caption",
@@ -214,16 +247,24 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
       path: ctx.path,
     });
   }
-  const rows = table.children.map((row, rowIndex) =>
-    row.children.map((cell) => cellForDataTable(cell, ctx, rowIndex)),
-  );
   return {
     type: "data_table",
     caption,
-    rows,
+    rows: buildRows(table, ctx, "data_table"),
     page_size: 5,
     row_header_column_index: 0,
   };
+}
+
+/**
+ * Slack requires at least one character in every `raw_text`/`raw_number` cell
+ * (`minLength: 1`), so a blank markdown cell renders as a single space.
+ * https://docs.slack.dev/reference/block-kit/blocks/data-table-block
+ */
+const EMPTY_CELL_TEXT = " ";
+
+function cellText(text: string): string {
+  return text.length >= TABLE_CELL_MIN_CHARS ? text : EMPTY_CELL_TEXT;
 }
 
 /** Slack forbids rich_text in data_table headers; keep emission and budget counting aligned. */
@@ -233,7 +274,7 @@ function cellForDataTable(
   rowIndex: number,
 ): TableCell {
   if (rowIndex === 0) {
-    return { type: "raw_text", text: toString(cell) };
+    return { type: "raw_text", text: cellText(toString(cell)) };
   }
   return cellToSlack(cell, ctx, false);
 }
@@ -254,7 +295,7 @@ function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boole
     if (!header && /^-?\d+(\.\d+)?$/.test(trimmed)) {
       return { type: "raw_number", value: Number(trimmed), text: trimmed };
     }
-    return { type: "raw_text", text: plainText };
+    return { type: "raw_text", text: cellText(plainText) };
   }
   const rich: RichTextBlock = {
     type: "rich_text",
