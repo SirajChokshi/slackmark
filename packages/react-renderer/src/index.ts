@@ -45,7 +45,7 @@ export type {
   OverflowElementProps,
   SelectElementProps,
 } from "./elements/Elements.js";
-export { BlockKitInvariantError } from "./errors.js";
+export { BlockKitInvariantError, isBlockKitInvariantError } from "./errors.js";
 export type { BlockKitInvariantCode, BlockKitInvariantDetails } from "./errors.js";
 export { Markdown, tokenizeMarkdown } from "./text/Markdown.js";
 export type { MarkdownProps } from "./text/Markdown.js";
