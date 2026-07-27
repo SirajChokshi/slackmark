@@ -14,12 +14,12 @@ cancellation can actually stop.
 
 Puppeteer downloads Chrome and Chrome Headless Shell, so cache Puppeteer's browser
 directory in CI. In containers you also need Chromium's shared libraries and a usable
-sandbox; reach for `--no-sandbox` only when the host or container already gives you
+sandbox. Reach for `--no-sandbox` only when the host or container already gives you
 equivalent isolation.
 
 A system or serverless Chromium can be selected with
 `rendering.launchOptions.executablePath`. Workers, browsers, edge isolates, and Bun
-cannot run `slackmark-node`; universal `slackmark` remains portable there.
+cannot run `slackmark-node`. Universal `slackmark` remains portable there.
 
 ## Long-lived process
 
@@ -92,7 +92,7 @@ into a single absolute `OperationContext` that renderers and uploaders share.
 
 Prompt operation errors contain a frozen receipt snapshot. `settledReceipts` provides
 eventual final receipts for that operation, never rejects, and can remain pending if a
-collaborator never settles; bound waiting with application policy.
+collaborator never settles. Bound the wait with your own policy.
 
 See [Node converter](/slackmark/docs/reference/create-node-converter) for lifecycle
 errors and status fields.
