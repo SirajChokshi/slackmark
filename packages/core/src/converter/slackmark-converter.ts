@@ -111,6 +111,9 @@ export class SlackMarkConverter {
     operation: OperationContext,
     receipts: ReceiptCollector = new RecordingReceiptCollector(),
   ): Promise<ConversionResult> {
+    // Overriding `overflow` below hides an invalid caller value from `resolveConfig`,
+    // so validate the caller's options first — as `convert()` does.
+    resolveConfig(this.defaultOptions, options, operation);
     const multi = await this.convertToMessagesWithContext(
       markdown,
       { ...options, overflow: OverflowMode.Degrade },
