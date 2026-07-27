@@ -57,7 +57,7 @@ export class TaskListAdapter implements NodeAdapter {
         budget: { blocks: 1 + hoistCount },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
           flagUnicodeCheckboxes(list, emitCtx);
-          return emitUnicodeTaskBlocks(list, emitCtx, true);
+          return emitUnicodeTaskBlocks(list, emitCtx, HOIST_IMAGES);
         },
       },
     ];
@@ -73,7 +73,7 @@ export class TaskListAdapter implements NodeAdapter {
             reason: "Budget exhausted for hoisted task list images; emitting text only",
             path: emitCtx.path,
           });
-          return emitUnicodeTaskBlocks(list, emitCtx, false);
+          return emitUnicodeTaskBlocks(list, emitCtx, TEXT_ONLY);
         },
       });
     }
@@ -137,14 +137,11 @@ function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
       if (child.type !== "paragraph") {
         continue;
       }
-      const urls: FlattenedUrl[] = [];
-      collectFlattenedUrls(child, urls);
-      for (const { nodeType, url } of urls) {
-        if (nodeType !== "image") {
-          continue;
-        }
+      const urls: string[] = [];
+      collectRenderedImageUrls(child, ctx.definitions, urls);
+      for (const url of urls) {
         ctx.degradations.add({
-          nodeType,
+          nodeType: "image",
           from: url,
           to: "link",
           reason: "Slack renders images in a markdown block as link text",
@@ -152,6 +149,41 @@ function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
         });
       }
     }
+  }
+}
+
+/**
+ * Image URLs this rung will render as link text, reference images included.
+ * {@link collectFlattenedUrls} cannot see those: a reference carries an identifier,
+ * not a url. But {@link phrasingToMarkdown} resolves it and emits the same
+ * `![alt](url)`, so it loses the same fidelity and owes the same note. An
+ * unresolvable reference emits no image, and so is correctly skipped here.
+ */
+function collectRenderedImageUrls(
+  node: unknown,
+  definitions: ReadonlyMap<string, Definition>,
+  into: string[],
+): void {
+  if (node === null || typeof node !== "object") {
+    return;
+  }
+  const record = node as {
+    readonly type?: string;
+    readonly url?: string;
+    readonly identifier?: string;
+    readonly children?: ReadonlyArray<unknown>;
+  };
+  if (record.type === "image" && typeof record.url === "string") {
+    into.push(record.url);
+  }
+  if (record.type === "imageReference" && typeof record.identifier === "string") {
+    const resolved = definitions.get(record.identifier)?.url;
+    if (resolved !== undefined) {
+      into.push(resolved);
+    }
+  }
+  for (const child of record.children ?? []) {
+    collectRenderedImageUrls(child, definitions, into);
   }
 }
 
@@ -251,6 +283,10 @@ function countHoistableImagesInTaskList(list: List, ctx: ConversionContext): num
   }
   return count;
 }
+
+/** Named at the call site, because `emitUnicodeTaskBlocks(list, ctx, true)` says nothing. */
+const HOIST_IMAGES = true;
+const TEXT_ONLY = false;
 
 function emitUnicodeTaskBlocks(
   list: List,

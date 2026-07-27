@@ -76,6 +76,28 @@ describe("task list items carry the inline content they can represent", () => {
     ).toBe(true);
   });
 
+  it("says the same about a reference image, which renders identically", async () => {
+    // A reference carries an identifier rather than a url, so the URL walk used to
+    // miss it: the same `![alt](url)` reached the output with no note attached.
+    const url = "https://example.com/d.png";
+    const direct = await convert(`- [ ] ![diagram](${url})`, { capabilities: "latest" });
+    const reference = await convert(`- [ ] ![diagram][IMG]\n\n[IMG]: ${url}`, {
+      capabilities: "latest",
+    });
+
+    expect(reference.blocks).toEqual(direct.blocks);
+    expect(reference.degradations).toEqual(direct.degradations);
+  });
+
+  it("says nothing about a reference image with no definition", async () => {
+    // With nothing to resolve, GFM never makes an imageReference — the source stays
+    // literal text. No image is rendered, so no fidelity is lost and none is reported.
+    const result = await convert("- [ ] ![diagram][MISSING]", { capabilities: "latest" });
+
+    expect(result.blocks).toEqual([{ type: "markdown", text: "- [ ] ![diagram][MISSING]" }]);
+    expect(result.degradations).toEqual([]);
+  });
+
   it("hoists an image into a real image block on the rich_text rung", async () => {
     const url = "https://example.com/d.png";
     const result = await convert(`- [ ] ![diagram](${url})`, { capabilities: "conservative" });
