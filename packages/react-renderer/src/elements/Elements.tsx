@@ -743,14 +743,22 @@ export function InputElement({
   };
 
   switch (element.type) {
-    case "plain_text_input":
+    case "plain_text_input": {
+      const minLength =
+        typeof element.min_length === "number" && Number.isFinite(element.min_length)
+          ? element.min_length
+          : undefined;
+      const maxLength =
+        typeof element.max_length === "number" && Number.isFinite(element.max_length)
+          ? element.max_length
+          : undefined;
       return element.multiline === true ? (
         <textarea
           {...sx}
           className={joinClassNames(sx.className, className)}
           defaultValue={element.initial_value}
-          maxLength={element.max_length}
-          minLength={element.min_length}
+          maxLength={maxLength}
+          minLength={minLength}
           onChange={onChange}
           placeholder={element.placeholder?.text}
           rows={4}
@@ -760,13 +768,14 @@ export function InputElement({
           {...sx}
           className={joinClassNames(sx.className, className)}
           defaultValue={element.initial_value}
-          maxLength={element.max_length}
-          minLength={element.min_length}
+          maxLength={maxLength}
+          minLength={minLength}
           onChange={onChange}
           placeholder={element.placeholder?.text}
           type="text"
         />
       );
+    }
     case "email_text_input":
       return (
         <input
