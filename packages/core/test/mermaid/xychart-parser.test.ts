@@ -37,6 +37,49 @@ bar [1, 2, 3]
     expect(result.value.categories).toEqual(["1", "2", "3"]);
   });
 
+  it("parses Mermaid's documented quoted and unquoted category grammar", () => {
+    const src = `xychart-beta
+x-axis [ Jan , "Feb Mar", 2024, Q-1, R_2, A.B, C&D, E+F, G=H, I*J, #K, "A\\nB", "<script>alert(1)</script>" ]
+bar [1]
+`;
+    const result = parser.parse(src);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    if (result.value.kind !== "xychart-beta") return;
+    expect(result.value.categories).toEqual([
+      "Jan",
+      "Feb Mar",
+      "2024",
+      "Q-1",
+      "R_2",
+      "A.B",
+      "C&D",
+      "E+F",
+      "G=H",
+      "I*J",
+      "#K",
+      "A\\nB",
+      "<script>alert(1)</script>",
+    ]);
+  });
+
+  it.each([
+    ["unquoted internal whitespace", "x-axis [New York, Feb]"],
+    ["unsupported punctuation", "x-axis [Q:1, R/2]"],
+    ["escaped quote", String.raw`x-axis ["A\"B", C]`],
+    ["missing closing bracket", "x-axis [Jan, Feb"],
+    ["double comma", "x-axis [Jan,,Feb]"],
+    ["trailing comma", "x-axis [Jan, Feb,]"],
+    ["extra closing bracket", "x-axis [Jan, Feb]]"],
+    ["unquoted injection-like text", "x-axis [safe, <script>alert(1)</script>]"],
+  ])("rejects %s in category lists", (_case, xAxis) => {
+    const result = parser.parse(`xychart-beta
+${xAxis}
+bar [1]
+`);
+    expect(result.ok).toBe(false);
+  });
+
   it("rejects hostile x-axis ranges above chart point cap", () => {
     const src = `xychart-beta
 x-axis 1 --> 1000000
