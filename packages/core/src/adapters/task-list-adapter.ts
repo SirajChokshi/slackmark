@@ -259,14 +259,24 @@ function itemMarkdown(item: ListItem, definitions: ReadonlyMap<string, Definitio
 function taskItemPhrasing(item: ListItem): PhrasingContent[] {
   const phrasing: PhrasingContent[] = [];
   for (const child of item.children) {
+    let segment: ReadonlyArray<PhrasingContent> = [];
     if (child.type === "paragraph") {
-      phrasing.push(...child.children);
+      segment = child.children;
     } else if (child.type !== "list") {
       const text = blockToPlainText(child);
-      if (text.length > 0) {
-        phrasing.push({ type: "text", value: text });
-      }
+      segment = text.length > 0 ? [{ type: "text", value: text }] : [];
     }
+    if (segment.length === 0) {
+      continue;
+    }
+    // An item can hold several blocks, and they were separate lines in the source.
+    // `emitPhrasing` coalesces adjacent text runs, so without this the last word of
+    // one and the first word of the next arrive glued together. `itemMarkdown` joins
+    // the same segments with a space; the two rungs have to agree.
+    if (phrasing.length > 0) {
+      phrasing.push({ type: "text", value: " " });
+    }
+    phrasing.push(...segment);
   }
   return phrasing;
 }

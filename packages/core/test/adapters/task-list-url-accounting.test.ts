@@ -76,6 +76,17 @@ describe("task list items carry the inline content they can represent", () => {
     ).toBe(true);
   });
 
+  it("keeps a space between the blocks of a multi-part item on both rungs", async () => {
+    // The rich_text rung coalesces adjacent text runs, so two paragraphs in one item
+    // arrived as a single glued word while the markdown rung spaced them correctly.
+    const markdown = await convert("- [x] alpha\n\n  beta", { capabilities: "latest" });
+    const richText = await convert("- [x] alpha\n\n  beta", { capabilities: "conservative" });
+
+    expect(markdown.blocks).toEqual([{ type: "markdown", text: "- [x] alpha beta" }]);
+    expect(JSON.stringify(richText.blocks)).toContain("alpha beta");
+    expect(JSON.stringify(richText.blocks)).not.toContain("alphabeta");
+  });
+
   it("says the same about a reference image, which renders identically", async () => {
     // A reference carries an identifier rather than a url, so the URL walk used to
     // miss it: the same `![alt](url)` reached the output with no note attached.
