@@ -1,19 +1,45 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CHART_LABEL_MAX_CHARS,
+  CHART_TITLE_MAX_CHARS,
   CONTAINER_TITLE_MAX_CHARS,
+  DATA_TABLE_CAPTION_MAX_CHARS,
+  ELLIPSIS,
   IMAGE_ALT_MAX_CHARS,
+  MARKDOWN_CUMULATIVE_MAX_CHARS,
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../src/constants.js";
+import { truncateLabel } from "../src/adapters/inline.js";
 import { convert, convertToMessages } from "../src/index.js";
-import { sliceSurrogateSafe, surrogateSafeEnd } from "../src/utf16.js";
+import { graphemeSafeEnd, sliceGraphemeSafe, splitGraphemeSafe } from "../src/utf16.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 
 /** U+1F600 GRINNING FACE — encodes as the surrogate pair \uD83D\uDE00. */
 const EMOJI = "😀";
 /** Family emoji (ZWJ sequence) — 11 UTF-16 code units. */
 const FAMILY = "👨‍👩‍👧‍👦";
+const GRAPHEMES = [
+  ["combining marks", "a\u0301\u0327"],
+  ["variation selectors", "✊\uFE0F"],
+  ["emoji modifiers", "👍🏽"],
+  ["regional-indicator flags", "🇺🇸"],
+  ["keycaps", "1\uFE0F\u20E3"],
+  ["ZWJ families", FAMILY],
+  ["ZWJ professions", "👩🏽‍💻"],
+  ["CRLF", "\r\n"],
+] as const;
+const RELEVANT_CUT_LIMITS = [
+  ["chart label before ellipsis", CHART_LABEL_MAX_CHARS - ELLIPSIS.length],
+  ["chart title before ellipsis", CHART_TITLE_MAX_CHARS - ELLIPSIS.length],
+  ["container title", CONTAINER_TITLE_MAX_CHARS],
+  ["data table caption", DATA_TABLE_CAPTION_MAX_CHARS],
+  ["image text", IMAGE_ALT_MAX_CHARS],
+  ["section text", SECTION_TEXT_MAX_CHARS],
+  ["markdown chunk", MARKDOWN_CUMULATIVE_MAX_CHARS],
+  ["notification text", MESSAGE_TEXT_SAFETY_MAX_CHARS],
+] as const;
 
 // High surrogate not followed by low, or low surrogate not preceded by high.
 // Non-`u` regex operates on code units, which is exactly what we must inspect.
@@ -46,49 +72,105 @@ function expectAllStringsWellFormed(value: unknown, label: string): void {
   }
 }
 
-describe("surrogateSafeEnd / sliceSurrogateSafe", () => {
-  it("backs off one unit when the cut lands mid-pair", () => {
+describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
+  it("backs off when the cut lands mid-pair", () => {
     const text = `ab${EMOJI}`; // pair at units 2–3
-    expect(surrogateSafeEnd(text, 3)).toBe(2);
-    expect(sliceSurrogateSafe(text, 3)).toBe("ab");
+    expect(graphemeSafeEnd(text, 3)).toBe(2);
+    expect(sliceGraphemeSafe(text, 3)).toBe("ab");
   });
 
   it("keeps clean boundaries untouched", () => {
     const text = `ab${EMOJI}cd`;
-    expect(surrogateSafeEnd(text, 2)).toBe(2);
-    expect(surrogateSafeEnd(text, 4)).toBe(4);
-    expect(sliceSurrogateSafe(text, 4)).toBe(`ab${EMOJI}`);
+    expect(graphemeSafeEnd(text, 2)).toBe(2);
+    expect(graphemeSafeEnd(text, 4)).toBe(4);
+    expect(sliceGraphemeSafe(text, 4)).toBe(`ab${EMOJI}`);
   });
 
   it("clamps out-of-range ends", () => {
-    expect(surrogateSafeEnd("abc", 10)).toBe(3);
-    expect(surrogateSafeEnd("abc", 0)).toBe(0);
-    expect(surrogateSafeEnd("abc", -2)).toBe(0);
-    expect(sliceSurrogateSafe("abc", 10)).toBe("abc");
+    expect(graphemeSafeEnd("abc", 10)).toBe(3);
+    expect(graphemeSafeEnd("abc", 0)).toBe(0);
+    expect(graphemeSafeEnd("abc", -2)).toBe(0);
+    expect(sliceGraphemeSafe("abc", 10)).toBe("abc");
   });
 
   it("does not back off across pre-existing lone surrogates", () => {
     // low-then-high is NOT a pair; the cut between them is already safe.
     const text = "a\uDE00\uD83Db";
-    expect(surrogateSafeEnd(text, 2)).toBe(2);
+    expect(graphemeSafeEnd(text, 2)).toBe(2);
     // high at index 1 followed by low at 2 IS a pair even if input is odd elsewhere
     const paired = "a\uD83D\uDE00";
-    expect(surrogateSafeEnd(paired, 2)).toBe(1);
+    expect(graphemeSafeEnd(paired, 2)).toBe(1);
   });
 
-  it("every cut position over a ZWJ family emoji string yields well-formed halves", () => {
-    const text = FAMILY.repeat(3);
-    for (let end = 0; end <= text.length; end += 1) {
-      const safe = surrogateSafeEnd(text, end);
-      expect(safe).toBeLessThanOrEqual(end);
-      expect(end - safe).toBeLessThanOrEqual(1);
-      expectWellFormed(text.slice(0, safe), `head at ${String(end)}`);
-      expectWellFormed(text.slice(safe), `tail at ${String(end)}`);
+  it.each(RELEVANT_CUT_LIMITS)(
+    "does not bisect any required cluster at the %s limit",
+    (_name, limit) => {
+      for (const [graphemeName, grapheme] of GRAPHEMES) {
+        for (let unitsInside = 1; unitsInside < grapheme.length; unitsInside += 1) {
+          const prefix = "x".repeat(limit - unitsInside);
+          const text = `${prefix}${grapheme}z`;
+          const safe = graphemeSafeEnd(text, limit);
+          expect({
+            graphemeName,
+            safe,
+            unitsInside,
+          }).toEqual({
+            graphemeName,
+            safe: prefix.length,
+            unitsInside,
+          });
+          expect(sliceGraphemeSafe(text, limit)).toBe(prefix);
+        }
+      }
+    },
+  );
+
+  it.each(RELEVANT_CUT_LIMITS)(
+    "emits no partial pathological cluster at the %s limit",
+    (_name, limit) => {
+      const prefix = "x".repeat(limit - 1);
+      const pathological = `a${"\u0301".repeat(limit + 1)}`;
+      expect(sliceGraphemeSafe(`${prefix}${pathological}`, limit)).toBe(prefix);
+    },
+  );
+
+  it("chunks required clusters without exceeding UTF-16 quotas or losing content", () => {
+    for (const [, grapheme] of GRAPHEMES) {
+      for (let unitsInside = 1; unitsInside < grapheme.length; unitsInside += 1) {
+        const prefix = "x".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS - unitsInside);
+        const text = `${prefix}${grapheme}z`;
+        const chunks = splitGraphemeSafe(text, MARKDOWN_CUMULATIVE_MAX_CHARS);
+        expect(chunks.join("")).toBe(text);
+        expect(chunks[0]).toBe(prefix);
+        expect(chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
+      }
     }
+  });
+
+  it("preserves exact rejoin and quota for an over-limit single cluster", () => {
+    const pathological = `a${"\u0301".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS + 1)}`;
+    const chunks = splitGraphemeSafe(pathological, MARKDOWN_CUMULATIVE_MAX_CHARS);
+    expect(chunks.join("")).toBe(pathological);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
+  });
+
+  it("puts only an ellipsis after the last complete cluster", () => {
+    const label = `${"x".repeat(CHART_LABEL_MAX_CHARS - 2)}a\u0301z`;
+    expect(truncateLabel(label, CHART_LABEL_MAX_CHARS)).toEqual({
+      text: `${"x".repeat(CHART_LABEL_MAX_CHARS - 2)}${ELLIPSIS}`,
+      truncated: true,
+    });
+
+    const pathological = `a${"\u0301".repeat(CHART_LABEL_MAX_CHARS)}`;
+    expect(truncateLabel(pathological, CHART_LABEL_MAX_CHARS)).toEqual({
+      text: ELLIPSIS,
+      truncated: true,
+    });
   });
 });
 
-describe("unicode-safe truncation (no lone surrogates in output)", () => {
+describe("grapheme-safe truncation (no partial display clusters)", () => {
   it("image alt_text clamp does not split a surrogate pair", async () => {
     // Pair straddles the 2000-unit boundary: indices 1999–2000.
     const alt = `${"a".repeat(IMAGE_ALT_MAX_CHARS - 1)}${EMOJI}`;
@@ -153,9 +235,10 @@ describe("unicode-safe truncation (no lone surrogates in output)", () => {
     expect(result.degradations.some((d) => d.reason.includes("40k safety limit"))).toBe(true);
   });
 
-  it("markdown-block strategy chunking never splits a pair and loses no content", async () => {
-    // Pair straddles the 12000-unit chunk boundary: indices 11999–12000.
-    const md = `${"a".repeat(11_999)}${EMOJI}${"b".repeat(10)}`;
+  it("markdown-block strategy chunks on graphemes and loses no content", async () => {
+    const prefix = "x".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS - 1);
+    const grapheme = "a\u0301";
+    const md = `${prefix}${grapheme}${"b".repeat(10)}`;
     const result = await convertToMessages(md, {
       strategy: "markdown-block",
       overflow: "split",
@@ -170,8 +253,10 @@ describe("unicode-safe truncation (no lone surrogates in output)", () => {
         }
       }
     }
-    // The emoji must survive intact across the chunk boundary.
     expect(texts.join("")).toBe(md);
+    expect(texts[0]).toBe(prefix);
+    expect(texts[1]?.startsWith(grapheme)).toBe(true);
+    expect(texts.every((text) => text.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
   });
 
   it("container title and details body clamps do not split pairs", async () => {
