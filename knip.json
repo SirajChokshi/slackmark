@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreDependencies": ["@typescript/native-preview", "bun", "deno", "workerd"],
-  "ignoreUnresolved": ["^react-blockkit/styles\\.css$"],
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs"],
