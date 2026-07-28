@@ -61,6 +61,68 @@ bar [10, 20]
     );
   });
 
+  it.each([
+    ["an empty label", '["", Jan]'],
+    ["duplicate mixed labels", '[Jan, "Jan"]'],
+    ["a post-truncation collision", '[abcdefghijklmnopqrstA, "abcdefghijklmnopqrstB"]'],
+    ["a grapheme-safe truncation collision", '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]'],
+  ])("degrades xychart categories with %s to readable source", async (_case, xAxis) => {
+    const source = `xychart-beta
+x-axis ${xAxis}
+bar [10, 20]`;
+    const result = await convert(`\`\`\`mermaid
+${source}
+\`\`\``);
+
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((block) => block.type === "data_visualization")).toBe(false);
+    expect(result.blocks).toContainEqual({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_preformatted",
+          elements: [{ type: "text", text: source }],
+          border: 0,
+          language: "mermaid",
+        },
+      ],
+    });
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "code.mermaid",
+        from: "xychart-beta",
+        to: "rich_text_preformatted",
+        reason: expect.stringMatching(/categories must be (?:non-empty|unique) after truncation/),
+      }),
+    );
+  });
+
+  it("preserves distinct mixed categories at and near the Slack label limit", async () => {
+    const result = await convert(`\`\`\`mermaid
+xychart-beta
+x-axis [abcdefghijklmnopqrst, "xxxxxxxxx👨‍👩‍👧‍👦", abcdefghijklmnopqrstu]
+bar [10, 20, 30]
+\`\`\``);
+
+    validateBlocks(result.blocks);
+    const chart = result.blocks.find((block) => block.type === "data_visualization");
+    expect(chart?.type).toBe("data_visualization");
+    if (chart?.type !== "data_visualization" || chart.chart.type !== "bar") return;
+    expect(chart.chart.axis_config.categories).toEqual([
+      "abcdefghijklmnopqrst",
+      "xxxxxxxxx👨‍👩‍👧‍👦",
+      "abcdefghijklmnopqrs…",
+    ]);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "code.mermaid.xychart",
+        from: "abcdefghijklmnopqrstu",
+        to: "abcdefghijklmnopqrs…",
+        reason: "Category label truncated to 20 chars",
+      }),
+    );
+  });
+
   it("falls back to preformatted when dataVisualization off", async () => {
     const result = await convert(
       `\`\`\`mermaid
