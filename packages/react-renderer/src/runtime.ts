@@ -18,6 +18,10 @@ export function blockIdentifier(value: unknown): string | undefined {
   return typeof value["block_id"] === "string" ? value["block_id"] : undefined;
 }
 
+export function textObjectText(value: unknown): string | undefined {
+  return isRecord(value) && typeof value["text"] === "string" ? value["text"] : undefined;
+}
+
 export function fallbackLabel(value: unknown, category: string): string {
   if (!isRecord(value)) {
     return `Unsupported ${category}`;

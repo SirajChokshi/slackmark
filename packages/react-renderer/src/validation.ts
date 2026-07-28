@@ -17,6 +17,7 @@ import {
   CHART_SERIES_MAX,
   CHART_TITLE_MAX_CHARS,
   CONTAINER_CHILDREN_MAX,
+  CONTAINER_CHILD_TYPES,
   CONTAINER_TITLE_MAX_CHARS,
   CONTEXT_ACTION_ELEMENTS_MAX,
   CONTEXT_ELEMENTS_MAX,
@@ -1248,25 +1249,12 @@ function assertContainerBlock(value: unknown, path: string): void {
     `${path}.child_blocks`,
     `must contain 1–${String(CONTAINER_CHILDREN_MAX)} child blocks`,
   );
-  const allowed = [
-    "actions",
-    "context",
-    "divider",
-    "file",
-    "header",
-    "image",
-    "input",
-    "rich_text",
-    "section",
-    "table",
-    "video",
-  ];
   value["child_blocks"].forEach((child, index) => {
     const childPath = `${path}.child_blocks[${String(index)}]`;
     assertRecord(child, childPath);
     assertString(child["type"], `${childPath}.type`);
     invariant(
-      allowed.includes(child["type"]),
+      Object.hasOwn(CONTAINER_CHILD_TYPES, child["type"]),
       "invalid_value",
       `${childPath}.type`,
       `"${child["type"]}" is not legal inside a container`,

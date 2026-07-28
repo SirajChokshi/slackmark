@@ -3,7 +3,13 @@ import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement } from "../elements/Elements.js";
 import { SLACK_ICON_COMPONENTS, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
-import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import {
+  blockIdentifier,
+  discriminator,
+  fallbackLabel,
+  isRecord,
+  textObjectText,
+} from "../runtime.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   ActionsBlockData,
@@ -22,7 +28,7 @@ type IconButtonData = Extract<
 >;
 
 function hasButtonText(value: unknown): boolean {
-  return isRecord(value) && isRecord(value["text"]) && typeof value["text"]["text"] === "string";
+  return isRecord(value) && textObjectText(value["text"]) !== undefined;
 }
 
 /**
@@ -94,9 +100,7 @@ export function InputBlock({
       data-block-type={block.type}
     >
       <div {...stylex.props(styles.inputLabel)}>
-        {isRecord(label) && typeof label["text"] === "string"
-          ? label["text"]
-          : fallbackLabel(label, "input label")}
+        {textObjectText(label) ?? fallbackLabel(label, "input label")}
         {block.optional === true ? null : (
           <span {...stylex.props(styles.required)} aria-hidden="true">
             *
@@ -110,9 +114,7 @@ export function InputBlock({
       />
       {block.hint === undefined ? null : (
         <div {...stylex.props(styles.smallText)}>
-          {isRecord(block.hint) && typeof block.hint["text"] === "string"
-            ? block.hint["text"]
-            : fallbackLabel(block.hint, "input hint")}
+          {textObjectText(block.hint) ?? fallbackLabel(block.hint, "input hint")}
         </div>
       )}
     </div>
