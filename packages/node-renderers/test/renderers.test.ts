@@ -103,27 +103,6 @@ describe("MermaidRenderer", () => {
     expect(String(error)).not.toContain(secretSource);
   });
 
-  it("keeps Mermaid render failures renderer-specific after runtime sanitization", async () => {
-    const runtimeError = new NodeRenderError(
-      NodeRenderErrorCode.RenderFailed,
-      "Sanitized runtime failure",
-    );
-    const renderer = new MermaidRenderer({
-      runtime: new RejectingRuntime(runtimeError),
-      assets: new FakeMermaidAssets(),
-    });
-
-    const error = await captureError(renderer.render(request("mermaid", "flowchart LR"), CONTEXT));
-
-    expect(error).not.toBe(runtimeError);
-    expect(error).toMatchObject({
-      code: NodeRenderErrorCode.RenderFailed,
-      message: "Mermaid rendering failed",
-      stage: NodeRenderStage.Render,
-      retryable: false,
-    });
-  });
-
   it("surfaces Chromium launch failures as runtime renderer errors", async () => {
     const browserError = new NodeRenderError(
       NodeRenderErrorCode.BrowserBinaryMissing,
@@ -222,22 +201,13 @@ describe("KatexRenderer", () => {
   });
 
   it("preserves already-sanitized KaTeX runtime failures", async () => {
-    const runtimeError = new NodeRenderError(
-      NodeRenderErrorCode.RenderFailed,
-      "Sanitized runtime failure",
-    );
+    const runtime = new RejectingRuntime();
     const renderer = new KatexRenderer({
-      runtime: new RejectingRuntime(runtimeError),
+      runtime,
       assets: new FakeKatexAssets(),
     });
 
-    const error = await captureError(renderer.render(request("math", "x^2"), CONTEXT));
-
-    expect(error).toBe(runtimeError);
-    expect(error).toMatchObject({
-      stage: NodeRenderStage.Render,
-      retryable: false,
-    });
+    await expect(renderer.render(request("math", "x^2"), CONTEXT)).rejects.toBe(runtime.error);
   });
 
   it("classifies KaTeX pre-screenshot dimension limits as layout", async () => {

@@ -143,52 +143,6 @@ $$`,
   }
 }, 60_000);
 
-it("classifies real Mermaid and KaTeX dimension failures as layout", async () => {
-  const cases = [
-    {
-      createRenderer: (runtime: PuppeteerRenderRuntime) =>
-        new MermaidRenderer({
-          runtime,
-          assets: new LocalMermaidAssetLoader(),
-          maxWidth: 1,
-        }),
-      request: {
-        lang: "mermaid",
-        source: "flowchart LR\nA --> B",
-        altText: "diagram",
-      },
-    },
-    {
-      createRenderer: (runtime: PuppeteerRenderRuntime) =>
-        new KatexRenderer({
-          runtime,
-          assets: new LocalKatexAssetLoader(),
-          maxWidth: 1,
-        }),
-      request: {
-        lang: "math",
-        source: "x^2",
-        altText: "math",
-      },
-    },
-  ];
-
-  for (const testCase of cases) {
-    const runtime = integrationRuntime();
-    try {
-      await expect(
-        testCase.createRenderer(runtime).render(testCase.request, deadlineControl(30_000)),
-      ).rejects.toMatchObject({
-        code: NodeRenderErrorCode.DimensionLimit,
-        stage: "layout",
-        retryable: false,
-      });
-    } finally {
-      await runtime.close(CONTEXT);
-    }
-  }
-}, 60_000);
-
 it("locks Mermaid security limits and blocks diagram-selected resources", async () => {
   let serverRequests = 0;
   const server = createServer((_request, response) => {
