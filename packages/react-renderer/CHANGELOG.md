@@ -1,5 +1,17 @@
 # react-blockkit
 
+## 0.5.0
+
+### Minor Changes
+
+- [#102](https://github.com/SirajChokshi/slackmark/pull/102) [`81891bc`](https://github.com/SirajChokshi/slackmark/commit/81891bc4445b3e60976a4840834f32b6bfe95790) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Brand `BlockKitInvariantError` and export `isBlockKitInvariantError()`.
+
+  The package ships ESM and CJS builds, each with its own copy of the class, so
+  `instanceof BlockKitInvariantError` is `false` when an error crosses that boundary.
+  The class prototype now carries a `Symbol.for("slackmark.error.blockKitInvariant")`
+  brand, and `isBlockKitInvariantError()` reads it — the same pattern `slackmark` and
+  `slackmark-node` already use. Prefer the guard to `instanceof`.
+
 ## 0.4.0
 
 ### Minor Changes
