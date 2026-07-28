@@ -10,23 +10,52 @@ import { toString } from "mdast-util-to-string";
  * it leaves behind still has to be readable, so re-insert the separators the
  * structure carried.
  */
-export function blockToPlainText(node: Nodes): string {
-  // Deliberately not an exhaustive switch: every node type not named here is
-  // already a single text run, and `toString` is the right answer for all of them.
+export function blockToPlainText(
+  node: Nodes,
+  referenceText?: (identifier: string) => string,
+): string {
+  const includeListMarkers = referenceText === undefined || node.type !== "footnoteDefinition";
+  return projectPlainText(node, referenceText, includeListMarkers);
+}
+
+function projectPlainText(
+  node: Nodes,
+  referenceText: ((identifier: string) => string) | undefined,
+  includeListMarkers: boolean,
+): string {
+  if (node.type === "footnoteReference" && referenceText !== undefined) {
+    return referenceText(node.identifier);
+  }
+  // Parent nodes not named here concatenate children; only descend through them
+  // when footnote references need substitution.
   if (node.type === "table") {
     return node.children
-      .map((row) => row.children.map((cell) => toString(cell)).join(" | "))
+      .map((row) =>
+        row.children
+          .map((cell) => projectPlainText(cell, referenceText, includeListMarkers))
+          .join(" | "),
+      )
       .join("\n");
   }
   if (node.type === "list") {
-    return node.children.map((item) => `• ${blockToPlainText(item)}`).join("\n");
+    const marker = includeListMarkers ? "• " : "";
+    return node.children
+      .map((item) => `${marker}${projectPlainText(item, referenceText, includeListMarkers)}`)
+      .join("\n");
   }
   if (
     node.type === "blockquote" ||
     node.type === "listItem" ||
     node.type === "footnoteDefinition"
   ) {
-    return node.children.map((child) => blockToPlainText(child)).join("\n");
+    return node.children
+      .map((child) => projectPlainText(child, referenceText, includeListMarkers))
+      .join("\n");
+  }
+  if (referenceText !== undefined && "children" in node) {
+    return node.children
+      .map((child) => projectPlainText(child, referenceText, includeListMarkers))
+      .join("");
   }
   return toString(node);
 }
