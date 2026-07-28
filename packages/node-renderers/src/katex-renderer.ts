@@ -15,7 +15,13 @@ import {
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { KatexAssetLoader } from "./katex-assets.js";
-import { assertNodeMethod, invalidNodeOptions, snapshotNodeOptions } from "./node-options.js";
+import {
+  assertNodeMethod,
+  invalidNodeOptions,
+  snapshotNodeOptions,
+  validatePositiveNodeFinite,
+  validatePositiveNodeInteger,
+} from "./node-options.js";
 import type { RenderRuntime } from "./puppeteer-render-runtime.js";
 
 const DEFAULT_MAX_SOURCE_CHARS = 20_000;
@@ -265,27 +271,15 @@ function validateOptions(renderer: {
   if (typeof renderer.backgroundColor !== "string" || renderer.backgroundColor.length === 0) {
     throw invalidNodeOptions("backgroundColor must be a nonempty string");
   }
-  validatePositiveFinite(renderer.deviceScaleFactor, "deviceScaleFactor");
-  validatePositiveFinite(renderer.fontSizePx, "fontSizePx");
+  validatePositiveNodeFinite(renderer.deviceScaleFactor, "deviceScaleFactor");
+  validatePositiveNodeFinite(renderer.fontSizePx, "fontSizePx");
   validateNonNegativeFinite(renderer.paddingPx, "paddingPx");
-  validatePositiveInteger(renderer.maxExpand, "maxExpand");
-  validatePositiveFinite(renderer.maxSize, "maxSize");
-  validatePositiveInteger(renderer.maxSourceChars, "maxSourceChars");
-  validatePositiveInteger(renderer.imageLimits.maxOutputBytes, "maxOutputBytes");
-  validatePositiveInteger(renderer.imageLimits.maxWidth, "maxWidth");
-  validatePositiveInteger(renderer.imageLimits.maxHeight, "maxHeight");
-}
-
-function validatePositiveInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value <= 0) {
-    throw invalidNodeOptions(`${name} must be a positive integer`);
-  }
-}
-
-function validatePositiveFinite(value: number, name: string): void {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw invalidNodeOptions(`${name} must be positive`);
-  }
+  validatePositiveNodeInteger(renderer.maxExpand, "maxExpand");
+  validatePositiveNodeFinite(renderer.maxSize, "maxSize");
+  validatePositiveNodeInteger(renderer.maxSourceChars, "maxSourceChars");
+  validatePositiveNodeInteger(renderer.imageLimits.maxOutputBytes, "maxOutputBytes");
+  validatePositiveNodeInteger(renderer.imageLimits.maxWidth, "maxWidth");
+  validatePositiveNodeInteger(renderer.imageLimits.maxHeight, "maxHeight");
 }
 
 function validateNonNegativeFinite(value: number, name: string): void {

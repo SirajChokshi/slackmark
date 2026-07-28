@@ -70,7 +70,7 @@ export class UploadScheduler {
         const index = this.pending.indexOf(pending);
         if (index >= 0) {
           this.pending.splice(index, 1);
-          pending.reject(operationReason(requireSignal(scope.context)));
+          pending.reject(operationReason(scope.context.signal, "upload"));
         }
       };
       pending = {
@@ -87,7 +87,7 @@ export class UploadScheduler {
         },
       };
       if (scope.context.signal?.aborted === true) {
-        pending.reject(operationReason(requireSignal(scope.context)));
+        pending.reject(operationReason(scope.context.signal, "upload"));
         return;
       }
       if (this.active < this.concurrency) {
@@ -218,13 +218,6 @@ function queueError(): SlackUploadError {
     code: "upload_queue_full",
     retryable: true,
   });
-}
-
-function requireSignal(operation: OperationContext): AbortSignal {
-  if (operation.signal === undefined) {
-    throw new OperationShutdownError("upload");
-  }
-  return operation.signal;
 }
 
 function validatePositiveInteger(value: number, name: string): void {

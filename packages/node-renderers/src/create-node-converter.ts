@@ -29,8 +29,8 @@ import { LocalMermaidAssetLoader } from "./mermaid-assets.js";
 import { MermaidRenderer } from "./mermaid-renderer.js";
 import type { MermaidRendererOptions } from "./mermaid-renderer.js";
 import { NodeShutdownTimeoutError } from "./errors.js";
-import { snapshotNodeOptions } from "./node-options.js";
-import { createOperationScope, isPlainObject, type OperationScope } from "./operation-control.js";
+import { isPlainObject, snapshotNodeOptions } from "./node-options.js";
+import { createOperationScope, type OperationScope } from "./operation-control.js";
 import {
   PuppeteerBrowserLauncher,
   PuppeteerRenderRuntime,

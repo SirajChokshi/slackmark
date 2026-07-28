@@ -18,6 +18,7 @@ import {
   invalidNodeOptions,
   snapshotNodeOptions,
   snapshotOpenNodeOptions,
+  validatePositiveNodeInteger,
 } from "./node-options.js";
 import { OperationScope, operationReason, raceWithContext } from "./operation-control.js";
 import type { NodeWorkStatus } from "./status.js";
@@ -131,7 +132,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     this.closeBehavior = undefined;
     this.accepting = true;
 
-    validatePositiveInteger(this.concurrency, "concurrency");
+    validatePositiveNodeInteger(this.concurrency, "concurrency");
     validateNonNegativeInteger(this.maxQueueSize, "maxQueueSize");
   }
 
@@ -156,7 +157,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
         const index = this.pendingJobs.indexOf(pending);
         if (index >= 0) {
           this.pendingJobs.splice(index, 1);
-          pending.reject(operationReason(requireSignal(scope.context)));
+          pending.reject(operationReason(scope.context.signal, "operation"));
         }
       };
       pending = {
@@ -172,7 +173,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
         },
       };
       if (scope.context.signal?.aborted === true) {
-        pending.reject(operationReason(requireSignal(scope.context)));
+        pending.reject(operationReason(scope.context.signal, "operation"));
         return;
       }
       if (this.activeJobs < this.concurrency) {
@@ -300,7 +301,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
       if (scope.context.signal?.aborted === true) {
         outcome = {
           ok: false,
-          error: operationReason(requireSignal(scope.context)),
+          error: operationReason(scope.context.signal, "operation"),
         };
       } else if (isBrowserDisconnected(error)) {
         outcome = {
@@ -708,18 +709,11 @@ function cleanupWithDeadline(
 
 function throwIfContextEnded(operation: OperationContext): void {
   if (operation.signal?.aborted === true) {
-    throw operationReason(operation.signal);
+    throw operationReason(operation.signal, "operation");
   }
   if (operation.deadlineMs !== undefined && Date.now() >= operation.deadlineMs) {
     throw new OperationDeadlineExceededError("render");
   }
-}
-
-function requireSignal(operation: OperationContext): AbortSignal {
-  if (operation.signal === undefined) {
-    throw new OperationShutdownError("operation");
-  }
-  return operation.signal;
 }
 
 function isBrowserDisconnected(error: unknown): boolean {
@@ -729,12 +723,6 @@ function isBrowserDisconnected(error: unknown): boolean {
       error.message.includes("Target closed") ||
       error.message.includes("Connection closed"))
   );
-}
-
-function validatePositiveInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value <= 0) {
-    throw invalidNodeOptions(`${name} must be a positive integer`);
-  }
 }
 
 function validateNonNegativeInteger(value: number, name: string): void {

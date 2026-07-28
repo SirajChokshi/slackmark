@@ -61,15 +61,30 @@ export function invalidNodeOptions(message: string, cause?: unknown): Configurat
   });
 }
 
-function isPlainNodeObject(value: unknown): boolean {
+export function validatePositiveNodeInteger(value: number, name: string): void {
+  if (!Number.isInteger(value) || value <= 0) {
+    throw invalidNodeOptions(`${name} must be a positive integer`);
+  }
+}
+
+export function validatePositiveNodeFinite(value: number, name: string): void {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw invalidNodeOptions(`${name} must be positive`);
+  }
+}
+
+export function isPlainObject(value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
-  let prototype: object | null;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isPlainNodeObject(value: unknown): boolean {
   try {
-    prototype = Object.getPrototypeOf(value);
+    return isPlainObject(value);
   } catch {
     return false;
   }
-  return prototype === Object.prototype || prototype === null;
 }
