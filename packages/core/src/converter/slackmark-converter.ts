@@ -92,14 +92,7 @@ export class SlackMarkConverter {
         cause,
       });
     }
-    const multi = await this.convertToMessages(markdown, singleOptions);
-    const first = multi.messages[0] ?? { blocks: [], text: " " };
-    return {
-      blocks: first.blocks,
-      text: first.text,
-      degradations: multi.degradations,
-      receipts: multi.receipts,
-    };
+    return firstMessageResult(await this.convertToMessages(markdown, singleOptions));
   }
 
   /**
@@ -121,13 +114,7 @@ export class SlackMarkConverter {
       operation,
       receipts,
     );
-    const first = multi.messages[0] ?? { blocks: [], text: " " };
-    return {
-      blocks: first.blocks,
-      text: first.text,
-      degradations: multi.degradations,
-      receipts: multi.receipts,
-    };
+    return firstMessageResult(multi);
   }
 
   /**
@@ -324,12 +311,7 @@ export class SlackMarkConverter {
       return {
         messages: [
           {
-            blocks: [
-              {
-                type: "section",
-                text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
-              },
-            ],
+            blocks: [sectionFallbackBlock(text, degradations)],
             text,
           },
         ],
@@ -357,12 +339,7 @@ export class SlackMarkConverter {
         path: "root",
       });
       const text = safeNotificationText(this.plainText, markdown, degradations);
-      blocks = [
-        {
-          type: "section",
-          text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
-        },
-      ];
+      blocks = [sectionFallbackBlock(text, degradations)];
     } else {
       for (const chunk of chunks) {
         if (config.overflow === OverflowMode.Split) {
@@ -401,6 +378,18 @@ export class SlackMarkConverter {
       receipts: receipts.all(),
     };
   }
+}
+
+function firstMessageResult(result: ConversionMessagesResult): ConversionResult {
+  const message = result.messages[0] ?? { blocks: [], text: " " };
+  return { ...message, degradations: result.degradations, receipts: result.receipts };
+}
+
+function sectionFallbackBlock(text: string, degradations: DegradationCollector): Block {
+  return {
+    type: "section",
+    text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
+  };
 }
 
 /**
