@@ -20,7 +20,7 @@ import {
   TABLE_MAX_COLS,
   TABLE_PREFERRED_MAX_ROWS,
 } from "../constants.js";
-import { sliceSurrogateSafe } from "../utf16.js";
+import { sliceGraphemeSafe } from "../utf16.js";
 
 import { emitPhrasing, preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
@@ -237,7 +237,7 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
     ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
       ? ctx.precedingHeading
       : "Table";
-  const caption = sliceSurrogateSafe(captionRaw, DATA_TABLE_CAPTION_MAX_CHARS);
+  const caption = sliceGraphemeSafe(captionRaw, DATA_TABLE_CAPTION_MAX_CHARS);
   if (captionRaw.length > DATA_TABLE_CAPTION_MAX_CHARS) {
     ctx.degradations.add({
       nodeType: "table",

@@ -1,12 +1,13 @@
 /**
- * Surrogate-pair-safe string truncation.
+ * Grapheme-safe string boundaries measured against Slack's UTF-16-sized quotas.
  *
- * `String.prototype.slice` counts UTF-16 code units, so a cut can land between
- * the high and low half of a surrogate pair (astral chars: emoji, some CJK).
- * A lone surrogate is malformed UTF-16 — Slack rejects such payloads with
- * `invalid_blocks` — so every truncation site must back off one unit instead.
- * Unicode ranges: https://unicode.org/faq/utf_bom.html#utf16-2
+ * `Intl.Segmenter` implements Unicode extended grapheme clusters and is part of
+ * the ES2023 runtime contract used by core. Grapheme segmentation is not
+ * locale-sensitive, so the runtime default locale cannot change these cuts.
+ * https://unicode.org/reports/tr29/#Grapheme_Cluster_Boundaries
  */
+
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const HIGH_SURROGATE_MIN = 0xd800;
 const HIGH_SURROGATE_MAX = 0xdbff;
@@ -17,7 +18,7 @@ const LOW_SURROGATE_MAX = 0xdfff;
  * Largest cut index ≤ `end` that does not split a surrogate pair in `text`.
  * `end` is clamped into `[0, text.length]`.
  */
-export function surrogateSafeEnd(text: string, end: number): number {
+function surrogateSafeEnd(text: string, end: number): number {
   if (end <= 0) {
     return 0;
   }
@@ -37,10 +38,68 @@ export function surrogateSafeEnd(text: string, end: number): number {
   return end;
 }
 
+/** Largest extended-grapheme boundary at or before a UTF-16 code-unit limit. */
+export function graphemeSafeEnd(text: string, end: number): number {
+  if (end <= 0) {
+    return 0;
+  }
+  if (end >= text.length) {
+    return text.length;
+  }
+  for (const segment of GRAPHEME_SEGMENTER.segment(text)) {
+    const segmentEnd = segment.index + segment.segment.length;
+    if (segmentEnd > end) {
+      return segment.index;
+    }
+  }
+  return text.length;
+}
+
+/** `text.slice(0, max)` that never ends inside an extended grapheme cluster. */
+export function sliceGraphemeSafe(text: string, max: number): string {
+  return text.slice(0, graphemeSafeEnd(text, max));
+}
+
 /**
- * `text.slice(0, max)` that never splits a surrogate pair: when the cut would
- * land mid-pair, the whole pair is dropped (result is `max - 1` units).
+ * Split on grapheme boundaries while keeping every chunk within `max` UTF-16
+ * units. A single over-limit cluster has no boundary satisfying both rules, so
+ * it is split at code-point boundaries to preserve quota and exact rejoin.
  */
-export function sliceSurrogateSafe(text: string, max: number): string {
-  return text.slice(0, surrogateSafeEnd(text, max));
+export function splitGraphemeSafe(text: string, max: number): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  let currentLength = 0;
+
+  const flush = (): void => {
+    if (currentLength > 0) {
+      chunks.push(current);
+      current = "";
+      currentLength = 0;
+    }
+  };
+
+  for (const item of GRAPHEME_SEGMENTER.segment(text)) {
+    const grapheme = item.segment;
+    if (grapheme.length > max) {
+      flush();
+      splitOverLimitGrapheme(grapheme, max, chunks);
+      continue;
+    }
+    if (currentLength + grapheme.length > max) {
+      flush();
+    }
+    current += grapheme;
+    currentLength += grapheme.length;
+  }
+  flush();
+  return chunks;
+}
+
+function splitOverLimitGrapheme(grapheme: string, max: number, chunks: string[]): void {
+  let start = 0;
+  while (start < grapheme.length) {
+    const end = surrogateSafeEnd(grapheme, start + max);
+    chunks.push(grapheme.slice(start, end));
+    start = end;
+  }
 }
