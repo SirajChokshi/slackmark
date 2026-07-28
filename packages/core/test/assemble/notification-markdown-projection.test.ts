@@ -73,6 +73,7 @@ describe("notification markdown projection", () => {
     readonly [name: string, marker: "`" | "~", length: number, body: string, newline: "\n" | "\r\n"]
   > = [
     ["triple backticks", "`", 3, `${USER_ENTITY} *_literal_*`, "\n"],
+    ["four backticks around only three", "`", 4, "```", "\n"],
     ["four backticks around three", "`", 4, `before \`\`\` ${USER_ENTITY} *_literal_*`, "\n"],
     [
       "five backticks around four with CRLF",
@@ -82,6 +83,7 @@ describe("notification markdown projection", () => {
       "\r\n",
     ],
     ["triple tildes", "~", 3, `${USER_ENTITY} *_literal_*`, "\n"],
+    ["four tildes around only three", "~", 4, "~~~", "\n"],
     ["four tildes around three", "~", 4, `before ~~~ ${USER_ENTITY} *_literal_*`, "\n"],
     ["five tildes around four with CRLF", "~", 5, `before ~~~~ <!here> ~literal~`, "\r\n"],
   ];
@@ -137,7 +139,9 @@ describe("notification markdown projection", () => {
   it("is deterministic over long malformed delimiter runs", () => {
     const sources = [
       "`".repeat(12_000),
+      `prefix ${Array.from({ length: 256 }, (_, index) => "`".repeat(index + 1)).join("x")}`,
       `![${String.raw`\]`.repeat(4_000)}`,
+      "![alt](".repeat(2_000),
       `${"~".repeat(4_000)}\r\n${USER_ENTITY} *_literal_*`,
     ];
 

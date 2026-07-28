@@ -90,6 +90,7 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
  */
 function projectNotificationMarkdown(source: string): string {
   const parts: string[] = [];
+  const inlineCodeClosers = indexInlineCodeClosers(source);
   let cursor = 0;
   let normalStart = 0;
   let lineHasOnlyIndent = true;
@@ -99,7 +100,13 @@ function projectNotificationMarkdown(source: string): string {
     let match: ProjectionMatch | undefined;
 
     if (character === "!" && source[cursor + 1] === "[") {
-      match = imageProjection(source, cursor);
+      const image = imageProjection(source, cursor);
+      if (typeof image === "number") {
+        lineHasOnlyIndent = lineIndentStateAfter(source, cursor, image, lineHasOnlyIndent);
+        cursor = image;
+        continue;
+      }
+      match = image;
     } else if (
       (character === "`" || character === "~") &&
       lineHasOnlyIndent &&
@@ -107,8 +114,14 @@ function projectNotificationMarkdown(source: string): string {
     ) {
       match = fencedCodeProjection(source, cursor, character);
     }
-    if (match === undefined && character === "`") {
-      match = inlineCodeProjection(source, cursor);
+    if (match === undefined && character === "`" && !isBackslashEscaped(source, cursor)) {
+      const closingStart = inlineCodeClosers.get(cursor);
+      if (closingStart === undefined) {
+        cursor += repeatedCharacterLength(source, cursor, character);
+        lineHasOnlyIndent = false;
+        continue;
+      }
+      match = inlineCodeProjection(source, cursor, closingStart);
     }
 
     if (match !== undefined) {
@@ -152,7 +165,12 @@ function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: Reg
   return lines.join("\n");
 }
 
-function imageProjection(source: string, start: number): ProjectionMatch | undefined {
+/**
+ * A number result is the furthest failed parse position. The caller leaves that
+ * source normal but resumes there, so overlapping malformed candidates cannot
+ * force repeated rescans.
+ */
+function imageProjection(source: string, start: number): ProjectionMatch | number {
   const altParts: string[] = [];
   let cursor = start + 2;
   let closedAlt = false;
@@ -173,14 +191,19 @@ function imageProjection(source: string, start: number): ProjectionMatch | undef
       }
     }
     if (character === "\r" || character === "\n") {
-      return undefined;
+      return cursor;
+    }
+    // Task serialization escapes literal brackets in image alt text. Treat a
+    // nested candidate as a new attempt instead of repeatedly scanning its tail.
+    if (character === "[") {
+      return source[cursor - 1] === "!" ? cursor - 1 : cursor + 1;
     }
     altParts.push(character);
     cursor += 1;
   }
 
   if (!closedAlt || source[cursor] !== "(") {
-    return undefined;
+    return cursor;
   }
 
   let depth = 1;
@@ -192,7 +215,7 @@ function imageProjection(source: string, start: number): ProjectionMatch | undef
       continue;
     }
     if (character === "\r" || character === "\n") {
-      return undefined;
+      return cursor;
     }
     if (character === "(") {
       depth += 1;
@@ -204,7 +227,7 @@ function imageProjection(source: string, start: number): ProjectionMatch | undef
     }
     cursor += 1;
   }
-  return undefined;
+  return cursor;
 }
 
 function isMarkdownEscapable(character: string): boolean {
@@ -249,29 +272,64 @@ function fencedCodeProjection(
   return { end: source.length, text: source.slice(bodyStart) };
 }
 
-function inlineCodeProjection(source: string, start: number): ProjectionMatch | undefined {
+function inlineCodeProjection(
+  source: string,
+  start: number,
+  closingStart: number,
+): ProjectionMatch {
   const fenceLength = repeatedCharacterLength(source, start, "`");
   const bodyStart = start + fenceLength;
-  let cursor = bodyStart;
+  const normalized = source.slice(bodyStart, closingStart).replace(LINE_ENDING_RE, " ");
+  const padded =
+    normalized.startsWith(" ") && normalized.endsWith(" ") && NON_SPACE_RE.test(normalized);
+  return {
+    end: closingStart + fenceLength,
+    text: padded ? normalized.slice(1, -1) : normalized,
+  };
+}
 
+/**
+ * Index the next equal-length unescaped backtick run once. Looking ahead from
+ * every malformed opener would be quadratic on attacker-controlled Markdown.
+ */
+function indexInlineCodeClosers(source: string): ReadonlyMap<number, number> {
+  const starts: number[] = [];
+  const lengths: number[] = [];
+  let cursor = 0;
   while (cursor < source.length) {
-    if (source[cursor] !== "`") {
+    if (source[cursor] !== "`" || isBackslashEscaped(source, cursor)) {
       cursor += 1;
       continue;
     }
-    const closingLength = repeatedCharacterLength(source, cursor, "`");
-    if (closingLength === fenceLength) {
-      const normalized = source.slice(bodyStart, cursor).replace(LINE_ENDING_RE, " ");
-      const padded =
-        normalized.startsWith(" ") && normalized.endsWith(" ") && NON_SPACE_RE.test(normalized);
-      return {
-        end: cursor + closingLength,
-        text: padded ? normalized.slice(1, -1) : normalized,
-      };
-    }
-    cursor += closingLength;
+    const length = repeatedCharacterLength(source, cursor, "`");
+    starts.push(cursor);
+    lengths.push(length);
+    cursor += length;
   }
-  return undefined;
+
+  const nextByLength = new Map<number, number>();
+  const closers = new Map<number, number>();
+  for (let index = starts.length - 1; index >= 0; index -= 1) {
+    const start = starts[index];
+    const length = lengths[index];
+    if (start === undefined || length === undefined) {
+      continue;
+    }
+    const next = nextByLength.get(length);
+    if (next !== undefined) {
+      closers.set(start, next);
+    }
+    nextByLength.set(length, start);
+  }
+  return closers;
+}
+
+function isBackslashEscaped(source: string, start: number): boolean {
+  let backslashes = 0;
+  for (let cursor = start - 1; cursor >= 0 && source[cursor] === "\\"; cursor -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
 }
 
 function repeatedCharacterLength(source: string, start: number, character: string): number {
