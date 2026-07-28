@@ -8,6 +8,7 @@ import {
   CONTAINER_CHILDREN_MAX,
   CONTAINER_TITLE_MAX_CHARS,
   CONTEXT_ELEMENTS_MAX,
+  DATA_TABLE_CAPTION_MAX_CHARS,
   DATA_TABLE_CELL_CHARS_MAX,
   DATA_TABLE_MAX_DATA_ROWS,
   DATA_VISUALIZATION_MAX_PER_MESSAGE,
@@ -116,7 +117,9 @@ function validateBlock(
 
   switch (block.type) {
     case "header":
-      if (block.text.text.length > HEADER_TEXT_MAX_CHARS) {
+      if (block.text.text.length === 0) {
+        issues.push({ path, message: "header text empty" });
+      } else if (block.text.text.length > HEADER_TEXT_MAX_CHARS) {
         issues.push({ path, message: "header text > 150" });
       }
       if (block.level !== undefined && (block.level < 1 || block.level > 4)) {
@@ -124,13 +127,26 @@ function validateBlock(
       }
       break;
     case "section":
-      if (block.text !== undefined && block.text.text.length > SECTION_TEXT_MAX_CHARS) {
-        issues.push({ path, message: "section text > 3000" });
+      if (block.text !== undefined) {
+        if (block.text.text.length === 0) {
+          issues.push({ path, message: "section text empty" });
+        } else if (block.text.text.length > SECTION_TEXT_MAX_CHARS) {
+          issues.push({ path, message: "section text > 3000" });
+        }
       }
       break;
     case "image":
-      if (block.alt_text.length > IMAGE_ALT_MAX_CHARS) {
+      if (block.alt_text.length === 0) {
+        issues.push({ path, message: "image alt empty" });
+      } else if (block.alt_text.length > IMAGE_ALT_MAX_CHARS) {
         issues.push({ path, message: "image alt > 2000" });
+      }
+      if (block.title !== undefined) {
+        if (block.title.text.length === 0) {
+          issues.push({ path, message: "image title empty" });
+        } else if (block.title.text.length > IMAGE_ALT_MAX_CHARS) {
+          issues.push({ path, message: "image title > 2000" });
+        }
       }
       if (
         block.image_url !== undefined &&
@@ -158,9 +174,21 @@ function validateBlock(
       } else if (block.elements.length > CONTEXT_ELEMENTS_MAX) {
         issues.push({ path, message: "context elements > 10" });
       }
+      for (const element of block.elements) {
+        if (element.type === "image") {
+          if (element.alt_text.length === 0) {
+            issues.push({ path, message: "context image alt empty" });
+          }
+        } else if (element.text.length === 0) {
+          issues.push({ path, message: "context text empty" });
+        }
+      }
       break;
     case "markdown":
       counters.markdownChars += block.text.length;
+      if (block.text.length === 0) {
+        issues.push({ path, message: "markdown text empty" });
+      }
       break;
     case "table":
       if (block.rows.length > TABLE_MAX_ROWS) {
@@ -172,6 +200,11 @@ function validateBlock(
       if (block.rows.length > DATA_TABLE_MAX_DATA_ROWS + 1) {
         issues.push({ path, message: "data_table rows > 201" });
       }
+      if (block.caption.length === 0) {
+        issues.push({ path, message: "data_table caption empty" });
+      } else if (block.caption.length > DATA_TABLE_CAPTION_MAX_CHARS) {
+        issues.push({ path, message: "data_table caption > 150" });
+      }
       counters.dataTableChars += validateTableCells(
         block.rows,
         path,
@@ -181,7 +214,9 @@ function validateBlock(
       break;
     case "data_visualization":
       counters.charts += 1;
-      if (block.title.length > CHART_TITLE_MAX_CHARS) {
+      if (block.title.length === 0) {
+        issues.push({ path, message: "chart title empty" });
+      } else if (block.title.length > CHART_TITLE_MAX_CHARS) {
         issues.push({ path, message: "chart title > 50" });
       }
       validateChart(block, path, issues);
@@ -190,8 +225,12 @@ function validateBlock(
       if (block.child_blocks.length > CONTAINER_CHILDREN_MAX) {
         issues.push({ path, message: "container children > 10" });
       }
-      if (block.title !== undefined && block.title.text.length > CONTAINER_TITLE_MAX_CHARS) {
-        issues.push({ path, message: "container title > 150" });
+      if (block.title !== undefined) {
+        if (block.title.text.length === 0) {
+          issues.push({ path, message: "container title empty" });
+        } else if (block.title.text.length > CONTAINER_TITLE_MAX_CHARS) {
+          issues.push({ path, message: "container title > 150" });
+        }
       }
       if (block.rich_text_title !== undefined) {
         validateRichTextBlock(block.rich_text_title, `${path}.rich_text_title`, issues);
@@ -343,7 +382,9 @@ function validateChart(
       issues.push({ path, message: "pie segments out of 1–12" });
     }
     for (const s of chart.segments) {
-      if (s.label.length > CHART_LABEL_MAX_CHARS) {
+      if (s.label.length === 0) {
+        issues.push({ path, message: "pie label empty" });
+      } else if (s.label.length > CHART_LABEL_MAX_CHARS) {
         issues.push({ path, message: "pie label > 20" });
       }
       if (!(s.value > 0)) {
@@ -358,15 +399,26 @@ function validateChart(
   if (chart.axis_config.categories.length > CHART_POINTS_MAX) {
     issues.push({ path, message: "categories > 20" });
   }
+  for (const category of chart.axis_config.categories) {
+    if (category.length === 0) {
+      issues.push({ path, message: "category label empty" });
+    } else if (category.length > CHART_LABEL_MAX_CHARS) {
+      issues.push({ path, message: "category label > 20" });
+    }
+  }
   for (const s of chart.series) {
-    if (s.name.length > CHART_LABEL_MAX_CHARS) {
+    if (s.name.length === 0) {
+      issues.push({ path, message: "series name empty" });
+    } else if (s.name.length > CHART_LABEL_MAX_CHARS) {
       issues.push({ path, message: "series name > 20" });
     }
     if (s.data.length < 1 || s.data.length > CHART_POINTS_MAX) {
       issues.push({ path, message: "points out of 1–20" });
     }
     for (const p of s.data) {
-      if (p.label.length > CHART_LABEL_MAX_CHARS) {
+      if (p.label.length === 0) {
+        issues.push({ path, message: "point label empty" });
+      } else if (p.label.length > CHART_LABEL_MAX_CHARS) {
         issues.push({ path, message: "point label > 20" });
       }
       if (!chart.axis_config.categories.includes(p.label)) {

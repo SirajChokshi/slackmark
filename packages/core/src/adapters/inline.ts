@@ -17,7 +17,7 @@ import {
   IMAGE_URL_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import { sliceGraphemeSafe } from "../utf16.js";
+import { sliceGraphemeSafe, sliceRequiredGraphemeSafe } from "../utf16.js";
 
 const HTTP_URL_RE = /^(https?:|mailto:)/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
@@ -426,6 +426,9 @@ export function truncateLabel(label: string, max: number): { text: string; trunc
   if (label.length <= max) {
     return { text: label, truncated: false };
   }
+  if (max <= 0) {
+    return { text: "", truncated: true };
+  }
   return { text: `${sliceGraphemeSafe(label, Math.max(0, max - 1))}${ELLIPSIS}`, truncated: true };
 }
 
@@ -447,14 +450,15 @@ export function clampSectionText(text: string, ctx: ConversionContext, nodeType:
   if (text.length <= SECTION_TEXT_MAX_CHARS) {
     return text;
   }
+  const truncated = sliceRequiredGraphemeSafe(text, SECTION_TEXT_MAX_CHARS);
   ctx.degradations.add({
     nodeType,
     from: `${String(text.length)} chars`,
-    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
-    reason: "Section text truncated to 3000 chars",
+    to: `${String(truncated.length)} chars`,
+    reason: "Section text truncated to 3000-char limit",
     path: ctx.path,
   });
-  return sliceGraphemeSafe(text, SECTION_TEXT_MAX_CHARS);
+  return truncated;
 }
 
 /** rich_text_preformatted block shared by code/math/mermaid/table fallbacks. */
@@ -488,7 +492,7 @@ export function clampImageText(
     reason: `Image ${field} truncated to ${String(IMAGE_ALT_MAX_CHARS)} chars`,
     path: ctx.path,
   });
-  return sliceGraphemeSafe(value, IMAGE_ALT_MAX_CHARS);
+  return sliceRequiredGraphemeSafe(value, IMAGE_ALT_MAX_CHARS);
 }
 
 function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {

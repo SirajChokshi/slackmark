@@ -10,6 +10,8 @@
  * https://unicode.org/reports/tr29/#Grapheme_Cluster_Boundaries
  */
 
+import { ELLIPSIS } from "./constants.js";
+
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const HIGH_SURROGATE_MIN = 0xd800;
@@ -61,6 +63,20 @@ export function graphemeSafeEnd(text: string, end: number): number {
 /** `text.slice(0, max)` that never ends inside an extended grapheme cluster. */
 export function sliceGraphemeSafe(text: string, max: number): string {
   return text.slice(0, graphemeSafeEnd(text, max));
+}
+
+/**
+ * Grapheme-safe truncation for a required non-empty Slack field.
+ *
+ * An empty source remains empty so source-specific defaults stay at call sites.
+ * A zero quota also remains empty because no non-empty output can fit.
+ */
+export function sliceRequiredGraphemeSafe(text: string, max: number): string {
+  const sliced = sliceGraphemeSafe(text, max);
+  if (sliced.length > 0 || text.length === 0 || max < ELLIPSIS.length) {
+    return sliced;
+  }
+  return ELLIPSIS;
 }
 
 /**

@@ -30,7 +30,7 @@ import {
   isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "../errors.js";
-import { sliceGraphemeSafe, splitGraphemeSafe } from "../utf16.js";
+import { sliceRequiredGraphemeSafe, splitGraphemeSafe } from "../utf16.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
@@ -448,28 +448,30 @@ function safeNotificationText(
   if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
     return raw;
   }
+  const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
   degradations.add({
     nodeType: "message",
     from: `${String(raw.length)} text chars`,
-    to: `${String(MESSAGE_TEXT_SAFETY_MAX_CHARS)} text chars`,
+    to: `${String(text.length)} text chars`,
     reason: "Notification text truncated to 40k safety limit",
     path: "root",
   });
-  return sliceGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
+  return text;
 }
 
 function clampSectionFallback(text: string, degradations: DegradationCollector): string {
   if (text.length <= SECTION_TEXT_MAX_CHARS) {
     return text;
   }
+  const truncated = sliceRequiredGraphemeSafe(text, SECTION_TEXT_MAX_CHARS);
   degradations.add({
     nodeType: "section",
     from: `${String(text.length)} chars`,
-    to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
-    reason: "Section text truncated to 3000 chars",
+    to: `${String(truncated.length)} chars`,
+    reason: "Section text truncated to 3000-char limit",
     path: "root",
   });
-  return sliceGraphemeSafe(text, SECTION_TEXT_MAX_CHARS);
+  return truncated;
 }
 
 function collectRefs(

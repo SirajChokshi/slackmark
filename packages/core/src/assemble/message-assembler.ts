@@ -21,7 +21,7 @@ import type {
   DegradationCollector,
   PlainTextRenderer,
 } from "../types.js";
-import { sliceGraphemeSafe } from "../utf16.js";
+import { sliceRequiredGraphemeSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
 export interface MessageAssemblerDeps {
@@ -137,14 +137,15 @@ export class MessageAssembler {
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };
     }
+    const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
     ctx.degradations.add({
       nodeType: "message",
       from: `${String(raw.length)} text chars`,
-      to: `${String(MESSAGE_TEXT_SAFETY_MAX_CHARS)} text chars`,
+      to: `${String(text.length)} text chars`,
       reason: "Notification text truncated to 40k safety limit",
       path: ctx.path,
     });
-    return { blocks, text: sliceGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS) };
+    return { blocks, text };
   }
 }
 
@@ -163,14 +164,15 @@ export function buildFootnoteBlocks(
   for (const e of entries) {
     const note = `[${String(e.n)}] ${e.text}`;
     if (note.length > SECTION_TEXT_MAX_CHARS) {
+      const text = sliceRequiredGraphemeSafe(note, SECTION_TEXT_MAX_CHARS);
       degradations?.add({
         nodeType: "footnote",
         from: `${String(note.length)} chars`,
-        to: `${String(SECTION_TEXT_MAX_CHARS)} chars`,
-        reason: "Footnote context text truncated to 3000 chars",
+        to: `${String(text.length)} chars`,
+        reason: "Footnote context text truncated to 3000-char limit",
         path: "footnote",
       });
-      elements.push({ type: "mrkdwn", text: sliceGraphemeSafe(note, SECTION_TEXT_MAX_CHARS) });
+      elements.push({ type: "mrkdwn", text });
     } else {
       elements.push({ type: "mrkdwn", text: note });
     }
