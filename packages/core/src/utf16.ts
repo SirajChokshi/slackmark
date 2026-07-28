@@ -1,9 +1,12 @@
 /**
- * Grapheme-safe string boundaries measured against Slack's UTF-16-sized quotas.
+ * Grapheme-safe boundaries under slackmark's conservative UTF-16 accounting.
  *
  * `Intl.Segmenter` implements Unicode extended grapheme clusters and is part of
  * the ES2023 runtime contract used by core. Grapheme segmentation is not
  * locale-sensitive, so the runtime default locale cannot change these cuts.
+ * Slack documents limits as "characters" without defining the counting unit;
+ * retaining the existing `string.length` accounting cannot exceed a code-point
+ * limit and avoids changing the package's established budget semantics.
  * https://unicode.org/reports/tr29/#Grapheme_Cluster_Boundaries
  */
 

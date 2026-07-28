@@ -87,7 +87,7 @@ function assertGraphemeChunks(chunks, original) {
     throw new Error("Markdown grapheme chunks did not rejoin exactly");
   }
   if (chunks.some((chunk) => chunk.length > MARKDOWN_LIMIT)) {
-    throw new Error("Markdown grapheme chunk exceeded Slack's UTF-16 limit");
+    throw new Error("Markdown grapheme chunk exceeded slackmark's UTF-16 budget");
   }
 }
 
