@@ -161,7 +161,10 @@ describe("task-list block structure", () => {
       "thematicBreak",
       "list",
     ]);
-    expect(list.children[1]?.children.map((child) => child.type)).toEqual(["paragraph", "paragraph"]);
+    expect(list.children[1]?.children.map((child) => child.type)).toEqual([
+      "paragraph",
+      "paragraph",
+    ]);
   });
 
   it("uses a readable structured fallback with accurate degradations", async () => {
