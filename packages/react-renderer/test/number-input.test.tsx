@@ -46,6 +46,7 @@ describe("number input bounds", () => {
     ["null", null],
     ["an empty array", []],
     ["an array", [1, 2]],
+    ["an object", { nested: true }],
   ])("omits %s bounds without warning or disturbing unrelated fields", (_name, value) => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 

@@ -64,6 +64,7 @@ describe("text input length attributes", () => {
       Number.NEGATIVE_INFINITY,
       null,
       [5],
+      { nested: true },
     ];
 
     for (const malformedLength of malformedLengths) {
@@ -94,6 +95,7 @@ describe("text input length attributes", () => {
       Number.NEGATIVE_INFINITY,
       null,
       [5],
+      { nested: true },
     ];
 
     for (const ignoredLength of ignoredLengths) {

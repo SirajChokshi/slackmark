@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+
+import { parseBlockKitData } from "../src/index.js";
+
+function parseInput(element: Readonly<Record<string, unknown>>): void {
+  parseBlockKitData(
+    {
+      blocks: [
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Value" },
+          element,
+        },
+      ],
+    },
+    "modal",
+  );
+}
+
+const RICH_TEXT_VALUE = {
+  type: "rich_text",
+  elements: [
+    {
+      type: "rich_text_section",
+      elements: [{ type: "text", text: "Rich value" }],
+    },
+  ],
+} as const;
+
+const VALID_INPUTS: readonly Readonly<Record<string, unknown>>[] = [
+  {
+    type: "plain_text_input",
+    action_id: "plain",
+    initial_value: "Words",
+    min_length: 0,
+    max_length: 3000,
+  },
+  {
+    type: "email_text_input",
+    action_id: "email",
+    initial_value: "person@example.com",
+  },
+  {
+    type: "url_text_input",
+    action_id: "url",
+    initial_value: "https://example.com",
+  },
+  {
+    type: "number_input",
+    action_id: "number",
+    initial_value: "-1.5",
+    min_value: "-10.25",
+    max_value: "100",
+    is_decimal_allowed: true,
+  },
+  { type: "datepicker", action_id: "date", initial_date: "2026-07-28" },
+  { type: "datetimepicker", action_id: "datetime", initial_date_time: 1_774_915_200 },
+  { type: "timepicker", action_id: "time", initial_time: "23:30" },
+  { type: "file_input", action_id: "file", max_files: 10 },
+  {
+    type: "rich_text_input",
+    action_id: "rich",
+    initial_value: RICH_TEXT_VALUE,
+  },
+];
+
+const MALFORMED_STRING_VALUES: readonly unknown[] = [
+  7,
+  true,
+  false,
+  [],
+  [1, 2],
+  { nested: true },
+  null,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  Number.NEGATIVE_INFINITY,
+];
+
+describe("input element strict validation", () => {
+  it("accepts documented initial and bound types for every input discriminator", () => {
+    for (const element of VALID_INPUTS) {
+      expect(() => {
+        parseInput(element);
+      }).not.toThrow();
+    }
+  });
+
+  it.each([
+    { type: "plain_text_input", action_id: "plain" },
+    { type: "email_text_input", action_id: "email" },
+    { type: "url_text_input", action_id: "url" },
+    {
+      type: "number_input",
+      action_id: "number",
+      is_decimal_allowed: true,
+    },
+  ])("rejects non-string initial values for $type", (element) => {
+    for (const initialValue of MALFORMED_STRING_VALUES) {
+      expect(() => {
+        parseInput({ ...element, initial_value: initialValue });
+      }).toThrow(/initial_value: expected a string/);
+    }
+  });
+
+  it.each(["min_length", "max_length"] as const)(
+    "requires finite integer plain-text %s values",
+    (field) => {
+      for (const value of [
+        "7",
+        true,
+        false,
+        [],
+        [1, 2],
+        { nested: true },
+        null,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        1.5,
+      ]) {
+        expect(() => {
+          parseInput({
+            type: "plain_text_input",
+            action_id: "plain",
+            [field]: value,
+          });
+        }).toThrow();
+      }
+    },
+  );
+
+  it("enforces documented plain-text length boundaries", () => {
+    for (const element of [
+      { type: "plain_text_input", min_length: 0, max_length: 1 },
+      { type: "plain_text_input", min_length: 3000, max_length: 3000 },
+    ]) {
+      expect(() => {
+        parseInput(element);
+      }).not.toThrow();
+    }
+
+    for (const element of [
+      { type: "plain_text_input", min_length: -1 },
+      { type: "plain_text_input", min_length: 3001 },
+      { type: "plain_text_input", max_length: 0 },
+      { type: "plain_text_input", max_length: 3001 },
+    ]) {
+      expect(() => {
+        parseInput(element);
+      }).toThrow();
+    }
+  });
+
+  it.each(["min_value", "max_value"] as const)(
+    "requires Slack string number-input %s values",
+    (field) => {
+      for (const value of MALFORMED_STRING_VALUES) {
+        expect(() => {
+          parseInput({
+            type: "number_input",
+            action_id: "number",
+            is_decimal_allowed: false,
+            [field]: value,
+          });
+        }).toThrow(new RegExp(`${field}: expected a string`));
+      }
+    },
+  );
+
+  it("keeps existing strict initial-field behavior for the remaining input types", () => {
+    for (const [element, field, malformedValue] of [
+      [{ type: "datepicker", action_id: "date" }, "initial_date", 7],
+      [{ type: "datetimepicker", action_id: "datetime" }, "initial_date_time", "7"],
+      [{ type: "timepicker", action_id: "time" }, "initial_time", 7],
+      [{ type: "rich_text_input", action_id: "rich" }, "initial_value", {}],
+      [{ type: "file_input", action_id: "file" }, "max_files", "7"],
+    ] as const) {
+      expect(() => {
+        parseInput({ ...element, [field]: malformedValue });
+      }).toThrow();
+    }
+  });
+
+  it("ignores unrelated fields for forward-compatible input shapes", () => {
+    for (const element of VALID_INPUTS) {
+      expect(() => {
+        parseInput({ ...element, future_field: { nested: true } });
+      }).not.toThrow();
+    }
+  });
+});

@@ -206,6 +206,10 @@ function numberInputBound(value: unknown): string | number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+function textInputInitialValue(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
 function UnhandledElement({
   className,
   element,
@@ -763,7 +767,7 @@ export function InputElement({
         <textarea
           {...sx}
           className={joinClassNames(sx.className, className)}
-          defaultValue={element.initial_value}
+          defaultValue={textInputInitialValue(element.initial_value)}
           maxLength={maxLength}
           minLength={minLength}
           onChange={onChange}
@@ -774,7 +778,7 @@ export function InputElement({
         <input
           {...sx}
           className={joinClassNames(sx.className, className)}
-          defaultValue={element.initial_value}
+          defaultValue={textInputInitialValue(element.initial_value)}
           maxLength={maxLength}
           minLength={minLength}
           onChange={onChange}
@@ -788,7 +792,7 @@ export function InputElement({
         <input
           {...sx}
           className={joinClassNames(sx.className, className)}
-          defaultValue={element.initial_value}
+          defaultValue={textInputInitialValue(element.initial_value)}
           onChange={onChange}
           placeholder={element.placeholder?.text}
           type="email"
@@ -799,7 +803,7 @@ export function InputElement({
         <input
           {...sx}
           className={joinClassNames(sx.className, className)}
-          defaultValue={element.initial_value}
+          defaultValue={textInputInitialValue(element.initial_value)}
           onChange={onChange}
           placeholder={element.placeholder?.text}
           type="url"
@@ -810,7 +814,7 @@ export function InputElement({
         <input
           {...sx}
           className={joinClassNames(sx.className, className)}
-          defaultValue={element.initial_value}
+          defaultValue={textInputInitialValue(element.initial_value)}
           max={numberInputBound(element.max_value)}
           min={numberInputBound(element.min_value)}
           onChange={onChange}
