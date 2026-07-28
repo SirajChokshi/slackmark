@@ -306,9 +306,13 @@ function serializeTaskItem(
 ): string {
   const blocks = item.children.map((child) => taskBlockToMarkdown(child, definitions));
   const first = blocks[0] ?? "";
-  const label = `${taskCheckbox(item.checked)}${escapeLeadingCheckbox(item.checked, first)}`;
-  const lines = [`${marker}${label}`];
+  const checkbox = taskCheckbox(item.checked);
   const continuationPad = " ".repeat(marker.length);
+  const firstIsParagraph = item.children[0]?.type === "paragraph";
+  const lines =
+    firstIsParagraph || blocks.length === 0
+      ? [`${marker}${checkbox}${escapeLeadingCheckbox(item.checked, first)}`]
+      : [`${marker}${checkbox}`, indentMarkdownBlock(first, continuationPad)];
   for (const block of blocks.slice(1)) {
     lines.push("", indentMarkdownBlock(block, continuationPad));
   }

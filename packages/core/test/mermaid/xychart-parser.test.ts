@@ -64,6 +64,29 @@ bar [1]
   });
 
   it.each([
+    ["empty quoted labels", '["", Jan]', ["", "Jan"]],
+    ["duplicate mixed labels", '[Jan, "Jan"]', ["Jan", "Jan"]],
+    [
+      "long labels",
+      '[abcdefghijklmnopqrstA, "abcdefghijklmnopqrstB"]',
+      ["abcdefghijklmnopqrstA", "abcdefghijklmnopqrstB"],
+    ],
+    [
+      "Unicode grapheme labels",
+      '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]',
+      ["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"],
+    ],
+  ])("preserves Mermaid-valid %s for adapter validation", (_case, xAxis, categories) => {
+    const result = parser.parse(`xychart-beta
+x-axis ${xAxis}
+bar [1, 2]
+`);
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.kind !== "xychart-beta") return;
+    expect(result.value.categories).toEqual(categories);
+  });
+
+  it.each([
     ["unquoted internal whitespace", "x-axis [New York, Feb]"],
     ["unsupported punctuation", "x-axis [Q:1, R/2]"],
     ["escaped quote", String.raw`x-axis ["A\"B", C]`],

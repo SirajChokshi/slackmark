@@ -17,7 +17,12 @@ import { MermaidPieParser } from "../mermaid/mermaid-pie-parser.js";
 import { MermaidXyChartParser } from "../mermaid/mermaid-xychart-parser.js";
 import { RemarkMarkdownParser } from "../parsers/remark-markdown-parser.js";
 import { AdapterRegistry } from "../registry/adapter-registry.js";
-import { ConfigurationError, isConfigurationError, isOperationError } from "../errors.js";
+import {
+  ConfigurationError,
+  isConfigurationError,
+  isGfmTableParseComplexityError,
+  isOperationError,
+} from "../errors.js";
 import type {
   ConversionMessagesResult,
   ConversionResult,
@@ -152,7 +157,11 @@ class GuardedMarkdownParser implements MarkdownParser {
     try {
       return await this.parser.parse(markdown, options);
     } catch (cause) {
-      if (isConfigurationError(cause) || isOperationError(cause)) {
+      if (
+        isConfigurationError(cause) ||
+        isGfmTableParseComplexityError(cause) ||
+        isOperationError(cause)
+      ) {
         throw cause;
       }
       throw new ConfigurationError("Injected parser failed", {

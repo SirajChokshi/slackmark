@@ -1,17 +1,47 @@
-import type { Root } from "mdast";
 import { describe, expect, it } from "vitest";
 
-import { convert, createConverter, type MarkdownParser, type ParserOptions } from "../src/index.js";
+import {
+  convert,
+  createConverter,
+  isGfmTableParseComplexityError,
+  RemarkMarkdownParser,
+  type ParserOptions,
+} from "../src/index.js";
+
+const PARSER_OPTIONS = {
+  enableMath: false,
+  enableInlineMath: false,
+  enableFrontmatter: false,
+} as const satisfies ParserOptions;
 
 describe("GFM table parser complexity guard", () => {
-  it("bypasses parsing above the column limit and preserves the source", async () => {
-    const parser = new RecordingParser();
-    const converter = createConverter({ parser });
+  it("rejects the public parser explicitly above the column limit", async () => {
+    const parser = new RemarkMarkdownParser();
     const markdown = makeTable(257, 1);
 
+    const error = await captureError(parser.parse(markdown, PARSER_OPTIONS));
+
+    expect(isGfmTableParseComplexityError(error)).toBe(true);
+    if (!isGfmTableParseComplexityError(error)) {
+      throw new Error("Expected GfmTableParseComplexityError");
+    }
+    expect(error).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      code: "gfm_table_parse_budget_exceeded",
+      stage: "parse",
+      retryable: false,
+      kind: "columns",
+      line: 1,
+      observed: 257,
+      limit: 256,
+    });
+  });
+
+  it("keeps converter fallback content and degradation reporting", async () => {
+    const markdown = makeTable(257, 1);
+    const converter = createConverter();
     const result = await converter.convert(markdown);
 
-    expect(parser.inputs).toHaveLength(0);
     expect(result.blocks).toEqual([{ type: "markdown", text: markdown }]);
     expect(result.degradations).toContainEqual({
       nodeType: "table",
@@ -26,25 +56,27 @@ describe("GFM table parser complexity guard", () => {
       },
     });
 
+    // Explicitly injecting the public parser goes through the collaborator guard
+    // and must preserve the same total-conversion behavior.
+    const injected = createConverter({ parser: new RemarkMarkdownParser() });
+    expect((await injected.convert(markdown)).blocks).toEqual(result.blocks);
+
     const [header = "", delimiter = "", body = ""] = markdown.split("\n");
     const nested = `[^wide]: ${header}\n    ${delimiter}\n    ${body}`;
     const nestedResult = await converter.convert(nested);
-    expect(parser.inputs).toHaveLength(0);
     expect(nestedResult.degradations).toContainEqual(
       expect.objectContaining({ from: "257 columns", path: "line[1]" }),
     );
   });
 
   it("bounds aggregate table-cell work without using a clock", async () => {
-    const parser = new RecordingParser();
-    const converter = createConverter({ parser });
+    const parser = new RemarkMarkdownParser();
 
-    await converter.convert(makeTable(20, 200));
-    expect(parser.inputs).toHaveLength(1);
+    const supported = await parser.parse(makeTable(20, 200), PARSER_OPTIONS);
+    expect(supported.children[0]?.type).toBe("table");
 
     const markdown = makeTable(20, 203);
-    const result = await converter.convert(markdown);
-    expect(parser.inputs).toHaveLength(1);
+    const result = await createConverter().convert(markdown);
     expect(result.blocks).toEqual([{ type: "markdown", text: markdown }]);
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
@@ -55,24 +87,24 @@ describe("GFM table parser complexity guard", () => {
       }),
     );
 
-    const oneColumnResult = await converter.convert(makeOneColumnTable(4095));
-    expect(parser.inputs).toHaveLength(1);
-    expect(oneColumnResult.degradations).toContainEqual(
-      expect.objectContaining({
-        from: "4097 cells",
-        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
-      }),
+    const oneColumnError = await captureError(
+      parser.parse(makeOneColumnTable(4095), PARSER_OPTIONS),
     );
+    expect(oneColumnError).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      kind: "cells",
+      observed: 4097,
+      limit: 4096,
+    });
   });
 
   it("does not treat wide table syntax inside a code fence as parser work", async () => {
-    const parser = new RecordingParser();
-    const converter = createConverter({ parser });
+    const parser = new RemarkMarkdownParser();
     const markdown = `\`\`\`text\n${makeTable(257, 1)}\n\`\`\``;
 
-    await converter.convert(markdown);
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
 
-    expect(parser.inputs).toHaveLength(1);
+    expect(root.children[0]?.type).toBe("code");
   });
 
   it("preserves over-limit indented table-like text as preformatted code", async () => {
@@ -126,10 +158,8 @@ describe("GFM table parser complexity guard", () => {
       markdown: prefixLines(makeTable(20, 203), "    "),
     },
   ])("parses $name instead of applying the table budget", async ({ markdown }) => {
-    const parser = new RecordingParser();
-    const result = await createConverter({ parser }).convert(markdown);
+    const result = await createConverter().convert(markdown);
 
-    expect(parser.inputs).toEqual([markdown]);
     expect(result.degradations).not.toContainEqual(
       expect.objectContaining({
         details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
@@ -163,10 +193,8 @@ describe("GFM table parser complexity guard", () => {
       markdown: `${prefixLines(makeTable(257, 1), "    ")}\n\n${makeTable(257, 1)}`,
     },
   ])("still applies the table budget to a $name", async ({ markdown }) => {
-    const parser = new RecordingParser();
-    const result = await createConverter({ parser }).convert(markdown);
+    const result = await createConverter().convert(markdown);
 
-    expect(parser.inputs).toHaveLength(0);
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
         from: "257 columns",
@@ -175,22 +203,6 @@ describe("GFM table parser complexity guard", () => {
     );
   });
 });
-
-class RecordingParser implements MarkdownParser {
-  readonly inputs: string[];
-
-  constructor() {
-    this.inputs = [];
-  }
-
-  parse(markdown: string, _options: ParserOptions): Promise<Root> {
-    this.inputs.push(markdown);
-    return Promise.resolve({
-      type: "root",
-      children: [{ type: "paragraph", children: [{ type: "text", value: "parsed" }] }],
-    });
-  }
-}
 
 function makeTable(columns: number, dataRows: number): string {
   return [
@@ -218,4 +230,13 @@ function prefixLines(markdown: string, prefix: string): string {
 function listTable(markdown: string, marker: string, continuation: string): string {
   const [header = "", ...rest] = markdown.split("\n");
   return [`${marker}${header}`, ...rest.map((line) => `${continuation}${line}`)].join("\n");
+}
+
+async function captureError(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected promise to reject");
 }

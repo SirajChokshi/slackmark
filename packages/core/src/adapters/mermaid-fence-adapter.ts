@@ -46,7 +46,9 @@ export class MermaidFenceAdapter implements NodeAdapter {
 
     // Probe native chart viability with a throwaway collector so plan-time
     // parse/limit failures are not recorded unless the native candidate emits.
-    const probeCtx = ctx.withDegradations(new RecordingDegradationCollector());
+    const probeDegradations = new RecordingDegradationCollector();
+    const probeCtx = ctx.withDegradations(probeDegradations);
+    let nativeCategoryFailureReason: string | undefined;
 
     if (kind === "pie") {
       const parsed = this.pieParser.parse(source);
@@ -78,6 +80,12 @@ export class MermaidFenceAdapter implements NodeAdapter {
               return block !== undefined ? [block] : [];
             },
           });
+        } else {
+          nativeCategoryFailureReason = probeDegradations
+            .all()
+            .find((degradation) =>
+              degradation.reason.startsWith("xychart categories must be"),
+            )?.reason;
         }
       }
     }
@@ -102,13 +110,22 @@ export class MermaidFenceAdapter implements NodeAdapter {
     candidates.push({
       budget: { blocks: 1 },
       emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
+        const rendererOutcome = rendererAttempted
+          ? "no renderer image"
+          : "renderer candidate skipped by message budget";
+        let reason: string;
+        if (nativeCategoryFailureReason === undefined) {
+          reason = rendererAttempted
+            ? "No native chart / renderer image; emitting mermaid source"
+            : "Renderer candidate skipped by message budget; emitting mermaid source";
+        } else {
+          reason = `${nativeCategoryFailureReason}; ${rendererOutcome}; emitting mermaid source`;
+        }
         emitCtx.degradations.add({
           nodeType: "code.mermaid",
           from: kind,
           to: "rich_text_preformatted",
-          reason: rendererAttempted
-            ? "No native chart / renderer image; emitting mermaid source"
-            : "Renderer candidate skipped by message budget; emitting mermaid source",
+          reason,
           path: emitCtx.path,
         });
         return [preformattedMermaid(source, emitCtx)];
@@ -202,6 +219,27 @@ function tryXyBlock(
       path: ctx.path,
     });
     return undefined;
+  }
+
+  const seenCategories = new Set<string>();
+  for (const category of categories) {
+    let reason: string | undefined;
+    if (category.length === 0) {
+      reason = "xychart categories must be non-empty after truncation";
+    } else if (seenCategories.has(category)) {
+      reason = "xychart categories must be unique after truncation";
+    }
+    if (reason !== undefined) {
+      ctx.degradations.add({
+        nodeType: "code.mermaid.xychart",
+        from: "data_visualization",
+        to: "fallback",
+        reason,
+        path: ctx.path,
+      });
+      return undefined;
+    }
+    seenCategories.add(category);
   }
 
   let chartType: "bar" | "line" = "bar";

@@ -12,6 +12,7 @@ import type { UploadReceipt } from "./receipts.js";
 const RECEIPT_SNAPSHOT_LOCK = Symbol.for("slackmark.receiptSnapshotLock");
 const OPERATION_ERROR_CARRIER = Symbol.for("slackmark.operationErrorCarrier");
 const CONFIGURATION_ERROR_BRAND = Symbol.for("slackmark.error.configuration");
+const GFM_TABLE_COMPLEXITY_ERROR_BRAND = Symbol.for("slackmark.error.gfmTableParseComplexity");
 const OPERATION_ERROR_BRAND = Symbol.for("slackmark.error.operation");
 
 /**
@@ -72,6 +73,42 @@ export class ConfigurationError extends Error {
     this.retryable = false;
     this.receipts = freezeReceipts(options.receipts ?? []);
     this.settledReceipts = options.settledReceipts ?? Promise.resolve(this.receipts);
+  }
+}
+
+export type GfmTableComplexityKind = "columns" | "cells";
+
+/**
+ * Explicit refusal to parse a GFM table shape that would trigger superlinear
+ * work upstream. `convert()` catches this and emits a source-preserving fallback;
+ * direct parser callers retain their input and can inspect these bounded fields.
+ */
+export class GfmTableParseComplexityError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, GFM_TABLE_COMPLEXITY_ERROR_BRAND);
+  }
+
+  override readonly name: string;
+  readonly code: "gfm_table_parse_budget_exceeded";
+  readonly stage: "parse";
+  readonly retryable: false;
+  readonly kind: GfmTableComplexityKind;
+  readonly line: number;
+  readonly observed: number;
+  readonly limit: number;
+
+  constructor(kind: GfmTableComplexityKind, line: number, observed: number, limit: number) {
+    super(
+      `GFM table exceeds parser safety limit of ${String(limit)} ${kind} at line ${String(line)} (observed ${String(observed)})`,
+    );
+    this.name = "GfmTableParseComplexityError";
+    this.code = "gfm_table_parse_budget_exceeded";
+    this.stage = "parse";
+    this.retryable = false;
+    this.kind = kind;
+    this.line = line;
+    this.observed = observed;
+    this.limit = limit;
   }
 }
 
@@ -157,6 +194,15 @@ export class OperationShutdownError extends OperationError {
  */
 export function isConfigurationError(value: unknown): value is ConfigurationError {
   return hasErrorBrand(value, CONFIGURATION_ERROR_BRAND);
+}
+
+/**
+ * Identifies a {@link GfmTableParseComplexityError} from any package entry.
+ */
+export function isGfmTableParseComplexityError(
+  value: unknown,
+): value is GfmTableParseComplexityError {
+  return hasErrorBrand(value, GFM_TABLE_COMPLEXITY_ERROR_BRAND);
 }
 
 /**

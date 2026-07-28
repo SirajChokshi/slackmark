@@ -137,4 +137,33 @@ describe("markdown to Block Kit to React", () => {
       );
     }
   });
+
+  it.each([
+    ["empty", '["", Jan]'],
+    ["duplicate mixed", '[Jan, "Jan"]'],
+    ["post-truncation colliding", '[abcdefghijklmnopqrstA, "abcdefghijklmnopqrstB"]'],
+    ["grapheme-safe truncation colliding", '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]'],
+  ])("keeps %s xychart categories out of strict native blocks", async (_case, xAxis) => {
+    const result = await convert(`\`\`\`mermaid
+xychart-beta
+x-axis ${xAxis}
+bar [10, 20]
+\`\`\``);
+
+    expect(result.blocks.some((block) => block.type === "data_visualization")).toBe(false);
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
+    expect(() => parseBlockKitData({ blocks: result.blocks })).not.toThrow();
+  });
+
+  it("keeps valid near-limit mixed xychart categories strictly renderable", async () => {
+    const result = await convert(`\`\`\`mermaid
+xychart-beta
+x-axis [abcdefghijklmnopqrst, "xxxxxxxxx👨‍👩‍👧‍👦", abcdefghijklmnopqrstu]
+bar [10, 20, 30]
+\`\`\``);
+
+    expect(result.blocks.some((block) => block.type === "data_visualization")).toBe(true);
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
+    expect(() => parseBlockKitData({ blocks: result.blocks })).not.toThrow();
+  });
 });
