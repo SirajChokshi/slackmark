@@ -25,7 +25,7 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
       i += 1;
     }
     const raw = slackEntitiesToPlain(parts.join(""))
-      .replace(/!\[[^\]]{0,200}\]\([^)]{0,3000}\)/g, " ")
+      .replace(/!\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
       .replace(/\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
       // `#` and `>` are markup only at the start of a line. Stripping them
       // everywhere also ate the `#` of a channel reference and the `>` closing
