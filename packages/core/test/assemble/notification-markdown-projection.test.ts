@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+
+import { convert, DeterministicPlainTextRenderer } from "../../src/index.js";
+
+const IMAGE_URL = "https://example.com/diagram.png";
+const USER_ENTITY = "<@U012AB3CD>";
+const CHANNEL_ENTITY = "<#C123ABC456>";
+const RENDERER = new DeterministicPlainTextRenderer();
+
+describe("notification markdown projection", () => {
+  it.each([
+    ["escaped closing bracket", String.raw`right \] bracket`, "right ] bracket"],
+    [
+      "escaped brackets and backslash",
+      String.raw`left \[middle\] path\\tail`,
+      String.raw`left [middle] path\tail`,
+    ],
+    ["empty alt text", "", ""],
+  ])("projects %s from an image without its syntax or URL", (_name, alt, expected) => {
+    const projected = RENDERER.render(`before ![${alt}](${IMAGE_URL}) after`);
+
+    expect(projected).toBe(`before ${expected} after`.replace(/\s+/g, " "));
+    expect(projected).not.toContain(IMAGE_URL);
+    expect(projected).not.toContain("![");
+  });
+
+  it("matches the non-task image control after task serialization", async () => {
+    const altSource = String.raw`left \[middle\] path\\tail`;
+    const expectedAlt = String.raw`left [middle] path\tail`;
+    const task = await convert(`- [ ] ![${altSource}](${IMAGE_URL})`);
+    const control = await convert(`![${altSource}](${IMAGE_URL})`);
+
+    expect(task.blocks).toEqual([
+      {
+        type: "markdown",
+        text: `- [ ] ![${altSource}](${IMAGE_URL})`,
+      },
+    ]);
+    expect(task.text).toBe(`- [ ] ${expectedAlt}`);
+    expect(control.text).toBe(expectedAlt);
+  });
+
+  const INLINE_CODE_CASES: ReadonlyArray<readonly [string, string]> = [
+    [`\`${USER_ENTITY} *_literal_*\``, `${USER_ENTITY} *_literal_*`],
+    [`\`\` \`${USER_ENTITY} *_literal_*\` \`\``, `\`${USER_ENTITY} *_literal_*\``],
+    [
+      `\`\`\` \`\`${CHANNEL_ENTITY} *_literal_*\`\` \`\`\``,
+      `\`\`${CHANNEL_ENTITY} *_literal_*\`\``,
+    ],
+    ["```` ```<!here> *_literal_*``` ````", "```<!here> *_literal_*```"],
+  ];
+
+  it.each(INLINE_CODE_CASES)(
+    "preserves an inline code body delimited by varying backtick runs: %s",
+    (source, expected) => {
+      expect(RENDERER.render(source)).toBe(expected);
+    },
+  );
+
+  it.each(INLINE_CODE_CASES)(
+    "matches the non-task inline-code control after task serialization: %s",
+    async (source, expected) => {
+      const task = await convert(`- [ ] ${source}`, { capabilities: "latest" });
+      const control = await convert(source, { capabilities: "latest" });
+
+      expect(task.blocks).toEqual([{ type: "markdown", text: `- [ ] ${source}` }]);
+      expect(task.text).toBe(`- [ ] ${expected}`);
+      expect(control.text).toBe(expected);
+    },
+  );
+
+  const FENCED_CODE_CASES: ReadonlyArray<
+    readonly [name: string, marker: "`" | "~", length: number, body: string, newline: "\n" | "\r\n"]
+  > = [
+    ["triple backticks", "`", 3, `${USER_ENTITY} *_literal_*`, "\n"],
+    ["four backticks around three", "`", 4, `before \`\`\` ${USER_ENTITY} *_literal_*`, "\n"],
+    [
+      "five backticks around four with CRLF",
+      "`",
+      5,
+      `before \`\`\`\` ${CHANNEL_ENTITY} ~literal~`,
+      "\r\n",
+    ],
+    ["triple tildes", "~", 3, `${USER_ENTITY} *_literal_*`, "\n"],
+    ["four tildes around three", "~", 4, `before ~~~ ${USER_ENTITY} *_literal_*`, "\n"],
+    ["five tildes around four with CRLF", "~", 5, `before ~~~~ <!here> ~literal~`, "\r\n"],
+  ];
+
+  it.each(FENCED_CODE_CASES)(
+    "preserves %s and omits its info string",
+    (_name, marker, length, body, newline) => {
+      const fence = marker.repeat(length);
+      const source = `${fence}text${newline}${body}${newline}${fence}`;
+
+      expect(RENDERER.render(source)).toBe(body);
+    },
+  );
+
+  it.each(FENCED_CODE_CASES)(
+    "matches the non-task fenced-code control for %s",
+    async (_name, marker, length, body, newline) => {
+      const fence = marker.repeat(length);
+      const control = await convert(`${fence}text${newline}${body}${newline}${fence}`);
+      const task = await convert(
+        `- [ ] lead${newline}${newline}  ${fence}text${newline}  ${body}${newline}  ${fence}`,
+        { capabilities: "latest" },
+      );
+
+      expect(task.text).toBe(`- [ ] lead ${body}`);
+      expect(control.text).toBe(body);
+    },
+  );
+
+  it("expands Slack entities outside code and keeps them literal inside code", () => {
+    expect(RENDERER.render(`outside ${USER_ENTITY}; code \`${USER_ENTITY}\``)).toBe(
+      `outside @U012AB3CD; code ${USER_ENTITY}`,
+    );
+  });
+
+  it.each([
+    [
+      "an incomplete image",
+      String.raw`broken ![alt \] text](https://example.com/image.png`,
+      "broken ![alt ] text](https://example.com/image.png",
+    ],
+    ["an unmatched inline fence", `broken \`${USER_ENTITY} *literal*`, "broken @U012AB3CD literal"],
+    [
+      "an unclosed backtick fence",
+      `\`\`\`\`text\r\n${USER_ENTITY} *literal*`,
+      `${USER_ENTITY} *literal*`,
+    ],
+    ["an unclosed tilde fence", `~~~~text\n${USER_ENTITY} *literal*`, `${USER_ENTITY} *literal*`],
+  ])("handles malformed Markdown without over-consuming: %s", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it("is deterministic over long malformed delimiter runs", () => {
+    const sources = [
+      "`".repeat(12_000),
+      `![${String.raw`\]`.repeat(4_000)}`,
+      `${"~".repeat(4_000)}\r\n${USER_ENTITY} *_literal_*`,
+    ];
+
+    for (const source of sources) {
+      expect(RENDERER.render(source)).toBe(RENDERER.render(source));
+    }
+  });
+});
