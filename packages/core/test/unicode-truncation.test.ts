@@ -118,23 +118,20 @@ describe("grapheme-safe slicing", () => {
     expect(sliceRequiredGraphemeSafe("", limit)).toBe("");
   });
 
-  it.each([0, 1, 2])(
-    "keeps required-field truncation within a %i-unit limit",
-    (limit) => {
-      for (const [name, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
-        const actual = sliceRequiredGraphemeSafe(grapheme, limit);
-        expect(actual.length, name).toBeLessThanOrEqual(limit);
-        expectWellFormed(actual, name);
-        if (limit === 0) {
-          expect(actual, name).toBe("");
-        } else if (grapheme.length > limit) {
-          expect(actual, name).toBe(ELLIPSIS);
-        } else {
-          expect(actual, name).toBe(grapheme);
-        }
+  it.each([0, 1, 2])("keeps required-field truncation within a %i-unit limit", (limit) => {
+    for (const [name, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+      const actual = sliceRequiredGraphemeSafe(grapheme, limit);
+      expect(actual.length, name).toBeLessThanOrEqual(limit);
+      expectWellFormed(actual, name);
+      if (limit === 0) {
+        expect(actual, name).toBe("");
+      } else if (grapheme.length > limit) {
+        expect(actual, name).toBe(ELLIPSIS);
+      } else {
+        expect(actual, name).toBe(grapheme);
       }
-    },
-  );
+    }
+  });
 
   it.each(REQUIRED_FIELD_LIMITS)(
     "uses one complete indicator when a single cluster exceeds the %s limit",
@@ -479,9 +476,7 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
       strategy: "markdown-block",
       capabilities: "conservative",
     });
-    expect(result.blocks).toEqual([
-      { type: "section", text: { type: "mrkdwn", text: ELLIPSIS } },
-    ]);
+    expect(result.blocks).toEqual([{ type: "section", text: { type: "mrkdwn", text: ELLIPSIS } }]);
     expect(result.text).toBe(ELLIPSIS);
     expect(() => validateBlocks(result.blocks)).not.toThrow();
   });

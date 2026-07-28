@@ -198,13 +198,11 @@ describe("validateBlocks — documented required string minimums", () => {
     expect(() =>
       validateBlocks([{ type: "header", text: { type: "plain_text", text: "" } }]),
     ).toThrow(/header text empty/);
+    expect(() => validateBlocks([{ type: "section", text: { type: "mrkdwn", text: "" } }])).toThrow(
+      /section text empty/,
+    );
     expect(() =>
-      validateBlocks([{ type: "section", text: { type: "mrkdwn", text: "" } }]),
-    ).toThrow(/section text empty/);
-    expect(() =>
-      validateBlocks([
-        { type: "image", alt_text: "", image_url: "https://example.com/image.png" },
-      ]),
+      validateBlocks([{ type: "image", alt_text: "", image_url: "https://example.com/image.png" }]),
     ).toThrow(/image alt empty/);
     expect(() =>
       validateBlocks([
@@ -219,18 +217,13 @@ describe("validateBlocks — documented required string minimums", () => {
     expect(() =>
       validateBlocks([{ type: "context", elements: [{ type: "mrkdwn", text: "" }] }]),
     ).toThrow(/context text empty/);
-    expect(() => validateBlocks([{ type: "markdown", text: "" }])).toThrow(
-      /markdown text empty/,
-    );
+    expect(() => validateBlocks([{ type: "markdown", text: "" }])).toThrow(/markdown text empty/);
     expect(() =>
       validateBlocks([
         {
           type: "data_table",
           caption: "",
-          rows: [
-            [{ type: "raw_text", text: "head" }],
-            [{ type: "raw_text", text: "value" }],
-          ],
+          rows: [[{ type: "raw_text", text: "head" }], [{ type: "raw_text", text: "value" }]],
         },
       ]),
     ).toThrow(/data_table caption empty/);
