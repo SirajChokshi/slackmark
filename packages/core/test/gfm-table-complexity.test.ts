@@ -155,8 +155,8 @@ describe("GFM table parser complexity guard", () => {
       markdown: listTable(makeTable(257, 1), "-   ", "    "),
     },
     {
-      name: "five-column-indented ordered-list table",
-      markdown: listTable(makeTable(257, 1), "123. ", "     "),
+      name: "five-column-indented table after ordered-list text",
+      markdown: `123. item\n\n${prefixLines(makeTable(257, 1), "     ")}`,
     },
     {
       name: "real table after indented code in a mixed document",

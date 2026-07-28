@@ -29,6 +29,8 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
   let previousColumns = 0;
   let previousLine = 0;
   let totalCells = 0;
+  // List and footnote continuation indentation belongs to the container, not
+  // to an indented code block. A stack keeps nested containers unambiguous.
   const containerContentIndents: number[] = [];
 
   for (const [index, rawLine] of lines.entries()) {
