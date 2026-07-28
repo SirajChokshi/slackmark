@@ -110,7 +110,15 @@ describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
           const prefix = "x".repeat(limit - unitsInside);
           const text = `${prefix}${grapheme}z`;
           const safe = graphemeSafeEnd(text, limit);
-          expect(safe, `${graphemeName}, ${String(unitsInside)} units inside`).toBe(prefix.length);
+          expect({
+            graphemeName,
+            safe,
+            unitsInside,
+          }).toEqual({
+            graphemeName,
+            safe: prefix.length,
+            unitsInside,
+          });
           expect(sliceGraphemeSafe(text, limit)).toBe(prefix);
         }
       }
@@ -127,13 +135,13 @@ describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
   );
 
   it("chunks required clusters without exceeding UTF-16 quotas or losing content", () => {
-    for (const [graphemeName, grapheme] of GRAPHEMES) {
+    for (const [, grapheme] of GRAPHEMES) {
       for (let unitsInside = 1; unitsInside < grapheme.length; unitsInside += 1) {
         const prefix = "x".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS - unitsInside);
         const text = `${prefix}${grapheme}z`;
         const chunks = splitGraphemeSafe(text, MARKDOWN_CUMULATIVE_MAX_CHARS);
-        expect(chunks.join(""), graphemeName).toBe(text);
-        expect(chunks[0], graphemeName).toBe(prefix);
+        expect(chunks.join("")).toBe(text);
+        expect(chunks[0]).toBe(prefix);
         expect(chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
       }
     }
