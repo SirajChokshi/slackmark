@@ -196,9 +196,7 @@ jobs:
           pnpm dlx publint@0.3.21 --strict "$TARBALL"
           pnpm dlx @arethetypeswrong/cli@0.18.5 --profile esm-only "$TARBALL"
 
-      # styles.css is excluded from attw: CSS entrypoints have no type
-      # declarations by design and always report NoResolution.
-      - name: Pack react-blockkit + publint --strict + attw
+      - name: Pack react-blockkit + publint + packed CSS consumer
         if: hashFiles('packages/react-renderer/package.json') != ''
         working-directory: packages/react-renderer
         run: |
@@ -209,7 +207,23 @@ jobs:
             exit 1
           fi
           pnpm dlx publint@0.3.21 --strict "$TARBALL"
+          # attw models CSS as JavaScript and flags direct CommonJS require,
+          # which Node does not support. The clean consumer below exercises the
+          # documented ESM side-effect import instead.
           pnpm dlx @arethetypeswrong/cli@0.18.5 --exclude-entrypoints ./styles.css -- "$TARBALL"
+
+          TARBALL="$PWD/$TARBALL"
+          FIXTURE="$PWD/../../.github/fixtures/react-blockkit-packed-css/index.txt"
+          TEMP=$(mktemp -d)
+          cd "$TEMP"
+          npm init -y
+          npm install --ignore-scripts "$TARBALL" typescript@7.0.2 esbuild@0.28.1
+          cp "$FIXTURE" index.ts
+          npx tsc --noEmit --noUncheckedSideEffectImports \
+            --module NodeNext --moduleResolution NodeNext --target ES2023 index.ts
+          npx tsc --noEmit --noUncheckedSideEffectImports \
+            --module ESNext --moduleResolution Bundler --target ES2023 index.ts
+          npx esbuild index.ts --bundle --platform=browser --loader:.css=css --outdir=dist
 
       - name: Pack slackmark-node + publint --strict + attw esm-only
         if: hashFiles('packages/node-renderers/package.json') != ''
