@@ -1,13 +1,7 @@
 import type { HTTPRequest } from "puppeteer";
-import {
-  isOperationError,
-  type BytesImage,
-  type BytesImageRenderer,
-  type OperationContext,
-  type RenderRequest,
-} from "slackmark";
+import type { BytesImage, BytesImageRenderer, OperationContext, RenderRequest } from "slackmark";
 
-import { isNodeRenderError, NodeRenderError, NodeRenderErrorCode } from "./errors.js";
+import { renderChromiumScreenshot } from "./chromium-screenshot.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { MermaidAssetLoader } from "./mermaid-assets.js";
@@ -21,8 +15,6 @@ const DEFAULT_MAX_HEIGHT = 4096;
 const DEFAULT_MAX_EDGES = 500;
 const DEFAULT_DEVICE_SCALE_FACTOR = 2;
 const DEFAULT_BACKGROUND_COLOR = "white";
-const DEFAULT_VIEWPORT_WIDTH = 1280;
-const DEFAULT_VIEWPORT_HEIGHT = 720;
 const MERMAID_SHELL =
   "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'none'; font-src 'none'; connect-src 'none'; worker-src 'none'; object-src 'none'; frame-src 'none';\"></head><body><div id=\"diagram\"></div></body></html>";
 const SECURE_MERMAID_KEYS = [
@@ -135,18 +127,18 @@ export class MermaidRenderer implements BytesImageRenderer {
     }
     assertSourceLimit(request.source, this.maxSourceChars);
 
-    let data: Uint8Array;
-    try {
-      data = await this.runtime.run(async (context) => {
+    const data = await renderChromiumScreenshot(
+      this.runtime,
+      context,
+      this.deviceScaleFactor,
+      this.backgroundColor,
+      this.imageLimits,
+      "Rendered Mermaid image exceeds configured dimensions",
+      "Mermaid rendering failed",
+      async (page) => {
         const script = await this.assets.loadScript();
-        const page = await context.newPage();
         await page.setRequestInterception(true);
         page.on("request", blockRequest);
-        await page.setViewport({
-          width: DEFAULT_VIEWPORT_WIDTH,
-          height: DEFAULT_VIEWPORT_HEIGHT,
-          deviceScaleFactor: this.deviceScaleFactor,
-        });
         await page.setContent(MERMAID_SHELL, { waitUntil: "domcontentloaded" });
         await page.addScriptTag({ content: script });
         await page.evaluate(
@@ -194,42 +186,10 @@ export class MermaidRenderer implements BytesImageRenderer {
             secureKeys: SECURE_MERMAID_KEYS,
           },
         );
-        const element = await page.$("#diagram svg");
-        if (element === null) {
-          throw new Error("Mermaid produced no SVG");
-        }
-        const box = await element.boundingBox();
-        if (box === null) {
-          throw new Error("Mermaid SVG has no dimensions");
-        }
-        const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
-        const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
-        if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
-          throw new NodeRenderError(
-            NodeRenderErrorCode.DimensionLimit,
-            "Rendered Mermaid image exceeds configured dimensions",
-            { stage: "layout", retryable: false },
-          );
-        }
-        return element.screenshot({
-          type: "png",
-          omitBackground: this.backgroundColor === "transparent",
-        });
-      }, context);
-    } catch (error) {
-      if (isOperationError(error)) {
-        throw error;
-      }
-      if (isNodeRenderError(error)) {
-        if (error.code !== NodeRenderErrorCode.RenderFailed) {
-          throw error;
-        }
-      }
-      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "Mermaid rendering failed", {
-        stage: "render",
-        retryable: false,
-      });
-    }
+        return "#diagram svg";
+      },
+      "all",
+    );
     assertPngLimits(data, this.imageLimits);
     return {
       kind: "bytes",

@@ -1,17 +1,6 @@
-import {
-  isOperationError,
-  type BytesImage,
-  type BytesImageRenderer,
-  type OperationContext,
-  type RenderRequest,
-} from "slackmark";
+import type { BytesImage, BytesImageRenderer, OperationContext, RenderRequest } from "slackmark";
 
-import {
-  isNodeRenderError,
-  NodeRenderError,
-  NodeRenderErrorCode,
-  NodeRenderStage,
-} from "./errors.js";
+import { renderChromiumScreenshot } from "./chromium-screenshot.js";
 import { assertPngLimits, assertSourceLimit, deterministicPngFilename } from "./image-output.js";
 import type { ImageLimits } from "./image-output.js";
 import type { KatexAssetLoader } from "./katex-assets.js";
@@ -28,8 +17,6 @@ const DEFAULT_FONT_SIZE_PX = 20;
 const DEFAULT_PADDING_PX = 16;
 const DEFAULT_DEVICE_SCALE_FACTOR = 2;
 const DEFAULT_BACKGROUND_COLOR = "white";
-const DEFAULT_VIEWPORT_WIDTH = 1280;
-const DEFAULT_VIEWPORT_HEIGHT = 720;
 const KATEX_LANGUAGES: ReadonlySet<string> = new Set(["katex", "latex", "math", "tex"]);
 const KATEX_SHELL =
   "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src 'none'; connect-src 'none'; worker-src 'none';\"></head><body><div id=\"math\"></div></body></html>";
@@ -142,17 +129,17 @@ export class KatexRenderer implements BytesImageRenderer {
     }
     assertSourceLimit(request.source, this.maxSourceChars);
 
-    let data: Uint8Array;
-    try {
-      data = await this.runtime.run(async (context) => {
+    const data = await renderChromiumScreenshot(
+      this.runtime,
+      context,
+      this.deviceScaleFactor,
+      this.backgroundColor,
+      this.imageLimits,
+      `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
+      "KaTeX rendering failed",
+      async (page) => {
         const script = await this.assets.loadScript();
         const css = await this.assets.loadCss();
-        const page = await context.newPage();
-        await page.setViewport({
-          width: DEFAULT_VIEWPORT_WIDTH,
-          height: DEFAULT_VIEWPORT_HEIGHT,
-          deviceScaleFactor: this.deviceScaleFactor,
-        });
         await page.setContent(KATEX_SHELL, { waitUntil: "domcontentloaded" });
         await page.addStyleTag({ content: `${css}\n${KATEX_LAYOUT_CSS}` });
         await page.addScriptTag({ content: script });
@@ -201,45 +188,10 @@ export class KatexRenderer implements BytesImageRenderer {
         await page.evaluate(async () => {
           await document.fonts.ready;
         });
-
-        const element = await page.$("#math");
-        if (element === null) {
-          throw new Error("KaTeX screenshot element is missing");
-        }
-        const box = await element.boundingBox();
-        if (box === null) {
-          throw new Error("KaTeX screenshot element has no dimensions");
-        }
-        const pixelWidth = Math.ceil(box.width * this.deviceScaleFactor);
-        const pixelHeight = Math.ceil(box.height * this.deviceScaleFactor);
-        if (pixelWidth > this.imageLimits.maxWidth || pixelHeight > this.imageLimits.maxHeight) {
-          throw new NodeRenderError(
-            NodeRenderErrorCode.DimensionLimit,
-            `Rendered image exceeds ${String(this.imageLimits.maxWidth)}x${String(this.imageLimits.maxHeight)} pixels`,
-            { stage: NodeRenderStage.Layout, retryable: false },
-          );
-        }
-        return element.screenshot({
-          type: "png",
-          omitBackground: this.backgroundColor === "transparent",
-        });
-      }, context);
-    } catch (error) {
-      if (isOperationError(error)) {
-        throw error;
-      }
-      if (isNodeRenderError(error)) {
-        const sanitizedRenderFailure =
-          error.code === NodeRenderErrorCode.RenderFailed && error.cause === undefined;
-        if (error.code !== NodeRenderErrorCode.RenderFailed || sanitizedRenderFailure) {
-          throw error;
-        }
-      }
-      throw new NodeRenderError(NodeRenderErrorCode.RenderFailed, "KaTeX rendering failed", {
-        stage: "render",
-        retryable: false,
-      });
-    }
+        return "#math";
+      },
+      "caused",
+    );
     assertPngLimits(data, this.imageLimits);
 
     return {
