@@ -52,12 +52,17 @@ const result = await converter.convert(markdown);
 | `convert` / `convertToMessages` | Convenience functions (default wiring per call) |
 | `createConverter` | Composition root |
 | `SlackMarkConverter` | Stateless converter class |
+| `RemarkMarkdownParser` | Default parser; rejects over-budget GFM table work with `GfmTableParseComplexityError` |
 | `NodeAdapter` / `Candidate` | Extension seams |
 | `ImageRenderer` / `SlackUploader` | Renderer and upload seams |
 | `validateBlocks` | Limit validator |
 
 Result shape: `{ blocks, text, degradations, receipts }`. Receipts report external upload
 effects separately from content fallbacks.
+
+Direct `RemarkMarkdownParser.parse()` callers retain ownership of their unchanged source when
+`GfmTableParseComplexityError` rejects a pathological table. `convert()` catches that structured
+error and returns the source through its normal markdown/section fallback with a degradation.
 
 ## Compat profiles
 
