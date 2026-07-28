@@ -1,3 +1,5 @@
+import type { GfmTableComplexityKind } from "../errors.js";
+
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4096;
 
@@ -5,7 +7,7 @@ const LIST_MARKER_RE = /^(?:[*+-]|\d{1,9}[.)])[ \t]+/;
 const DELIMITER_CELL_RE = /^:?-+:?$/;
 
 export interface GfmTableComplexityRisk {
-  readonly kind: "columns" | "cells";
+  readonly kind: GfmTableComplexityKind;
   readonly line: number;
   readonly observed: number;
   readonly limit: number;

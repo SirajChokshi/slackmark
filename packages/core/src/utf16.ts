@@ -49,13 +49,8 @@ export function graphemeSafeEnd(text: string, end: number): number {
   if (end >= text.length) {
     return text.length;
   }
-  for (const segment of GRAPHEME_SEGMENTER.segment(text)) {
-    const segmentEnd = segment.index + segment.segment.length;
-    if (segmentEnd > end) {
-      return segment.index;
-    }
-  }
-  return text.length;
+  const segment = GRAPHEME_SEGMENTER.segment(text).containing(end);
+  return segment?.index ?? surrogateSafeEnd(text, end);
 }
 
 /** `text.slice(0, max)` that never ends inside an extended grapheme cluster. */
@@ -70,31 +65,34 @@ export function sliceGraphemeSafe(text: string, max: number): string {
  */
 export function splitGraphemeSafe(text: string, max: number): string[] {
   const chunks: string[] = [];
-  let current = "";
-  let currentLength = 0;
+  const segments = GRAPHEME_SEGMENTER.segment(text);
+  let start = 0;
 
-  const flush = (): void => {
-    if (currentLength > 0) {
-      chunks.push(current);
-      current = "";
-      currentLength = 0;
+  // Direct boundary lookup avoids Node 20's costly per-grapheme Segments iterator.
+  while (start < text.length) {
+    const requestedEnd = Math.min(start + max, text.length);
+    if (requestedEnd === text.length) {
+      chunks.push(text.slice(start));
+      break;
     }
-  };
 
-  for (const item of GRAPHEME_SEGMENTER.segment(text)) {
-    const grapheme = item.segment;
-    if (grapheme.length > max) {
-      flush();
-      splitOverLimitGrapheme(grapheme, max, chunks);
+    const containing = segments.containing(requestedEnd);
+    if (containing === undefined) {
+      const end = surrogateSafeEnd(text, requestedEnd);
+      chunks.push(text.slice(start, end));
+      start = end;
       continue;
     }
-    if (currentLength + grapheme.length > max) {
-      flush();
+
+    if (containing.index > start) {
+      chunks.push(text.slice(start, containing.index));
+      start = containing.index;
+      continue;
     }
-    current += grapheme;
-    currentLength += grapheme.length;
+
+    splitOverLimitGrapheme(containing.segment, max, chunks);
+    start += containing.segment.length;
   }
-  flush();
   return chunks;
 }
 

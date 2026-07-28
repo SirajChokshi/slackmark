@@ -147,6 +147,37 @@ describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
     }
   });
 
+  it("uses direct boundary lookups proportional to the output chunks", () => {
+    const text = "x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS + 1);
+    const sampleSegments = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment("");
+    const segmentsPrototype = Object.getPrototypeOf(sampleSegments) as {
+      containing: Intl.Segments["containing"];
+    };
+    const containing = segmentsPrototype.containing;
+    let lookupCount = 0;
+    segmentsPrototype.containing = function recordingContaining(
+      this: Intl.Segments,
+      codeUnitIndex?: number,
+    ): Intl.SegmentData | undefined {
+      lookupCount += 1;
+      return containing.call(this, codeUnitIndex);
+    };
+
+    try {
+      const chunks = splitGraphemeSafe(text, MARKDOWN_CUMULATIVE_MAX_CHARS);
+      expect(chunks).toHaveLength(4);
+      expect(lookupCount).toBe(chunks.length - 1);
+
+      lookupCount = 0;
+      expect(graphemeSafeEnd(text, MESSAGE_TEXT_SAFETY_MAX_CHARS)).toBe(
+        MESSAGE_TEXT_SAFETY_MAX_CHARS,
+      );
+      expect(lookupCount).toBe(1);
+    } finally {
+      segmentsPrototype.containing = containing;
+    }
+  });
+
   it("preserves exact rejoin and quota for an over-limit single cluster", () => {
     const pathological = `a${"\u0301".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS + 1)}`;
     const chunks = splitGraphemeSafe(pathological, MARKDOWN_CUMULATIVE_MAX_CHARS);

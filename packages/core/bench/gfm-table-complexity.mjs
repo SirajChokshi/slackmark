@@ -4,12 +4,18 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { convert } from "../dist/index.js";
+import { convert, isGfmTableParseComplexityError, RemarkMarkdownParser } from "../dist/index.js";
 
 const widths = process.argv.slice(2).map(Number);
 const selectedWidths = widths.length > 0 ? widths : [128, 256, 512, 1024, 2048, 4096];
 const warmups = 3;
 const samples = 7;
+const publicParser = new RemarkMarkdownParser();
+const parserOptions = {
+  enableMath: false,
+  enableInlineMath: false,
+  enableFrontmatter: false,
+};
 
 for (const width of selectedWidths) {
   if (!Number.isSafeInteger(width) || width < 4) {
@@ -25,14 +31,18 @@ for (const width of selectedWidths) {
     plain: "x".repeat(bodyWide.length),
   };
   for (const [kind, markdown] of Object.entries(inputs)) {
-    const parseMs = await measure(parseWithRemarkGfm, markdown);
+    const upstreamParseMs = await measure(parseWithRemarkGfm, markdown);
+    const parserRun =
+      kind === "bodyWide" && width > 256 ? rejectWideWithSlackmark : parseWithSlackmark;
+    const publicParserMs = await measure(parserRun, markdown);
     const convertMs = await measure(convert, markdown);
     process.stdout.write(
       `${JSON.stringify({
         width,
         kind,
         bytes: Buffer.byteLength(markdown),
-        parseMs: Number(parseMs.toFixed(3)),
+        upstreamParseMs: Number(upstreamParseMs.toFixed(3)),
+        publicParserMs: Number(publicParserMs.toFixed(3)),
         convertMs: Number(convertMs.toFixed(3)),
       })}\n`,
     );
@@ -52,6 +62,22 @@ function narrowTable(bytes) {
 
 function parseWithRemarkGfm(markdown) {
   unified().use(remarkParse).use(remarkGfm).parse(markdown);
+}
+
+async function parseWithSlackmark(markdown) {
+  await publicParser.parse(markdown, parserOptions);
+}
+
+async function rejectWideWithSlackmark(markdown) {
+  try {
+    await parseWithSlackmark(markdown);
+  } catch (error) {
+    if (!isGfmTableParseComplexityError(error)) {
+      throw error;
+    }
+    return;
+  }
+  throw new Error("expected public parser complexity rejection");
 }
 
 async function measure(run, markdown) {

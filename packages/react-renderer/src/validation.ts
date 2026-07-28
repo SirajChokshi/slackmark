@@ -30,6 +30,9 @@ import {
   IMAGE_URL_MAX_CHARS,
   MARKDOWN_CUMULATIVE_MAX_CHARS,
   MESSAGE_MAX_BLOCKS,
+  PLAIN_TEXT_INPUT_LENGTH_MAX,
+  PLAIN_TEXT_INPUT_MAX_LENGTH_MIN,
+  PLAIN_TEXT_INPUT_MIN_LENGTH_MIN,
   RICH_TEXT_LIST_INDENT_MAX,
   SECTION_FIELD_MAX_CHARS,
   SECTION_FIELDS_MAX,
@@ -379,6 +382,20 @@ function assertInteractiveElement(value: unknown, path: string): void {
       });
       if (value["type"] === "plain_text_input") {
         assertOptionalBoolean(value["multiline"], `${path}.multiline`);
+        if (value["min_length"] !== undefined) {
+          assertNumber(value["min_length"], `${path}.min_length`, {
+            integer: true,
+            min: PLAIN_TEXT_INPUT_MIN_LENGTH_MIN,
+            max: PLAIN_TEXT_INPUT_LENGTH_MAX,
+          });
+        }
+        if (value["max_length"] !== undefined) {
+          assertNumber(value["max_length"], `${path}.max_length`, {
+            integer: true,
+            min: PLAIN_TEXT_INPUT_MAX_LENGTH_MIN,
+            max: PLAIN_TEXT_INPUT_LENGTH_MAX,
+          });
+        }
       }
       if (value["type"] === "number_input") {
         invariant(
@@ -387,6 +404,8 @@ function assertInteractiveElement(value: unknown, path: string): void {
           `${path}.is_decimal_allowed`,
           "expected a boolean",
         );
+        assertOptionalString(value["min_value"], `${path}.min_value`);
+        assertOptionalString(value["max_value"], `${path}.max_value`);
       }
       return;
     case "rich_text_input":
