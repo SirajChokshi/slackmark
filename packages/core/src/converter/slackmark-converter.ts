@@ -42,6 +42,7 @@ import type {
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
+import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
 import { readOperationOptions, resolveConfig } from "./resolve-config.js";
 
 export interface SlackMarkConverterDeps {
@@ -187,6 +188,24 @@ export class SlackMarkConverter {
 
     try {
       if (config.strategy === ConversionStrategy.MarkdownBlock) {
+        return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
+      }
+
+      const tableRisk = findGfmTableComplexityRisk(markdown);
+      if (tableRisk !== undefined) {
+        const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
+        degradations.add({
+          nodeType: "table",
+          from: `${String(tableRisk.observed)} ${tableRisk.kind}`,
+          to: fallback,
+          reason: `GFM table exceeds parser safety limit of ${String(tableRisk.limit)} ${tableRisk.kind}; emitted source fallback`,
+          path: `line[${String(tableRisk.line)}]`,
+          details: {
+            code: "gfm_table_parse_budget_exceeded",
+            stage: "parse",
+            retryable: false,
+          },
+        });
         return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
 
