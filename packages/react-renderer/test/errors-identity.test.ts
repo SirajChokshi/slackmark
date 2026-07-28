@@ -1,7 +1,5 @@
-// `instanceof` is unreliable for this error: the package ships an ESM and a CJS build,
-// each with its own copy of the class, and a consumer can load both. These tests pin the
-// guard's semantics; the cross-build assertion that needs two real copies lives in
-// `scripts/check-built-error-identity.mjs`, which runs against `dist/`.
+// Pins the guard's semantics. The cross-build assertion that needs two real copies
+// lives in `scripts/check-built-error-identity.mjs`, which runs against `dist/`.
 import { describe, expect, it } from "vitest";
 
 import { BlockKitInvariantError, isBlockKitInvariantError } from "../src/errors.js";

@@ -1,13 +1,10 @@
 /**
  * Registry-keyed marker, not a module-local symbol.
  *
- * The package ships an ESM build and a CJS build, and a consumer can end up loading
- * both — a server path resolving `dist/index.cjs` while the client bundle resolves
- * `dist/index.js` is ordinary in a React framework, and duplicate installs do the same.
- * Each copy carries its own {@link BlockKitInvariantError}, so `instanceof` is false for
- * an error that crosses between them. `Symbol.for` keys are shared by every copy, which
- * is what makes {@link isBlockKitInvariantError} reliable. Prefer the guard to
- * `instanceof`.
+ * The package ships an ESM build and a CJS build, each with its own copy of
+ * {@link BlockKitInvariantError}, so `instanceof` is false across that boundary.
+ * `Symbol.for` keys are shared by every copy, which is what makes
+ * {@link isBlockKitInvariantError} reliable. Prefer the guard to `instanceof`.
  */
 const BLOCK_KIT_INVARIANT_ERROR_BRAND = Symbol.for("slackmark.error.blockKitInvariant");
 

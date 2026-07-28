@@ -473,11 +473,9 @@ async function captureUploadError(setup) {
 /**
  * The same defect, one package further out — with a different boundary.
  *
- * `react-blockkit` has a single entry, so nothing splits it the way the other two are
- * split. It ships an ESM build and a CJS build instead, and a consumer can load both:
- * a server path resolving `dist/index.cjs` while the client bundle resolves
- * `dist/index.js` is ordinary in a React framework. Each build carries its own copy of
- * BlockKitInvariantError, so `instanceof` is false across them.
+ * `react-blockkit` ships an ESM build and a CJS build instead of split entries, and a
+ * consumer can load both. Each build carries its own copy of BlockKitInvariantError, so
+ * `instanceof` is false across them.
  */
 async function checkBlockKitInvariantErrorCrossesBuilds() {
   const reactDist = path.join(ROOT, "packages/react-renderer/dist");

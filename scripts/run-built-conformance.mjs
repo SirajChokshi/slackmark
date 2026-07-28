@@ -7,15 +7,18 @@ import { build } from "esbuild";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const FIXTURES = path.join(ROOT, "packages/core/test/conformance");
+const RUNNER = path.join(FIXTURES, "run-runtime.mjs");
 const WORKERD_PORT = 18_787;
+/** Cap each readiness probe: a hung request must not wedge the whole run. */
+const WORKERD_PROBE_TIMEOUT_MS = 1_000;
+/** How long a signalled workerd gets to exit before the signal is escalated. */
+const WORKERD_EXIT_GRACE_MS = 2_000;
 
-const nodeResult = spawnSync(process.execPath, [path.join(FIXTURES, "run-runtime.mjs")], {
-  cwd: ROOT,
-  encoding: "utf8",
-});
-if (nodeResult.status !== 0) {
-  throw new Error(nodeResult.stdout + nodeResult.stderr);
-}
+/** Every runtime's conformance result, keyed by runtime name. */
+const results = new Map();
+results.set("node", resultFrom("node", process.execPath, [RUNNER]));
+results.set("bun", resultFrom("bun", localBinary("bun"), [RUNNER]));
+results.set("deno", resultFrom("deno", localBinary("deno"), ["run", "--allow-read", RUNNER]));
 
 const temporary = await mkdtemp(path.join(ROOT, ".conformance-"));
 try {
@@ -62,12 +65,80 @@ const config :Workerd.Config = (
 `,
     "utf8",
   );
-  await runWorkerd(configPath);
+  results.set("workerd", parseResult("workerd", await runWorkerd(configPath)));
 } finally {
   await rm(temporary, { force: true, recursive: true });
 }
 
-process.stdout.write("built-conformance: ok (node, browser bundle, workerd)\n");
+assertRuntimesAgree(results);
+
+const digest = results.get("node").digest;
+process.stdout.write(
+  `built-conformance: ok (${[...results.keys()].join(", ")} agree on ${digest}` +
+    `; browser bundle builds clean)\n`,
+);
+
+function localBinary(name) {
+  return path.join(ROOT, "node_modules/.bin", name);
+}
+
+function resultFrom(name, command, args) {
+  const finished = spawnSync(command, args, { cwd: ROOT, encoding: "utf8" });
+  if (finished.status !== 0) {
+    throw new Error(`${name} conformance failed:\n${finished.stdout}${finished.stderr}`);
+  }
+  return parseResult(name, finished.stdout);
+}
+
+function parseResult(name, stdout) {
+  const line = stdout.trim().split("\n").at(-1) ?? "";
+  let parsed;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    throw new Error(`${name} did not emit conformance JSON:\n${stdout}`);
+  }
+  if (typeof parsed.digest !== "string" || !Array.isArray(parsed.cases)) {
+    throw new Error(`${name} conformance result carries no digest: ${line}`);
+  }
+  return parsed;
+}
+
+/**
+ * The property this harness exists to prove. Running every runtime only shows that
+ * none of them threw; identical input must also produce identical output, so a
+ * runtime whose Unicode, regex or URL behaviour differs has to fail here.
+ */
+function assertRuntimesAgree(byRuntime) {
+  const digests = new Map([...byRuntime].map(([name, result]) => [name, result.digest]));
+  if (new Set(digests.values()).size === 1) {
+    return;
+  }
+  const summary = [...digests].map(([name, value]) => `${name}=${value}`).join(" ");
+  throw new Error(`runtime output diverged: ${summary}\n${divergenceDetail(byRuntime)}`);
+}
+
+/** Name the first corpus case the runtimes disagree about, with its seed. */
+function divergenceDetail(byRuntime) {
+  const [reference, ...others] = [...byRuntime];
+  const caseCount = reference[1].cases.length;
+  for (let index = 0; index < caseCount; index += 1) {
+    const disagreeing = others.filter(
+      ([, result]) => result.cases[index] !== reference[1].cases[index],
+    );
+    if (disagreeing.length > 0) {
+      const seed = reference[1].seedBase + index;
+      return (
+        `first divergence at corpus case ${String(index)} (seed 0x${seed.toString(16)}): ` +
+        `${reference[0]}=${reference[1].cases[index]} vs ` +
+        `${disagreeing.map(([name, r]) => `${name}=${r.cases[index]}`).join(" ")}\n` +
+        "reproduce with: node -e \"import('./packages/core/test/conformance/corpus.mjs')" +
+        `.then((m) => console.log(m.corpusCase(${String(seed)})))"`
+      );
+    }
+  }
+  return "case digests all match, so the divergence is in the corpus length itself";
+}
 
 async function runWorkerd(configPath) {
   const workerd = spawn(
@@ -84,27 +155,78 @@ async function runWorkerd(configPath) {
   workerd.stderr.on("data", (chunk) => {
     stderr += chunk;
   });
+  // Subscribe before the first await. Checking `exitCode` and only then calling
+  // `once("exit")` loses the event for a process that exits in between, and the
+  // wait never returns.
+  let exited = false;
+  const exit = new Promise((resolve) => {
+    workerd.once("exit", () => {
+      exited = true;
+      resolve();
+    });
+  });
   try {
     let lastError;
     for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (exited) {
+        throw new Error(`workerd exited before it served a request\n${stderr}`);
+      }
       try {
-        const response = await fetch(`http://127.0.0.1:${String(WORKERD_PORT)}/`);
+        const response = await fetch(`http://127.0.0.1:${String(WORKERD_PORT)}/`, {
+          signal: AbortSignal.timeout(WORKERD_PROBE_TIMEOUT_MS),
+        });
+        // Drain the body even on success: an unread response holds its socket
+        // open, which keeps this process alive after the work is done.
+        const body = await response.text();
         if (!response.ok) {
-          throw new Error(await response.text());
+          throw new Error(body);
         }
-        return;
+        return body;
       } catch (error) {
         lastError = error;
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await sleep(25);
       }
     }
     throw new Error(`workerd conformance did not start: ${String(lastError)}\n${stderr}`);
   } finally {
-    if (workerd.exitCode === null) {
-      workerd.kill("SIGTERM");
-      await new Promise((resolve) => {
-        workerd.once("exit", resolve);
-      });
-    }
+    await stopWorkerd(workerd, exit, () => exited);
   }
+}
+
+/**
+ * Stop workerd without ever waiting unboundedly. A child that ignores or is slow
+ * to honour SIGTERM used to hang this script forever, which in CI burns a runner
+ * until the platform timeout — so the signal escalates to SIGKILL, and even that
+ * wait is bounded.
+ */
+async function stopWorkerd(workerd, exit, hasExited) {
+  for (const signal of ["SIGTERM", "SIGKILL"]) {
+    if (hasExited()) {
+      return;
+    }
+    workerd.kill(signal);
+    await raceExit(exit, WORKERD_EXIT_GRACE_MS);
+  }
+  if (!hasExited()) {
+    process.stderr.write(
+      `warning: workerd (pid ${String(workerd.pid)}) survived SIGKILL; not waiting further\n`,
+    );
+  }
+}
+
+/** Wait for `exit`, but never longer than `ms`, and leave no timer behind. */
+async function raceExit(exit, ms) {
+  let timer;
+  const expiry = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([exit, expiry]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
