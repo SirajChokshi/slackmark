@@ -119,16 +119,16 @@ describe("grapheme-safe slicing", () => {
   });
 
   it.each([0, 1, 2])("keeps required-field truncation within a %i-unit limit", (limit) => {
-    for (const [name, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+    for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
       const actual = sliceRequiredGraphemeSafe(grapheme, limit);
-      expect(actual.length, name).toBeLessThanOrEqual(limit);
-      expectWellFormed(actual, name);
+      expect(actual.length).toBeLessThanOrEqual(limit);
+      expectWellFormed(actual, grapheme);
       if (limit === 0) {
-        expect(actual, name).toBe("");
+        expect(actual).toBe("");
       } else if (grapheme.length > limit) {
-        expect(actual, name).toBe(ELLIPSIS);
+        expect(actual).toBe(ELLIPSIS);
       } else {
-        expect(actual, name).toBe(grapheme);
+        expect(actual).toBe(grapheme);
       }
     }
   });
@@ -136,10 +136,10 @@ describe("grapheme-safe slicing", () => {
   it.each(REQUIRED_FIELD_LIMITS)(
     "uses one complete indicator when a single cluster exceeds the %s limit",
     (_name, limit) => {
-      for (const [graphemeName, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+      for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
         const pathological = overLimitCluster(grapheme, limit);
-        expect(sliceGraphemeSafe(pathological, limit), graphemeName).toBe("");
-        expect(sliceRequiredGraphemeSafe(pathological, limit), graphemeName).toBe(ELLIPSIS);
+        expect(sliceGraphemeSafe(pathological, limit)).toBe("");
+        expect(sliceRequiredGraphemeSafe(pathological, limit)).toBe(ELLIPSIS);
       }
     },
   );
@@ -199,15 +199,12 @@ describe("grapheme-safe slicing", () => {
   });
 
   it("preserves exact rejoin and quota for an over-limit single cluster", () => {
-    for (const [name, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+    for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
       const pathological = overLimitCluster(grapheme, MARKDOWN_CUMULATIVE_MAX_CHARS);
       const chunks = splitGraphemeSafe(pathological, MARKDOWN_CUMULATIVE_MAX_CHARS);
-      expect(chunks.join(""), name).toBe(pathological);
-      expect(chunks.length, name).toBeGreaterThan(1);
-      expect(
-        chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS),
-        name,
-      ).toBe(true);
+      expect(chunks.join("")).toBe(pathological);
+      expect(chunks.length).toBeGreaterThan(1);
+      expect(chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
     }
   });
 
