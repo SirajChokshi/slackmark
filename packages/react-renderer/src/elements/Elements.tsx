@@ -199,6 +199,13 @@ function isRenderableInput(element: unknown): boolean {
   }
 }
 
+function numberInputBound(value: unknown): string | number | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
 function UnhandledElement({
   className,
   element,
@@ -795,8 +802,8 @@ export function InputElement({
           {...sx}
           className={joinClassNames(sx.className, className)}
           defaultValue={element.initial_value}
-          max={element.max_value}
-          min={element.min_value}
+          max={numberInputBound(element.max_value)}
+          min={numberInputBound(element.min_value)}
           onChange={onChange}
           placeholder={element.placeholder?.text}
           step={element.is_decimal_allowed ? "any" : 1}
