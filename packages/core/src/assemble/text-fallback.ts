@@ -1,5 +1,8 @@
+import { isValidLinkUrl, slackEntityRichTextInlines } from "../adapters/inline.js";
 import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js";
 import type { PlainTextRenderer } from "../types.js";
+
+const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
 
 /**
  * Deterministic plain-text renderer for notifications / screen readers.
@@ -25,7 +28,7 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
       i += 1;
     }
     const raw = slackEntitiesToPlain(parts.join(""))
-      .replace(/!\[[^\]]{0,200}\]\([^)]{0,3000}\)/g, " ")
+      .replace(/!\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
       .replace(/\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
       // `#` and `>` are markup only at the start of a line. Stripping them
       // everywhere also ate the `#` of a channel reference and the `>` closing
@@ -112,40 +115,17 @@ function stripMrkdwn(text: string): string {
  * and also a heading, so stripping those characters first leaves `<@U123` behind.
  */
 function slackEntitiesToPlain(text: string): string {
-  return text.replace(/<([^<>]{1,3000})>/g, (_match, body: string) => {
-    const [target, label] = splitOnce(body, "|");
-    if (target.startsWith("@")) {
-      return `@${target.slice(1)}`;
+  return text.replace(SLACK_ENTITY_RE, (match, body: string) => {
+    const inlines = slackEntityRichTextInlines(match, {});
+    if (inlines !== undefined) {
+      return inlinesToPlain(inlines);
     }
-    if (target.startsWith("#")) {
-      return `#${target.slice(1)}`;
+    // Bare links are parsed as mdast links before the inline entity scanner runs.
+    if (!body.includes("|") && isValidLinkUrl(body)) {
+      return body;
     }
-    if (target.startsWith("!")) {
-      return specialToPlain(target.slice(1), label);
-    }
-    // A link: Slack shows the label when there is one, else the bare URL.
-    return label ?? target;
+    return match;
   });
-}
-
-/** `<!here>`, `<!subteam^S1|@x>`, `<!date^…|fallback>` and friends. */
-function specialToPlain(command: string, label: string | undefined): string {
-  const [name, argument] = splitOnce(command, "^");
-  if (name === "subteam") {
-    return `@${argument ?? ""}`;
-  }
-  if (name === "date") {
-    return label ?? command;
-  }
-  return `@${name}`;
-}
-
-function splitOnce(value: string, separator: string): [string, string | undefined] {
-  const index = value.indexOf(separator);
-  if (index === -1) {
-    return [value, undefined];
-  }
-  return [value.slice(0, index), value.slice(index + separator.length)];
 }
 
 function richTextToPlain(elements: ReadonlyArray<RichTextElement>): string {

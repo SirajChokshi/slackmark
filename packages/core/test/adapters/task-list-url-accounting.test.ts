@@ -76,13 +76,11 @@ describe("task list items carry the inline content they can represent", () => {
     ).toBe(true);
   });
 
-  it("keeps a space between the blocks of a multi-part item on both rungs", async () => {
-    // The rich_text rung coalesces adjacent text runs, so two paragraphs in one item
-    // arrived as a single glued word while the markdown rung spaced them correctly.
+  it("keeps separate paragraphs in markdown and readable spacing in rich_text", async () => {
     const markdown = await convert("- [x] alpha\n\n  beta", { capabilities: "latest" });
     const richText = await convert("- [x] alpha\n\n  beta", { capabilities: "conservative" });
 
-    expect(markdown.blocks).toEqual([{ type: "markdown", text: "- [x] alpha beta" }]);
+    expect(markdown.blocks).toEqual([{ type: "markdown", text: "- [x] alpha\n\n  beta" }]);
     expect(JSON.stringify(richText.blocks)).toContain("alpha beta");
     expect(JSON.stringify(richText.blocks)).not.toContain("alphabeta");
   });
@@ -105,7 +103,9 @@ describe("task list items carry the inline content they can represent", () => {
     // literal text. No image is rendered, so no fidelity is lost and none is reported.
     const result = await convert("- [ ] ![diagram][MISSING]", { capabilities: "latest" });
 
-    expect(result.blocks).toEqual([{ type: "markdown", text: "- [ ] ![diagram][MISSING]" }]);
+    expect(result.blocks).toEqual([
+      { type: "markdown", text: "- [ ] !\\[diagram\\]\\[MISSING\\]" },
+    ]);
     expect(result.degradations).toEqual([]);
   });
 
@@ -120,15 +120,13 @@ describe("task list items carry the inline content they can represent", () => {
     });
   });
 
-  it("still discloses a URL dropped from a block child of an item", async () => {
-    // A table inside a list item has no inline form on either rung, so the loss
-    // here is real and both rungs must own up to it.
+  it("keeps a table link in markdown and discloses its rich_text fallback loss", async () => {
     const url = "https://example.com/c";
     const markdown = `- [x] item\n\n  | h |\n  | --- |\n  | [c](${url}) |`;
     const disclosed: string[] = [];
     for (const capabilities of ["latest", "conservative"] as const) {
       const result = await convert(markdown, { capabilities });
-      expect(JSON.stringify(result.blocks)).not.toContain(url);
+      expect(JSON.stringify(result.blocks).includes(url)).toBe(capabilities === "latest");
       if (
         result.degradations.some(
           (d) => d.nodeType === "link" && d.from === url && d.to === "label_only",
@@ -137,7 +135,7 @@ describe("task list items carry the inline content they can represent", () => {
         disclosed.push(capabilities);
       }
     }
-    expect(disclosed).toEqual(["latest", "conservative"]);
+    expect(disclosed).toEqual(["conservative"]);
   });
 
   it("flags nothing for a plain task list", async () => {

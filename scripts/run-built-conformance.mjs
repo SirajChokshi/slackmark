@@ -98,7 +98,11 @@ function parseResult(name, stdout) {
   } catch {
     throw new Error(`${name} did not emit conformance JSON:\n${stdout}`);
   }
-  if (typeof parsed.digest !== "string" || !Array.isArray(parsed.cases)) {
+  if (
+    typeof parsed.digest !== "string" ||
+    typeof parsed.graphemeProbe !== "string" ||
+    !Array.isArray(parsed.cases)
+  ) {
     throw new Error(`${name} conformance result carries no digest: ${line}`);
   }
   return parsed;
@@ -136,6 +140,13 @@ function divergenceDetail(byRuntime) {
         `.then((m) => console.log(m.corpusCase(${String(seed)})))"`
       );
     }
+  }
+  const graphemeDigests = new Map(
+    [...byRuntime].map(([name, result]) => [name, result.graphemeProbe]),
+  );
+  if (new Set(graphemeDigests.values()).size > 1) {
+    const summary = [...graphemeDigests].map(([name, value]) => `${name}=${value}`).join(" ");
+    return `fixed grapheme-boundary probe diverged: ${summary}`;
   }
   return "case digests all match, so the divergence is in the corpus length itself";
 }

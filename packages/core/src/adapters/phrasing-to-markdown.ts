@@ -1,6 +1,9 @@
 import type { Definition, PhrasingContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
+const MARKDOWN_PUNCTUATION_RE = /[\\`*_[\]()~]/g;
+const CODE_NON_SPACE_RE = /[^ \r\n]/;
+
 /**
  * Inline markdown for content bound for a Slack `markdown` block.
  *
@@ -8,10 +11,9 @@ import { toString } from "mdast-util-to-string";
  * strikethrough, inline code, and images (as link text) — so flattening inlines
  * to bare text discards fidelity the destination would have carried.
  *
- * Text nodes pass through unescaped, exactly as they did when this content was
- * flattened wholesale. This only re-adds syntax around nodes that already
- * carried that meaning in the source, so a document with no links converts
- * byte-identically to before.
+ * Remark removes source escapes from text nodes. Restore escapes for markdown
+ * punctuation here so literal text cannot become formatting when Slack parses
+ * the generated markdown block.
  */
 export function phrasingToMarkdown(
   nodes: ReadonlyArray<PhrasingContent>,
@@ -31,10 +33,10 @@ function nodeToMarkdown(
   definitions: ReadonlyMap<string, Definition>,
 ): string {
   if (node.type === "text") {
-    return node.value;
+    return escapeMarkdownText(node.value);
   }
   if (node.type === "inlineCode") {
-    return `\`${node.value}\``;
+    return inlineCodeToMarkdown(node.value);
   }
   if (node.type === "strong") {
     return `**${phrasingToMarkdown(node.children, definitions)}**`;
@@ -49,7 +51,7 @@ function nodeToMarkdown(
     return labelledLink(phrasingToMarkdown(node.children, definitions), node.url);
   }
   if (node.type === "image") {
-    return `![${node.alt ?? ""}](${node.url})`;
+    return `![${escapeMarkdownText(node.alt ?? "")}](${node.url})`;
   }
   if (node.type === "linkReference") {
     const url = definitions.get(node.identifier)?.url;
@@ -59,7 +61,7 @@ function nodeToMarkdown(
   if (node.type === "imageReference") {
     const url = definitions.get(node.identifier)?.url;
     const alt = node.alt ?? "";
-    return url === undefined ? alt : `![${alt}](${url})`;
+    return url === undefined ? escapeMarkdownText(alt) : `![${escapeMarkdownText(alt)}](${url})`;
   }
   // A hard break inside a list item would end the item, so keep the run on one line.
   if (node.type === "break") {
@@ -74,4 +76,39 @@ function nodeToMarkdown(
  */
 function labelledLink(label: string, url: string): string {
   return label === url ? url : `[${label}](${url})`;
+}
+
+function escapeMarkdownText(value: string): string {
+  return value.replace(MARKDOWN_PUNCTUATION_RE, "\\$&");
+}
+
+/**
+ * A code span fence must be longer than every backtick run in its value.
+ * Padding preserves boundary backticks and balanced outer spaces when the
+ * generated markdown is parsed again.
+ */
+function inlineCodeToMarkdown(value: string): string {
+  let longestRun = 0;
+  let currentRun = 0;
+  for (const character of value) {
+    if (character === "`") {
+      currentRun += 1;
+      longestRun = Math.max(longestRun, currentRun);
+    } else {
+      currentRun = 0;
+    }
+  }
+
+  const fence = "`".repeat(longestRun + 1);
+  const boundaryBacktick = value.startsWith("`") || value.endsWith("`");
+  const balancedBoundarySpaces =
+    CODE_NON_SPACE_RE.test(value) &&
+    isCodeBoundarySpace(value.at(0)) &&
+    isCodeBoundarySpace(value.at(-1));
+  const padding = boundaryBacktick || balancedBoundarySpaces ? " " : "";
+  return `${fence}${padding}${value}${padding}${fence}`;
+}
+
+function isCodeBoundarySpace(character: string | undefined): boolean {
+  return character === " " || character === "\r" || character === "\n";
 }
