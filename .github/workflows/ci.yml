@@ -213,11 +213,12 @@ jobs:
           pnpm dlx @arethetypeswrong/cli@0.18.5 --exclude-entrypoints ./styles.css -- "$TARBALL"
 
           TARBALL="$PWD/$TARBALL"
+          FIXTURE="$PWD/../../.github/fixtures/react-blockkit-packed-css/index.ts"
           TEMP=$(mktemp -d)
           cd "$TEMP"
           npm init -y
           npm install --ignore-scripts "$TARBALL" typescript@7.0.2 esbuild@0.28.1
-          echo 'import "react-blockkit/styles.css";' > index.ts
+          cp "$FIXTURE" index.ts
           npx tsc --noEmit --noUncheckedSideEffectImports \
             --module NodeNext --moduleResolution NodeNext --target ES2023 index.ts
           npx tsc --noEmit --noUncheckedSideEffectImports \
