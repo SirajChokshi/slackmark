@@ -16,7 +16,7 @@ describe("mixed task lists keep each item's own state", () => {
     expect(result.blocks).toEqual([
       {
         type: "markdown",
-        text: "- [x] real task\n- \\[x]\n- plain item\n- [ ] unchecked",
+        text: "- [x] real task\n- \\[x\\]\n- plain item\n- [ ] unchecked",
       },
     ]);
   });
@@ -28,7 +28,7 @@ describe("mixed task lists keep each item's own state", () => {
     // checked state, so the list is not a task list at all.
     const result = await convert("- [ ] real\n- [x] ", { capabilities: "latest" });
 
-    expect(result.blocks).toEqual([{ type: "markdown", text: "- [ ] real\n- \\[x]" }]);
+    expect(result.blocks).toEqual([{ type: "markdown", text: "- [ ] real\n- \\[x\\]" }]);
     // The reader should never see the backslash that held the bracket literal.
     expect(result.text).toBe("- [ ] real - [x]");
   });

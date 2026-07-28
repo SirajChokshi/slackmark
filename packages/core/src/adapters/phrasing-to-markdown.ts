@@ -61,9 +61,7 @@ function nodeToMarkdown(
   if (node.type === "imageReference") {
     const url = definitions.get(node.identifier)?.url;
     const alt = node.alt ?? "";
-    return url === undefined
-      ? escapeMarkdownText(alt)
-      : `![${escapeMarkdownText(alt)}](${url})`;
+    return url === undefined ? escapeMarkdownText(alt) : `![${escapeMarkdownText(alt)}](${url})`;
   }
   // A hard break inside a list item would end the item, so keep the run on one line.
   if (node.type === "break") {

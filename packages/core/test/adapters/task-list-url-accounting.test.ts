@@ -105,7 +105,9 @@ describe("task list items carry the inline content they can represent", () => {
     // literal text. No image is rendered, so no fidelity is lost and none is reported.
     const result = await convert("- [ ] ![diagram][MISSING]", { capabilities: "latest" });
 
-    expect(result.blocks).toEqual([{ type: "markdown", text: "- [ ] ![diagram][MISSING]" }]);
+    expect(result.blocks).toEqual([
+      { type: "markdown", text: "- [ ] !\\[diagram\\]\\[MISSING\\]" },
+    ]);
     expect(result.degradations).toEqual([]);
   });
 
