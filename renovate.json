@@ -39,7 +39,7 @@
     },
     {
       "description": "Group Vitest and related test tooling",
-      "matchPackageNames": ["vitest", "@vitest/**", "@cloudflare/vitest-pool-workers"],
+      "matchPackageNames": ["vitest", "@vitest/**"],
       "groupName": "vitest"
     },
     {

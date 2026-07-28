@@ -51,8 +51,7 @@
     "example:smoke": "pnpm run build && node --experimental-strip-types examples/render-agent-markdown.ts && node --experimental-strip-types examples/custom-renderers.ts",
     "probe:slack-file": "pnpm run build && node --experimental-strip-types scripts/live-slack-file-probe.ts",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.examples.json --noEmit",
-    "typecheck:src": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.examples.json --noEmit"
   },
   "dependencies": {
     "katex": "0.18.1",

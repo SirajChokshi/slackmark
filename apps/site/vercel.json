@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "pnpm run prepare:packages && pnpm run build"
+  "buildCommand": "pnpm --workspace-root run prepare:packages && pnpm run build"
 }

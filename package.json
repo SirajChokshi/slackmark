@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm -r run build",
+    "prepare:packages": "pnpm --filter slackmark --filter react-blockkit build",
     "changeset": "changeset",
     "test": "pnpm -r run test",
     "test:node20:grapheme": "node -e \"const [major, minor] = process.versions.node.split('.').map(Number); if (major !== 20 || minor < 19) throw new Error('Requires Node 20.19 or newer in the Node 20 line')\" && node packages/core/node_modules/vitest/vitest.mjs run --root packages/core test/unicode-truncation.test.ts",
@@ -13,8 +14,7 @@
     "format:check": "oxfmt --check .",
     "check:docs-links": "node scripts/check-doc-links.mjs",
     "check:node-doc-snippets": "node scripts/check-node-doc-snippets.mjs",
-    "check:conformance": "pnpm check:conformance:built",
-    "check:conformance:built": "node scripts/run-built-conformance.mjs",
+    "check:conformance": "node scripts/run-built-conformance.mjs",
     "check:error-identity": "node scripts/check-built-error-identity.mjs",
     "check:layers": "node scripts/check-layers.mjs",
     "check:no-vi-mock": "node scripts/check-no-vi-mock.mjs",

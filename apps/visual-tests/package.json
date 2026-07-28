@@ -4,13 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm run prepare:packages && waku dev --host 127.0.0.1 --port 3011",
+    "dev": "pnpm --workspace-root run prepare:packages && waku dev --host 127.0.0.1 --port 3011",
     "build": "waku build",
     "start": "waku start",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "prepare:packages": "pnpm --filter slackmark --filter react-blockkit build"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "react": "~19.2.7",

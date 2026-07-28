@@ -18,7 +18,8 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "pnpm run prepare:packages && pnpm exec waku dev --host 127.0.0.1 --port 3011",
+    command:
+      "pnpm --workspace-root run prepare:packages && pnpm exec waku dev --host 127.0.0.1 --port 3011",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     url: "http://127.0.0.1:3011/visual",

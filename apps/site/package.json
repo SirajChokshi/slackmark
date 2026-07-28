@@ -4,12 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm run prepare:packages && waku dev",
+    "dev": "pnpm --workspace-root run prepare:packages && waku dev",
     "build": "waku build && node --experimental-strip-types scripts/generate-llms-markdown.mjs",
     "start": "waku start",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "prepare:packages": "pnpm --filter slackmark --filter react-blockkit build"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
