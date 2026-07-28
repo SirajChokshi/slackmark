@@ -19,7 +19,7 @@ import {
 import { SlackUploadError, SlackUploadStage } from "../../src/slack.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
-import { FakeUploader } from "../fakes/fake-uploader.js";
+import { type FakeUploadResult, FakeUploader } from "../fakes/fake-uploader.js";
 
 const VALID_IMAGE_URL = "https://cdn.example.test/rendered.png";
 
@@ -228,7 +228,7 @@ describe("renderer failure truthfulness", () => {
   });
 
   it("preserves upload receipts when a later renderer succeeds", async () => {
-    const uploader = new ReceiptFailingUploader();
+    const uploader = receiptFailingUploader();
     const result = await convert("```dot\nx\n```", {
       renderers: [
         new FakeImageRenderer({ id: "bytes", lang: "dot", result: bytesResult() }),
@@ -252,7 +252,7 @@ describe("renderer failure truthfulness", () => {
   });
 
   it("preserves receipts on source fallback and terminal configuration errors", async () => {
-    const uploader = new ReceiptFailingUploader();
+    const uploader = receiptFailingUploader();
     const fallback = await convert("```dot\nx\n```", {
       renderers: [new FakeImageRenderer({ id: "bytes", lang: "dot", result: bytesResult() })],
       uploader,
@@ -278,14 +278,11 @@ describe("renderer failure truthfulness", () => {
 
   it("attaches known receipts to typed cancellation", async () => {
     const receipt = uploadReceipt();
-    const uploader: SlackUploader = {
-      upload: () =>
-        Promise.reject(
-          new OperationAbortedError("upload", {
-            receipts: [receipt],
-          }),
-        ),
-    };
+    const uploader = new FakeUploader({
+      error: new OperationAbortedError("upload", {
+        receipts: [receipt],
+      }),
+    });
     const error = await captureError(
       convert("```dot\nx\n```", {
         renderers: [new FakeImageRenderer({ id: "bytes", lang: "dot", result: bytesResult() })],
@@ -302,13 +299,13 @@ describe("renderer failure truthfulness", () => {
   it("normalizes uploaded file IDs and rejects unsafe values", async () => {
     const normalized = await convert("```dot\nx\n```", {
       renderers: [new FakeImageRenderer({ lang: "dot", output: "bytes", result: bytesResult() })],
-      uploader: new FakeUploader("  FABC123  "),
+      uploader: new FakeUploader({ fileId: "  FABC123  " }),
     });
     expect(requireImage(normalized).slack_file).toEqual({ id: "FABC123" });
 
     const invalid = await convert("```dot\nx\n```", {
       renderers: [new FakeImageRenderer({ lang: "dot", output: "bytes", result: bytesResult() })],
-      uploader: new FakeUploader("bad/id"),
+      uploader: new FakeUploader({ fileId: "bad/id" }),
     });
     expect(hasPreformattedBlock(invalid)).toBe(true);
     expect(invalid.degradations[0]?.details?.code).toBe("invalid_upload_result");
@@ -316,11 +313,11 @@ describe("renderer failure truthfulness", () => {
   });
 
   it("rejects promptly on relative timeout while renderer stop remains cooperative", async () => {
-    const renderer = new SlowRenderer();
+    const slow = slowRenderer();
     const startedAt = Date.now();
     const error = await captureError(
       convert("```dot\nx\n```", {
-        renderers: [renderer],
+        renderers: [slow.renderer],
         timeoutMs: 5,
       }),
     );
@@ -330,7 +327,7 @@ describe("renderer failure truthfulness", () => {
       name: "OperationDeadlineExceededError",
       code: "operation_deadline_exceeded",
     });
-    await renderer.settled;
+    await slow.settled;
   });
 
   it("rejects malformed uploader descriptors and throwing result getters", async () => {
@@ -353,16 +350,22 @@ describe("renderer failure truthfulness", () => {
   it("validates matching, omitted, mismatched, and throwing receipt file IDs", async () => {
     const matching = await convert("```dot\nx\n```", {
       renderers: [bytesRenderer("matching")],
-      uploader: new ResultUploader("FMATCH1", uploadReceipt("FMATCH1")),
+      uploader: new FakeUploader({
+        fileId: "FMATCH1",
+        receipt: uploadReceipt("FMATCH1"),
+      }),
     });
     expect(requireImage(matching).slack_file).toEqual({ id: "FMATCH1" });
     expect(matching.receipts[0]?.fileId).toBe("FMATCH1");
 
     const omitted = await convert("```dot\nx\n```", {
       renderers: [bytesRenderer("omitted")],
-      uploader: new ResultUploader("FOMITTED1", {
-        ...uploadReceipt("FIGNORED1"),
-        fileId: undefined,
+      uploader: new FakeUploader({
+        fileId: "FOMITTED1",
+        receipt: {
+          ...uploadReceipt("FIGNORED1"),
+          fileId: undefined,
+        },
       }),
     });
     expect(requireImage(omitted).slack_file).toEqual({ id: "FOMITTED1" });
@@ -378,7 +381,10 @@ describe("renderer failure truthfulness", () => {
           result: urlResult(VALID_IMAGE_URL),
         }),
       ],
-      uploader: new ResultUploader("FRETURN1", uploadReceipt("FRECEIPT1")),
+      uploader: new FakeUploader({
+        fileId: "FRETURN1",
+        receipt: uploadReceipt("FRECEIPT1"),
+      }),
     });
     expect(requireImage(mismatch).image_url).toBe(VALID_IMAGE_URL);
     expect(mismatch.degradations).toEqual([]);
@@ -415,7 +421,7 @@ describe("renderer failure truthfulness", () => {
               error: terminal,
             }),
           ],
-          uploader: new UnknownFailingUploader(),
+          uploader: new FakeUploader({ error: new Error("unknown upload failure") }),
         }),
       );
       expect((error as { readonly receipts?: ReadonlyArray<UploadReceipt> }).receipts).toHaveLength(
@@ -434,7 +440,11 @@ describe("renderer failure truthfulness", () => {
     const result = await convert("```dot\nx\n```", {
       renderers: invalidValues.map(
         (value, index) =>
-          new InvalidCapabilityRenderer(`invalid-capability-${String(index)}`, value),
+          new FakeImageRenderer({
+            id: `invalid-capability-${String(index)}`,
+            lang: "dot",
+            capabilityResult: value,
+          }),
       ),
     });
     expect(hasPreformattedBlock(result)).toBe(true);
@@ -467,14 +477,14 @@ describe("renderer failure truthfulness", () => {
           result: bytesResult(),
         }),
       ],
-      uploader: new FakeUploader("FBOTH123"),
+      uploader: new FakeUploader({ fileId: "FBOTH123" }),
     });
     expect(requireImage(bytes).slack_file).toEqual({ id: "FBOTH123" });
   });
 
   it("exposes prompt and eventual receipts for late uploader settlement", async () => {
-    const fulfilled = new DeferredUploader();
-    const fulfilledError = await promptTimeoutError(fulfilled);
+    const fulfilled = deferredUploader();
+    const fulfilledError = await promptTimeoutError(fulfilled.uploader);
     expect(fulfilledError.receipts).toEqual([]);
     expect(Object.isFrozen(fulfilledError.receipts)).toBe(true);
     fulfilled.resolve({
@@ -493,8 +503,8 @@ describe("renderer failure truthfulness", () => {
     ]);
     expect(fulfilledError.receipts).toEqual([]);
 
-    const rejected = new DeferredUploader();
-    const rejectedError = await promptTimeoutError(rejected);
+    const rejected = deferredUploader();
+    const rejectedError = await promptTimeoutError(rejected.uploader);
     rejected.reject(
       new SlackUploadError("late rejection", {
         stage: SlackUploadStage.UploadBytes,
@@ -509,12 +519,12 @@ describe("renderer failure truthfulness", () => {
   });
 
   it("includes known receipts in prompt errors before a later collaborator settles", async () => {
-    const blocker = new BlockingRenderer();
+    const blocker = blockingRenderer();
     const error = (await captureError(
       convert("```dot\nx\n```", {
         timeoutMs: 10,
-        renderers: [bytesRenderer("known-attempt"), blocker],
-        uploader: new ReceiptFailingUploader(),
+        renderers: [bytesRenderer("known-attempt"), blocker.renderer],
+        uploader: receiptFailingUploader(),
       }),
     )) as OperationError;
     expect(error.receipts).toHaveLength(1);
@@ -532,20 +542,20 @@ describe("renderer failure truthfulness", () => {
   it("isolates concurrent operations sharing one exported abort reason", async () => {
     const controller = new AbortController();
     const sharedReason = new OperationAbortedError("shared");
-    const firstBlocker = new BlockingRenderer("first-blocker");
-    const secondBlocker = new BlockingRenderer("second-blocker");
+    const firstBlocker = blockingRenderer("first-blocker");
+    const secondBlocker = blockingRenderer("second-blocker");
     const firstPromise = captureError(
       convert("```dot\nx\n```", {
         signal: controller.signal,
-        renderers: [bytesRenderer("first-upload"), firstBlocker],
-        uploader: new ReceiptFailingUploader("FFIRST1"),
+        renderers: [bytesRenderer("first-upload"), firstBlocker.renderer],
+        uploader: receiptFailingUploader("FFIRST1"),
       }),
     );
     const secondPromise = captureError(
       convert("```dot\nx\n```", {
         signal: controller.signal,
-        renderers: [bytesRenderer("second-upload"), secondBlocker],
-        uploader: new ReceiptFailingUploader("FSECOND1"),
+        renderers: [bytesRenderer("second-upload"), secondBlocker.renderer],
+        uploader: receiptFailingUploader("FSECOND1"),
       }),
     );
     await Promise.all([firstBlocker.started, secondBlocker.started]);
@@ -641,196 +651,6 @@ class ThrowingUrlResult {
   }
 }
 
-class ReceiptFailingUploader implements SlackUploader {
-  private readonly fileId: string;
-
-  constructor(fileId = "FRECEIPT1") {
-    this.fileId = fileId;
-  }
-
-  upload(
-    _image: BytesImage,
-    _context: OperationContext,
-  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
-    return Promise.reject(
-      new SlackUploadError("private failure", {
-        stage: SlackUploadStage.UploadBytes,
-        code: "http_503",
-        status: 503,
-        receipt: uploadReceipt(this.fileId),
-      }),
-    );
-  }
-}
-
-class ResultUploader implements SlackUploader {
-  private readonly fileId: string;
-  private readonly receipt: UploadReceipt;
-
-  constructor(fileId: string, receipt: UploadReceipt) {
-    this.fileId = fileId;
-    this.receipt = receipt;
-  }
-
-  upload(
-    _image: BytesImage,
-    _context: OperationContext,
-  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
-    return Promise.resolve({ fileId: this.fileId, receipt: this.receipt });
-  }
-}
-
-class UnknownFailingUploader implements SlackUploader {
-  upload(
-    _image: BytesImage,
-    _context: OperationContext,
-  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
-    return Promise.reject(new Error("unknown upload failure"));
-  }
-}
-
-class InvalidCapabilityRenderer implements ImageRenderer<"url"> {
-  readonly id: string;
-  readonly output: "url";
-  private readonly value: unknown;
-
-  constructor(id: string, value: unknown) {
-    this.id = id;
-    this.output = "url";
-    this.value = value;
-  }
-
-  canRender(_request: RenderRequest): boolean {
-    return this.value as boolean;
-  }
-
-  render(
-    _request: RenderRequest,
-    _context: OperationContext,
-  ): Promise<{ readonly kind: "url"; readonly imageUrl: string }> {
-    return Promise.resolve(urlResult(VALID_IMAGE_URL));
-  }
-}
-
-class DeferredUploader implements SlackUploader {
-  private readonly promise: Promise<{
-    readonly fileId: string;
-    readonly receipt: UploadReceipt;
-  }>;
-  private readonly resolvePromise: (value: {
-    readonly fileId: string;
-    readonly receipt: UploadReceipt;
-  }) => void;
-  private readonly rejectPromise: (error: unknown) => void;
-
-  constructor() {
-    let resolveUpload:
-      | ((value: { readonly fileId: string; readonly receipt: UploadReceipt }) => void)
-      | undefined;
-    let rejectUpload: ((error: unknown) => void) | undefined;
-    this.promise = new Promise((resolve, reject) => {
-      resolveUpload = resolve;
-      rejectUpload = reject;
-    });
-    this.resolvePromise = (value): void => {
-      resolveUpload?.(value);
-    };
-    this.rejectPromise = (error): void => {
-      rejectUpload?.(error);
-    };
-  }
-
-  upload(): Promise<{
-    readonly fileId: string;
-    readonly receipt: UploadReceipt;
-  }> {
-    return this.promise;
-  }
-
-  resolve(value: { readonly fileId: string; readonly receipt: UploadReceipt }): void {
-    this.resolvePromise(value);
-  }
-
-  reject(error: unknown): void {
-    this.rejectPromise(error);
-  }
-}
-
-class BlockingRenderer implements ImageRenderer<"url"> {
-  readonly id: string;
-  readonly output: "url";
-  readonly started: Promise<void>;
-  private readonly promise: Promise<null>;
-  private readonly signalStarted: () => void;
-  private readonly resolvePromise: () => void;
-
-  constructor(id = "blocking") {
-    let startRender: (() => void) | undefined;
-    let resolveRender: (() => void) | undefined;
-    this.id = id;
-    this.output = "url";
-    this.started = new Promise((resolve) => {
-      startRender = resolve;
-    });
-    this.promise = new Promise((resolve) => {
-      resolveRender = (): void => resolve(null);
-    });
-    this.signalStarted = (): void => {
-      startRender?.();
-    };
-    this.resolvePromise = (): void => {
-      resolveRender?.();
-    };
-  }
-
-  canRender(request: RenderRequest): boolean {
-    return request.lang === "dot";
-  }
-
-  render(): Promise<null> {
-    this.signalStarted();
-    return this.promise;
-  }
-
-  release(): void {
-    this.resolvePromise();
-  }
-}
-
-class SlowRenderer implements ImageRenderer<"url"> {
-  readonly id: string;
-  readonly output: "url";
-  readonly settled: Promise<void>;
-  private readonly settle: () => void;
-
-  constructor() {
-    let settlePromise: (() => void) | undefined;
-    this.id = "slow";
-    this.output = "url";
-    this.settled = new Promise<void>((resolve) => {
-      settlePromise = resolve;
-    });
-    this.settle = (): void => {
-      settlePromise?.();
-    };
-  }
-
-  canRender(request: RenderRequest): boolean {
-    return request.lang === "dot";
-  }
-
-  async render(
-    _request: RenderRequest,
-    _context: OperationContext,
-  ): Promise<{ readonly kind: "url"; readonly imageUrl: string }> {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 50);
-    });
-    this.settle();
-    return urlResult(VALID_IMAGE_URL);
-  }
-}
-
 class ThrowingUploaderDescriptor implements SlackUploader {
   get upload(): SlackUploader["upload"] {
     throw new Error("uploader getter failed");
@@ -858,6 +678,74 @@ class ThrowingUploadResult {
   }
 }
 
+function receiptFailingUploader(fileId = "FRECEIPT1"): FakeUploader {
+  return new FakeUploader({
+    error: new SlackUploadError("private failure", {
+      stage: SlackUploadStage.UploadBytes,
+      code: "http_503",
+      status: 503,
+      receipt: uploadReceipt(fileId),
+    }),
+  });
+}
+
+function deferredUploader() {
+  const deferred = createDeferred<FakeUploadResult>();
+  return {
+    ...deferred,
+    uploader: new FakeUploader({ resultPromise: deferred.promise }),
+  };
+}
+
+function blockingRenderer(id = "blocking") {
+  const result = createDeferred<null>();
+  const started = createDeferred<void>();
+  return {
+    renderer: new FakeImageRenderer({
+      id,
+      lang: "dot",
+      output: "url",
+      resultPromise: result.promise,
+      onRender: () => started.resolve(undefined),
+    }),
+    started: started.promise,
+    release: () => result.resolve(null),
+  };
+}
+
+function slowRenderer() {
+  const result = createDeferred<ReturnType<typeof urlResult>>();
+  const settled = createDeferred<void>();
+  return {
+    renderer: new FakeImageRenderer({
+      id: "slow",
+      lang: "dot",
+      resultPromise: result.promise,
+      onRender: () => {
+        setTimeout(() => {
+          settled.resolve(undefined);
+          result.resolve(urlResult(VALID_IMAGE_URL));
+        }, 50);
+      },
+    }),
+    settled: settled.promise,
+  };
+}
+
+function createDeferred<T>() {
+  let resolvePromise: ((value: T) => void) | undefined;
+  let rejectPromise: ((error: unknown) => void) | undefined;
+  const promise = new Promise<T>((resolve, reject) => {
+    resolvePromise = resolve;
+    rejectPromise = reject;
+  });
+  return {
+    promise,
+    resolve: (value: T): void => resolvePromise?.(value),
+    reject: (error: unknown): void => rejectPromise?.(error),
+  };
+}
+
 function uploadReceipt(fileId = "FRECEIPT1"): UploadReceipt {
   return {
     kind: "upload",
@@ -882,7 +770,7 @@ function bytesRenderer(id: string): FakeImageRenderer {
   });
 }
 
-async function promptTimeoutError(uploader: DeferredUploader): Promise<OperationError> {
+async function promptTimeoutError(uploader: FakeUploader): Promise<OperationError> {
   const error = await captureError(
     convert("```dot\nx\n```", {
       timeoutMs: 5,

@@ -228,7 +228,10 @@ flowchart TD
         altText: "d",
       },
     });
-    const uploader = new FakeUploader("F1", new Error("slack 500"));
+    const uploader = new FakeUploader({
+      fileId: "F1",
+      error: new Error("slack 500"),
+    });
     const converter = createConverter({
       capabilities: "conservative",
       renderers: [renderer],
@@ -274,7 +277,7 @@ flowchart TD
       code: "bytes_uploader_missing",
     });
 
-    const uploader = new FakeUploader("F999");
+    const uploader = new FakeUploader({ fileId: "F999" });
     const withUp = createConverter({
       capabilities: "conservative",
       renderers: [renderer],

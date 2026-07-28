@@ -124,7 +124,7 @@ describe("renderer routing", () => {
         altText: "equation",
       },
     });
-    const uploader = new FakeUploader("FMATH123");
+    const uploader = new FakeUploader({ fileId: "FMATH123" });
     const converter = createConverter({
       enableMath: true,
       renderers: [renderer],
