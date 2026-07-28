@@ -18,11 +18,11 @@ for (const width of selectedWidths) {
 }
 
 for (const width of selectedWidths) {
-  const wide = wideTable(width);
+  const bodyWide = bodyWideTable(width);
   const inputs = {
-    wide,
-    narrow: narrowTable(wide.length),
-    plain: "x".repeat(wide.length),
+    bodyWide,
+    narrow: narrowTable(bodyWide.length),
+    plain: "x".repeat(bodyWide.length),
   };
   for (const [kind, markdown] of Object.entries(inputs)) {
     const parseMs = await measure(parseWithRemarkGfm, markdown);
@@ -39,9 +39,9 @@ for (const width of selectedWidths) {
   }
 }
 
-function wideTable(width) {
+function bodyWideTable(width) {
   const row = (value) => `|${Array.from({ length: width }, () => value).join("|")}|`;
-  return `${row("h")}\n${row("-")}\n${row("d")}`;
+  return `|h|h|h|h|\n|-|-|-|-|\n${row("d")}`;
 }
 
 function narrowTable(bytes) {
