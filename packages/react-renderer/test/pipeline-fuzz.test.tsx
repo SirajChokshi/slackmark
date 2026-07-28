@@ -142,10 +142,7 @@ describe("markdown to Block Kit to React", () => {
     ["empty", '["", Jan]'],
     ["duplicate mixed", '[Jan, "Jan"]'],
     ["post-truncation colliding", '[abcdefghijklmnopqrstA, "abcdefghijklmnopqrstB"]'],
-    [
-      "grapheme-safe truncation colliding",
-      '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]',
-    ],
+    ["grapheme-safe truncation colliding", '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]'],
   ])("keeps %s xychart categories out of strict native blocks", async (_case, xAxis) => {
     const result = await convert(`\`\`\`mermaid
 xychart-beta

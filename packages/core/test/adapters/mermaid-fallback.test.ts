@@ -64,14 +64,8 @@ bar [10, 20]
   it.each([
     ["an empty label", '["", Jan]'],
     ["duplicate mixed labels", '[Jan, "Jan"]'],
-    [
-      "a post-truncation collision",
-      '[abcdefghijklmnopqrstA, "abcdefghijklmnopqrstB"]',
-    ],
-    [
-      "a grapheme-safe truncation collision",
-      '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]',
-    ],
+    ["a post-truncation collision", '[abcdefghijklmnopqrstA, "abcdefghijklmnopqrstB"]'],
+    ["a grapheme-safe truncation collision", '["xxxxxxxxx👨‍👩‍👧‍👦A", "xxxxxxxxx👨‍👩‍👧‍👦B"]'],
   ])("degrades xychart categories with %s to readable source", async (_case, xAxis) => {
     const source = `xychart-beta
 x-axis ${xAxis}
