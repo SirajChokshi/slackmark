@@ -46,6 +46,27 @@ function primitiveCellText(value: unknown): string | undefined {
   return typeof value === "number" || typeof value === "boolean" ? String(value) : undefined;
 }
 
+function renderTableCellContent(cell: TableCellData, path: string): ReactNode {
+  const runtimeCell: unknown = cell;
+  if (!isRecord(runtimeCell)) {
+    return fallbackLabel(cell, "table cell");
+  }
+  switch (cell.type) {
+    case "rich_text":
+      return <RichText block={cell} path={path} />;
+    case "raw_number":
+      return (
+        primitiveCellText(cell.text) ??
+        primitiveCellText(cell.value) ??
+        fallbackLabel(cell, "table cell")
+      );
+    case "raw_text":
+      return primitiveCellText(cell.text) ?? fallbackLabel(cell, "table cell");
+    default:
+      return fallbackLabel(cell, "table cell");
+  }
+}
+
 export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
   readonly cell: TableCellData;
@@ -73,28 +94,7 @@ export function TableCell({
     firstColumn && styles.tableCellFirstColumn,
     wrapped && styles.tableCellWrapped,
   );
-  let content: ReactNode;
-  const runtimeCell: unknown = cell;
-  if (!isRecord(runtimeCell)) {
-    content = fallbackLabel(cell, "table cell");
-  } else {
-    switch (cell.type) {
-      case "rich_text":
-        content = <RichText block={cell} path={path} />;
-        break;
-      case "raw_number":
-        content =
-          primitiveCellText(cell.text) ??
-          primitiveCellText(cell.value) ??
-          fallbackLabel(cell, "table cell");
-        break;
-      case "raw_text":
-        content = primitiveCellText(cell.text) ?? fallbackLabel(cell, "table cell");
-        break;
-      default:
-        content = fallbackLabel(cell, "table cell");
-    }
-  }
+  const content = renderTableCellContent(cell, path);
   return header ? (
     <th
       {...sx}
@@ -161,32 +161,6 @@ export function TableBlock({
       </div>
     </Frame>
   );
-}
-
-interface DataTableCellContentProps {
-  readonly cell: TableCellData;
-  readonly path: string;
-}
-
-function DataTableCellContent({ cell, path }: DataTableCellContentProps): ReactNode {
-  const runtimeCell: unknown = cell;
-  if (!isRecord(runtimeCell)) {
-    return fallbackLabel(cell, "table cell");
-  }
-  switch (cell.type) {
-    case "rich_text":
-      return <RichText block={cell} path={path} />;
-    case "raw_number":
-      return (
-        primitiveCellText(cell.text) ??
-        primitiveCellText(cell.value) ??
-        fallbackLabel(cell, "table cell")
-      );
-    case "raw_text":
-      return primitiveCellText(cell.text) ?? fallbackLabel(cell, "table cell");
-    default:
-      return fallbackLabel(cell, "table cell");
-  }
 }
 
 /**
@@ -304,7 +278,7 @@ export function DataTableBlock({
                     key={`header-${String(index)}`}
                     scope="col"
                   >
-                    <DataTableCellContent cell={cell} path={`${path}.rows[0][${String(index)}]`} />
+                    {renderTableCellContent(cell, `${path}.rows[0][${String(index)}]`)}
                   </th>
                 ))}
               </tr>
@@ -329,11 +303,9 @@ export function DataTableBlock({
                           cellIndex === lastColumnIndex &&
                           styles.dataTableRadiusBottomEnd,
                       );
-                      const content = (
-                        <DataTableCellContent
-                          cell={cell}
-                          path={`${path}.rows[${String(sourceIndex)}][${String(cellIndex)}]`}
-                        />
+                      const content = renderTableCellContent(
+                        cell,
+                        `${path}.rows[${String(sourceIndex)}][${String(cellIndex)}]`,
                       );
                       return cellIndex === rowHeaderColumnIndex ? (
                         <th {...cellSx} key={`cell-${String(cellIndex)}`} scope="row">
