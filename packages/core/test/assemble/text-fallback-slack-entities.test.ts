@@ -89,7 +89,7 @@ describe("notification text renders Slack entity syntax", () => {
     ["future-looking channel prefix", "<#Q123ABC456>"],
     ["future-looking user-group prefix", "<!subteam^T123ABC456>"],
     ["invalid date timestamp", "<!date^soon^{date}>"],
-    ["unknown link scheme", "<future:example|label>"],
+    ["unknown link scheme", "<future:abc|label>"],
     ["missing closing delimiter", "<@U012AB3CD"],
     ["doubled delimiters", "<<@U012AB3CD>>"],
   ];
