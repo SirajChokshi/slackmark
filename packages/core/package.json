@@ -44,6 +44,7 @@
     "access": "public"
   },
   "scripts": {
+    "benchmark:gfm-table": "pnpm run build && node bench/gfm-table-complexity.mjs",
     "build": "tsdown && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:watch": "vitest",
