@@ -213,7 +213,7 @@ jobs:
           pnpm dlx @arethetypeswrong/cli@0.18.5 --exclude-entrypoints ./styles.css -- "$TARBALL"
 
           TARBALL="$PWD/$TARBALL"
-          FIXTURE="$PWD/../../.github/fixtures/react-blockkit-packed-css/index.ts"
+          FIXTURE="$PWD/../../.github/fixtures/react-blockkit-packed-css/index.txt"
           TEMP=$(mktemp -d)
           cd "$TEMP"
           npm init -y
