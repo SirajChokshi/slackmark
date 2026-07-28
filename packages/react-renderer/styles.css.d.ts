@@ -5,5 +5,5 @@
  * The empty export makes this a module while correctly declaring no
  * JavaScript exports.
  */
-// oxlint-disable-next-line unicorn(require-module-specifiers) -- CSS has no JavaScript exports.
+// oxlint-disable-next-line unicorn/require-module-specifiers -- CSS has no JavaScript exports.
 export {};
