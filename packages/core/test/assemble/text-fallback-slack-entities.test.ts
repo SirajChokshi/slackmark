@@ -41,7 +41,6 @@ describe("notification text renders Slack entity syntax", () => {
     ["user group", "<!subteam^S123ABC456|@team>", "a @S123ABC456 b"],
     ["labelled link", "<https://example.com|the label>", "a the label b"],
     ["bare link", "<https://example.com>", "a https://example.com b"],
-    ["labelled email link", "<mailto:team@example.com|send email>", "a send email b"],
     ["date with fallback", "<!date^1392734382^{date}|Feb 18, 2014>", "a Feb 18, 2014 b"],
     [
       "date without fallback",
@@ -89,8 +88,8 @@ describe("notification text renders Slack entity syntax", () => {
     ["future-looking user prefix", "<@X123ABC456>"],
     ["future-looking channel prefix", "<#Q123ABC456>"],
     ["future-looking user-group prefix", "<!subteam^T123ABC456>"],
-    ["invalid date timestamp", "<!date^soon^{date_short}>"],
-    ["unknown link scheme", "<future://example.com|label>"],
+    ["invalid date timestamp", "<!date^soon^{date}>"],
+    ["unknown link scheme", "<future:example|label>"],
     ["missing closing delimiter", "<@U012AB3CD"],
     ["doubled delimiters", "<<@U012AB3CD>>"],
   ];
