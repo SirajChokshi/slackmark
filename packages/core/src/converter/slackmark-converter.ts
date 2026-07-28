@@ -25,6 +25,7 @@ import {
   cloneConfigurationError,
   cloneOperationError,
   isConfigurationError,
+  isGfmTableParseComplexityError,
   isOperationError,
   isOperationErrorCarrier,
   lockReceiptSnapshot,
@@ -42,7 +43,6 @@ import type {
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
-import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
 import { readOperationOptions, resolveConfig } from "./resolve-config.js";
 
 export interface SlackMarkConverterDeps {
@@ -191,29 +191,33 @@ export class SlackMarkConverter {
         return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
 
-      const tableRisk = findGfmTableComplexityRisk(markdown);
-      if (tableRisk !== undefined) {
+      let tree: Root;
+      try {
+        tree = await this.parser.parse(markdown, {
+          enableMath: config.enableMath,
+          enableInlineMath: config.enableInlineMath,
+          enableFrontmatter: config.enableFrontmatter,
+        });
+      } catch (error) {
+        if (!isGfmTableParseComplexityError(error)) {
+          throw error;
+        }
         const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
         degradations.add({
           nodeType: "table",
-          from: `${String(tableRisk.observed)} ${tableRisk.kind}`,
+          from: `${String(error.observed)} ${error.kind}`,
           to: fallback,
-          reason: `GFM table exceeds parser safety limit of ${String(tableRisk.limit)} ${tableRisk.kind}; emitted source fallback`,
-          path: `line[${String(tableRisk.line)}]`,
+          reason: `GFM table exceeds parser safety limit of ${String(error.limit)} ${error.kind}; emitted source fallback`,
+          path: `line[${String(error.line)}]`,
           details: {
-            code: "gfm_table_parse_budget_exceeded",
-            stage: "parse",
-            retryable: false,
+            code: error.code,
+            stage: error.stage,
+            retryable: error.retryable,
           },
         });
         return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
 
-      const tree = await this.parser.parse(markdown, {
-        enableMath: config.enableMath,
-        enableInlineMath: config.enableInlineMath,
-        enableFrontmatter: config.enableFrontmatter,
-      });
       throwIfOperationEnded(operation, "parse");
 
       const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);

@@ -51,6 +51,7 @@ export type { CreateConverterOptions } from "./converter/create-converter.js";
 
 export {
   ConfigurationError,
+  GfmTableParseComplexityError,
   OperationAbortedError,
   OperationDeadlineExceededError,
   OperationError,
@@ -60,11 +61,12 @@ export {
   cloneConfigurationError,
   cloneOperationError,
   isConfigurationError,
+  isGfmTableParseComplexityError,
   isOperationError,
   isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "./errors.js";
-export type { OperationErrorOptions } from "./errors.js";
+export type { GfmTableComplexityKind, OperationErrorOptions } from "./errors.js";
 export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";
 export { ImageRendererOutput } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
