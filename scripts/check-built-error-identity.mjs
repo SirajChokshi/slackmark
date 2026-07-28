@@ -10,6 +10,7 @@
  * The package tests import from `src/`, where exactly one module instance exists, so they
  * cannot observe this. This check runs against `dist/` on purpose.
  */
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -41,15 +42,17 @@ checkGuardsRejectForeignValues();
 await checkCoreGuardMatrix();
 await checkConversionRejectsOnUploadAbort();
 await checkNodeRenderErrorCrossesEntries();
+await checkBlockKitInvariantErrorCrossesBuilds();
 
 if (failures.length > 0) {
   throw new Error(`check-built-error-identity failed:\n- ${failures.join("\n- ")}`);
 }
 
 process.stdout.write(
-  `check-built-error-identity: ok (index/slack/renderers${
-    separateBundleCopies ? ", separate class copies confirmed" : ", single shared copy"
-  })\n`,
+  `check-built-error-identity: ok (slackmark index/slack/renderers, slackmark-node ` +
+    `index/renderers/puppeteer, react-blockkit esm/cjs${
+      separateBundleCopies ? ", separate class copies confirmed" : ", single shared copy"
+    })\n`,
 );
 
 /** An abort raised inside `slackmark/slack` must be recognisable from `slackmark`. */
@@ -465,6 +468,42 @@ async function captureUploadError(setup) {
     return error;
   }
   return undefined;
+}
+
+/**
+ * The same defect, one package further out — with a different boundary.
+ *
+ * `react-blockkit` ships an ESM build and a CJS build instead of split entries, and a
+ * consumer can load both. Each build carries its own copy of BlockKitInvariantError, so
+ * `instanceof` is false across them.
+ */
+async function checkBlockKitInvariantErrorCrossesBuilds() {
+  const reactDist = path.join(ROOT, "packages/react-renderer/dist");
+  const esm = await import(pathToFileURL(path.join(reactDist, "index.js")).href);
+  const require = createRequire(pathToFileURL(path.join(reactDist, "index.cjs")).href);
+  const cjs = require(path.join(reactDist, "index.cjs"));
+
+  expect(
+    esm.BlockKitInvariantError !== cjs.BlockKitInvariantError,
+    "the ESM and CJS builds shared one BlockKitInvariantError, so this check proves nothing",
+  );
+
+  const details = { code: "invalid_type", path: "blocks[0]" };
+  checkGuardMatrix({
+    packageName: "react-blockkit",
+    guard: "isBlockKitInvariantError",
+    className: "BlockKitInvariantError",
+    brandKey: "slackmark.error.blockKitInvariant",
+    readers: [
+      ["dist/index.js (esm)", esm],
+      ["dist/index.cjs (cjs)", cjs],
+    ],
+    matching: [
+      ["the ESM build", new esm.BlockKitInvariantError("boom", details)],
+      ["the CJS build", new cjs.BlockKitInvariantError("boom", details)],
+    ],
+    foreign: [["an OperationError from slackmark", new distIndex.OperationAbortedError("m")]],
+  });
 }
 
 function captureThrow(run) {
