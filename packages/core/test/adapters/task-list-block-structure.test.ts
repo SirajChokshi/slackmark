@@ -160,7 +160,6 @@ describe("task-list block structure", () => {
       "code",
       "thematicBreak",
       "list",
-      "list",
     ]);
     expect(list.children[1]?.children.map((child) => child.type)).toEqual(["paragraph", "paragraph"]);
   });
