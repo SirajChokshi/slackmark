@@ -22,6 +22,45 @@ pie title Candy
     expect(chart.chart.type).toBe("pie");
   });
 
+  it("emits xychart data_visualization for unquoted categories", async () => {
+    const result = await convert(`\`\`\`mermaid
+xychart-beta
+x-axis [Jan, Feb]
+bar [10, 20]
+\`\`\``);
+    validateBlocks(result.blocks);
+    const chart = result.blocks.find((block) => block.type === "data_visualization");
+    expect(chart?.type).toBe("data_visualization");
+    if (chart?.type !== "data_visualization" || chart.chart.type !== "bar") return;
+    expect(chart.chart.axis_config.categories).toEqual(["Jan", "Feb"]);
+    expect(result.degradations).toEqual([]);
+  });
+
+  it("degrades malformed xychart categories to preformatted source", async () => {
+    const result = await convert(`\`\`\`mermaid
+xychart-beta
+x-axis [Jan,,Feb]
+bar [10, 20]
+\`\`\``);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((block) => block.type === "data_visualization")).toBe(false);
+    expect(
+      result.blocks.some(
+        (block) =>
+          block.type === "rich_text" &&
+          block.elements.some((element) => element.type === "rich_text_preformatted"),
+      ),
+    ).toBe(true);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "code.mermaid",
+        from: "xychart-beta",
+        to: "rich_text_preformatted",
+        reason: "No native chart / renderer image; emitting mermaid source",
+      }),
+    );
+  });
+
   it("falls back to preformatted when dataVisualization off", async () => {
     const result = await convert(
       `\`\`\`mermaid
