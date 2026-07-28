@@ -69,16 +69,20 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
     }
 
     const delimiterColumns = delimiterColumnCount(line);
-    if (previousColumns > 0 && delimiterColumns === previousColumns) {
-      if (previousColumns > GFM_TABLE_PARSE_MAX_COLUMNS) {
+    const headerMatchesDelimiter =
+      delimiterColumns > 0 &&
+      previousColumns > 0 &&
+      (delimiterColumns === previousColumns || delimiterColumns + 1 === previousColumns);
+    if (headerMatchesDelimiter) {
+      if (delimiterColumns > GFM_TABLE_PARSE_MAX_COLUMNS) {
         return {
           kind: "columns",
           line: previousLine,
-          observed: previousColumns,
+          observed: delimiterColumns,
           limit: GFM_TABLE_PARSE_MAX_COLUMNS,
         };
       }
-      totalCells += previousColumns + delimiterColumns;
+      totalCells += delimiterColumns * 2;
       if (totalCells > GFM_TABLE_PARSE_MAX_CELLS) {
         return {
           kind: "cells",
@@ -131,15 +135,17 @@ function fenceAtStart(line: string): Fence | undefined {
 }
 
 function stripContainerPrefix(line: string): string {
-  let value = line.trimStart();
-  while (value.startsWith(">")) {
-    value = value.slice(1);
-    if (value.startsWith(" ") || value.startsWith("\t")) {
-      value = value.slice(1);
+  let index = 0;
+  while (index < line.length) {
+    while (line[index] === " " || line[index] === "\t") {
+      index += 1;
     }
-    value = value.trimStart();
+    if (line[index] !== ">") {
+      break;
+    }
+    index += 1;
   }
-  return value.replace(LIST_MARKER_RE, "");
+  return line.slice(index).replace(LIST_MARKER_RE, "");
 }
 
 function tableCellCount(line: string): number {

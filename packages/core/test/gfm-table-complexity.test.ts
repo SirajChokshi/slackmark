@@ -25,6 +25,14 @@ describe("GFM table parser complexity guard", () => {
         retryable: false,
       },
     });
+
+    const [header = "", delimiter = "", body = ""] = markdown.split("\n");
+    const nested = `[^wide]: ${header}\n    ${delimiter}\n    ${body}`;
+    const nestedResult = await converter.convert(nested);
+    expect(parser.inputs).toHaveLength(0);
+    expect(nestedResult.degradations).toContainEqual(
+      expect.objectContaining({ from: "257 columns", path: "line[1]" }),
+    );
   });
 
   it("bounds aggregate table-cell work without using a clock", async () => {
