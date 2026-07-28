@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
-import { InteractiveElement } from "../elements/Elements.js";
+import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
 import { SLACK_ICON_COMPONENTS, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -172,15 +172,13 @@ export function ContextActionsBlock({
             );
           }
           if (!isFeedbackButtons(element)) {
-            const unhandledSx = stylex.props(styles.unhandled);
             return (
-              <div
-                {...unhandledSx}
-                data-unhandled-element={discriminator(element) ?? "unknown"}
+              <UnhandledElement
+                as="div"
+                category="context action"
+                element={element}
                 key={`unhandled-${String(index)}`}
-              >
-                {fallbackLabel(element, "context action")}
-              </div>
+              />
             );
           }
           return (
@@ -226,9 +224,7 @@ export function ContextActionsBlock({
           );
         })
       ) : (
-        <div {...stylex.props(styles.unhandled)} data-unhandled-element="context_actions">
-          {fallbackLabel(block, "context actions block")}
-        </div>
+        <UnhandledElement as="div" category="context actions block" element={block} />
       )}
     </div>
   );

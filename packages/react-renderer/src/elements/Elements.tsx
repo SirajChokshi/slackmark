@@ -210,22 +210,22 @@ function textInputInitialValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function UnhandledElement({
-  className,
-  element,
-}: {
+export function UnhandledElement(props: {
+  readonly as?: "div" | "span" | undefined;
+  readonly category?: string | undefined;
   readonly className?: string | undefined;
   readonly element: unknown;
 }): ReactElement {
+  const { as: Element = "span", category = "Block Kit element", className, element } = props;
   const sx = stylex.props(styles.unhandled);
   return (
-    <span
+    <Element
       {...sx}
       className={joinClassNames(sx.className, className)}
       data-unhandled-element={discriminator(element) ?? "unknown"}
     >
-      {fallbackLabel(element, "Block Kit element")}
-    </span>
+      {fallbackLabel(element, category)}
+    </Element>
   );
 }
 

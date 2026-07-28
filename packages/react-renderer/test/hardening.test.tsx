@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BlockKit, tokenizeMrkdwn } from "../src/index.js";
 
@@ -361,9 +361,13 @@ describe("renderer hardening", () => {
     expect(screen.getByText("Ada")).toBeTruthy();
   });
 
-  it("degrades unknown context-action elements instead of assuming feedback shape", () => {
+  it("keeps fallback markup explicit across interactive, context-action, and chart sites", () => {
     const data = {
       blocks: [
+        {
+          type: "actions",
+          elements: [{ type: "future_control", payload: { nested: true } }],
+        },
         {
           type: "context_actions",
           elements: [
@@ -376,15 +380,24 @@ describe("renderer hardening", () => {
             },
           ],
         },
+        { type: "context_actions", elements: null },
+        {
+          type: "data_visualization",
+          title: "Future chart",
+          chart: { type: "scatter", points: [{ x: 1, y: 2 }] },
+        },
       ],
     };
 
-    const { container } = render(<BlockKit data={data} />);
+    const html = renderToStaticMarkup(<BlockKit data={data} />);
 
-    const unhandled = container.querySelector('[data-unhandled-element="future_control"]');
-    expect(unhandled).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Good" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Bad" })).toBeTruthy();
+    // Exact opening tags lock wrapper semantics and the absence of fallback ARIA/roles.
+    // The backreferences prove every site keeps the same StyleX chrome.
+    expect(html).toMatch(
+      /<span class="([^"]+)" data-style-src="([^"]+)" data-unhandled-element="future_control">Unsupported Block Kit element: future_control<\/span>[\s\S]*<div class="\1" data-style-src="\2" data-unhandled-element="future_control">Unsupported context action: future_control<\/div>[\s\S]*<div class="\1" data-style-src="\2" data-unhandled-element="context_actions">Unsupported context actions block: context_actions<\/div>[\s\S]*<div class="\1" data-style-src="\2" data-unhandled-chart-type="scatter">Unsupported chart: scatter<\/div>/,
+    );
+    expect(html).toContain('aria-label="Good"');
+    expect(html).toContain('aria-label="Bad"');
   });
 
   it("shows the rich-text fallback for unknown preformatted children", () => {
@@ -496,25 +509,6 @@ describe("renderer hardening", () => {
     expect(screen.getByRole("combobox", { name: "Pick one" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Alpha" })).toBeTruthy();
     expect(screen.getByRole("textbox")).toBeTruthy();
-  });
-
-  it("shows a neutral fallback for unknown chart types instead of throwing", () => {
-    const data = {
-      blocks: [
-        {
-          type: "data_visualization",
-          title: "Future chart",
-          chart: { type: "scatter", points: [{ x: 1, y: 2 }] },
-        },
-      ],
-    };
-
-    const { container } = render(<BlockKit data={data} />);
-
-    const unhandled = container.querySelector('[data-unhandled-chart-type="scatter"]');
-    expect(unhandled).toBeTruthy();
-    expect(unhandled?.textContent?.length ?? 0).toBeGreaterThan(0);
-    expect(screen.getByText("Future chart")).toBeTruthy();
   });
 
   it("shows a neutral fallback for malformed pie chart segments", () => {
