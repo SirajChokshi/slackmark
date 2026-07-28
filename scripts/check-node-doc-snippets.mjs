@@ -27,6 +27,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { findDocsFiles } from "../apps/site/scripts/docs-files.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_ROOT = path.join(ROOT, "apps/site/src/docs");
@@ -127,20 +128,7 @@ function readRegion(source, region, where) {
     .trim();
 }
 
-async function walk(directory) {
-  const out = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...(await walk(target)));
-    } else if (entry.name.endsWith(".mdx") || entry.name.endsWith(".md")) {
-      out.push(target);
-    }
-  }
-  return out;
-}
-
-const docsFiles = (await walk(DOCS_ROOT)).filter((file) => {
+const docsFiles = (await findDocsFiles(DOCS_ROOT, [".mdx", ".md"])).filter((file) => {
   const relative = path.relative(DOCS_ROOT, file).replaceAll("\\", "/");
   return !EXEMPT_PREFIXES.some((prefix) => relative.startsWith(prefix));
 });
