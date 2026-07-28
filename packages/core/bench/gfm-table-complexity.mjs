@@ -27,14 +27,14 @@ for (const width of selectedWidths) {
   for (const [kind, markdown] of Object.entries(inputs)) {
     const parseMs = await measure(parseWithRemarkGfm, markdown);
     const convertMs = await measure(convert, markdown);
-    console.log(
-      JSON.stringify({
+    process.stdout.write(
+      `${JSON.stringify({
         width,
         kind,
         bytes: Buffer.byteLength(markdown),
         parseMs: Number(parseMs.toFixed(3)),
         convertMs: Number(convertMs.toFixed(3)),
-      }),
+      })}\n`,
     );
   }
 }
