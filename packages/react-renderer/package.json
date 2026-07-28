@@ -25,7 +25,8 @@
     "dist",
     "docs/slack-style-baseline.md",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "styles.css.d.ts"
   ],
   "type": "module",
   "sideEffects": [
@@ -45,7 +46,10 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./styles.css": "./dist/styles.css",
+    "./styles.css": {
+      "types": "./styles.css.d.ts",
+      "default": "./dist/styles.css"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
