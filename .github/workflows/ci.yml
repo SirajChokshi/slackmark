@@ -207,7 +207,10 @@ jobs:
             exit 1
           fi
           pnpm dlx publint@0.3.21 --strict "$TARBALL"
-          pnpm dlx @arethetypeswrong/cli@0.18.5 -- "$TARBALL"
+          # attw models CSS as JavaScript and flags direct CommonJS require,
+          # which Node does not support. The clean consumer below exercises the
+          # documented ESM side-effect import instead.
+          pnpm dlx @arethetypeswrong/cli@0.18.5 --exclude-entrypoints ./styles.css -- "$TARBALL"
 
           TARBALL="$PWD/$TARBALL"
           TEMP=$(mktemp -d)
