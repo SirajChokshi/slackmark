@@ -1,4 +1,13 @@
-import type { Definition, List, ListItem, PhrasingContent, RootContent } from "mdast";
+import type {
+  Blockquote,
+  Code,
+  Definition,
+  List,
+  ListItem,
+  PhrasingContent,
+  RootContent,
+  Table,
+} from "mdast";
 
 import type {
   Block,
@@ -8,7 +17,7 @@ import type {
   RichTextSection,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
+import { MARKDOWN_CUMULATIVE_MAX_CHARS, RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
 import {
   blockToPlainText,
@@ -30,8 +39,8 @@ import { phrasingToMarkdown } from "./phrasing-to-markdown.js";
  *
  * Both rungs carry inline links: Slack renders `[label](url)` in a `markdown`
  * block, and a rich_text section holds real `link` elements next to the unicode
- * checkbox. Only a block child of an item (a table, a code fence) still has to
- * be flattened, and only that flattening drops URLs.
+ * checkbox. The markdown rung also preserves nested block syntax; the rich_text
+ * fallback discloses block children it has to flatten.
  */
 export class TaskListAdapter implements NodeAdapter {
   match(node: RootContent, _ctx: ConversionContext): boolean {
@@ -42,12 +51,15 @@ export class TaskListAdapter implements NodeAdapter {
     const list = node as List;
     const md = serializeTaskList(list, ctx.definitions);
     const hoistCount = countHoistableImagesInTaskList(list, ctx);
+    const unicodeReason = ctx.config.capabilities.markdownBlock
+      ? `Markdown ${String(MARKDOWN_CUMULATIVE_MAX_CHARS / 1000)}k cumulative character budget exhausted`
+      : "markdownBlock capability unavailable";
     const candidates: Candidate[] = [
       {
         requires: ["markdownBlock"],
         budget: { blocks: 1, markdownChars: md.length },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          flagBlockChildUrlLoss(list, emitCtx);
+          flagMarkdownTaskFallbacks(list, emitCtx);
           flagImagesRenderedAsLinks(list, emitCtx);
           const block: MarkdownBlock = { type: "markdown", text: md };
           return [block];
@@ -56,7 +68,7 @@ export class TaskListAdapter implements NodeAdapter {
       {
         budget: { blocks: 1 + hoistCount },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          flagUnicodeCheckboxes(list, emitCtx);
+          flagUnicodeCheckboxes(list, emitCtx, unicodeReason);
           return emitUnicodeTaskBlocks(list, emitCtx, HOIST_IMAGES);
         },
       },
@@ -65,7 +77,7 @@ export class TaskListAdapter implements NodeAdapter {
       candidates.push({
         budget: { blocks: 1 },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          flagUnicodeCheckboxes(list, emitCtx);
+          flagUnicodeCheckboxes(list, emitCtx, unicodeReason);
           emitCtx.degradations.add({
             nodeType: "list",
             from: "rich_text+images",
@@ -81,21 +93,63 @@ export class TaskListAdapter implements NodeAdapter {
   }
 }
 
-function flagUnicodeCheckboxes(list: List, ctx: ConversionContext): void {
+function flagUnicodeCheckboxes(list: List, ctx: ConversionContext, reason: string): void {
+  flagRichTextTaskLosses(list, ctx);
   flagBlockChildUrlLoss(list, ctx);
   ctx.degradations.add({
     nodeType: "list",
     from: "markdown.task_list",
     to: "rich_text_list.unicode_checkbox",
-    reason: "markdownBlock unavailable or budget exhausted",
+    reason,
     path: ctx.path,
   });
 }
 
 /**
- * URLs inside a block child of an item. Both rungs flatten a table or code fence
- * to plain text, which keeps labels only, so this loss is real on either path.
- * Inline links in a paragraph are not flagged: both rungs now carry them.
+ * A rich_text_list item can hold inline content and nested lists, but not
+ * separate paragraphs, quotes, code blocks, or dividers.
+ */
+function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
+  for (const item of list.children) {
+    let sawItemBlock = false;
+    for (const child of item.children) {
+      if (child.type === "list") {
+        flagRichTextTaskLosses(child, ctx);
+        continue;
+      }
+      if (child.type === "paragraph") {
+        if (sawItemBlock) {
+          ctx.degradations.add({
+            nodeType: "listItem",
+            from: "paragraph",
+            to: "inline_text",
+            reason: "rich_text_list task item cannot represent separate paragraphs",
+            path: ctx.path,
+          });
+        }
+        sawItemBlock = true;
+        continue;
+      }
+      const text = blockToPlainText(child);
+      ctx.degradations.add({
+        nodeType: "listItem",
+        from: child.type,
+        to: text.length > 0 ? "text" : "omitted",
+        reason:
+          text.length > 0
+            ? "rich_text_list task item cannot nest block children; flattened to text"
+            : "rich_text_list task item cannot nest this block; empty fallback omitted",
+        path: ctx.path,
+      });
+      sawItemBlock = true;
+    }
+  }
+}
+
+/**
+ * URLs inside a block child of an item. The rich_text fallback flattens those
+ * children to text, which keeps labels only. Inline links in paragraphs and
+ * nested lists remain structured.
  */
 function flagBlockChildUrlLoss(list: List, ctx: ConversionContext): void {
   for (const item of list.children) {
@@ -123,31 +177,73 @@ function flagBlockChildUrlLoss(list: List, ctx: ConversionContext): void {
 }
 
 /**
+ * Slack's markdown block carries the standard block forms serialized below.
+ * Math and raw HTML have no supported rendering there, so their deterministic
+ * fallbacks must be disclosed.
+ */
+function flagMarkdownTaskFallbacks(list: List, ctx: ConversionContext): void {
+  for (const item of list.children) {
+    for (const child of item.children) {
+      flagMarkdownBlockFallback(child, ctx);
+    }
+  }
+}
+
+function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): void {
+  if (node.type === "list") {
+    flagMarkdownTaskFallbacks(node, ctx);
+    return;
+  }
+  if (node.type === "blockquote") {
+    for (const child of node.children) {
+      flagMarkdownBlockFallback(child, ctx);
+    }
+    return;
+  }
+  if (node.type === "math") {
+    ctx.degradations.add({
+      nodeType: "math",
+      from: "math",
+      to: "fenced_code",
+      reason: "Slack markdown blocks do not render math; emitted fenced LaTeX",
+      path: ctx.path,
+    });
+    return;
+  }
+  if (
+    node.type !== "paragraph" &&
+    node.type !== "heading" &&
+    node.type !== "thematicBreak" &&
+    node.type !== "code" &&
+    node.type !== "table"
+  ) {
+    ctx.degradations.add({
+      nodeType: "listItem",
+      from: node.type,
+      to: "text",
+      reason: "Unsupported task item block flattened into markdown text",
+      path: ctx.path,
+    });
+  }
+}
+
+/**
  * Slack renders `![alt](url)` in a `markdown` block as link text, so on that rung
  * the URL survives but the image does not. A fidelity note, not a dropped URL.
  * The rich_text rung hoists images into real image blocks instead.
  */
 function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
   for (const item of list.children) {
-    for (const child of item.children) {
-      if (child.type === "list") {
-        flagImagesRenderedAsLinks(child, ctx);
-        continue;
-      }
-      if (child.type !== "paragraph") {
-        continue;
-      }
-      const urls: string[] = [];
-      collectRenderedImageUrls(child, ctx.definitions, urls);
-      for (const url of urls) {
-        ctx.degradations.add({
-          nodeType: "image",
-          from: url,
-          to: "link",
-          reason: "Slack renders images in a markdown block as link text",
-          path: ctx.path,
-        });
-      }
+    const urls: string[] = [];
+    collectRenderedImageUrls(item, ctx.definitions, urls);
+    for (const url of urls) {
+      ctx.degradations.add({
+        nodeType: "image",
+        from: url,
+        to: "link",
+        reason: "Slack renders images in a markdown block as link text",
+        path: ctx.path,
+      });
     }
   }
 }
@@ -187,21 +283,34 @@ function collectRenderedImageUrls(
   }
 }
 
-function serializeTaskList(
-  list: List,
-  definitions: ReadonlyMap<string, Definition>,
-  indent = 0,
-): string {
-  const pad = "  ".repeat(indent);
+function serializeTaskList(list: List, definitions: ReadonlyMap<string, Definition>): string {
   const lines: string[] = [];
-  for (const item of list.children) {
-    const text = itemMarkdown(item, definitions);
-    lines.push(`${pad}${taskMarker(item.checked)}${escapeLeadingCheckbox(item.checked, text)}`);
-    for (const child of item.children) {
-      if (child.type === "list") {
-        lines.push(serializeTaskList(child, definitions, indent + 1));
-      }
-    }
+  const ordered = list.ordered === true;
+  const start = ordered && list.start !== null && list.start !== undefined ? list.start : 1;
+  for (const [index, item] of list.children.entries()) {
+    const marker = ordered ? `${String(start + index)}. ` : "- ";
+    lines.push(serializeTaskItem(item, marker, definitions));
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Keep every mdast child attached to its list item. Continuation indentation is
+ * based on the list marker width; the task checkbox belongs to the first
+ * paragraph and does not change GFM's container indentation.
+ */
+function serializeTaskItem(
+  item: ListItem,
+  marker: string,
+  definitions: ReadonlyMap<string, Definition>,
+): string {
+  const blocks = item.children.map((child) => taskBlockToMarkdown(child, definitions));
+  const first = blocks[0] ?? "";
+  const label = `${taskCheckbox(item.checked)}${escapeLeadingCheckbox(item.checked, first)}`;
+  const lines = [`${marker}${label}`];
+  const continuationPad = " ".repeat(marker.length);
+  for (const block of blocks.slice(1)) {
+    lines.push("", indentMarkdownBlock(block, continuationPad));
   }
   return lines.join("\n");
 }
@@ -209,17 +318,16 @@ function serializeTaskList(
 /**
  * `checked` has three states, and a plain bullet is not an unchecked task. A
  * mixed list holds both, so collapsing `undefined` into `false` renders work the
- * author never wrote as unfinished. The rich_text rung already omits the prefix
- * for these items; this keeps the two rungs saying the same thing.
+ * author never wrote as unfinished.
  */
-function taskMarker(checked: boolean | null | undefined): string {
+function taskCheckbox(checked: boolean | null | undefined): string {
   if (checked === true) {
-    return "- [x] ";
+    return "[x] ";
   }
   if (checked === false) {
-    return "- [ ] ";
+    return "[ ] ";
   }
-  return "- ";
+  return "";
 }
 
 /**
@@ -237,22 +345,101 @@ function escapeLeadingCheckbox(checked: boolean | null | undefined, text: string
 }
 
 /**
- * Item content as inline markdown. Slack renders links, emphasis and code in a
- * `markdown` block, so flattening those to bare text would discard fidelity the
- * destination carries natively.
+ * Standard Markdown block forms supported by Slack's markdown block.
  */
-function itemMarkdown(item: ListItem, definitions: ReadonlyMap<string, Definition>): string {
-  const parts: string[] = [];
-  for (const child of item.children) {
-    if (child.type === "paragraph") {
-      parts.push(phrasingToMarkdown(child.children, definitions));
-    } else if (child.type !== "list") {
-      // A table or code fence has no inline markdown form that survives inside a
-      // single list item; `flagMarkdownRungLosses` accounts for what this drops.
-      parts.push(blockToPlainText(child));
+function taskBlockToMarkdown(
+  node: RootContent,
+  definitions: ReadonlyMap<string, Definition>,
+): string {
+  if (node.type === "paragraph") {
+    return phrasingToMarkdown(node.children, definitions);
+  }
+  if (node.type === "heading") {
+    return `${"#".repeat(node.depth)} ${phrasingToMarkdown(node.children, definitions)}`;
+  }
+  if (node.type === "thematicBreak") {
+    return "---";
+  }
+  if (node.type === "code") {
+    return codeToMarkdown(node);
+  }
+  if (node.type === "blockquote") {
+    return blockquoteToMarkdown(node, definitions);
+  }
+  if (node.type === "list") {
+    return serializeTaskList(node, definitions);
+  }
+  if (node.type === "table") {
+    return tableToMarkdown(node, definitions);
+  }
+  if (node.type === "math") {
+    const value = "value" in node && typeof node.value === "string" ? node.value : "";
+    return fencedCodeToMarkdown(value, "latex");
+  }
+  return blockToPlainText(node);
+}
+
+function indentMarkdownBlock(block: string, pad: string): string {
+  return block
+    .split("\n")
+    .map((line) => (line.length > 0 ? `${pad}${line}` : ""))
+    .join("\n");
+}
+
+function blockquoteToMarkdown(
+  quote: Blockquote,
+  definitions: ReadonlyMap<string, Definition>,
+): string {
+  const body = quote.children.map((child) => taskBlockToMarkdown(child, definitions)).join("\n\n");
+  return body
+    .split("\n")
+    .map((line) => (line.length > 0 ? `> ${line}` : ">"))
+    .join("\n");
+}
+
+function codeToMarkdown(code: Code): string {
+  const language =
+    code.lang !== null && code.lang !== undefined && code.lang.length > 0 ? code.lang.trim() : "";
+  return fencedCodeToMarkdown(code.value, language);
+}
+
+function fencedCodeToMarkdown(value: string, language: string): string {
+  let longestRun = 0;
+  let currentRun = 0;
+  for (const character of value) {
+    if (character === "`") {
+      currentRun += 1;
+      longestRun = Math.max(longestRun, currentRun);
+    } else {
+      currentRun = 0;
     }
   }
-  return parts.join(" ").trim();
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return `${fence}${language}\n${value}\n${fence}`;
+}
+
+function tableToMarkdown(table: Table, definitions: ReadonlyMap<string, Definition>): string {
+  const rows = table.children.map((row) =>
+    row.children.map((cell) =>
+      phrasingToMarkdown(cell.children, definitions).replace(/\|/g, "\\|"),
+    ),
+  );
+  const header = rows[0];
+  if (header === undefined) {
+    return "";
+  }
+  const separator = header.map((_cell, index) => {
+    const alignment = table.align?.[index];
+    if (alignment === "left") return ":---";
+    if (alignment === "center") return ":---:";
+    if (alignment === "right") return "---:";
+    return "---";
+  });
+  return [
+    `| ${header.join(" | ")} |`,
+    `| ${separator.join(" | ")} |`,
+    ...rows.slice(1).map((row) => `| ${row.join(" | ")} |`),
+  ].join("\n");
 }
 
 /** Phrasing content of a task item, for hoist counting and for emission. */
@@ -337,21 +524,29 @@ function emitUnicodeTaskTree(
   const out: RichTextList[] = [];
   const hoistedImages: HoistedImage[] = [];
   let pendingSections: RichTextSection[] = [];
+  const ordered = list.ordered === true;
+  const startOffset =
+    ordered && list.start !== null && list.start !== undefined && list.start > 1
+      ? list.start - 1
+      : 0;
 
-  const flush = (): void => {
+  const flush = (lastIndex: number): void => {
     if (pendingSections.length === 0) {
       return;
     }
+    const chunkStartIndex = lastIndex - pendingSections.length + 1;
+    const offset = startOffset + chunkStartIndex;
     out.push({
       type: "rich_text_list",
-      style: "bullet",
+      style: ordered ? "ordered" : "bullet",
       elements: pendingSections,
       indent: effectiveIndent,
+      offset: ordered && offset > 0 ? offset : undefined,
     });
     pendingSections = [];
   };
 
-  for (const item of list.children) {
+  for (const [index, item] of list.children.entries()) {
     const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
     // The checkbox is a character, not a Slack element, so it is simply the
     // first text run — leaving the rest of the item free to hold real links.
@@ -376,21 +571,22 @@ function emitUnicodeTaskTree(
     if (childLists.length === 0) {
       continue;
     }
-    flush();
+    flush(index);
     for (const child of childLists) {
       const nested = emitUnicodeTaskTree(child, effectiveIndent + 1, ctx);
       out.push(...nested.elements);
       hoistedImages.push(...nested.hoistedImages);
     }
   }
-  flush();
+  flush(list.children.length - 1);
 
   if (out.length === 0) {
     out.push({
       type: "rich_text_list",
-      style: "bullet",
+      style: ordered ? "ordered" : "bullet",
       elements: [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
       indent: effectiveIndent,
+      offset: undefined,
     });
   }
 
