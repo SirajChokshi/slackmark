@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreDependencies": ["@typescript/native-preview", "workerd"],
+  "ignoreDependencies": ["@typescript/native-preview", "bun", "deno", "workerd"],
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs"],
