@@ -2,18 +2,7 @@ import { render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BlockKit } from "../src/index.js";
-
-/** Deterministic PRNG, matching packages/core/test/fuzz.test.ts. */
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { mulberry32 } from "./mulberry32.js";
 
 function pick<T>(random: () => number, values: readonly T[]): T {
   const index = Math.floor(random() * values.length);

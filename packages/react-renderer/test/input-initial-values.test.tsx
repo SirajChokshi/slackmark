@@ -1,41 +1,6 @@
-import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { BlockKit } from "../src/index.js";
-
-interface CapturedRender {
-  readonly html: string;
-  readonly warnings: readonly (readonly unknown[])[];
-}
-
-function renderInput(element: Readonly<Record<string, unknown>>): CapturedRender {
-  const warnings: unknown[][] = [];
-  // React reports malformed DOM property values through this process boundary.
-  // oxlint-disable-next-line no-console
-  const consoleError = vi.spyOn(console, "error").mockImplementation((...arguments_: unknown[]) => {
-    warnings.push(arguments_);
-  });
-
-  try {
-    const html = renderToString(
-      <BlockKit
-        data={{
-          blocks: [
-            {
-              type: "input",
-              label: { type: "plain_text", text: "Value" },
-              element,
-            },
-          ],
-        }}
-        surface="modal"
-      />,
-    );
-    return { html, warnings };
-  } finally {
-    consoleError.mockRestore();
-  }
-}
+import { renderInputElement } from "./render-input.js";
 
 const STRING_INPUTS = [
   {
@@ -98,7 +63,7 @@ const MALFORMED_INITIAL_VALUES: readonly unknown[] = [
 
 describe("text input initial values", () => {
   it.each(STRING_INPUTS)("preserves Slack string initial values for $name inputs", (testCase) => {
-    const { html, warnings } = renderInput(testCase.element);
+    const { html, warnings } = renderInputElement(testCase.element, "modal");
     const isMultiline = "multiline" in testCase.element && testCase.element.multiline === true;
 
     expect(html).toContain(
@@ -112,10 +77,13 @@ describe("text input initial values", () => {
     (testCase) => {
       const isMultiline = "multiline" in testCase.element && testCase.element.multiline === true;
       for (const initialValue of MALFORMED_INITIAL_VALUES) {
-        const { html, warnings } = renderInput({
-          ...testCase.element,
-          initial_value: initialValue,
-        });
+        const { html, warnings } = renderInputElement(
+          {
+            ...testCase.element,
+            initial_value: initialValue,
+          },
+          "modal",
+        );
 
         expect(html).toContain(isMultiline ? "<textarea" : "<input");
         expect(html).not.toContain("[object Object]");
@@ -210,7 +178,7 @@ describe("text input initial values", () => {
       },
     },
   ])("ignores unrelated malformed fields on $name", (testCase) => {
-    const { html, warnings } = renderInput(testCase.element);
+    const { html, warnings } = renderInputElement(testCase.element, "modal");
 
     expect(html).toContain(testCase.marker);
     expect(html).not.toContain("data-unhandled-element");
