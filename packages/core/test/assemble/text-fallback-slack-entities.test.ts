@@ -11,11 +11,17 @@ import { convert } from "../../src/index.js";
  * A task list is the reachable route to a `markdown` block, and a paragraph is the
  * structured `rich_text` control. Both projections must agree.
  */
-async function projections(entity: string): Promise<{ markdown: string; richText: string }> {
+async function projections(
+  entity: string,
+): Promise<{ blockText: string; markdown: string; richText: string }> {
   const inTaskList = await convert(`- [x] a ${entity} b`, { capabilities: "latest" });
   const inParagraph = await convert(`a ${entity} b`, { capabilities: "latest" });
-  expect(inTaskList.blocks[0]?.type).toBe("markdown");
+  const block = inTaskList.blocks[0];
+  if (block?.type !== "markdown") {
+    throw new Error("expected markdown block");
+  }
   return {
+    blockText: block.text,
     markdown: inTaskList.text.replace("- [x] ", ""),
     richText: inParagraph.text,
   };
@@ -23,16 +29,25 @@ async function projections(entity: string): Promise<{ markdown: string; richText
 
 describe("notification text renders Slack entity syntax", () => {
   const CASES: ReadonlyArray<readonly [string, string, string]> = [
-    ["user mention", "<@U123>", "a @U123 b"],
-    ["user mention with label", "<@U123|siraj>", "a @U123 b"],
-    ["channel reference", "<#C123|general>", "a #C123 b"],
+    ["local user mention", "<@U012AB3CD>", "a @U012AB3CD b"],
+    ["enterprise user mention", "<@W123ABC456>", "a @W123ABC456 b"],
+    ["user mention with label", "<@U012AB3CD|siraj>", "a @U012AB3CD b"],
+    ["public channel reference", "<#C123ABC456|general>", "a #C123ABC456 b"],
+    ["direct message reference", "<#D123ABC456>", "a #D123ABC456 b"],
+    ["legacy private channel reference", "<#G123ABC456>", "a #G123ABC456 b"],
     ["here broadcast", "<!here>", "a @here b"],
     ["channel broadcast", "<!channel>", "a @channel b"],
     ["everyone broadcast", "<!everyone>", "a @everyone b"],
-    ["user group", "<!subteam^S123|@team>", "a @S123 b"],
+    ["user group", "<!subteam^S123ABC456|@team>", "a @S123ABC456 b"],
     ["labelled link", "<https://example.com|the label>", "a the label b"],
     ["bare link", "<https://example.com>", "a https://example.com b"],
+    ["labelled email link", "<mailto:team@example.com|send email>", "a send email b"],
     ["date with fallback", "<!date^1392734382^{date}|Feb 18, 2014>", "a Feb 18, 2014 b"],
+    [
+      "date without fallback",
+      "<!date^1392734382^{date_short} at {time}>",
+      "a Feb 18, 2014 at 14:39 b",
+    ],
   ];
 
   for (const [name, entity, expected] of CASES) {
@@ -53,6 +68,64 @@ describe("notification text renders Slack entity syntax", () => {
       }
     }
     expect(dangling).toEqual([]);
+  });
+
+  it.each([
+    ["HTML character references", "&lt;@U012AB3CD&gt;"],
+    ["Markdown backslashes", "\\<@U012AB3CD\\>"],
+  ])("recognizes valid entities with %s", async (_name, entity) => {
+    const { blockText, markdown, richText } = await projections(entity);
+
+    expect(blockText).toBe("- [x] a <@U012AB3CD> b");
+    expect(markdown).toBe("a @U012AB3CD b");
+    expect(richText).toBe("a @U012AB3CD b");
+  });
+
+  const LITERAL_CASES: ReadonlyArray<readonly [string, string]> = [
+    ["lowercase pseudo-user", "<@bad>"],
+    ["channel name instead of an ID", "<#general>"],
+    ["unknown special command", "<!party>"],
+    ["bot object ID instead of a user ID", "<@B123ABC456>"],
+    ["future-looking user prefix", "<@X123ABC456>"],
+    ["future-looking channel prefix", "<#Q123ABC456>"],
+    ["future-looking user-group prefix", "<!subteam^T123ABC456>"],
+    ["invalid date timestamp", "<!date^soon^{date_short}>"],
+    ["unknown link scheme", "<future://example.com|label>"],
+    ["missing closing delimiter", "<@U012AB3CD"],
+    ["doubled delimiters", "<<@U012AB3CD>>"],
+  ];
+
+  for (const [name, entity] of LITERAL_CASES) {
+    it(`keeps a ${name} literal when the markdown block does`, async () => {
+      const result = await convert(`- [x] a ${entity} b`, { capabilities: "latest" });
+      const block = result.blocks[0];
+      if (block?.type !== "markdown") {
+        throw new Error("expected markdown block");
+      }
+
+      expect(block.text).toBe(`- [x] a ${entity} b`);
+      expect(result.text).toBe(`- [x] a ${entity} b`);
+    });
+  }
+
+  it("keeps an HTML-escaped unknown token literal after Markdown decoding", async () => {
+    const result = await convert("- [x] a &lt;@bad&gt; b", { capabilities: "latest" });
+    const block = result.blocks[0];
+    if (block?.type !== "markdown") {
+      throw new Error("expected markdown block");
+    }
+
+    expect(block.text).toBe("- [x] a <@bad> b");
+    expect(result.text).toBe("- [x] a <@bad> b");
+  });
+
+  it("promotes recognized entities without rewriting unknown lookalikes in mixed text", async () => {
+    const result = await convert(
+      "- [x] ping <@U012AB3CD> in <#C123ABC456|general>; keep <@bad> and <!party>",
+      { capabilities: "latest" },
+    );
+
+    expect(result.text).toBe("- [x] ping @U012AB3CD in #C123ABC456; keep <@bad> and <!party>");
   });
 
   it("still strips heading and blockquote markers at line starts", async () => {
