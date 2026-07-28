@@ -231,7 +231,7 @@ describe("grapheme-safe slicing", () => {
   it("honors zero, one, and two-unit label quotas", () => {
     expect(truncateLabel("a\u0301", 0)).toEqual({ text: "", truncated: true });
     expect(truncateLabel("a\u0301", 1)).toEqual({ text: ELLIPSIS, truncated: true });
-    expect(truncateLabel("a\u0301", 2)).toEqual({ text: ELLIPSIS, truncated: true });
+    expect(truncateLabel("a\u0301", 2)).toEqual({ text: "a\u0301", truncated: false });
     expect(truncateLabel("", 0)).toEqual({ text: "", truncated: false });
     expect(truncateLabel("ab", 2)).toEqual({ text: "ab", truncated: false });
   });
@@ -482,7 +482,7 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     expect(result.blocks).toEqual([
       { type: "section", text: { type: "mrkdwn", text: ELLIPSIS } },
     ]);
-    expect(result.text).toBe(pathological);
+    expect(result.text).toBe(ELLIPSIS);
     expect(() => validateBlocks(result.blocks)).not.toThrow();
   });
 
