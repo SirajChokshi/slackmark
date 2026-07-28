@@ -94,6 +94,10 @@ function urlsIn(value: unknown, found: string[] = []): string[] {
 
 const SEEDS = Array.from({ length: 60 }, (_, index) => 0x9a5e0000 + index);
 
+function overLimitCluster(grapheme: string, limit: number): string {
+  return `${grapheme}${"\u0301".repeat(limit + 1)}`;
+}
+
 describe("markdown to Block Kit to React", () => {
   it.each(SEEDS)("keeps every block core emits renderable (seed %i)", async (seed) => {
     const markdown = document(seed);
@@ -165,5 +169,71 @@ bar [10, 20, 30]
     expect(result.blocks.some((block) => block.type === "data_visualization")).toBe(true);
     expect(() => validateBlocks(result.blocks)).not.toThrow();
     expect(() => parseBlockKitData({ blocks: result.blocks })).not.toThrow();
+  });
+
+  it("strictly validates every emitted required field after pathological truncation", async () => {
+    const alt = overLimitCluster("🇺🇸", 2_000);
+    const imageTitle = overLimitCluster("1\uFE0F\u20E3", 2_000);
+    const containerTitle = overLimitCluster("👍🏽", 150);
+    const sectionText = overLimitCluster("a\u0301", 3_000);
+    const caption = overLimitCluster("✊\uFE0F", 150);
+    const tableRows = Array.from(
+      { length: 60 },
+      (_, index) => `| row ${String(index)} | value ${String(index)} |`,
+    ).join("\n");
+    const markdown = [
+      `![${alt}](https://example.test/image.png "${imageTitle}")`,
+      `<details><summary>${containerTitle}</summary>${sectionText}</details>`,
+      `# ${caption}`,
+      "| name | value |",
+      "| --- | --- |",
+      tableRows,
+    ].join("\n\n");
+    const result = await convert(markdown);
+
+    expect(result.text.length).toBeGreaterThan(0);
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
+    expect(() => parseBlockKitData({ blocks: result.blocks })).not.toThrow();
+    expect(renderToString(<BlockKit data={{ blocks: result.blocks }} />)).not.toContain(
+      "[object Object]",
+    );
+  });
+
+  it("strictly validates both non-empty notification and section fallback paths", async () => {
+    const markdown = overLimitCluster("👩🏽‍💻", 40_000);
+    const results = await Promise.all([
+      convert(markdown),
+      convert(markdown, {
+        strategy: "markdown-block",
+        capabilities: "conservative",
+      }),
+    ]);
+
+    for (const result of results) {
+      expect(result.text.length).toBeGreaterThan(0);
+      expect(result.text.length).toBeLessThanOrEqual(40_000);
+      expect(() => validateBlocks(result.blocks)).not.toThrow();
+      expect(() => parseBlockKitData({ blocks: result.blocks })).not.toThrow();
+    }
+  });
+
+  it("keeps over-limit markdown clusters exactly rejoinable and strictly valid", async () => {
+    const markdown = overLimitCluster("1\uFE0F\u20E3", 12_000);
+    const result = await convertToMessages(markdown, {
+      strategy: "markdown-block",
+      overflow: "split",
+    });
+    const chunks: string[] = [];
+
+    for (const message of result.messages) {
+      expect(() => validateBlocks(message.blocks)).not.toThrow();
+      expect(() => parseBlockKitData({ blocks: message.blocks })).not.toThrow();
+      for (const block of message.blocks) {
+        if (block.type === "markdown") {
+          chunks.push(block.text);
+        }
+      }
+    }
+    expect(chunks.join("")).toBe(markdown);
   });
 });

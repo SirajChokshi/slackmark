@@ -193,6 +193,82 @@ describe("validateBlocks — empty elements arrays", () => {
   });
 });
 
+describe("validateBlocks — documented required string minimums", () => {
+  it("rejects empty required text at truncation-bearing field boundaries", () => {
+    expect(() =>
+      validateBlocks([{ type: "header", text: { type: "plain_text", text: "" } }]),
+    ).toThrow(/header text empty/);
+    expect(() =>
+      validateBlocks([{ type: "section", text: { type: "mrkdwn", text: "" } }]),
+    ).toThrow(/section text empty/);
+    expect(() =>
+      validateBlocks([
+        { type: "image", alt_text: "", image_url: "https://example.com/image.png" },
+      ]),
+    ).toThrow(/image alt empty/);
+    expect(() =>
+      validateBlocks([
+        {
+          type: "image",
+          alt_text: "alt",
+          image_url: "https://example.com/image.png",
+          title: { type: "plain_text", text: "" },
+        },
+      ]),
+    ).toThrow(/image title empty/);
+    expect(() =>
+      validateBlocks([{ type: "context", elements: [{ type: "mrkdwn", text: "" }] }]),
+    ).toThrow(/context text empty/);
+    expect(() => validateBlocks([{ type: "markdown", text: "" }])).toThrow(
+      /markdown text empty/,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_table",
+          caption: "",
+          rows: [
+            [{ type: "raw_text", text: "head" }],
+            [{ type: "raw_text", text: "value" }],
+          ],
+        },
+      ]),
+    ).toThrow(/data_table caption empty/);
+    expect(() => validateBlocks([pieChart("")])).toThrow(/chart title empty/);
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_visualization",
+          title: "Chart",
+          chart: { type: "pie", segments: [{ label: "", value: 1 }] },
+        },
+      ]),
+    ).toThrow(/pie label empty/);
+    expect(() =>
+      validateBlocks([
+        {
+          type: "container",
+          title: { type: "plain_text", text: "" },
+          child_blocks: [{ type: "divider" }],
+        },
+      ]),
+    ).toThrow(/container title empty/);
+  });
+
+  it("does not require optional text fields to be present", () => {
+    expect(() =>
+      validateBlocks([
+        { type: "image", alt_text: "alt", image_url: "https://example.com/image.png" },
+        {
+          type: "container",
+          rich_text_title: textSection("Title"),
+          child_blocks: [{ type: "divider" }],
+        },
+      ]),
+    ).not.toThrow();
+  });
+});
+
 describe("validateBlocks — container child recursion", () => {
   it("rejects oversized headers nested inside containers", () => {
     const blocks: Block[] = [
