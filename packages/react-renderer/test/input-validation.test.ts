@@ -125,7 +125,7 @@ describe("input element strict validation", () => {
             action_id: "plain",
             [field]: value,
           });
-        }).toThrow();
+        }).toThrow(/expected a finite number|expected an integer/);
       }
     },
   );
@@ -148,7 +148,7 @@ describe("input element strict validation", () => {
     ]) {
       expect(() => {
         parseInput(element);
-      }).toThrow();
+      }).toThrow(/must be at least|must be at most/);
     }
   });
 
@@ -178,7 +178,7 @@ describe("input element strict validation", () => {
     ] as const) {
       expect(() => {
         parseInput({ ...element, [field]: malformedValue });
-      }).toThrow();
+      }).toThrow(/expected/);
     }
   });
 
