@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { ConfigurationError } from "../../src/errors.js";
 import {
@@ -7,7 +7,12 @@ import {
   MermaidInkRenderer,
   QuickChartRenderer,
 } from "../../src/renderers.js";
-import type { OperationContext, RenderRequest, UrlImage } from "../../src/types.js";
+import type {
+  OperationContext,
+  RenderRequest,
+  UrlImage,
+  UrlImageRenderer,
+} from "../../src/types.js";
 import { inflateBase64Url, noisySource } from "../helpers/web-encoding.js";
 
 const MERMAID_SOURCE = "graph TD\n  A-->B";
@@ -17,9 +22,7 @@ const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 describe("KrokiRenderer", () => {
   it("round-trips raw source and matches a fixed known-good URL", async () => {
     const renderer = new KrokiRenderer();
-    const image = requireUrlImage(
-      await renderer.render(request("mermaid", MERMAID_SOURCE), CONTEXT),
-    );
+    const image = await renderUrlImage(renderer, "mermaid", MERMAID_SOURCE);
 
     expect(image.imageUrl).toBe("https://kroki.io/mermaid/png/eJxLL0osyFAIceFSUHDU1bVzAgApRgQw");
     expect(await inflateBase64Url(image.imageUrl.split("/").at(-1) ?? "")).toBe(MERMAID_SOURCE);
@@ -77,9 +80,7 @@ describe("hosted renderer option validation", () => {
 describe("MermaidInkRenderer", () => {
   it("round-trips pako JSON state and matches a fixed known-good URL", async () => {
     const renderer = new MermaidInkRenderer();
-    const image = requireUrlImage(
-      await renderer.render(request("mermaid", MERMAID_SOURCE), CONTEXT),
-    );
+    const image = await renderUrlImage(renderer, "mermaid", MERMAID_SOURCE);
     const encoded = image.imageUrl.match(/\/img\/pako:([^?]+)/u)?.[1] ?? "";
     const state: unknown = JSON.parse(await inflateBase64Url(encoded));
 
@@ -98,9 +99,7 @@ describe("MermaidInkRenderer", () => {
       theme: "dark",
       bgColor: "101010",
     });
-    const image = requireUrlImage(
-      await renderer.render(request("mermaid", "flowchart LR"), CONTEXT),
-    );
+    const image = await renderUrlImage(renderer, "mermaid", "flowchart LR");
     const encoded = image.imageUrl.match(/\/img\/pako:([^?]+)/u)?.[1] ?? "";
 
     expect(JSON.parse(await inflateBase64Url(encoded))).toEqual({
@@ -119,7 +118,7 @@ describe("MermaidInkRenderer", () => {
 describe("CodeCogsRenderer", () => {
   it("round-trips encoded LaTeX and matches a fixed known-good URL", async () => {
     const renderer = new CodeCogsRenderer();
-    const image = requireUrlImage(await renderer.render(request("latex", "E = mc^2"), CONTEXT));
+    const image = await renderUrlImage(renderer, "latex", "E = mc^2");
 
     expect(image.imageUrl).toBe(
       "https://latex.codecogs.com/png.image?%5Cdpi%7B200%7D%20E%20%3D%20mc%5E2",
@@ -132,7 +131,7 @@ describe("CodeCogsRenderer", () => {
       baseUrl: "https://math.example.test/",
       dpi: 300,
     });
-    const image = requireUrlImage(await renderer.render(request("math", "x+y"), CONTEXT));
+    const image = await renderUrlImage(renderer, "math", "x+y");
 
     expect(image.imageUrl).toBe("https://math.example.test/png.image?%5Cdpi%7B300%7D%20x%2By");
     expect(renderer.canRender(request("mermaid", ""))).toBe(false);
@@ -147,7 +146,7 @@ describe("CodeCogsRenderer", () => {
 describe("QuickChartRenderer", () => {
   it("round-trips the Chart.js config and matches a fixed full GET URL", async () => {
     const renderer = new QuickChartRenderer();
-    const image = requireUrlImage(await renderer.render(request("chart", CHART_SOURCE), CONTEXT));
+    const image = await renderUrlImage(renderer, "chart", CHART_SOURCE);
     const url = new URL(image.imageUrl);
 
     expect(image.imageUrl).toBe(
@@ -165,7 +164,7 @@ describe("QuickChartRenderer", () => {
       backgroundColor: "#101010",
       devicePixelRatio: 1.5,
     });
-    const image = requireUrlImage(await renderer.render(request("chartjs", "{}"), CONTEXT));
+    const image = await renderUrlImage(renderer, "chartjs", "{}");
     const url = new URL(image.imageUrl);
 
     expect(url.origin).toBe("https://charts.example.test");
@@ -190,10 +189,12 @@ function request(lang: string, source: string): RenderRequest {
   };
 }
 
-function requireUrlImage(image: UrlImage | null): UrlImage {
-  expect(image).not.toBeNull();
-  if (image === null) {
-    throw new Error("Expected URL image");
-  }
+async function renderUrlImage(
+  renderer: UrlImageRenderer,
+  lang: string,
+  source: string,
+): Promise<UrlImage> {
+  const image = await renderer.render(request(lang, source), CONTEXT);
+  assert(image, "Expected URL image");
   return image;
 }

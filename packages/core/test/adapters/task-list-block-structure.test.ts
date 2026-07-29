@@ -1,16 +1,9 @@
-import type { List } from "mdast";
 import { describe, expect, it } from "vitest";
 
 import { convert } from "../../src/index.js";
-import { RemarkMarkdownParser } from "../../src/parsers/remark-markdown-parser.js";
+import { emittedTaskList } from "../helpers/emitted-task-list.js";
 
 const IMAGE_URL = "https://example.com/diagram.png";
-const PARSER = new RemarkMarkdownParser();
-const PARSER_OPTIONS = {
-  enableFrontmatter: false,
-  enableInlineMath: false,
-  enableMath: false,
-};
 const COMPLEX_TASKS = `- [ ] unchecked lead
 
   second paragraph with ![diagram](${IMAGE_URL})
@@ -69,21 +62,6 @@ function indentSourceBlock(block: string, pad: string): string {
     .split("\n")
     .map((line) => `${pad}${line}`)
     .join("\n");
-}
-
-async function emittedTaskList(source: string): Promise<List> {
-  const result = await convert(source, { capabilities: "latest" });
-  const block = result.blocks[0];
-  if (block?.type !== "markdown") {
-    throw new Error("expected a markdown task-list block");
-  }
-  const root = await PARSER.parse(block.text, PARSER_OPTIONS);
-  expect(root.children.map((child) => child.type)).toEqual(["list"]);
-  const list = root.children[0];
-  if (list?.type !== "list") {
-    throw new Error("expected emitted markdown to reparse as one list");
-  }
-  return list;
 }
 
 describe("task-list block structure", () => {
