@@ -10,6 +10,8 @@ import {
   type OperationOptions,
 } from "slackmark";
 
+import { isPlainObject } from "./node-options.js";
+
 export class OperationScope {
   readonly context: OperationContext;
   private readonly parentSignal: AbortSignal | undefined;
@@ -111,7 +113,13 @@ export function raceWithContext<T>(promise: Promise<T>, context: OperationContex
   });
 }
 
-export function operationReason(signal: AbortSignal): OperationError {
+export function operationReason(
+  signal: AbortSignal | undefined,
+  missingStage: string,
+): OperationError {
+  if (signal === undefined) {
+    throw new OperationShutdownError(missingStage);
+  }
   return isOperationError(signal.reason)
     ? signal.reason
     : new OperationAbortedError("operation", { cause: signal.reason });
@@ -153,12 +161,4 @@ function validateOperationOptions(options: OperationOptions): void {
       stage: "configuration",
     });
   }
-}
-
-export function isPlainObject(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
