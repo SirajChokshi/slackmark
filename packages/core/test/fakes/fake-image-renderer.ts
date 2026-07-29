@@ -11,6 +11,9 @@ export interface FakeImageRendererOptions {
   readonly output?: ImageRendererOutput;
   readonly lang?: string;
   readonly result?: RenderedImage | null;
+  readonly resultPromise?: Promise<RenderedImage | null>;
+  readonly onRender?: (request: RenderRequest, context: OperationContext) => void;
+  readonly capabilityResult?: unknown;
   readonly canRenderError?: Error;
   readonly error?: Error;
 }
@@ -23,6 +26,9 @@ export class FakeImageRenderer implements ImageRenderer {
   readonly output: ImageRendererOutput;
   readonly lang: string;
   readonly result: RenderedImage | null;
+  readonly resultPromise: Promise<RenderedImage | null> | undefined;
+  readonly onRender: ((request: RenderRequest, context: OperationContext) => void) | undefined;
+  readonly capabilityResult: unknown;
   readonly canRenderError: Error | undefined;
   readonly error: Error | undefined;
   readonly canRenderCalls: RenderRequest[];
@@ -43,6 +49,9 @@ export class FakeImageRenderer implements ImageRenderer {
             altText: "diagram",
           }
         : options.result;
+    this.resultPromise = options.resultPromise;
+    this.onRender = options.onRender;
+    this.capabilityResult = options.capabilityResult;
     this.canRenderError = options.canRenderError;
     this.error = options.error;
     this.canRenderCalls = [];
@@ -55,14 +64,21 @@ export class FakeImageRenderer implements ImageRenderer {
     if (this.canRenderError !== undefined) {
       throw this.canRenderError;
     }
+    if (this.capabilityResult !== undefined) {
+      return this.capabilityResult as boolean;
+    }
     return req.lang === this.lang;
   }
 
   async render(req: RenderRequest, context: OperationContext): Promise<RenderedImage | null> {
     this.calls.push(req);
     this.contexts.push(context);
+    this.onRender?.(req, context);
     if (this.error !== undefined) {
       throw this.error;
+    }
+    if (this.resultPromise !== undefined) {
+      return this.resultPromise;
     }
     return this.result;
   }
