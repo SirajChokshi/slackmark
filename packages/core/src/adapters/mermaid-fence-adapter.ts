@@ -1,6 +1,6 @@
 import type { Code, RootContent } from "mdast";
 
-import type { Block, DataVisualizationBlock, RichTextBlock } from "../blocks/types.js";
+import type { Block, DataVisualizationBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import {
@@ -12,7 +12,7 @@ import {
 } from "../constants.js";
 import type { MermaidChartParser, MermaidPieAst, MermaidXyChartAst } from "../types.js";
 
-import { preformattedRichText, truncateLabel } from "./inline.js";
+import { capabilityAwarePreformattedRichText, truncateLabel } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 import { tryRenderImage } from "./try-render-image.js";
 
@@ -128,7 +128,7 @@ export class MermaidFenceAdapter implements NodeAdapter {
           reason,
           path: emitCtx.path,
         });
-        return [preformattedMermaid(source, emitCtx)];
+        return [capabilityAwarePreformattedRichText(source, "mermaid", "code.mermaid", emitCtx)];
       },
     });
 
@@ -326,18 +326,4 @@ function truncateChartTitle(raw: string, ctx: ConversionContext, nodeType: strin
     });
   }
   return t.text;
-}
-
-function preformattedMermaid(source: string, ctx: ConversionContext): RichTextBlock {
-  const withLang = ctx.config.capabilities.preformattedLanguage;
-  if (!withLang) {
-    ctx.degradations.add({
-      nodeType: "code.mermaid",
-      from: "preformatted.language",
-      to: "preformatted",
-      reason: "preformattedLanguage capability unavailable; omitting language",
-      path: ctx.path,
-    });
-  }
-  return preformattedRichText(source, withLang ? "mermaid" : undefined);
 }

@@ -1,9 +1,9 @@
 import type { RootContent } from "mdast";
 
-import type { Block, RichTextBlock } from "../blocks/types.js";
+import type { Block } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 
-import { preformattedRichText } from "./inline.js";
+import { capabilityAwarePreformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 import { tryRenderImage } from "./try-render-image.js";
 
@@ -34,36 +34,19 @@ export class MathBlockAdapter implements NodeAdapter {
         },
       },
       {
-        requires: ["preformattedLanguage"],
         budget: { blocks: 1 },
         emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-          return [preformattedMath(value, true, ctx)];
-        },
-      },
-      {
-        budget: { blocks: 1 },
-        emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+          const block = capabilityAwarePreformattedRichText(value, "latex", "math", ctx);
           ctx.degradations.add({
             nodeType: "math",
-            from: "preformatted.language",
-            to: "preformatted",
-            reason: "preformattedLanguage capability unavailable; omitting language",
+            from: "math",
+            to: "rich_text_preformatted",
+            reason: "Math is emitted as preformatted/code text",
             path: ctx.path,
           });
-          return [preformattedMath(value, false, ctx)];
+          return [block];
         },
       },
     ];
   }
-}
-
-function preformattedMath(value: string, withLang: boolean, ctx: ConversionContext): RichTextBlock {
-  ctx.degradations.add({
-    nodeType: "math",
-    from: "math",
-    to: "rich_text_preformatted",
-    reason: "Math is emitted as preformatted/code text",
-    path: ctx.path,
-  });
-  return preformattedRichText(value, withLang ? "latex" : undefined);
 }
