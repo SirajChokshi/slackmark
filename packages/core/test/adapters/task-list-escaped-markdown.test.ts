@@ -1,35 +1,17 @@
 import type { PhrasingContent } from "mdast";
 import { toString } from "mdast-util-to-string";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
-import { convert } from "../../src/index.js";
-import { RemarkMarkdownParser } from "../../src/parsers/remark-markdown-parser.js";
+import { emittedTaskList } from "../helpers/emitted-task-list.js";
 
-const PARSER = new RemarkMarkdownParser();
-const PARSER_OPTIONS = {
-  enableFrontmatter: false,
-  enableInlineMath: false,
-  enableMath: false,
-};
 const MARKDOWN_PUNCTUATION_RE = /[\\`*_[\]()~]/g;
 
-async function emittedTaskPhrasing(
-  source: string,
-): Promise<{ readonly markdown: string; readonly phrasing: ReadonlyArray<PhrasingContent> }> {
-  const result = await convert(source, { capabilities: "latest" });
-  const block = result.blocks[0];
-  if (block?.type !== "markdown") {
-    throw new Error("expected a markdown task-list block");
-  }
-
-  const root = await PARSER.parse(block.text, PARSER_OPTIONS);
-  const list = root.children[0];
-  const item = list?.type === "list" ? list.children[0] : undefined;
+async function emittedTaskPhrasing(source: string): Promise<ReadonlyArray<PhrasingContent>> {
+  const list = await emittedTaskList(source);
+  const item = list.children[0];
   const paragraph = item?.children[0];
-  if (paragraph?.type !== "paragraph") {
-    throw new Error("expected a task-list paragraph");
-  }
-  return { markdown: block.text, phrasing: paragraph.children };
+  assert(paragraph?.type === "paragraph", "expected a task-list paragraph");
+  return paragraph.children;
 }
 
 function sourceEscape(value: string): string {
@@ -52,7 +34,7 @@ describe("task-list markdown keeps mdast text literal", () => {
     ];
 
     for (const literal of literals) {
-      const { phrasing } = await emittedTaskPhrasing(`- [ ] ${sourceEscape(literal)}`);
+      const phrasing = await emittedTaskPhrasing(`- [ ] ${sourceEscape(literal)}`);
 
       expect(phrasing.map((node) => node.type)).toEqual(["text"]);
       expect(toString({ type: "paragraph", children: [...phrasing] })).toBe(literal);
@@ -62,7 +44,7 @@ describe("task-list markdown keeps mdast text literal", () => {
   it("keeps real formatting nodes as markup without escaping their delimiters", async () => {
     const source =
       "- [ ] **strong** _emphasis_ ~~delete~~ `` `code` `` [**link**](https://example.com)";
-    const { phrasing } = await emittedTaskPhrasing(source);
+    const phrasing = await emittedTaskPhrasing(source);
 
     expect(phrasing.map((node) => node.type)).toEqual([
       "strong",
@@ -83,7 +65,7 @@ describe("task-list markdown keeps mdast text literal", () => {
   });
 
   it("keeps literal backslashes from escaping adjacent real emphasis", async () => {
-    const { phrasing } = await emittedTaskPhrasing(String.raw`- [ ] \\*literal\\*`);
+    const phrasing = await emittedTaskPhrasing(String.raw`- [ ] \\*literal\\*`);
 
     expect(phrasing).toMatchObject([
       { type: "text", value: "\\" },

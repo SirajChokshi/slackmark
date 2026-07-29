@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { convert, createConverter } from "../../src/index.js";
 import {
@@ -31,7 +31,7 @@ describe("renderer routing", () => {
     });
 
     validateBlocks(result.blocks);
-    const image = requireUrlImage(result.blocks);
+    const image = urlImageBlock(result.blocks);
     expect(image.image_url).toContain("latex.codecogs.com/png.image");
     expect(image.alt_text).toBe("display math");
     expect(decodeURIComponent(image.image_url.split("?")[1] ?? "")).toContain("E = mc^2");
@@ -44,7 +44,7 @@ describe("renderer routing", () => {
     });
 
     validateBlocks(result.blocks);
-    const image = requireUrlImage(result.blocks);
+    const image = urlImageBlock(result.blocks);
     expect(image.image_url).toContain("/graphviz/png/");
     expect(image.alt_text).toBe("dot diagram");
     expect(await inflateBase64Url(image.image_url.split("/").at(-1) ?? "")).toBe(source);
@@ -57,7 +57,7 @@ describe("renderer routing", () => {
     });
 
     validateBlocks(result.blocks);
-    const image = requireUrlImage(result.blocks);
+    const image = urlImageBlock(result.blocks);
     const url = new URL(image.image_url);
     expect(url.origin).toBe("https://quickchart.io");
     expect(url.searchParams.get("c")).toBe(source);
@@ -70,7 +70,7 @@ describe("renderer routing", () => {
     });
 
     validateBlocks(result.blocks);
-    expect(requireUrlImage(result.blocks).image_url).toContain("mermaid.ink/img/pako:");
+    expect(urlImageBlock(result.blocks).image_url).toContain("mermaid.ink/img/pako:");
   });
 
   it("clones renderer defaults so caller mutation cannot change routing", async () => {
@@ -88,7 +88,7 @@ describe("renderer routing", () => {
 
     const result = await converter.convert("```dot\ndigraph { a -> b }\n```");
 
-    expect(requireUrlImage(result.blocks).image_url).toBe("https://cdn.example.com/stable.png");
+    expect(urlImageBlock(result.blocks).image_url).toBe("https://cdn.example.com/stable.png");
   });
 
   it("tries matching renderers in order until one succeeds", async () => {
@@ -109,7 +109,7 @@ describe("renderer routing", () => {
     validateBlocks(result.blocks);
     expect(declining.calls).toHaveLength(1);
     expect(succeeding.calls).toHaveLength(1);
-    expect(requireUrlImage(result.blocks).image_url).toBe("https://cdn.example.com/dot.png");
+    expect(urlImageBlock(result.blocks).image_url).toBe("https://cdn.example.com/dot.png");
     expect(result.degradations).toEqual([]);
   });
 
@@ -211,16 +211,8 @@ function pngBytes(): Uint8Array {
   return new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 }
 
-function requireUrlImage(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): Extract<
-  (typeof blocks)[number],
-  { readonly type: "image" }
-> & {
-  readonly image_url: string;
-} {
+function urlImageBlock(blocks: Awaited<ReturnType<typeof convert>>["blocks"]) {
   const image = blocks.find((block) => block.type === "image");
-  expect(image?.type).toBe("image");
-  if (image?.type !== "image" || image.image_url === undefined) {
-    throw new Error("Expected URL image block");
-  }
+  assert(image?.type === "image" && image.image_url !== undefined, "Expected URL image block");
   return image;
 }
