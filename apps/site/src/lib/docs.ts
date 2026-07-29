@@ -1,4 +1,10 @@
 import type { ComponentType } from "react";
+import {
+  compareDocsPages,
+  groupDocsPages,
+  isDocsPackageId,
+  type DocsSection,
+} from "./docs-metadata.js";
 import type { SitePackageId } from "./site-packages.js";
 
 interface DocsFrontmatter {
@@ -14,25 +20,13 @@ interface DocsMdxProps {
 export interface DocsPage {
   readonly packageId: SitePackageId;
   readonly slug: string;
+  readonly href: string;
   readonly segments: readonly string[];
   readonly title: string;
   readonly order: number;
   readonly description: string | undefined;
   readonly section: string | undefined;
   readonly Component: ComponentType<DocsMdxProps>;
-}
-
-interface DocsNavPage {
-  readonly title: string;
-  readonly slug: string;
-  readonly href: string;
-  readonly order: number;
-}
-
-export interface DocsNavSection {
-  readonly id: string;
-  readonly title: string | undefined;
-  readonly pages: readonly DocsNavPage[];
 }
 
 interface MdxModule {
@@ -43,26 +37,6 @@ interface MdxModule {
 const DOC_MODULES = import.meta.glob<MdxModule>("../docs/**/*.mdx", {
   eager: true,
 });
-
-const PACKAGE_IDS = new Set<SitePackageId>(["react-blockkit", "slackmark"]);
-
-/** Labels a directory slug cannot express, such as acronyms. */
-const SECTION_LABELS: Readonly<Record<string, string>> = {
-  reference: "API Reference",
-};
-
-/** Directory slug → sentence-case label ("rasterize-content" → "Rasterize content"). */
-function kebabToSentenceCase(value: string): string {
-  const parts = value
-    .split("-")
-    .filter((part) => part.length > 0)
-    .map((part) => part.toLowerCase());
-  const first = parts[0];
-  if (first === undefined) {
-    return "";
-  }
-  return [first.charAt(0).toUpperCase() + first.slice(1), ...parts.slice(1)].join(" ");
-}
 
 function parseDocPath(filePath: string): {
   readonly packageId: SitePackageId;
@@ -80,7 +54,7 @@ function parseDocPath(filePath: string): {
   const withoutExt = relative.slice(0, -".mdx".length);
   const parts = withoutExt.split("/").filter((part) => part.length > 0);
   const packagePart = parts[0];
-  if (packagePart === undefined || !PACKAGE_IDS.has(packagePart as SitePackageId)) {
+  if (packagePart === undefined || !isDocsPackageId(packagePart)) {
     return null;
   }
   const segments = parts.slice(1);
@@ -88,16 +62,9 @@ function parseDocPath(filePath: string): {
     return null;
   }
   return {
-    packageId: packagePart as SitePackageId,
+    packageId: packagePart,
     segments,
   };
-}
-
-function comparePages(a: DocsPage, b: DocsPage): number {
-  if (a.order !== b.order) {
-    return a.order - b.order;
-  }
-  return a.title.localeCompare(b.title);
 }
 
 function loadDocsPages(): readonly DocsPage[] {
@@ -117,6 +84,7 @@ function loadDocsPages(): readonly DocsPage[] {
     pages.push({
       packageId: parsed.packageId,
       slug,
+      href: `/${parsed.packageId}/docs/${slug}`,
       segments: parsed.segments,
       title: frontmatter.title,
       order: typeof frontmatter.order === "number" ? frontmatter.order : 100,
@@ -126,7 +94,7 @@ function loadDocsPages(): readonly DocsPage[] {
     });
   }
 
-  return pages.toSorted(comparePages);
+  return pages.toSorted(compareDocsPages);
 }
 
 const ALL_DOCS_PAGES = loadDocsPages();
@@ -151,44 +119,6 @@ export function getDocsStaticPaths(packageId: SitePackageId): readonly (readonly
   return listDocsPages(packageId).map((page) => page.segments);
 }
 
-export function getDocsNav(packageId: SitePackageId): readonly DocsNavSection[] {
-  const pages = listDocsPages(packageId);
-  const sectionOrder = new Map<string, number>();
-  const grouped = new Map<string, DocsPage[]>();
-
-  for (const page of pages) {
-    const key = page.section ?? "";
-    const bucket = grouped.get(key);
-    if (bucket === undefined) {
-      grouped.set(key, [page]);
-      sectionOrder.set(key, page.order);
-    } else {
-      bucket.push(page);
-      const current = sectionOrder.get(key) ?? page.order;
-      sectionOrder.set(key, Math.min(current, page.order));
-    }
-  }
-
-  const keys = [...grouped.keys()].toSorted((a, b) => {
-    const orderA = sectionOrder.get(a) ?? 100;
-    const orderB = sectionOrder.get(b) ?? 100;
-    if (orderA !== orderB) {
-      return orderA - orderB;
-    }
-    return a.localeCompare(b);
-  });
-
-  return keys.map((key) => {
-    const sectionPages = (grouped.get(key) ?? []).toSorted(comparePages);
-    return {
-      id: key === "" ? "root" : key,
-      title: key === "" ? undefined : (SECTION_LABELS[key] ?? kebabToSentenceCase(key)),
-      pages: sectionPages.map((page) => ({
-        title: page.title,
-        slug: page.slug,
-        href: `/${packageId}/docs/${page.slug}`,
-        order: page.order,
-      })),
-    };
-  });
+export function getDocsNav(packageId: SitePackageId): readonly DocsSection<DocsPage>[] {
+  return groupDocsPages(listDocsPages(packageId));
 }
