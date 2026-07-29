@@ -24,6 +24,24 @@ const HOSTILE_MARKDOWN = [
 ] as const;
 
 describe("core to renderer integration", () => {
+  it("server-renders Markdown escapes as literal delimiters", () => {
+    const html = renderToString(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: String.raw`\*literal\* \_under\_ **bold** _italic_`,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain(">*literal* _under_ ");
+    expect(html).toMatch(/<strong[^>]*>bold<\/strong>/);
+    expect(html).toMatch(/<em[^>]*>italic<\/em>/);
+    expect(html).not.toContain("\\");
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);

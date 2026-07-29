@@ -169,11 +169,31 @@ export function tokenizeMarkdown(markdown: string): readonly MarkdownBlockToken[
 }
 
 function gfmInlineToMrkdwn(value: string): string {
-  return value
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "<$2|$1>")
-    .replaceAll("**", "*")
-    .replaceAll("__", "*")
-    .replaceAll("~~", "~");
+  const linked = value.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "<$2|$1>");
+  const parts: string[] = [];
+  let cursor = 0;
+  while (cursor < linked.length) {
+    const character = linked[cursor] ?? "";
+    if (character === "\\" && cursor + 1 < linked.length) {
+      parts.push(character, linked[cursor + 1] ?? "");
+      cursor += 2;
+      continue;
+    }
+    const pair = linked.slice(cursor, cursor + 2);
+    if (pair === "**" || pair === "__") {
+      parts.push("*");
+      cursor += 2;
+      continue;
+    }
+    if (pair === "~~") {
+      parts.push("~");
+      cursor += 2;
+      continue;
+    }
+    parts.push(character);
+    cursor += 1;
+  }
+  return parts.join("");
 }
 
 function headingStyle(level: number): stylex.StyleXStyles {
@@ -196,17 +216,17 @@ interface MarkdownTokenViewProps {
 function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
   switch (token.kind) {
     case "paragraph":
-      return <Mrkdwn text={gfmInlineToMrkdwn(token.text)} />;
+      return <Mrkdwn source="markdown" text={gfmInlineToMrkdwn(token.text)} />;
     case "quote":
       return (
         <blockquote {...stylex.props(styles.quote)}>
-          <Mrkdwn text={gfmInlineToMrkdwn(token.text)} />
+          <Mrkdwn source="markdown" text={gfmInlineToMrkdwn(token.text)} />
         </blockquote>
       );
     case "heading":
       return (
         <div {...stylex.props(styles.heading, headingStyle(token.level))}>
-          <Mrkdwn text={gfmInlineToMrkdwn(token.text)} />
+          <Mrkdwn source="markdown" text={gfmInlineToMrkdwn(token.text)} />
         </div>
       );
     case "divider":
@@ -231,7 +251,7 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
                 <input checked={item.checked} disabled readOnly type="checkbox" />
               </span>
             ) : null}
-            <Mrkdwn inline text={gfmInlineToMrkdwn(item.text)} />
+            <Mrkdwn inline source="markdown" text={gfmInlineToMrkdwn(item.text)} />
           </li>
         );
       });
@@ -257,7 +277,7 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
                     key={`${header}-${String(index)}`}
                     scope="col"
                   >
-                    <Mrkdwn text={gfmInlineToMrkdwn(header)} />
+                    <Mrkdwn source="markdown" text={gfmInlineToMrkdwn(header)} />
                   </th>
                 ))}
               </tr>
@@ -273,7 +293,7 @@ function MarkdownTokenView({ token }: MarkdownTokenViewProps): ReactElement {
                       )}
                       key={`${cell}-${String(cellIndex)}`}
                     >
-                      <Mrkdwn text={gfmInlineToMrkdwn(cell)} />
+                      <Mrkdwn source="markdown" text={gfmInlineToMrkdwn(cell)} />
                     </td>
                   ))}
                 </tr>

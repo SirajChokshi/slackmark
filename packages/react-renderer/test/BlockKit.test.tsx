@@ -70,6 +70,60 @@ describe("<BlockKit />", () => {
     expect(orderedItems[1]?.textContent).toContain("Second ordered");
   });
 
+  it("honors Markdown escapes without hiding real inline formatting", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: String.raw`\*literal\* **bold** \_under\_ _italic_`,
+          },
+        ]}
+      />,
+    );
+
+    const block = container.querySelector('[data-block-type="markdown"]');
+    expect(block?.textContent).toBe("*literal* bold _under_ italic");
+    expect(block?.querySelectorAll("strong")).toHaveLength(1);
+    expect(block?.querySelector("strong")?.textContent).toBe("bold");
+    expect(block?.querySelectorAll("em")).toHaveLength(1);
+    expect(block?.querySelector("em")?.textContent).toBe("italic");
+    expect(block?.textContent).not.toContain("\\");
+  });
+
+  it("does not apply Markdown escape rules to other text surfaces", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "section",
+            text: { type: "plain_text", text: String.raw`\*plain\*` },
+          },
+          {
+            type: "section",
+            text: { type: "mrkdwn", text: String.raw`\*mrkdwn\*` },
+          },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: String.raw`\*rich\*` }],
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const blocks = container.querySelectorAll("[data-block-type]");
+    expect(blocks[0]?.textContent).toBe(String.raw`\*plain\*`);
+    expect(blocks[1]?.textContent).toBe("\\mrkdwn\\");
+    expect(blocks[1]?.querySelector("strong")?.textContent).toBe("mrkdwn\\");
+    expect(blocks[2]?.textContent).toBe(String.raw`\*rich\*`);
+    expect(blocks[2]?.querySelector("strong")).toBeNull();
+  });
+
   it("renders JSON strings with mrkdwn, links, and mentions", () => {
     const data = JSON.stringify({
       blocks: [
