@@ -1,17 +1,20 @@
 # Slackmark
 
-Slackmark is the Markdown dialect this suite understands: CommonMark → GFM + extensions →
-**Slackmark**. It adds Mermaid charts, math, admonitions, task lists, and
-mentions to GFM. The `slackmark` compiler emits Slack Block Kit JSON.
+Slackmark turns Markdown into Slack Block Kit JSON. It supports CommonMark and
+GFM, plus extensions for Mermaid diagrams, math, admonitions, task lists, and
+mentions. It is especially useful for agent and LLM output: models can write
+natural Markdown while Slackmark handles Slack’s structure, capabilities, and
+limits.
 
-This repo also includes `react-blockkit`: React components that render Slack
-Block Kit JSON exactly as Slack does. Good for testing Slack bots/agents UIs by faithfully visualizing message templates and generative content.
+This repo also includes `react-blockkit`, React components that render Slack
+Block Kit JSON exactly as Slack does for faithful testing of bot and agent UIs,
+message templates, and generative content.
 
 ## Packages
 
 | Package | Path | npm name | Purpose |
 | --- | --- | --- | --- |
-| SlackMark | [`packages/core`](./packages/core) | `slackmark` | Compile slackmark (e.g. LLM outputs) to Slack Block Kit |
+| Slackmark | [`packages/core`](./packages/core) | `slackmark` | Compile Markdown (e.g. LLM outputs) to Slack Block Kit |
 | Node image rendering | [`packages/node-renderers`](./packages/node-renderers) | `slackmark-node` | Local Mermaid/KaTeX images ([guide](https://github.com/SirajChokshi/slackmark/blob/main/apps/site/src/docs/slackmark/rasterize-content/overview.mdx)) |
 | React Block Kit renderer | [`packages/react-renderer`](./packages/react-renderer) | `react-blockkit` | Render any Block Kit JSON in React |
 | Static site | [`apps/site`](./apps/site) | private | Exercise both packages independently and together |
@@ -30,7 +33,7 @@ pnpm test:visual  # Block Kit Builder golden parity (local; see apps/visual-test
 
 ## Smoke testing
 
-After `pnpm -r build`, run the SlackMark → Block Kit pipeline against fixture
+After `pnpm -r build`, run the Slackmark → Block Kit pipeline against fixture
 documents (kitchen sink, multi-message split, hostile input):
 
 ```bash
