@@ -35,6 +35,12 @@ export function compareDocsPages(a: DocsPageMetadata, b: DocsPageMetadata): numb
   return a.order - b.order || a.title.localeCompare(b.title);
 }
 
+export function selectFirstDocsPage<Page extends DocsPageMetadata>(
+  pages: readonly Page[],
+): Page | undefined {
+  return pages.toSorted(compareDocsPages)[0];
+}
+
 /** Directory slug → sentence-case label ("rasterize-content" → "Rasterize content"). */
 function sectionTitle(section: string): string {
   const known = SECTION_LABELS[section];

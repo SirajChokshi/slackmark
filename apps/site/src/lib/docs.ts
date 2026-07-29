@@ -3,6 +3,7 @@ import {
   compareDocsPages,
   groupDocsPages,
   isDocsPackageId,
+  selectFirstDocsPage,
   type DocsSection,
 } from "./docs-metadata.js";
 import type { SitePackageId } from "./site-packages.js";
@@ -108,7 +109,7 @@ export function getDocsPage(packageId: SitePackageId, slug: string): DocsPage | 
 }
 
 export function getFirstDocsPage(packageId: SitePackageId): DocsPage {
-  const first = listDocsPages(packageId)[0];
+  const first = selectFirstDocsPage(listDocsPages(packageId));
   if (first === undefined) {
     throw new Error(`No docs pages found for package: ${packageId}`);
   }

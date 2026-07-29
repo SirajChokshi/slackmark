@@ -25,7 +25,7 @@ import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
-import { DOCS_PACKAGES, groupDocsPages } from "../src/lib/docs-metadata.ts";
+import { DOCS_PACKAGES, groupDocsPages, selectFirstDocsPage } from "../src/lib/docs-metadata.ts";
 import { findDocsFiles } from "./docs-files.mjs";
 
 const SITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -551,7 +551,7 @@ for (const page of ordered) {
 // `/<package>/docs` renders the package's first page, so its Markdown is that
 // page's. Without this, negotiating on the section root would 404.
 for (const { id: packageId } of DOCS_PACKAGES) {
-  const first = ordered.find((page) => page.packageId === packageId);
+  const first = selectFirstDocsPage(pages.filter((page) => page.packageId === packageId));
   if (first === undefined) {
     throw new Error(`DOCS_PACKAGES lists "${packageId}", which has no docs pages`);
   }
