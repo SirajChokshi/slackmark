@@ -20,6 +20,7 @@ import { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
   ConfigurationError,
   isConfigurationError,
+  isDelimiterParseComplexityError,
   isGfmTableParseComplexityError,
   isOperationError,
 } from "../errors.js";
@@ -159,6 +160,7 @@ class GuardedMarkdownParser implements MarkdownParser {
     } catch (cause) {
       if (
         isConfigurationError(cause) ||
+        isDelimiterParseComplexityError(cause) ||
         isGfmTableParseComplexityError(cause) ||
         isOperationError(cause)
       ) {

@@ -29,6 +29,7 @@ import {
   cloneConfigurationError,
   cloneOperationError,
   isConfigurationError,
+  isDelimiterParseComplexityError,
   isGfmTableParseComplexityError,
   isOperationError,
   isOperationErrorCarrier,
@@ -190,6 +191,22 @@ export class SlackMarkConverter {
           enableFrontmatter: config.enableFrontmatter,
         });
       } catch (error) {
+        if (isDelimiterParseComplexityError(error)) {
+          const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
+          degradations.add({
+            nodeType: "emphasis",
+            from: `${String(error.observed)} alternating delimiters`,
+            to: fallback,
+            reason: `Alternating emphasis delimiter run exceeds parser safety limit of ${String(error.limit)} characters; emitted source fallback`,
+            path: `line[${String(error.line)}]`,
+            details: {
+              code: error.code,
+              stage: error.stage,
+              retryable: error.retryable,
+            },
+          });
+          return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
+        }
         if (!isGfmTableParseComplexityError(error)) {
           throw error;
         }
