@@ -24,7 +24,7 @@ import {
   VideoBlock,
 } from "./blocks/BasicBlocks.js";
 import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
-import { BLOCK_TYPES } from "./constants.js";
+import { BLOCK_TYPES, CONTAINER_CHILD_TYPES } from "./constants.js";
 import { ImageElement } from "./elements/Elements.js";
 import { ChevronRightIcon } from "./icons.js";
 import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "./runtime.js";
@@ -123,25 +123,11 @@ export function Block(props: BlockProps): ReactElement {
 // ContainerBlock lives beside the dispatch (not in AdvancedBlocks) because its
 // legal children re-enter RuntimeBlock — anywhere else would be a cycle.
 
-const CONTAINER_CHILD_TYPES = {
-  actions: true,
-  context: true,
-  divider: true,
-  file: true,
-  header: true,
-  image: true,
-  input: true,
-  rich_text: true,
-  section: true,
-  table: true,
-  video: true,
-} as const satisfies Readonly<Record<ContainerBlockData["child_blocks"][number]["type"], true>>;
-
 function isContainerChildBlock(
   value: unknown,
 ): value is ContainerBlockData["child_blocks"][number] {
   const type = discriminator(value);
-  return type !== undefined && type in CONTAINER_CHILD_TYPES;
+  return type !== undefined && Object.hasOwn(CONTAINER_CHILD_TYPES, type);
 }
 
 function ContainerHeaderContents({
