@@ -36,7 +36,7 @@ describe("core to renderer integration", () => {
       />,
     );
 
-    expect(html).toContain(">*literal* _under_ ");
+    expect(html.replaceAll("<!-- -->", "")).toContain(">*literal* _under_ ");
     expect(html).toMatch(/<strong[^>]*>bold<\/strong>/);
     expect(html).toMatch(/<em[^>]*>italic<\/em>/);
     expect(html).not.toContain("\\");
