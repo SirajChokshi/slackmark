@@ -15,7 +15,7 @@
  * text it stands for (see COMPONENTS below). An unrecognized component, prop,
  * or expression fails the build rather than silently vanishing from the output.
  */
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createConverter } from "slackmark";
@@ -25,6 +25,7 @@ import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
+import { findDocsFiles } from "./docs-files.mjs";
 
 const SITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_ROOT = path.join(SITE_ROOT, "src/docs");
@@ -461,19 +462,6 @@ async function renderPage(filePath) {
   };
 }
 
-async function walkDocs(directory) {
-  const out = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...(await walkDocs(target)));
-    } else if (entry.name.endsWith(".mdx")) {
-      out.push(target);
-    }
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------------------
 // Index files
 // ---------------------------------------------------------------------------
@@ -577,7 +565,7 @@ function buildLlmsFullTxt(pages) {
 // Run
 // ---------------------------------------------------------------------------
 
-const files = (await walkDocs(DOCS_ROOT)).toSorted();
+const files = (await findDocsFiles(DOCS_ROOT)).toSorted();
 const pages = [];
 for (const file of files) {
   pages.push(await renderPage(file));
