@@ -1,5 +1,42 @@
 # slackmark
 
+## 0.6.3
+
+### Patch Changes
+
+- [#123](https://github.com/SirajChokshi/slackmark/pull/123) [`c29aba3`](https://github.com/SirajChokshi/slackmark/commit/c29aba3797a99d463f6dbdc09f440e7930d277ca) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep required Slack text fields non-empty when a single extended grapheme exceeds their limit.
+
+- [#121](https://github.com/SirajChokshi/slackmark/pull/121) [`97094ad`](https://github.com/SirajChokshi/slackmark/commit/97094ad0a08c52ed177ecf628e537ffd540452f5) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve pipe-heavy CommonMark indented code while retaining GFM table complexity limits.
+
+- [#109](https://github.com/SirajChokshi/slackmark/pull/109) [`2335d76`](https://github.com/SirajChokshi/slackmark/commit/2335d76fb93b3dccdd2cee1b5b9b416e61c8e1ba) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep extended grapheme clusters intact when truncating Slack fields or chunking
+  markdown. Limits remain measured in UTF-16 code units, and markdown chunks still
+  rejoin to the exact source text.
+
+- [#111](https://github.com/SirajChokshi/slackmark/pull/111) [`0957ea0`](https://github.com/SirajChokshi/slackmark/commit/0957ea003818725c97806757688451eac7a93aa1) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Bound GFM table parsing work in both the public parser and converter, with an explicit parser error
+  and a source-preserving conversion fallback for over-budget tables.
+
+- [#110](https://github.com/SirajChokshi/slackmark/pull/110) [`ca6088e`](https://github.com/SirajChokshi/slackmark/commit/ca6088ef4fc0d5c578d4d2695033a19164c6ee35) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Accept valid unquoted Mermaid xychart categories in native Slack charts.
+
+- [#114](https://github.com/SirajChokshi/slackmark/pull/114) [`7d2e54b`](https://github.com/SirajChokshi/slackmark/commit/7d2e54bf3e7089c877ad743029fa3c1b773e60f6) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve nested block structure when rendering complex task-list items.
+
+- [#122](https://github.com/SirajChokshi/slackmark/pull/122) [`9cbdaf8`](https://github.com/SirajChokshi/slackmark/commit/9cbdaf8ca1cbf429ca1a150584fee09e40f19716) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep grapheme-safe truncation and markdown chunking fast on Node 20 by looking
+  up only the requested chunk boundaries.
+
+- [#117](https://github.com/SirajChokshi/slackmark/pull/117) [`3a5b81e`](https://github.com/SirajChokshi/slackmark/commit/3a5b81ec93b250c84ee2f28a3191e09243026a9b) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Fall back from native Mermaid xycharts when normalized categories are empty or collide.
+
+- [#113](https://github.com/SirajChokshi/slackmark/pull/113) [`529d730`](https://github.com/SirajChokshi/slackmark/commit/529d7308cc4e10aa8d012606f1068ea20e3dbeae) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep malformed and unknown Slack-like angle tokens literal in notification fallbacks while
+  continuing to project recognized users, channels, user groups, broadcasts, dates, and links.
+
+- [#119](https://github.com/SirajChokshi/slackmark/pull/119) [`f7dcc3b`](https://github.com/SirajChokshi/slackmark/commit/f7dcc3b1778dca9c6d408f9423c954efed0285d9) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep a first block attached to its item when serializing mixed task lists as Slack markdown.
+
+- [#118](https://github.com/SirajChokshi/slackmark/pull/118) [`cfe3829`](https://github.com/SirajChokshi/slackmark/commit/cfe382991e1cdb2d5627e7b42c6d3d1df64a74da) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve escaped image alt text and literal inline/fenced code in notification fallbacks from markdown blocks.
+
+- [#124](https://github.com/SirajChokshi/slackmark/pull/124) [`9987c9c`](https://github.com/SirajChokshi/slackmark/commit/9987c9cec33d917d1912b9d4200bd00a26ea00db) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Apply the GFM parser safety column limit to every table row, including body rows wider than their header.
+
+- [#108](https://github.com/SirajChokshi/slackmark/pull/108) [`68ce072`](https://github.com/SirajChokshi/slackmark/commit/68ce0723ac0bb512c23e88b3c48f0afaefb827c9) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve escaped Markdown punctuation in task-list items while retaining real inline formatting.
+
+- [#105](https://github.com/SirajChokshi/slackmark/pull/105) [`0893dea`](https://github.com/SirajChokshi/slackmark/commit/0893deaa596edba7ee3e4010c2e581677de18edc) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve meaningful task-list image alt text in notification and screen-reader fallback text without exposing Markdown image syntax or image URLs.
+
 ## 0.6.2
 
 ### Patch Changes
