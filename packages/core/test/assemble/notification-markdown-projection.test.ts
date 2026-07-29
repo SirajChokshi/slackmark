@@ -9,6 +9,39 @@ const RENDERER = new DeterministicPlainTextRenderer();
 
 describe("notification markdown projection", () => {
   it.each([
+    ["checked", String.raw`- [x] \*literal\*`, "- [x] *literal*"],
+    ["unchecked", String.raw`- [ ] \_literal\_`, "- [ ] _literal_"],
+  ])("keeps escaped delimiters in %s task notification text", async (_name, source, expected) => {
+    const result = await convert(source);
+
+    expect(new TextEncoder().encode(source)).toHaveLength(17);
+    expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+    expect(result.text).toBe(expected);
+  });
+
+  it.each([
+    [
+      "paragraph and ordinary list text",
+      String.raw`before \*literal\* and **bold**
+- \_item\_
+- ~~deleted~~`,
+      "before *literal* and bold - _item_ - deleted",
+    ],
+    [
+      "nested formatting and a link label",
+      String.raw`***bold italic*** [\*literal label\*](https://example.com)`,
+      "bold italic *literal label*",
+    ],
+    [
+      "adjacent escapes",
+      String.raw`\*\_ \\*formatted* \*literal\*\\\_under\_`,
+      String.raw`*_ \formatted *literal*\_under_`,
+    ],
+  ])("projects escaped punctuation in %s", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it.each([
     ["escaped closing bracket", String.raw`right \] bracket`, "right ] bracket"],
     [
       "escaped brackets and backslash",
