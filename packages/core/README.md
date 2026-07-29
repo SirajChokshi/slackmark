@@ -1,16 +1,18 @@
 # slackmark
 
-SlackMark is the Markdown dialect this compiler understands: CommonMark → GFM
-→ **SlackMark**. It adds Mermaid charts, math, admonitions, task lists, and
-mentions to GFM, then compiles the result to Slack Block Kit JSON. Compilation
-is rich_text-first, capability-gated, and reports structured degradations.
+Slackmark turns Markdown into Slack Block Kit JSON. It supports CommonMark and
+GFM, plus extensions for Mermaid diagrams, math, admonitions, task lists, and
+mentions. It is especially useful for agent and LLM output: models can write
+natural Markdown while Slackmark handles Slack’s structure, capabilities, and
+limits. Compilation is `rich_text`-first, capability-gated, and reports
+structured degradations.
 
 Need a React preview? [`react-blockkit`](https://github.com/SirajChokshi/slackmark/tree/main/packages/react-renderer)
-renders any Block Kit JSON and pairs perfectly with `slackmark`.
+renders any Block Kit JSON alongside `slackmark`.
 
 ## Features
 
-- SlackMark → Block Kit (`rich_text`, `header`, `table`, `data_table`, `markdown`, `data_visualization`, `container`, …)
+- Slackmark → Block Kit (`rich_text`, `header`, `table`, `data_table`, `markdown`, `data_visualization`, `container`, …)
 - Capability profiles (`latest`, `conservative`, dated presets)
 - Ordered fallback chains with `Degradation` records (never silent)
 - Message budgets (50 blocks, table/markdown/chart caps)
