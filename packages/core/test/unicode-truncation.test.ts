@@ -6,6 +6,7 @@ import {
   CONTAINER_TITLE_MAX_CHARS,
   DATA_TABLE_CAPTION_MAX_CHARS,
   ELLIPSIS,
+  HEADER_TEXT_MAX_CHARS,
   IMAGE_ALT_MAX_CHARS,
   MARKDOWN_CUMULATIVE_MAX_CHARS,
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
@@ -13,7 +14,12 @@ import {
 } from "../src/constants.js";
 import { truncateLabel } from "../src/adapters/inline.js";
 import { convert, convertToMessages } from "../src/index.js";
-import { graphemeSafeEnd, sliceGraphemeSafe, splitGraphemeSafe } from "../src/utf16.js";
+import {
+  graphemeSafeEnd,
+  sliceGraphemeSafe,
+  sliceRequiredGraphemeSafe,
+  splitGraphemeSafe,
+} from "../src/utf16.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 
 /** U+1F600 GRINNING FACE — encodes as the surrogate pair \uD83D\uDE00. */
@@ -30,6 +36,7 @@ const GRAPHEMES = [
   ["ZWJ professions", "👩🏽‍💻"],
   ["CRLF", "\r\n"],
 ] as const;
+const REQUIRED_FIELD_GRAPHEMES = GRAPHEMES.filter(([name]) => name !== "CRLF");
 const RELEVANT_CUT_LIMITS = [
   ["chart label before ellipsis", CHART_LABEL_MAX_CHARS - ELLIPSIS.length],
   ["chart title before ellipsis", CHART_TITLE_MAX_CHARS - ELLIPSIS.length],
@@ -38,6 +45,15 @@ const RELEVANT_CUT_LIMITS = [
   ["image text", IMAGE_ALT_MAX_CHARS],
   ["section text", SECTION_TEXT_MAX_CHARS],
   ["markdown chunk", MARKDOWN_CUMULATIVE_MAX_CHARS],
+  ["notification text", MESSAGE_TEXT_SAFETY_MAX_CHARS],
+] as const;
+const REQUIRED_FIELD_LIMITS = [
+  ["chart label", CHART_LABEL_MAX_CHARS],
+  ["chart title", CHART_TITLE_MAX_CHARS],
+  ["container/data table/header title", CONTAINER_TITLE_MAX_CHARS],
+  ["image text", IMAGE_ALT_MAX_CHARS],
+  ["section text", SECTION_TEXT_MAX_CHARS],
+  ["markdown text", MARKDOWN_CUMULATIVE_MAX_CHARS],
   ["notification text", MESSAGE_TEXT_SAFETY_MAX_CHARS],
 ] as const;
 
@@ -72,7 +88,11 @@ function expectAllStringsWellFormed(value: unknown, label: string): void {
   }
 }
 
-describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
+function overLimitCluster(grapheme: string, limit: number): string {
+  return `${grapheme}${"\u0301".repeat(limit + 1)}`;
+}
+
+describe("grapheme-safe slicing", () => {
   it("backs off when the cut lands mid-pair", () => {
     const text = `ab${EMOJI}`; // pair at units 2–3
     expect(graphemeSafeEnd(text, 3)).toBe(2);
@@ -92,6 +112,37 @@ describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
     expect(graphemeSafeEnd("abc", -2)).toBe(0);
     expect(sliceGraphemeSafe("abc", 10)).toBe("abc");
   });
+
+  it.each([0, 1, 2])("preserves empty source controls at a %i-unit limit", (limit) => {
+    expect(sliceGraphemeSafe("", limit)).toBe("");
+    expect(sliceRequiredGraphemeSafe("", limit)).toBe("");
+  });
+
+  it.each([0, 1, 2])("keeps required-field truncation within a %i-unit limit", (limit) => {
+    for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+      const actual = sliceRequiredGraphemeSafe(grapheme, limit);
+      expect(actual.length).toBeLessThanOrEqual(limit);
+      expectWellFormed(actual, grapheme);
+      if (limit === 0) {
+        expect(actual).toBe("");
+      } else if (grapheme.length > limit) {
+        expect(actual).toBe(ELLIPSIS);
+      } else {
+        expect(actual).toBe(grapheme);
+      }
+    }
+  });
+
+  it.each(REQUIRED_FIELD_LIMITS)(
+    "uses one complete indicator when a single cluster exceeds the %s limit",
+    (_name, limit) => {
+      for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+        const pathological = overLimitCluster(grapheme, limit);
+        expect(sliceGraphemeSafe(pathological, limit)).toBe("");
+        expect(sliceRequiredGraphemeSafe(pathological, limit)).toBe(ELLIPSIS);
+      }
+    },
+  );
 
   it("does not back off across pre-existing lone surrogates", () => {
     // low-then-high is NOT a pair; the cut between them is already safe.
@@ -179,11 +230,13 @@ describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
   });
 
   it("preserves exact rejoin and quota for an over-limit single cluster", () => {
-    const pathological = `a${"\u0301".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS + 1)}`;
-    const chunks = splitGraphemeSafe(pathological, MARKDOWN_CUMULATIVE_MAX_CHARS);
-    expect(chunks.join("")).toBe(pathological);
-    expect(chunks.length).toBeGreaterThan(1);
-    expect(chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
+    for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
+      const pathological = overLimitCluster(grapheme, MARKDOWN_CUMULATIVE_MAX_CHARS);
+      const chunks = splitGraphemeSafe(pathological, MARKDOWN_CUMULATIVE_MAX_CHARS);
+      expect(chunks.join("")).toBe(pathological);
+      expect(chunks.length).toBeGreaterThan(1);
+      expect(chunks.every((chunk) => chunk.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
+    }
   });
 
   it("puts only an ellipsis after the last complete cluster", () => {
@@ -198,6 +251,14 @@ describe("graphemeSafeEnd / sliceGraphemeSafe", () => {
       text: ELLIPSIS,
       truncated: true,
     });
+  });
+
+  it("honors zero, one, and two-unit label quotas", () => {
+    expect(truncateLabel("a\u0301", 0)).toEqual({ text: "", truncated: true });
+    expect(truncateLabel("a\u0301", 1)).toEqual({ text: ELLIPSIS, truncated: true });
+    expect(truncateLabel("a\u0301", 2)).toEqual({ text: "a\u0301", truncated: false });
+    expect(truncateLabel("", 0)).toEqual({ text: "", truncated: false });
+    expect(truncateLabel("ab", 2)).toEqual({ text: "ab", truncated: false });
   });
 });
 
@@ -226,6 +287,27 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     if (image?.type !== "image") return;
     expectWellFormed(image.title?.text ?? "", "image title");
     expect(result.degradations.some((d) => d.reason.includes("title truncated"))).toBe(true);
+  });
+
+  it("keeps image alt and present optional title non-empty after pathological truncation", async () => {
+    const alt = overLimitCluster("🇺🇸", IMAGE_ALT_MAX_CHARS);
+    const title = overLimitCluster("1\uFE0F\u20E3", IMAGE_ALT_MAX_CHARS);
+    const result = await convert(`![${alt}](https://example.com/pic.png "${title}")`);
+    const image = result.blocks.find((block) => block.type === "image");
+    expect(image?.type).toBe("image");
+    if (image?.type !== "image") return;
+    expect(image.alt_text).toBe(ELLIPSIS);
+    expect(image.title?.text).toBe(ELLIPSIS);
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
+  });
+
+  it("keeps absent optional image titles absent and defaults an empty alt", async () => {
+    const result = await convert("![](https://example.com/pic.png)");
+    const image = result.blocks.find((block) => block.type === "image");
+    expect(image?.type).toBe("image");
+    if (image?.type !== "image") return;
+    expect(image.alt_text).toBe("image");
+    expect(image.title).toBeUndefined();
   });
 
   it("mermaid pie labels and title truncate without splitting pairs", async () => {
@@ -266,6 +348,23 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     expect(result.degradations.some((d) => d.reason.includes("40k safety limit"))).toBe(true);
   });
 
+  it("keeps both notification truncation paths non-empty", async () => {
+    const pathological = overLimitCluster("✊\uFE0F", MESSAGE_TEXT_SAFETY_MAX_CHARS);
+    const defaultResult = await convert(pathological);
+    const markdownFallback = await convert(pathological, {
+      strategy: "markdown-block",
+      capabilities: "conservative",
+    });
+
+    expect(defaultResult.text).toBe(ELLIPSIS);
+    expect(markdownFallback.text).toBe(ELLIPSIS);
+    expect(markdownFallback.blocks).toEqual([
+      { type: "section", text: { type: "mrkdwn", text: ELLIPSIS } },
+    ]);
+    expect(() => validateBlocks(defaultResult.blocks)).not.toThrow();
+    expect(() => validateBlocks(markdownFallback.blocks)).not.toThrow();
+  });
+
   it("markdown-block strategy chunks on graphemes and loses no content", async () => {
     const prefix = "x".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS - 1);
     const grapheme = "a\u0301";
@@ -290,6 +389,20 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     expect(texts.every((text) => text.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
   });
 
+  it("markdown-block strategy splits an individually over-limit cluster with exact rejoin", async () => {
+    const pathological = overLimitCluster("👩🏽‍💻", MARKDOWN_CUMULATIVE_MAX_CHARS);
+    const result = await convertToMessages(pathological, {
+      strategy: "markdown-block",
+      overflow: "split",
+    });
+    const texts = result.messages.flatMap((message) =>
+      message.blocks.flatMap((block) => (block.type === "markdown" ? [block.text] : [])),
+    );
+    expect(texts.join("")).toBe(pathological);
+    expect(texts.length).toBeGreaterThan(1);
+    expect(texts.every((text) => text.length <= MARKDOWN_CUMULATIVE_MAX_CHARS)).toBe(true);
+  });
+
   it("container title and details body clamps do not split pairs", async () => {
     const title = `${"a".repeat(CONTAINER_TITLE_MAX_CHARS - 1)}${EMOJI}`;
     const body = `${"a".repeat(SECTION_TEXT_MAX_CHARS - 1)}${EMOJI}`;
@@ -308,6 +421,33 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     expect(() => validateBlocks(result.blocks)).not.toThrow();
   });
 
+  it("keeps pathological container titles and section bodies non-empty", async () => {
+    const title = overLimitCluster("👍🏽", CONTAINER_TITLE_MAX_CHARS);
+    const body = overLimitCluster("a\u0301", SECTION_TEXT_MAX_CHARS);
+    const result = await convert(`<details><summary>${title}</summary>${body}</details>`);
+    const container = result.blocks.find((block) => block.type === "container");
+    expect(container?.type).toBe("container");
+    if (container?.type !== "container") return;
+    expect(container.title?.text).toBe(ELLIPSIS);
+    expect(container.child_blocks[0]).toEqual({
+      type: "section",
+      text: { type: "mrkdwn", text: ELLIPSIS },
+    });
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
+  });
+
+  it("uses explicit details defaults instead of ellipses for empty source fields", async () => {
+    const result = await convert("<details><summary></summary></details>");
+    const container = result.blocks.find((block) => block.type === "container");
+    expect(container?.type).toBe("container");
+    if (container?.type !== "container") return;
+    expect(container.title?.text).toBe("Details");
+    expect(container.child_blocks[0]).toEqual({
+      type: "section",
+      text: { type: "mrkdwn", text: " " },
+    });
+  });
+
   it("data_table caption from a long heading does not split a pair", async () => {
     const heading = `${"h".repeat(149)}${EMOJI}`;
     const header = "| a | b |\n| - | - |";
@@ -323,6 +463,29 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     expect(dataTable.caption.length).toBeLessThanOrEqual(150);
   });
 
+  it("keeps a pathological data_table caption non-empty", async () => {
+    const heading = overLimitCluster("👍🏽", DATA_TABLE_CAPTION_MAX_CHARS);
+    const header = "| a | b |\n| - | - |";
+    const rows = Array.from({ length: 60 }, (_, i) => `| r${String(i)} | v${String(i)} |`).join(
+      "\n",
+    );
+    const result = await convert(`# ${heading}\n\n${header}\n${rows}\n`);
+    const dataTable = result.blocks.find((block) => block.type === "data_table");
+    expect(dataTable?.type).toBe("data_table");
+    if (dataTable?.type !== "data_table") return;
+    expect(dataTable.caption).toBe(ELLIPSIS);
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
+  });
+
+  it("does not truncate over-limit headers into required text fields", async () => {
+    const exact = await convert(`# ${"h".repeat(150)}`);
+    const over = await convert(`# ${overLimitCluster("🇺🇸", HEADER_TEXT_MAX_CHARS)}`);
+    expect(exact.blocks[0]?.type).toBe("header");
+    expect(over.blocks[0]?.type).toBe("rich_text");
+    expect(() => validateBlocks(exact.blocks)).not.toThrow();
+    expect(() => validateBlocks(over.blocks)).not.toThrow();
+  });
+
   it("section fallback clamp (lone non-public image with huge alt) stays well-formed", async () => {
     // Section text is `<url|alt>`; position the pair to straddle unit 3000.
     const prefix = "<ftp://example.com/pic.png|";
@@ -333,6 +496,17 @@ describe("grapheme-safe truncation (no partial display clusters)", () => {
     if (section?.type !== "section") return;
     expectWellFormed(section.text?.text ?? "", "section fallback");
     expect(section.text?.text.length ?? 0).toBeLessThanOrEqual(SECTION_TEXT_MAX_CHARS);
+  });
+
+  it("keeps the markdown strategy's section fallback non-empty at the section limit", async () => {
+    const pathological = overLimitCluster("1\uFE0F\u20E3", SECTION_TEXT_MAX_CHARS);
+    const result = await convert(pathological, {
+      strategy: "markdown-block",
+      capabilities: "conservative",
+    });
+    expect(result.blocks).toEqual([{ type: "section", text: { type: "mrkdwn", text: ELLIPSIS } }]);
+    expect(result.text).toBe(ELLIPSIS);
+    expect(() => validateBlocks(result.blocks)).not.toThrow();
   });
 
   it("whole-result JSON stays well-formed for emoji-heavy hostile input", async () => {
