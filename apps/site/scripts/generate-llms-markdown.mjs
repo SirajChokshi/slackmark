@@ -25,6 +25,7 @@ import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
+import { DOCS_PACKAGES, groupDocsPages, selectFirstDocsPage } from "../src/lib/docs-metadata.ts";
 import { findDocsFiles } from "./docs-files.mjs";
 
 const SITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -466,48 +467,6 @@ async function renderPage(filePath) {
 // Index files
 // ---------------------------------------------------------------------------
 
-const PACKAGE_BLURBS = {
-  slackmark:
-    "Compile Markdown — CommonMark and GFM plus Slack extensions — to Slack Block Kit JSON.",
-  "react-blockkit": "Render Slack Block Kit JSON in React, the way Slack renders it.",
-};
-
-const SECTION_LABELS = { reference: "API reference" };
-
-function sectionLabel(section) {
-  if (section === "") {
-    return "Overview";
-  }
-  const known = SECTION_LABELS[section];
-  if (known !== undefined) {
-    return known;
-  }
-  const words = section.split("-");
-  return `${words[0][0].toUpperCase()}${words[0].slice(1)}${words.length > 1 ? ` ${words.slice(1).join(" ")}` : ""}`;
-}
-
-/** Same two rules the site nav sorts by: frontmatter order, then title. */
-function comparePages(a, b) {
-  return a.order === b.order ? a.title.localeCompare(b.title) : a.order - b.order;
-}
-
-/**
- * Reading order, matching the site nav: pages grouped into their section, and
- * sections ordered by the earliest page they hold.
- */
-function groupIntoSections(pages) {
-  const sections = new Map();
-  for (const page of pages.toSorted(comparePages)) {
-    const existing = sections.get(page.section);
-    if (existing === undefined) {
-      sections.set(page.section, { label: sectionLabel(page.section), pages: [page] });
-    } else {
-      existing.pages.push(page);
-    }
-  }
-  return [...sections.values()];
-}
-
 function buildLlmsTxt(pages) {
   const lines = [
     "# Slackmark",
@@ -524,10 +483,10 @@ function buildLlmsTxt(pages) {
     "",
   ];
 
-  for (const [packageId, blurb] of Object.entries(PACKAGE_BLURBS)) {
+  for (const { id: packageId, blurb } of DOCS_PACKAGES) {
     lines.push(`## ${packageId}`, "", blurb, "");
-    for (const section of groupIntoSections(pages.filter((p) => p.packageId === packageId))) {
-      lines.push(`### ${section.label}`, "");
+    for (const section of groupDocsPages(pages.filter((p) => p.packageId === packageId))) {
+      lines.push(`### ${section.title ?? "Overview"}`, "");
       for (const page of section.pages) {
         lines.push(`- [${page.title}](${ORIGIN}${page.href}.md): ${page.description}`);
       }
@@ -572,13 +531,13 @@ for (const file of files) {
 }
 
 /** One reading order for every artifact: the site nav's, package by package. */
-const ordered = Object.keys(PACKAGE_BLURBS).flatMap((packageId) =>
-  groupIntoSections(pages.filter((page) => page.packageId === packageId)).flatMap(
+const ordered = DOCS_PACKAGES.flatMap(({ id: packageId }) =>
+  groupDocsPages(pages.filter((page) => page.packageId === packageId)).flatMap(
     (section) => section.pages,
   ),
 );
 if (ordered.length !== pages.length) {
-  throw new Error("A docs page belongs to a package with no entry in PACKAGE_BLURBS");
+  throw new Error("A docs page belongs to a package with no entry in DOCS_PACKAGES");
 }
 
 let bytes = 0;
@@ -591,10 +550,10 @@ for (const page of ordered) {
 
 // `/<package>/docs` renders the package's first page, so its Markdown is that
 // page's. Without this, negotiating on the section root would 404.
-for (const packageId of Object.keys(PACKAGE_BLURBS)) {
-  const first = ordered.find((page) => page.packageId === packageId);
+for (const { id: packageId } of DOCS_PACKAGES) {
+  const first = selectFirstDocsPage(pages.filter((page) => page.packageId === packageId));
   if (first === undefined) {
-    throw new Error(`PACKAGE_BLURBS lists "${packageId}", which has no docs pages`);
+    throw new Error(`DOCS_PACKAGES lists "${packageId}", which has no docs pages`);
   }
   await writeFile(path.join(OUT_ROOT, packageId, "docs.md"), first.markdown, "utf8");
 }
