@@ -1,7 +1,11 @@
 import type { Definition, FootnoteDefinition, Heading, Root, RootContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
-import { collectFlattenedUrls, type FlattenedUrl } from "../adapters/block-to-plain-text.js";
+import {
+  blockToPlainText,
+  collectFlattenedUrls,
+  type FlattenedUrl,
+} from "../adapters/block-to-plain-text.js";
 import type { Block } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
@@ -245,6 +249,10 @@ export class SlackMarkConverter {
 
       const footnoteNumbers = new Map<string, number>();
       footnoteOrder.forEach((id, i) => footnoteNumbers.set(id, i + 1));
+      const renderFootnoteReference = (identifier: string): string => {
+        const n = footnoteNumbers.get(identifier);
+        return n !== undefined ? `[${String(n)}]` : `[^${identifier}]`;
+      };
       const footnoteEntries = footnoteOrder.map((id, i) => {
         const def = footnotes.get(id);
         if (def !== undefined) {
@@ -262,7 +270,7 @@ export class SlackMarkConverter {
         }
         return {
           n: i + 1,
-          text: def !== undefined ? footnoteBodyText(def, footnoteNumbers).trim() : id,
+          text: def !== undefined ? blockToPlainText(def, renderFootnoteReference).trim() : id,
         };
       });
       const footnoteBlocks = buildFootnoteBlocks(footnoteEntries, degradations);
@@ -530,57 +538,6 @@ function collectRefs(
     }
   }
   return { definitions, footnotes, footnoteOrder };
-}
-
-/**
- * Separator inserted between the children of a flattened footnote body node.
- * Without these, sibling paragraphs and table cells run together as
- * "para onepara two" / "ab12".
- */
-const FOOTNOTE_CHILD_SEPARATORS: ReadonlyMap<string, string> = new Map([
-  ["footnoteDefinition", "\n"],
-  ["blockquote", "\n"],
-  ["list", "\n"],
-  ["listItem", "\n"],
-  ["table", "\n"],
-  ["tableRow", " | "],
-]);
-
-/**
- * Footnote definition body as plain text with nested footnote references
- * rendered as their `[n]` markers (mdast-util-to-string drops them entirely).
- */
-function footnoteBodyText(node: unknown, numbers: ReadonlyMap<string, number>): string {
-  if (node === null || typeof node !== "object") {
-    return "";
-  }
-  const record = node as {
-    readonly type?: string;
-    readonly identifier?: string;
-    readonly value?: string;
-    readonly alt?: string;
-    readonly children?: ReadonlyArray<unknown>;
-  };
-  if (record.type === "footnoteReference" && typeof record.identifier === "string") {
-    const n = numbers.get(record.identifier);
-    return n !== undefined ? `[${String(n)}]` : `[^${record.identifier}]`;
-  }
-  if (typeof record.value === "string") {
-    return record.value;
-  }
-  if (typeof record.alt === "string") {
-    return record.alt;
-  }
-  if (record.children !== undefined) {
-    const parts: string[] = [];
-    for (const child of record.children) {
-      parts.push(footnoteBodyText(child, numbers));
-    }
-    const separator =
-      record.type !== undefined ? (FOOTNOTE_CHILD_SEPARATORS.get(record.type) ?? "") : "";
-    return parts.join(separator);
-  }
-  return "";
 }
 
 function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {

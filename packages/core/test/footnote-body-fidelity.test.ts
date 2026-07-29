@@ -1,7 +1,3 @@
-// Proposed permanent test. Destination: packages/core/test/footnote-body-fidelity.test.ts
-// Pairs with patch 02-footnote-body-fidelity.patch.
-// Found by grammar fuzzing (generator seed 3735928589 = 0xdeadbeef + 30);
-// the minimal repros below are hand-reduced from that document.
 import { describe, expect, it } from "vitest";
 
 import { convert } from "../src/index.js";
@@ -15,11 +11,12 @@ describe("footnote bodies", () => {
     expect(result.text).toContain("second para");
   });
 
-  it("separates a list flattened into a footnote body", async () => {
-    const result = await convert("see[^a]\n\n[^a]: intro\n\n    - one\n    - two");
+  it("separates a list containing a nested footnote reference", async () => {
+    const result = await convert(
+      "see[^a]\n\n[^a]: intro\n\n    - one [^b]\n    - two\n\n[^b]: nested",
+    );
 
-    expect(result.text).not.toContain("introone");
-    expect(result.text).not.toContain("onetwo");
+    expect(result.text).toBe("see[1]\n---\n[1] intro\none [2]\ntwo\n[2] nested");
   });
 
   it("accounts for a link URL the context rendering cannot carry", async () => {
