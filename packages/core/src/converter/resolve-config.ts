@@ -56,7 +56,7 @@ export function resolveConfig(
   overrides: ConvertOptions | undefined,
   operation: OperationContext,
 ): ResolvedConfig {
-  validateOwnedOptionValues(defaults);
+  validateOwnedCapabilityValues(defaults);
   if (overrides !== undefined) {
     validatePlainOptions(overrides, CONVERT_OPTION_KEYS, "conversion options");
   }
@@ -70,7 +70,7 @@ export function resolveConfig(
       cause,
     });
   }
-  validateOwnedOptionValues(overrideSnapshot);
+  validateOwnedCapabilityValues(overrideSnapshot);
   let merged: ConvertOptions;
   try {
     merged = {
@@ -103,12 +103,13 @@ export function resolveConfig(
 
   const capabilities = resolveCapabilities(merged.capabilities, merged.capabilityOverrides);
 
-  const overflow = merged.overflow ?? OverflowMode.Degrade;
+  const overflow = merged.overflow === undefined ? OverflowMode.Degrade : merged.overflow;
   if (overflow !== OverflowMode.Degrade && overflow !== OverflowMode.Split) {
     throw new ConfigurationError('Invalid overflow mode; use "degrade" or "split".');
   }
 
-  const strategy = merged.strategy ?? ConversionStrategy.RichTextFirst;
+  const strategy =
+    merged.strategy === undefined ? ConversionStrategy.RichTextFirst : merged.strategy;
   if (
     strategy !== ConversionStrategy.RichTextFirst &&
     strategy !== ConversionStrategy.MarkdownBlock
@@ -277,46 +278,12 @@ export function resolveRendererDescriptors(
   return Object.freeze(resolvedRenderers);
 }
 
-function validateOwnedOptionValues(options: ConvertOptions | undefined): void {
+// Object spread can erase malformed capability overrides such as null or Date.
+function validateOwnedCapabilityValues(options: ConvertOptions | undefined): void {
   if (options === undefined) {
     return;
   }
   resolveCapabilities(options.capabilities, options.capabilityOverrides);
-  if (
-    options.overflow !== undefined &&
-    options.overflow !== OverflowMode.Degrade &&
-    options.overflow !== OverflowMode.Split
-  ) {
-    throw new ConfigurationError('Invalid overflow mode; use "degrade" or "split".');
-  }
-  if (
-    options.strategy !== undefined &&
-    options.strategy !== ConversionStrategy.RichTextFirst &&
-    options.strategy !== ConversionStrategy.MarkdownBlock
-  ) {
-    throw new ConfigurationError('Invalid strategy; use "rich-text-first" or "markdown-block".');
-  }
-  resolveRendererDescriptors(options.renderers);
-  validateUploader(options.uploader);
-  if (options.enableMath !== undefined && typeof options.enableMath !== "boolean") {
-    throw new ConfigurationError("enableMath must be boolean", {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  if (options.enableInlineMath !== undefined && typeof options.enableInlineMath !== "boolean") {
-    throw new ConfigurationError("enableInlineMath must be boolean", {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  if (options.enableFrontmatter !== undefined && typeof options.enableFrontmatter !== "boolean") {
-    throw new ConfigurationError("enableFrontmatter must be boolean", {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  resolveMentionResolvers(options.mentionResolvers);
 }
 
 function validateUploader(uploader: SlackUploader | undefined): void {
