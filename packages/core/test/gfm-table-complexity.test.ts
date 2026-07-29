@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  convert,
   createConverter,
   isGfmTableParseComplexityError,
   RemarkMarkdownParser,
@@ -186,6 +187,102 @@ describe("GFM table parser complexity guard", () => {
 
     expect(root.children[0]?.type).toBe("code");
   });
+
+  it("preserves over-limit indented table-like text as preformatted code", async () => {
+    const source = makeTable(257, 1);
+    const markdown = prefixLines(source, "    ");
+
+    const result = await convert(markdown);
+
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_preformatted",
+            elements: [{ type: "text", text: source }],
+            border: 0,
+          },
+        ],
+      },
+    ]);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
+  it.each([
+    {
+      name: "four-space top-level code",
+      markdown: prefixLines(makeTable(257, 1), "    "),
+    },
+    {
+      name: "tab-indented top-level code",
+      markdown: prefixLines(makeTable(257, 1), "\t"),
+    },
+    {
+      name: "code continued across a blank line",
+      markdown: prefixLines(makeTable(257, 0), "    ") + `\n\n    ${makeRow(257, "d")}`,
+    },
+    {
+      name: "blockquote-contained indented code",
+      markdown: prefixLines(makeTable(257, 1), ">     "),
+    },
+    {
+      name: "list-contained indented code",
+      markdown: `- item\n\n${prefixLines(makeTable(257, 1), "      ")}`,
+    },
+    {
+      name: "cell-heavy indented code",
+      markdown: prefixLines(makeTable(20, 203), "    "),
+    },
+  ])("parses $name instead of applying the table budget", async ({ markdown }) => {
+    const result = await createConverter().convert(markdown);
+
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
+  it.each([
+    {
+      name: "unindented table",
+      markdown: makeTable(257, 1),
+    },
+    {
+      name: "table with GFM's maximum top-level indentation",
+      markdown: prefixLines(makeTable(257, 1), "   "),
+    },
+    {
+      name: "blockquote table",
+      markdown: prefixLines(makeTable(257, 1), "> "),
+    },
+    {
+      name: "four-column-indented bullet-list table",
+      markdown: listTable(makeTable(257, 1), "-   ", "    "),
+    },
+    {
+      name: "five-column-indented table after ordered-list text",
+      markdown: `123. item\n\n${prefixLines(makeTable(257, 1), "     ")}`,
+    },
+    {
+      name: "real table after indented code in a mixed document",
+      markdown: `${prefixLines(makeTable(257, 1), "    ")}\n\n${makeTable(257, 1)}`,
+    },
+  ])("still applies the table budget to a $name", async ({ markdown }) => {
+    const result = await createConverter().convert(markdown);
+
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        from: "257 columns",
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
 });
 
 function makeTable(columns: number, dataRows: number): string {
@@ -221,6 +318,18 @@ function splitIntoRows(cells: number): ReadonlyArray<number> {
     remaining -= width;
   }
   return widths;
+}
+
+function prefixLines(markdown: string, prefix: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => `${prefix}${line}`)
+    .join("\n");
+}
+
+function listTable(markdown: string, marker: string, continuation: string): string {
+  const [header = "", ...rest] = markdown.split("\n");
+  return [`${marker}${header}`, ...rest.map((line) => `${continuation}${line}`)].join("\n");
 }
 
 async function captureError(promise: Promise<unknown>): Promise<unknown> {

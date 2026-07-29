@@ -1,3 +1,5 @@
+import type { ContainerBlockData } from "./types.js";
+
 export const BLOCK_ID_MAX_CHARS = 255;
 export const MESSAGE_MAX_BLOCKS = 50;
 export const VIEW_MAX_BLOCKS = 100;
@@ -63,6 +65,22 @@ export const ALERT_TEXT_MAX_CHARS = 200;
 export const CONTAINER_CHILDREN_MAX = 10;
 export const CONTAINER_TITLE_MAX_CHARS = 150;
 export const RICH_TEXT_LIST_INDENT_MAX = 8;
+
+export const CONTAINER_CHILD_TYPES: Readonly<
+  Record<ContainerBlockData["child_blocks"][number]["type"], true>
+> = {
+  actions: true,
+  context: true,
+  divider: true,
+  file: true,
+  header: true,
+  image: true,
+  input: true,
+  rich_text: true,
+  section: true,
+  table: true,
+  video: true,
+};
 
 export const BLOCK_TYPES = [
   "actions",

@@ -125,13 +125,23 @@ describe("converter runtime boundaries", () => {
     ).toThrow(expect.objectContaining({ name: "ConfigurationError" }));
   });
 
-  it("contains arbitrary injected adapter failures with the emergency fallback", async () => {
+  it("keeps emergency fallback equivalent across single-message entry points", async () => {
     const converter = createConverter({ adapters: [new ThrowingAdapter()] });
     const result = await converter.convert("# adapter");
+    const operation = { signal: undefined, deadlineMs: undefined };
 
     expect(result.text).toContain("adapter");
+    expect(result.blocks).toEqual([
+      {
+        type: "section",
+        text: { type: "mrkdwn", text: result.text },
+      },
+    ]);
     expect(result.degradations).toContainEqual(
       expect.objectContaining({ nodeType: "document", to: "section" }),
+    );
+    await expect(converter.convertWithContext("# adapter", undefined, operation)).resolves.toEqual(
+      result,
     );
   });
 });

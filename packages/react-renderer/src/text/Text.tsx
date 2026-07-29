@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
-import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { discriminator, fallbackLabel, textObjectText } from "../runtime.js";
 import { joinClassNames, styles } from "../styles.js";
 import type { TextObjectData } from "../types.js";
 import { Mrkdwn } from "./Mrkdwn.js";
@@ -12,10 +12,7 @@ export interface TextProps {
 
 export function Text({ className, text }: TextProps): ReactElement {
   const value: unknown = text;
-  const content =
-    isRecord(value) && typeof value["text"] === "string"
-      ? value["text"]
-      : fallbackLabel(value, "text");
+  const content = textObjectText(value) ?? fallbackLabel(value, "text");
   if (discriminator(value) === "mrkdwn") {
     return <Mrkdwn className={className} text={content} />;
   }

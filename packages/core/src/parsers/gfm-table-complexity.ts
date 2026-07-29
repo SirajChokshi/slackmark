@@ -3,8 +3,10 @@ import type { GfmTableComplexityKind } from "../errors.js";
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4096;
 
-const LIST_MARKER_RE = /^(?:[*+-]|\d{1,9}[.)])[ \t]+/;
 const DELIMITER_CELL_RE = /^:?-+:?$/;
+const CODE_INDENT_COLUMNS = 4;
+const MAX_CONTAINER_INDENT_COLUMNS = 3;
+const TAB_SIZE = 4;
 
 export interface GfmTableComplexityRisk {
   readonly kind: GfmTableComplexityKind;
@@ -25,12 +27,31 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
   const lines = markdown.split(/\r?\n/u);
   let activeFence: Fence | undefined;
   let activeTable = false;
+  let blockquoteDepth = 0;
   let previousColumns = 0;
   let previousLine = 0;
   let totalCells = 0;
+  // List and footnote continuation indentation belongs to the container, not
+  // to an indented code block. A stack keeps nested containers unambiguous.
+  const containerContentIndents: number[] = [];
 
   for (const [index, rawLine] of lines.entries()) {
-    const line = stripContainerPrefix(rawLine);
+    const blockquote = stripBlockquotePrefix(rawLine);
+    if (blockquote.depth !== blockquoteDepth) {
+      blockquoteDepth = blockquote.depth;
+      containerContentIndents.length = 0;
+    }
+    const containerLine = stripIndentContainerPrefix(
+      blockquote.content,
+      containerContentIndents,
+      activeFence === undefined,
+    );
+    if (containerLine.indent >= CODE_INDENT_COLUMNS) {
+      activeTable = false;
+      previousColumns = 0;
+      continue;
+    }
+    const line = containerLine.content;
     const fence = fenceAtStart(line);
     if (activeFence !== undefined) {
       if (
@@ -120,6 +141,22 @@ interface Fence {
   readonly restIsBlank: boolean;
 }
 
+interface BlockquoteLine {
+  readonly content: string;
+  readonly depth: number;
+}
+
+interface ContainerLine {
+  readonly content: string;
+  readonly indent: number;
+}
+
+interface IndentContainerMarker {
+  readonly contentIndent: number;
+  readonly contentIndex: number;
+  readonly remainingIndent: number;
+}
+
 function fenceAtStart(line: string): Fence | undefined {
   let index = 0;
   while (index < line.length && index < 3 && line[index] === " ") {
@@ -144,18 +181,166 @@ function fenceAtStart(line: string): Fence | undefined {
   };
 }
 
-function stripContainerPrefix(line: string): string {
+function stripBlockquotePrefix(line: string): BlockquoteLine {
   let index = 0;
+  let depth = 0;
   while (index < line.length) {
-    while (line[index] === " " || line[index] === "\t") {
-      index += 1;
+    let markerIndex = index;
+    let indent = 0;
+    while (markerIndex < line.length) {
+      const nextIndent = advanceColumn(indent, line[markerIndex]);
+      if (nextIndent === undefined || nextIndent > MAX_CONTAINER_INDENT_COLUMNS) {
+        break;
+      }
+      indent = nextIndent;
+      markerIndex += 1;
     }
-    if (line[index] !== ">") {
+    if (line[markerIndex] !== ">") {
       break;
     }
-    index += 1;
+    index = markerIndex + 1;
+    if (line[index] === " " || line[index] === "\t") {
+      index += 1;
+    }
+    depth += 1;
   }
-  return line.slice(index).replace(LIST_MARKER_RE, "");
+  return { content: line.slice(index), depth };
+}
+
+function stripIndentContainerPrefix(
+  line: string,
+  contentIndents: number[],
+  allowMarker: boolean,
+): ContainerLine {
+  const firstContent = firstContentIndex(line);
+  if (firstContent === line.length) {
+    return { content: "", indent: 0 };
+  }
+
+  const leadingIndent = indentationColumns(line, firstContent);
+  while (
+    contentIndents.length > 0 &&
+    leadingIndent < (contentIndents.at(-1) ?? Number.POSITIVE_INFINITY)
+  ) {
+    contentIndents.pop();
+  }
+
+  const parentIndent = contentIndents.at(-1) ?? 0;
+  const indent = leadingIndent - parentIndent;
+  if (allowMarker && indent <= MAX_CONTAINER_INDENT_COLUMNS) {
+    const footnote = footnoteMarkerAt(line, firstContent, leadingIndent);
+    if (footnote !== undefined) {
+      contentIndents.push(footnote.contentIndent);
+      return {
+        content: line.slice(footnote.contentIndex),
+        indent: footnote.remainingIndent,
+      };
+    }
+    const marker = listMarkerAt(line, firstContent, leadingIndent);
+    if (marker !== undefined) {
+      contentIndents.push(marker.contentIndent);
+      return {
+        content: line.slice(marker.contentIndex),
+        indent: marker.remainingIndent,
+      };
+    }
+  }
+
+  return { content: line.slice(firstContent), indent };
+}
+
+function footnoteMarkerAt(
+  line: string,
+  start: number,
+  markerColumn: number,
+): IndentContainerMarker | undefined {
+  if (line[start] !== "[" || line[start + 1] !== "^") {
+    return undefined;
+  }
+  const markerEnd = line.indexOf("]:", start + 2);
+  if (markerEnd === -1 || markerEnd === start + 2) {
+    return undefined;
+  }
+
+  let contentIndex = markerEnd + 2;
+  while (line[contentIndex] === " " || line[contentIndex] === "\t") {
+    contentIndex += 1;
+  }
+  return {
+    contentIndent: markerColumn + CODE_INDENT_COLUMNS,
+    contentIndex,
+    remainingIndent: 0,
+  };
+}
+
+function listMarkerAt(
+  line: string,
+  start: number,
+  markerColumn: number,
+): IndentContainerMarker | undefined {
+  let markerEnd = start;
+  const first = line[markerEnd];
+  if (first === "*" || first === "+" || first === "-") {
+    markerEnd += 1;
+  } else {
+    let digits = 0;
+    while (digits < 9 && isAsciiDigit(line[markerEnd])) {
+      markerEnd += 1;
+      digits += 1;
+    }
+    if (digits === 0 || (line[markerEnd] !== "." && line[markerEnd] !== ")")) {
+      return undefined;
+    }
+    markerEnd += 1;
+  }
+
+  const afterMarker = line[markerEnd];
+  if (afterMarker !== undefined && afterMarker !== " " && afterMarker !== "\t") {
+    return undefined;
+  }
+
+  const markerWidth = markerEnd - start;
+  let contentIndex = markerEnd;
+  let contentColumn = markerColumn + markerWidth;
+  while (line[contentIndex] === " " || line[contentIndex] === "\t") {
+    const nextColumn = advanceColumn(contentColumn, line[contentIndex]);
+    if (nextColumn === undefined) {
+      break;
+    }
+    contentColumn = nextColumn;
+    contentIndex += 1;
+  }
+
+  const padding = contentColumn - (markerColumn + markerWidth);
+  const effectivePadding =
+    padding === 0 || padding > CODE_INDENT_COLUMNS || contentIndex === line.length ? 1 : padding;
+  return {
+    contentIndent: markerColumn + markerWidth + effectivePadding,
+    contentIndex,
+    remainingIndent: padding > CODE_INDENT_COLUMNS ? padding - 1 : 0,
+  };
+}
+
+function indentationColumns(line: string, end: number): number {
+  let columns = 0;
+  for (let index = 0; index < end; index += 1) {
+    columns = advanceColumn(columns, line[index]) ?? columns;
+  }
+  return columns;
+}
+
+function advanceColumn(column: number, character: string | undefined): number | undefined {
+  if (character === " ") {
+    return column + 1;
+  }
+  if (character === "\t") {
+    return column + (TAB_SIZE - (column % TAB_SIZE));
+  }
+  return undefined;
+}
+
+function isAsciiDigit(character: string | undefined): boolean {
+  return character !== undefined && character >= "0" && character <= "9";
 }
 
 function tableCellCount(line: string): number {

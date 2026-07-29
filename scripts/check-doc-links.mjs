@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import GithubSlugger from "github-slugger";
+import { findDocsFiles } from "../apps/site/scripts/docs-files.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_ROOT = path.join(ROOT, "apps/site/src/docs");
@@ -11,7 +12,7 @@ const HREF_RE = /\bhref=["'](\/[^"'#?]*|)(?:\?[^"'#]*)?(?:#([^"']+))?["']/g;
 const FENCE_RE = /^\s*(?:```|~~~)/u;
 const HEADING_RE = /^(#{1,6})\s+(.+?)\s*$/u;
 
-const files = await walk(DOCS_ROOT);
+const files = await findDocsFiles(DOCS_ROOT);
 const routes = new Set(["/", "/react-blockkit", "/slackmark"]);
 /** Route -> heading ids `rehype-slug` will emit for that page. */
 const anchors = new Map();
@@ -64,19 +65,6 @@ if (broken.length > 0) {
 console.log(
   `check-doc-links: ok (${String(files.length)} pages, ${String(routes.size)} routes, ${String(checkedAnchors)} anchors)`,
 );
-
-async function walk(directory) {
-  const output = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      output.push(...(await walk(target)));
-    } else if (entry.name.endsWith(".mdx")) {
-      output.push(target);
-    }
-  }
-  return output;
-}
 
 function routeOf(file) {
   const relative = path.relative(DOCS_ROOT, file).replaceAll("\\", "/");
