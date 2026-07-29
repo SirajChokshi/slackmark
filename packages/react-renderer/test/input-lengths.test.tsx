@@ -1,44 +1,11 @@
-import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { BlockKit } from "../src/index.js";
+import { describe, expect, it } from "vitest";
 
-interface CapturedRender {
-  readonly html: string;
-  readonly warnings: readonly (readonly unknown[])[];
-}
-
-function renderTextInput(element: Readonly<Record<string, unknown>>): CapturedRender {
-  const warnings: unknown[][] = [];
-  // React reports invalid native DOM attributes through this process boundary.
-  // oxlint-disable-next-line no-console
-  const consoleError = vi.spyOn(console, "error").mockImplementation((...arguments_: unknown[]) => {
-    warnings.push(arguments_);
-  });
-
-  try {
-    const html = renderToString(
-      <BlockKit
-        data={{
-          blocks: [
-            {
-              type: "input",
-              label: { type: "plain_text", text: "Length" },
-              element,
-            },
-          ],
-        }}
-      />,
-    );
-    return { html, warnings };
-  } finally {
-    consoleError.mockRestore();
-  }
-}
+import { renderInputElement } from "./render-input.js";
 
 describe("text input length attributes", () => {
   it("preserves finite plain-text input lengths without React warnings", () => {
     for (const multiline of [false, true]) {
-      const { html, warnings } = renderTextInput({
+      const { html, warnings } = renderInputElement({
         type: "plain_text_input",
         action_id: "length",
         multiline,
@@ -68,7 +35,7 @@ describe("text input length attributes", () => {
     ];
 
     for (const malformedLength of malformedLengths) {
-      const { html, warnings } = renderTextInput({
+      const { html, warnings } = renderInputElement({
         type: "plain_text_input",
         action_id: "length",
         initial_date: [true],
@@ -99,7 +66,7 @@ describe("text input length attributes", () => {
     ];
 
     for (const ignoredLength of ignoredLengths) {
-      const { html, warnings } = renderTextInput({
+      const { html, warnings } = renderInputElement({
         type: "rich_text_input",
         action_id: "length",
         initial_date: [true],
