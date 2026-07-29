@@ -87,8 +87,15 @@
       }
     },
     {
-      "files": ["**/*.{test,spec}.ts", "**/test/**/*.ts"],
+      "files": ["**/*.{test,spec}.{js,mjs,ts,tsx}", "**/test/**/*.{js,mjs,ts,tsx}"],
       "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "vi",
+            "message": "Import vi directly from vitest so the module-mocking ban applies."
+          }
+        ],
         "vitest/no-restricted-vi-methods": [
           "error",
           {

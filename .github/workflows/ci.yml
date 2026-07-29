@@ -80,12 +80,11 @@ jobs:
       - name: Oxfmt check
         run: pnpm run --if-present format:check
 
-      - name: Docs links + layer + mock policy
+      - name: Docs links + layer checks
         run: |
           pnpm run --if-present check:docs-links
           pnpm run --if-present check:node-doc-snippets
           pnpm run --if-present check:layers
-          pnpm run --if-present check:no-vi-mock
 
       # Runs against dist/, where each entry has its own copy of the error classes. The
       # unit suites import from src/ and cannot see a cross-entry identity regression.

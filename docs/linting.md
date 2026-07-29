@@ -37,7 +37,7 @@ to its enforcement mechanism.
 | Named constants for Slack limits | Manual review | `src/constants.ts` |
 | `convert()` total; `ConfigurationError` at composition root | Tests + code | Fuzz suite; `errors.ts` |
 | No Result library | Manual review | Local discriminated unions |
-| Tests: hand-written fakes; no `vi.mock` | **oxlint** + **script** | `vitest/no-restricted-vi-methods`; `pnpm check:no-vi-mock` |
+| Tests: hand-written fakes; no `vi.mock` | **oxlint** | `vitest/no-restricted-vi-methods`; `no-restricted-properties` prevents namespace aliases from bypassing it |
 | Fakes shape-complete | Manual review + TS | No `as unknown as` partials in tests |
 | JSDoc on public API | **Partial / manual** | oxlint jsdoc plugin has `require-param` / `require-returns` etc. but **no** `require-jsdoc` (verified against oxlint 1.74 rules). Public API is documented in source + README; full require-jsdoc is **unenforced (manual review)** |
 | `prefer-readonly` / member accessibility | **oxlint** | `typescript/prefer-readonly`; `typescript/explicit-member-accessibility` |
@@ -63,5 +63,4 @@ to its enforcement mechanism.
 | `pnpm lint` | `oxlint --type-aware .` |
 | `pnpm format` / `format:check` | `oxfmt` / `oxfmt --check` |
 | `pnpm check:layers` | import layer walker |
-| `pnpm check:no-vi-mock` | ban `vi.mock` family |
 | `pnpm verify` | all of the above + `pnpm test` |
