@@ -200,6 +200,16 @@ describe("KatexRenderer", () => {
     expect(error).toBe(browserError);
   });
 
+  it("preserves already-sanitized KaTeX runtime failures", async () => {
+    const runtime = new RejectingRuntime();
+    const renderer = new KatexRenderer({
+      runtime,
+      assets: new FakeKatexAssets(),
+    });
+
+    await expect(renderer.render(request("math", "x^2"), CONTEXT)).rejects.toBe(runtime.error);
+  });
+
   it("classifies KaTeX pre-screenshot dimension limits as layout", async () => {
     const dimensionError = new NodeRenderError(
       NodeRenderErrorCode.DimensionLimit,
