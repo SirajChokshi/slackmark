@@ -32,15 +32,15 @@ CI does that via `pnpm -r build` (topo order). Locally or on Vercel (this app
 alone), prepare then build:
 
 ```bash
-pnpm --filter @slackmark/site run prepare:packages
+pnpm --workspace-root run prepare:packages
 pnpm --filter @slackmark/site build
 ```
 
 `apps/site/vercel.json` sets `buildCommand` to
-`pnpm run prepare:packages && pnpm run build` so the Vercel project (Root
-Directory `apps/site`) builds deps without putting that step back into the
-plain `build` script — recursive `pnpm -r build` must not nest parallel
-prepares (race on `packages/core/dist`).
+`pnpm --workspace-root run prepare:packages && pnpm run build` so the Vercel
+project (Root Directory `apps/site`) builds deps without putting that step back
+into the plain `build` script — recursive `pnpm -r build` must not nest
+parallel prepares (race on `packages/core/dist`).
 
 Output: `apps/site/dist/public`.
 

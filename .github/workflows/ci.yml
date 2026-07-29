@@ -23,11 +23,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      full: ${{ steps.affected.outputs.full }}
       heavy: ${{ steps.affected.outputs.heavy }}
-      docs_only: ${{ steps.affected.outputs.docs_only }}
-      affected: ${{ steps.affected.outputs.affected }}
-      reason: ${{ steps.affected.outputs.reason }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -171,17 +167,7 @@ jobs:
         run: pnpm --filter slackmark-node run example:smoke
 
       - name: Runtime conformance (node, browser bundle, workerd, bun, deno)
-        run: |
-          has_script() { node -e "process.exit((require('./package.json').scripts||{})['$1']?0:1)"; }
-          if has_script check:conformance; then
-            pnpm check:conformance
-          elif [[ -n "$(find packages/core/test/conformance -type f -print -quit 2>/dev/null)" ]]; then
-            pnpm --filter slackmark exec bun test ./test/conformance
-            pnpm --filter slackmark exec deno test --allow-read ./test/conformance
-          else
-            echo "::notice::No runtime conformance suite on this ref — nothing to run."
-          fi
-          pnpm --filter slackmark run --if-present test:workers
+        run: pnpm check:conformance
 
       - name: Pack slackmark + publint --strict + attw esm-only
         if: hashFiles('packages/core/package.json') != ''
