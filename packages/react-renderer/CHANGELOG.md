@@ -1,5 +1,17 @@
 # react-blockkit
 
+## 0.5.1
+
+### Patch Changes
+
+- [#107](https://github.com/SirajChokshi/slackmark/pull/107) [`d6a29ac`](https://github.com/SirajChokshi/slackmark/commit/d6a29ac1ee74812e7f9debcb4ad47ed1ffe35fea) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Add a type-only package export for `react-blockkit/styles.css` so documented side-effect imports pass `noUncheckedSideEffectImports` under NodeNext and Bundler resolution.
+
+- [#112](https://github.com/SirajChokshi/slackmark/pull/112) [`a6d45da`](https://github.com/SirajChokshi/slackmark/commit/a6d45da80d03a39776c6d95302e03e8fce7323f7) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Omit malformed number input bounds before rendering React DOM attributes.
+
+- [#120](https://github.com/SirajChokshi/slackmark/pull/120) [`bfc7e3e`](https://github.com/SirajChokshi/slackmark/commit/bfc7e3e2bf43fa2370bff085b660f5eb8737e734) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Prevent malformed input values from rendering stringified junk and validate documented input bounds.
+
+- [#106](https://github.com/SirajChokshi/slackmark/pull/106) [`9e72b35`](https://github.com/SirajChokshi/slackmark/commit/9e72b35558960f3f0ca67b29fbb7228e68ac6fbc) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Ignore malformed plain-text input length fields instead of forwarding them to React DOM controls.
+
 ## 0.5.0
 
 ### Minor Changes

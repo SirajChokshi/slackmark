@@ -1,5 +1,12 @@
 # slackmark-node
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [[`c29aba3`](https://github.com/SirajChokshi/slackmark/commit/c29aba3797a99d463f6dbdc09f440e7930d277ca), [`97094ad`](https://github.com/SirajChokshi/slackmark/commit/97094ad0a08c52ed177ecf628e537ffd540452f5), [`2335d76`](https://github.com/SirajChokshi/slackmark/commit/2335d76fb93b3dccdd2cee1b5b9b416e61c8e1ba), [`0957ea0`](https://github.com/SirajChokshi/slackmark/commit/0957ea003818725c97806757688451eac7a93aa1), [`ca6088e`](https://github.com/SirajChokshi/slackmark/commit/ca6088ef4fc0d5c578d4d2695033a19164c6ee35), [`7d2e54b`](https://github.com/SirajChokshi/slackmark/commit/7d2e54bf3e7089c877ad743029fa3c1b773e60f6), [`9cbdaf8`](https://github.com/SirajChokshi/slackmark/commit/9cbdaf8ca1cbf429ca1a150584fee09e40f19716), [`3a5b81e`](https://github.com/SirajChokshi/slackmark/commit/3a5b81ec93b250c84ee2f28a3191e09243026a9b), [`529d730`](https://github.com/SirajChokshi/slackmark/commit/529d7308cc4e10aa8d012606f1068ea20e3dbeae), [`f7dcc3b`](https://github.com/SirajChokshi/slackmark/commit/f7dcc3b1778dca9c6d408f9423c954efed0285d9), [`cfe3829`](https://github.com/SirajChokshi/slackmark/commit/cfe382991e1cdb2d5627e7b42c6d3d1df64a74da), [`9987c9c`](https://github.com/SirajChokshi/slackmark/commit/9987c9cec33d917d1912b9d4200bd00a26ea00db), [`68ce072`](https://github.com/SirajChokshi/slackmark/commit/68ce0723ac0bb512c23e88b3c48f0afaefb827c9), [`0893dea`](https://github.com/SirajChokshi/slackmark/commit/0893deaa596edba7ee3e4010c2e581677de18edc)]:
+  - slackmark@0.6.3
+
 ## 0.1.3
 
 ### Patch Changes
