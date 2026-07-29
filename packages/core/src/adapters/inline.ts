@@ -472,6 +472,26 @@ export function preformattedRichText(text: string, language: string | undefined)
   };
 }
 
+/** Apply Slack's preformatted-language capability and record an omitted language. */
+export function capabilityAwarePreformattedRichText(
+  text: string,
+  language: string | undefined,
+  nodeType: string,
+  ctx: ConversionContext,
+): RichTextBlock {
+  const withLanguage = ctx.config.capabilities.preformattedLanguage;
+  if (language !== undefined && !withLanguage) {
+    ctx.degradations.add({
+      nodeType,
+      from: "preformatted.language",
+      to: "preformatted",
+      reason: "preformattedLanguage capability unavailable; omitting language",
+      path: ctx.path,
+    });
+  }
+  return preformattedRichText(text, withLanguage ? language : undefined);
+}
+
 /** Clamp image alt/title to Slack limits and record a degradation when clipped. */
 export function clampImageText(
   value: string,

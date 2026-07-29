@@ -10,6 +10,7 @@ import type {
   TableCell,
   TableColumnSetting,
 } from "../blocks/types.js";
+import { tableCellCharCount } from "../blocks/table-cell.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import {
@@ -345,17 +346,10 @@ function countEmittedCellChars(
         mode === "data_table"
           ? cellForDataTable(cell, probe, rowIndex)
           : cellToSlack(cell, probe, rowIndex === 0);
-      n += slackCellCharCount(emitted);
+      n += tableCellCharCount(emitted);
     }
   }
   return n;
-}
-
-function slackCellCharCount(cell: TableCell): number {
-  if (cell.type === "raw_text" || cell.type === "raw_number") {
-    return cell.text.length;
-  }
-  return JSON.stringify(cell).length;
 }
 
 function truncateRows(table: Table, maxRows: number): Table {

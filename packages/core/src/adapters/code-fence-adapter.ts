@@ -1,9 +1,9 @@
 import type { Code, RootContent } from "mdast";
 
-import type { Block, RichTextBlock } from "../blocks/types.js";
+import type { Block } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 
-import { preformattedRichText } from "./inline.js";
+import { capabilityAwarePreformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 import { tryRenderImage } from "./try-render-image.js";
 
@@ -20,6 +20,7 @@ export class CodeFenceAdapter implements NodeAdapter {
     const code = node as Code;
     const hasLang = code.lang !== null && code.lang !== undefined && code.lang.length > 0;
     const language = hasLang ? (code.lang ?? "").trim().toLowerCase() : "";
+    const preformattedLanguage = hasLang ? (code.lang ?? "").toLowerCase() : undefined;
     return [
       {
         budget: { blocks: 1 },
@@ -37,33 +38,11 @@ export class CodeFenceAdapter implements NodeAdapter {
         },
       },
       {
-        requires: ["preformattedLanguage"],
         budget: { blocks: 1 },
-        emit: (): ReadonlyArray<Block> => [preformatted(code, true)],
-      },
-      {
-        budget: { blocks: 1 },
-        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          if (hasLang) {
-            emitCtx.degradations.add({
-              nodeType: "code",
-              from: "preformatted.language",
-              to: "preformatted",
-              reason: "preformattedLanguage capability unavailable; omitting language",
-              path: emitCtx.path,
-            });
-          }
-          return [preformatted(code, false)];
-        },
+        emit: (ctx: ConversionContext): ReadonlyArray<Block> => [
+          capabilityAwarePreformattedRichText(code.value, preformattedLanguage, "code", ctx),
+        ],
       },
     ];
   }
-}
-
-function preformatted(code: Code, withLang: boolean): RichTextBlock {
-  const language =
-    withLang && code.lang !== null && code.lang !== undefined && code.lang.length > 0
-      ? code.lang.toLowerCase()
-      : undefined;
-  return preformattedRichText(code.value, language);
 }

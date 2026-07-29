@@ -5,8 +5,8 @@ import type {
   RichTextBlock,
   RichTextElement,
   TableBlock,
-  TableCell,
 } from "../blocks/types.js";
+import { tableCellCharCount } from "../blocks/table-cell.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import {
@@ -211,18 +211,10 @@ function countEmittedTableChars(block: TableBlock | DataTableBlock): number {
   let total = 0;
   for (const row of block.rows) {
     for (const cell of row) {
-      total += cellTextLength(cell);
+      total += tableCellCharCount(cell);
     }
   }
   return total;
-}
-
-function cellTextLength(cell: TableCell): number {
-  if (cell.type === "raw_text" || cell.type === "raw_number") {
-    return cell.text.length;
-  }
-  // rich_text cell — approximate via JSON length of text nodes
-  return JSON.stringify(cell).length;
 }
 
 /**

@@ -487,15 +487,21 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     if (pre?.type !== "rich_text_preformatted") return;
     expect(pre.language).toBeUndefined();
     expect(
-      result.degradations.some(
-        (d) => d.nodeType === "math" && d.reason.includes("preformattedLanguage"),
-      ),
-    ).toBe(true);
-    expect(
-      result.degradations.some(
-        (d) => d.nodeType === "math" && d.reason === "Math is emitted as preformatted/code text",
-      ),
-    ).toBe(true);
+      result.degradations
+        .filter((degradation) => degradation.nodeType === "math")
+        .map(({ from, to, reason }) => ({ from, to, reason })),
+    ).toEqual([
+      {
+        from: "preformatted.language",
+        to: "preformatted",
+        reason: "preformattedLanguage capability unavailable; omitting language",
+      },
+      {
+        from: "math",
+        to: "rich_text_preformatted",
+        reason: "Math is emitted as preformatted/code text",
+      },
+    ]);
   });
 
   it("emits inline math as code text with an honest degradation reason", async () => {

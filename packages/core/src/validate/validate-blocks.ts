@@ -1,4 +1,5 @@
 import type { Block, RichTextBlock, RichTextElement, TableCell } from "../blocks/types.js";
+import { tableCellCharCount } from "../blocks/table-cell.js";
 import {
   CHART_LABEL_MAX_CHARS,
   CHART_POINTS_MAX,
@@ -293,7 +294,7 @@ function validateTableCells(
       issues.push({ path, message: colsMessage });
     }
     for (const [c, cell] of row.entries()) {
-      chars += cellCharCount(cell);
+      chars += tableCellCharCount(cell);
       const cellPath = `${path}.rows[${String(r)}][${String(c)}]`;
       if (cell.type === "rich_text") {
         validateRichTextBlock(cell, cellPath, issues);
@@ -320,16 +321,6 @@ function isValidRichTextLinkUrl(url: string): boolean {
     return false;
   }
   return HTTP_OR_MAILTO_URL_RE.test(url);
-}
-
-function cellCharCount(cell: TableCell): number {
-  if (cell.type === "raw_text") {
-    return cell.text.length;
-  }
-  if (cell.type === "raw_number") {
-    return cell.text.length;
-  }
-  return JSON.stringify(cell).length;
 }
 
 function validateChart(
