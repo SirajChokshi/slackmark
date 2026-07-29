@@ -79,6 +79,14 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
 
     if (activeTable) {
       const rowCells = Math.max(1, tableCellCount(line));
+      if (rowCells > GFM_TABLE_PARSE_MAX_COLUMNS) {
+        return {
+          kind: "columns",
+          line: index + 1,
+          observed: rowCells,
+          limit: GFM_TABLE_PARSE_MAX_COLUMNS,
+        };
+      }
       totalCells += rowCells;
       if (totalCells > GFM_TABLE_PARSE_MAX_CELLS) {
         return {

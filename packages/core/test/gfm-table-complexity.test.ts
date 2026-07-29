@@ -8,6 +8,7 @@ import {
   type ParserOptions,
 } from "../src/index.js";
 
+const MAX_COLUMNS = 256;
 const PARSER_OPTIONS = {
   enableMath: false,
   enableInlineMath: false,
@@ -69,7 +70,39 @@ describe("GFM table parser complexity guard", () => {
     );
   });
 
-  it("bounds aggregate table-cell work without using a clock", async () => {
+  it("checks every active body row at the exact column boundary", async () => {
+    const parser = new RemarkMarkdownParser();
+
+    const supported = await parser.parse(
+      makeBodyTable([makeRow(2, "d"), makeRow(256, "d")]),
+      PARSER_OPTIONS,
+    );
+    expect(supported.children[0]?.type).toBe("table");
+
+    const markdown = makeBodyTable([makeRow(2, "d"), makeRow(257, "d")]);
+    const error = await captureError(parser.parse(markdown, PARSER_OPTIONS));
+    expect(error).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      kind: "columns",
+      line: 4,
+      observed: 257,
+      limit: 256,
+    });
+
+    const result = await createConverter().convert(markdown);
+    expect(result.blocks).toEqual([{ type: "markdown", text: markdown }]);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "table",
+        from: "257 columns",
+        to: "markdown",
+        path: "line[4]",
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
+  it("bounds aggregate table-cell work document-wide without using a clock", async () => {
     const parser = new RemarkMarkdownParser();
 
     const supported = await parser.parse(makeTable(20, 200), PARSER_OPTIONS);
@@ -95,6 +128,54 @@ describe("GFM table parser complexity guard", () => {
       kind: "cells",
       observed: 4097,
       limit: 4096,
+    });
+
+    const firstTable = makeBodyTable(splitIntoRows(2044).map((width) => makeRow(width, "d")));
+    const secondAllowedTable = makeBodyTable(
+      splitIntoRows(2044).map((width) => makeRow(width, "d")),
+    );
+    const allowedDocument = await parser.parse(
+      `${firstTable}\n\n${secondAllowedTable}`,
+      PARSER_OPTIONS,
+    );
+    expect(allowedDocument.children.filter((node) => node.type === "table")).toHaveLength(2);
+
+    const secondBlockedTable = makeBodyTable(
+      splitIntoRows(2045).map((width) => makeRow(width, "d")),
+    );
+    const documentError = await captureError(
+      parser.parse(`${firstTable}\n\n${secondBlockedTable}`, PARSER_OPTIONS),
+    );
+    expect(documentError).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      kind: "cells",
+      observed: 4097,
+      limit: 4096,
+    });
+  });
+
+  it("counts escaped and code-span pipes like GFM in wide body rows", async () => {
+    const parser = new RemarkMarkdownParser();
+    const protectedCells = [
+      "escaped \\| pipe",
+      "`code\\|pipe`",
+      ...Array.from({ length: 254 }, () => "d"),
+    ];
+
+    const supported = await parser.parse(
+      makeBodyTable([makeCellsRow(protectedCells)]),
+      PARSER_OPTIONS,
+    );
+    expect(supported.children[0]?.type).toBe("table");
+
+    const markdown = makeBodyTable([makeCellsRow([...protectedCells, "d"])]);
+    const error = await captureError(parser.parse(markdown, PARSER_OPTIONS));
+    expect(error).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      kind: "columns",
+      line: 3,
+      observed: 257,
+      limit: 256,
     });
   });
 
@@ -216,8 +297,27 @@ function makeOneColumnTable(dataRows: number): string {
   return ["h", ":-", ...Array.from({ length: dataRows }, () => "d")].join("\n");
 }
 
+function makeBodyTable(bodyRows: ReadonlyArray<string>): string {
+  return [makeRow(2, "h"), makeRow(2, "-"), ...bodyRows].join("\n");
+}
+
 function makeRow(columns: number, value: string): string {
-  return `|${Array.from({ length: columns }, () => value).join("|")}|`;
+  return makeCellsRow(Array.from({ length: columns }, () => value));
+}
+
+function makeCellsRow(cells: ReadonlyArray<string>): string {
+  return `|${cells.join("|")}|`;
+}
+
+function splitIntoRows(cells: number): ReadonlyArray<number> {
+  const widths: number[] = [];
+  let remaining = cells;
+  while (remaining > 0) {
+    const width = Math.min(MAX_COLUMNS, remaining);
+    widths.push(width);
+    remaining -= width;
+  }
+  return widths;
 }
 
 function prefixLines(markdown: string, prefix: string): string {
