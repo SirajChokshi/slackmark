@@ -3,44 +3,26 @@ import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js"
 import type { PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
+const LABELLED_LINK_RE = /\[([^\]]{0,200})\]\([^)]{0,3000}\)/g;
+const MARKDOWN_STYLE_RE = /[*_`~]/g;
+const MARKDOWN_ESCAPE_RE = /\\([\\`*_{}[\]()#+\-.!>~|])/g;
+const HEADING_PREFIX_RE = /^[ \t]*#{1,6}[ \t]*/;
+const QUOTE_PREFIX_RE = /^[ \t]*>[ \t]?/;
+const LINE_ENDING_RE = /\r\n?|\n/g;
+const WHITESPACE_RE = /\s+/g;
+const NON_SPACE_RE = /[^ ]/;
+
+interface ProjectionMatch {
+  readonly end: number;
+  readonly text: string;
+}
 
 /**
  * Deterministic plain-text renderer for notifications / screen readers.
  */
 export class DeterministicPlainTextRenderer implements PlainTextRenderer {
   render(markdown: string): string {
-    const parts: string[] = [];
-    // Lightweight strip — full fidelity comes from renderFromBlocks after convert.
-    let i = 0;
-    const src = markdown;
-    while (i < src.length) {
-      if (src.startsWith("```", i)) {
-        const end = src.indexOf("```", i + 3);
-        if (end === -1) {
-          parts.push(src.slice(i + 3));
-          break;
-        }
-        parts.push(src.slice(i + 3, end).trim());
-        i = end + 3;
-        continue;
-      }
-      parts.push(src[i] ?? "");
-      i += 1;
-    }
-    const raw = slackEntitiesToPlain(parts.join(""))
-      .replace(/!\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
-      .replace(/\[([^\]]{0,200})\]\([^)]{0,3000}\)/g, "$1")
-      // `#` and `>` are markup only at the start of a line. Stripping them
-      // everywhere also ate the `#` of a channel reference and the `>` closing
-      // every Slack entity.
-      .replace(/^[ \t]*#{1,6}[ \t]*/gm, "")
-      .replace(/^[ \t]*>[ \t]?/gm, "")
-      .replace(/[*_`~]/g, "")
-      // A backslash escape is markup: the reader should see the character, not
-      // the backslash that stopped markdown from acting on it.
-      .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
-      .replace(/\s+/g, " ")
-      .trim();
+    const raw = projectNotificationMarkdown(markdown);
     return raw.length > 0 ? raw : " ";
   }
 
@@ -99,6 +81,308 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
       .trim();
     return text.length > 0 ? text : " ";
   }
+}
+
+/**
+ * Project the Markdown subset emitted in `markdown` blocks. Code and image alt
+ * text are literal regions; normal regions retain the established lightweight
+ * projection. Every cursor only moves forward, including malformed input.
+ */
+function projectNotificationMarkdown(source: string): string {
+  const parts: string[] = [];
+  const inlineCodeClosers = indexInlineCodeClosers(source);
+  let cursor = 0;
+  let normalStart = 0;
+  let lineHasOnlyIndent = true;
+
+  while (cursor < source.length) {
+    const character = source[cursor];
+    let match: ProjectionMatch | undefined;
+
+    if (character === "!" && source[cursor + 1] === "[") {
+      const image = imageProjection(source, cursor);
+      if (typeof image === "number") {
+        lineHasOnlyIndent = lineIndentStateAfter(source, cursor, image, lineHasOnlyIndent);
+        cursor = image;
+        continue;
+      }
+      match = image;
+    } else if (
+      (character === "`" || character === "~") &&
+      lineHasOnlyIndent &&
+      repeatedCharacterLength(source, cursor, character) >= 3
+    ) {
+      match = fencedCodeProjection(source, cursor, character);
+    }
+    if (match === undefined && character === "`" && !isBackslashEscaped(source, cursor)) {
+      const closingStart = inlineCodeClosers.get(cursor);
+      if (closingStart === undefined) {
+        cursor += repeatedCharacterLength(source, cursor, character);
+        lineHasOnlyIndent = false;
+        continue;
+      }
+      match = inlineCodeProjection(source, cursor, closingStart);
+    }
+
+    if (match !== undefined) {
+      appendNormalProjection(parts, source, normalStart, cursor);
+      parts.push(match.text);
+      lineHasOnlyIndent = lineIndentStateAfter(source, cursor, match.end, lineHasOnlyIndent);
+      cursor = match.end;
+      normalStart = cursor;
+      continue;
+    }
+
+    lineHasOnlyIndent = nextLineIndentState(lineHasOnlyIndent, character);
+    cursor += 1;
+  }
+
+  appendNormalProjection(parts, source, normalStart, source.length);
+  return parts.join("").replace(WHITESPACE_RE, " ").trim();
+}
+
+function appendNormalProjection(parts: string[], source: string, start: number, end: number): void {
+  if (start === end) {
+    return;
+  }
+  const startsAtLineStart = start === 0 || source[start - 1] === "\n" || source[start - 1] === "\r";
+  parts.push(projectNormalMarkdown(source.slice(start, end), startsAtLineStart));
+}
+
+function projectNormalMarkdown(text: string, startsAtLineStart: boolean): string {
+  const entitiesAndLinks = slackEntitiesToPlain(text).replace(LABELLED_LINK_RE, "$1");
+  const withoutHeadings = stripLinePrefixes(entitiesAndLinks, startsAtLineStart, HEADING_PREFIX_RE);
+  const withoutQuotes = stripLinePrefixes(withoutHeadings, startsAtLineStart, QUOTE_PREFIX_RE);
+  return withoutQuotes.replace(MARKDOWN_STYLE_RE, "").replace(MARKDOWN_ESCAPE_RE, "$1");
+}
+
+function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: RegExp): string {
+  const lines = text.split(LINE_ENDING_RE);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    lines[index] = index > 0 || startsAtLineStart ? line.replace(prefix, "") : line;
+  }
+  return lines.join("\n");
+}
+
+/**
+ * A number result is the furthest failed parse position. The caller leaves that
+ * source normal but resumes there, so overlapping malformed candidates cannot
+ * force repeated rescans.
+ */
+function imageProjection(source: string, start: number): ProjectionMatch | number {
+  const altParts: string[] = [];
+  let cursor = start + 2;
+  let closedAlt = false;
+
+  while (cursor < source.length) {
+    const character = source[cursor] ?? "";
+    if (character === "]") {
+      closedAlt = true;
+      cursor += 1;
+      break;
+    }
+    if (character === "\\" && cursor + 1 < source.length) {
+      const escaped = source[cursor + 1] ?? "";
+      if (isMarkdownEscapable(escaped)) {
+        altParts.push(escaped);
+        cursor += 2;
+        continue;
+      }
+    }
+    if (character === "\r" || character === "\n") {
+      return cursor;
+    }
+    // Task serialization escapes literal brackets in image alt text. Treat a
+    // nested candidate as a new attempt instead of repeatedly scanning its tail.
+    if (character === "[") {
+      return source[cursor - 1] === "!" ? cursor - 1 : cursor + 1;
+    }
+    altParts.push(character);
+    cursor += 1;
+  }
+
+  if (!closedAlt || source[cursor] !== "(") {
+    return cursor;
+  }
+
+  let depth = 1;
+  cursor += 1;
+  while (cursor < source.length) {
+    const character = source[cursor] ?? "";
+    if (character === "\\" && cursor + 1 < source.length) {
+      cursor += 2;
+      continue;
+    }
+    if (character === "\r" || character === "\n") {
+      return cursor;
+    }
+    if (character === "(") {
+      depth += 1;
+    } else if (character === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return { end: cursor + 1, text: altParts.join("") };
+      }
+    }
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function isMarkdownEscapable(character: string): boolean {
+  return "\\`*_{}[]()#+-.!>~|".includes(character);
+}
+
+function fencedCodeProjection(
+  source: string,
+  start: number,
+  marker: "`" | "~",
+): ProjectionMatch | undefined {
+  const fenceLength = repeatedCharacterLength(source, start, marker);
+  const openingEnd = start + fenceLength;
+  const openingLineEnd = lineEnd(source, openingEnd);
+  if (marker === "`" && source.slice(openingEnd, openingLineEnd).includes("`")) {
+    return undefined;
+  }
+
+  const bodyStart = afterLineEnding(source, openingLineEnd);
+  let closingLineStart = bodyStart;
+  while (closingLineStart < source.length) {
+    const closingLineEnd = lineEnd(source, closingLineStart);
+    let closingStart = closingLineStart;
+    while (source[closingStart] === " " || source[closingStart] === "\t") {
+      closingStart += 1;
+    }
+    const closingLength = repeatedCharacterLength(source, closingStart, marker);
+    let trailing = closingStart + closingLength;
+    while (source[trailing] === " " || source[trailing] === "\t") {
+      trailing += 1;
+    }
+    if (closingLength >= fenceLength && trailing === closingLineEnd) {
+      const bodyEnd = beforeTrailingLineEnding(source, bodyStart, closingLineStart);
+      return {
+        end: closingStart + closingLength,
+        text: source.slice(bodyStart, bodyEnd),
+      };
+    }
+    closingLineStart = afterLineEnding(source, closingLineEnd);
+  }
+
+  return { end: source.length, text: source.slice(bodyStart) };
+}
+
+function inlineCodeProjection(
+  source: string,
+  start: number,
+  closingStart: number,
+): ProjectionMatch {
+  const fenceLength = repeatedCharacterLength(source, start, "`");
+  const bodyStart = start + fenceLength;
+  const normalized = source.slice(bodyStart, closingStart).replace(LINE_ENDING_RE, " ");
+  const padded =
+    normalized.startsWith(" ") && normalized.endsWith(" ") && NON_SPACE_RE.test(normalized);
+  return {
+    end: closingStart + fenceLength,
+    text: padded ? normalized.slice(1, -1) : normalized,
+  };
+}
+
+/**
+ * Index the next equal-length unescaped backtick run once. Looking ahead from
+ * every malformed opener would be quadratic on attacker-controlled Markdown.
+ */
+function indexInlineCodeClosers(source: string): ReadonlyMap<number, number> {
+  const starts: number[] = [];
+  const lengths: number[] = [];
+  let cursor = 0;
+  while (cursor < source.length) {
+    if (source[cursor] !== "`" || isBackslashEscaped(source, cursor)) {
+      cursor += 1;
+      continue;
+    }
+    const length = repeatedCharacterLength(source, cursor, "`");
+    starts.push(cursor);
+    lengths.push(length);
+    cursor += length;
+  }
+
+  const nextByLength = new Map<number, number>();
+  const closers = new Map<number, number>();
+  for (let index = starts.length - 1; index >= 0; index -= 1) {
+    const start = starts[index];
+    const length = lengths[index];
+    if (start === undefined || length === undefined) {
+      continue;
+    }
+    const next = nextByLength.get(length);
+    if (next !== undefined) {
+      closers.set(start, next);
+    }
+    nextByLength.set(length, start);
+  }
+  return closers;
+}
+
+function isBackslashEscaped(source: string, start: number): boolean {
+  let backslashes = 0;
+  for (let cursor = start - 1; cursor >= 0 && source[cursor] === "\\"; cursor -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
+}
+
+function repeatedCharacterLength(source: string, start: number, character: string): number {
+  let cursor = start;
+  while (source[cursor] === character) {
+    cursor += 1;
+  }
+  return cursor - start;
+}
+
+function lineEnd(source: string, start: number): number {
+  let cursor = start;
+  while (cursor < source.length && source[cursor] !== "\r" && source[cursor] !== "\n") {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function afterLineEnding(source: string, end: number): number {
+  if (source[end] === "\r" && source[end + 1] === "\n") {
+    return end + 2;
+  }
+  return end < source.length ? end + 1 : end;
+}
+
+function beforeTrailingLineEnding(source: string, bodyStart: number, end: number): number {
+  if (end <= bodyStart) {
+    return end;
+  }
+  if (source[end - 1] === "\n") {
+    return source[end - 2] === "\r" ? end - 2 : end - 1;
+  }
+  return source[end - 1] === "\r" ? end - 1 : end;
+}
+
+function lineIndentStateAfter(
+  source: string,
+  start: number,
+  end: number,
+  initial: boolean,
+): boolean {
+  let state = initial;
+  for (let cursor = start; cursor < end; cursor += 1) {
+    state = nextLineIndentState(state, source[cursor]);
+  }
+  return state;
+}
+
+function nextLineIndentState(current: boolean, character: string | undefined): boolean {
+  if (character === "\r" || character === "\n") {
+    return true;
+  }
+  return current && (character === " " || character === "\t");
 }
 
 function stripMrkdwn(text: string): string {
