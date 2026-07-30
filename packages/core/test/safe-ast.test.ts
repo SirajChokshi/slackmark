@@ -75,4 +75,19 @@ describe("safe AST traversal budgets", () => {
     expect(reads).toBe(1);
     expect(visits).toBe(0);
   });
+
+  it("does not expose partial child metadata when work expires before length", () => {
+    let visits = 0;
+
+    const result = walkSafeAst(
+      { type: "root", children: [] },
+      () => {
+        visits += 1;
+      },
+      { maxNodes: 10, maxWork: 6 },
+    );
+
+    expect(result).toEqual({ visited: 1, work: 6, limited: true, limit: "work" });
+    expect(visits).toBe(0);
+  });
 });

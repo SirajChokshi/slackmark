@@ -218,6 +218,7 @@ export class SlackMarkConverter {
       throwIfOperationEnded(operation, "parse");
 
       const refs = collectRefs(tree, markdown.length, degradations);
+      throwIfOperationEnded(operation, "conversion");
       if (!refs.complete) {
         const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
         degradations.add({

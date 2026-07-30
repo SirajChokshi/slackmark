@@ -8,6 +8,7 @@ import {
   DeadlineExpiringComplexityParser,
   DeadlineExpiringParser,
   DeadlineExpiringPlainTextRenderer,
+  FutureTaskNodeParser,
   RecordingPlainTextRenderer,
   RejectingDeadlineAdapter,
 } from "../support/notification-fakes.js";
@@ -53,6 +54,40 @@ describe("notification operation precedence", () => {
     ).rejects.toMatchObject({
       name: "OperationDeadlineExceededError",
       stage: "parse",
+    });
+    expect(renderer.renderCalls).toBe(0);
+    expect(renderer.renderFromBlocksCalls).toBe(0);
+  });
+
+  it("checks expiry before rendering semantic-discovery fallback", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const renderer = new RecordingPlainTextRenderer();
+    const children = Array.from({ length: 100 }, (_value, index) => {
+      if (index !== 0) {
+        return { type: "text", value: "x" };
+      }
+      return {
+        get type(): string {
+          deadlineMs = 0;
+          return "text";
+        },
+        value: "x",
+      };
+    });
+    const converter = createConverter({
+      parser: new FutureTaskNodeParser({ type: "futureBlock", children }),
+      plainText: renderer,
+    });
+
+    await expect(
+      converter.convertWithContext(
+        "x",
+        undefined,
+        deadlineContext(() => deadlineMs),
+      ),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "conversion",
     });
     expect(renderer.renderCalls).toBe(0);
     expect(renderer.renderFromBlocksCalls).toBe(0);

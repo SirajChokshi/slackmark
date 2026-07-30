@@ -128,7 +128,7 @@ function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
         renderTaskFootnoteReference(identifier, label, ctx),
       );
       ctx.degradations.add({
-        nodeType: "listItem",
+        nodeType: type === "blockquote" ? "blockquote" : "listItem",
         from: type ?? "unknown",
         to: text.length > 0 ? "text" : "omitted",
         reason:

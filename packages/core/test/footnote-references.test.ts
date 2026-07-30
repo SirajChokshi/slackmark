@@ -236,7 +236,7 @@ describe("footnote references inside footnote definitions", () => {
     expect(JSON.stringify(result.blocks)).toContain("[^Original Label]");
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
-        nodeType: "listItem",
+        nodeType: "blockquote",
         from: "blockquote",
         to: "text",
       }),

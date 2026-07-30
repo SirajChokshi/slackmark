@@ -249,8 +249,10 @@ function readChildren(
     return { kind: "none" };
   }
   const lengthRead = readProperty(read.value, "length");
+  if (lengthRead === undefined) {
+    return undefined;
+  }
   if (
-    lengthRead === undefined ||
     !lengthRead.ok ||
     typeof lengthRead.value !== "number" ||
     !Number.isSafeInteger(lengthRead.value) ||
