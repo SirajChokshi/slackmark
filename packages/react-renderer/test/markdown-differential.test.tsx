@@ -67,7 +67,7 @@ describe("direct Markdown parser differential", () => {
   it.each([
     ["attention", "*x* ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
     ["strikethrough", "~x~ ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
-    ["links", "[*x*](https://example.com) ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
+    ["links", "[*x*](x) ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
   ] as const)("preserves canonical %s grammar at the sequence ceiling", async (_name, source) => {
     const referenceParser = new RemarkMarkdownParser();
     const direct = parseMarkdown(source);
