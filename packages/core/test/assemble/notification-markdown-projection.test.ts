@@ -315,7 +315,7 @@ describe("notification markdown projection", () => {
         const started = performance.now();
         RENDERER.render(source);
         return performance.now() - started;
-      }).sort((left, right) => left - right);
+      }).toSorted((left, right) => left - right);
       return samples[1] ?? Number.POSITIVE_INFINITY;
     };
 
