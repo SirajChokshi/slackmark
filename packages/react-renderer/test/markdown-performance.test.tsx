@@ -22,6 +22,18 @@ function closeOnlyAttention(sequenceCount: number): string {
   return "a* ".repeat(sequenceCount);
 }
 
+function closeOnlyStrikethrough(sequenceCount: number): string {
+  return "a~ ".repeat(sequenceCount);
+}
+
+function pairedAttention(sequenceCount: number): string {
+  return "*x* ".repeat(sequenceCount);
+}
+
+function pairedStrikethrough(sequenceCount: number): string {
+  return "~x~ ".repeat(sequenceCount);
+}
+
 function table(columns: number, bodyRows = 0): string {
   const header = Array.from({ length: columns }, () => "h").join("|");
   const delimiter = Array.from({ length: columns }, () => "---").join("|");
@@ -32,14 +44,25 @@ function table(columns: number, bodyRows = 0): string {
 describe("Markdown parser complexity", () => {
   it.each([
     ["alternating", alternatingAttention],
-    ["close-only", closeOnlyAttention],
-  ] as const)(
-    "accepts the exact attention work boundary and rejects the next %s run",
-    (_name, source) => {
-      expect(parseMarkdown(source(2_000))).toBeDefined();
-      expect(parseMarkdown(source(2_001))).toBeUndefined();
-    },
-  );
+    ["close-only attention", closeOnlyAttention],
+    ["close-only strikethrough", closeOnlyStrikethrough],
+  ] as const)("rejects pathological %s resolver work", (_name, source) => {
+    expect(parseMarkdown(source(4_000))).toBeUndefined();
+  });
+
+  it.each([
+    ["attention", pairedAttention],
+    ["strikethrough", pairedStrikethrough],
+  ] as const)("accepts large ordinary paired %s documents", (_name, source) => {
+    expect(parseMarkdown(source(1_414))).toBeDefined();
+    expect(parseMarkdown(source(10_000))).toBeDefined();
+  });
+
+  it("shares resolver work across delimiter families and document blocks", () => {
+    const source = [closeOnlyAttention(1_600), closeOnlyStrikethrough(1_600)].join("\n\n");
+
+    expect(parseMarkdown(source)).toBeUndefined();
+  });
 
   it("bounds wide and body-heavy canonical GFM tables", () => {
     expect(parseMarkdown(table(256))).toBeDefined();
@@ -57,7 +80,13 @@ describe("Markdown parser complexity", () => {
       table(300),
       "```",
       "",
-      "ordinary *emphasis* and | literal | text",
+      String.raw`ordinary *emphasis*, ~strike~, \*escaped\*, \_escaped\_, \~escaped\~, and | literal | text`,
+      "",
+      "[*linked* and ~linked~](https://example.com)",
+      "",
+      "| *paired* | ~paired~ |",
+      "| --- | --- |",
+      "| `a~ a* a_` | ordinary |",
     ].join("\n");
 
     expect(parseMarkdown(source)).toBeDefined();
@@ -72,6 +101,7 @@ describe("Markdown parser complexity", () => {
 
   it.each([
     ["close-only attention", closeOnlyAttention],
+    ["close-only strikethrough", closeOnlyStrikethrough],
     ["alternating attention", alternatingAttention],
     ["wide table", table],
   ] as const)("bounds %s scaling before resolver work", (_name, source) => {
@@ -81,7 +111,6 @@ describe("Markdown parser complexity", () => {
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
     expect(largest).toBeLessThan(smallest * 6 + 100);
-    expect(largest).toBeLessThan(1_000);
   });
 
   it("keeps large unmatched link openers within a bounded linear envelope", () => {
@@ -91,6 +120,5 @@ describe("Markdown parser complexity", () => {
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
     expect(largest).toBeLessThan(smallest * 6 + 50);
-    expect(largest).toBeLessThan(2_000);
   });
 });

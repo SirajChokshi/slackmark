@@ -97,6 +97,8 @@ describe("<BlockKit />", () => {
     expect((tasks[3] as HTMLInputElement).checked).toBe(false);
     expect(tasks[2]?.closest("ol > li ul > li")).toBeTruthy();
     expect(tasks[3]?.closest("li")?.textContent).toContain("Multiline task\ncontinuation");
+    expect(screen.getAllByRole("checkbox", { name: "Completed task" })).toHaveLength(2);
+    expect(screen.getAllByRole("checkbox", { name: "Incomplete task" })).toHaveLength(2);
   });
 
   it("renders loose list paragraphs as spaced blocks", () => {
@@ -281,6 +283,25 @@ describe("<BlockKit />", () => {
     expect(block?.textContent).toBe("<@U123> :wave: <@U456> �<@U789> :wave: @U000 👋");
     expect(block?.querySelectorAll("span")).toHaveLength(2);
     expect(block?.querySelectorAll('[role="img"]')).toHaveLength(1);
+  });
+
+  it("protects normalized NUL positions across nested and transformed Markdown text", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: "**<@U\u0000>** 😀 &lt;@UENC&gt; \\<@UESC> <@ULIVE>",
+          },
+        ]}
+      />,
+    );
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toBe("<@U�> 😀 <@UENC> <@UESC> @ULIVE");
+    expect(block?.querySelector("strong")?.textContent).toBe("<@U�>");
+    expect(block?.querySelectorAll("span")).toHaveLength(1);
+    expect(screen.getByText("@ULIVE")).toBeTruthy();
   });
 
   it("recognizes Slack syntax only in eligible Markdown text", () => {
