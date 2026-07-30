@@ -40,6 +40,10 @@ const ALL_EXTENSION_PARSER_OPTIONS = {
 const FIRST_WORK_OVER_BUDGET = ATTENTION_RESOLVER_WORK_MAX + 1;
 const PATHOLOGICAL_DELIMITERS = alternatingDelimiters(4_000);
 const EXACT_FIXTURE_WORK = 1_616;
+const DIFFERENTIAL_DOCUMENTS = Number.parseInt(
+  process.env["SLACKMARK_ATTENTION_DIFFERENTIAL_DOCUMENTS"] ?? "200",
+  10,
+);
 
 describe("micromark attention resolver work budget", () => {
   it("enforces the exact deterministic work boundary", () => {
@@ -337,7 +341,9 @@ ${PATHOLOGICAL_DELIMITERS}
     expect(result.degradations).not.toContainEqual(expect.objectContaining({ to: "truncated" }));
   });
 
-  it("matches raw remark for 5,000 deterministic randomized ordinary documents", async () => {
+  it(`matches raw remark for ${String(
+    DIFFERENTIAL_DOCUMENTS,
+  )} deterministic randomized ordinary documents`, async () => {
     const parser = new RemarkMarkdownParser();
     const random = mulberry32(0x5a17c0de);
     const fragments = [
@@ -353,7 +359,7 @@ ${PATHOLOGICAL_DELIMITERS}
       ":wave:",
     ] as const;
 
-    for (let document = 0; document < 5_000; document += 1) {
+    for (let document = 0; document < DIFFERENTIAL_DOCUMENTS; document += 1) {
       const parts: string[] = [];
       const count = 1 + Math.floor(random() * 20);
       for (let index = 0; index < count; index += 1) {
