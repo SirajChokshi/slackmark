@@ -1,4 +1,4 @@
-import type { Nodes, RootContent } from "mdast";
+import type { Nodes, PhrasingContent, RootContent } from "mdast";
 
 import { assertNever } from "../assert-never.js";
 import { isValidLinkUrl, slackEntityRichTextInlines } from "../adapters/inline.js";
@@ -125,8 +125,7 @@ function projectSourceNode(node: Nodes): string {
       return node.children
         .map((item, index) => {
           const marker = node.ordered === true ? `${String(start + index)}. ` : "- ";
-          const checkbox =
-            item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
+          const checkbox = item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
           return `${marker}${checkbox}${projectSourceNode(item)}`;
         })
         .join("\n");
@@ -145,7 +144,7 @@ function projectSourceNode(node: Nodes): string {
     case "strong":
     case "link":
     case "linkReference":
-      return projectSourceChildren(node.children, "");
+      return projectPhrasingChildren(node.children);
     case "image":
     case "imageReference":
       return slackEntitiesToPlain(node.alt ?? "");
@@ -175,6 +174,52 @@ function projectSourceNode(node: Nodes): string {
 
 function projectSourceChildren(children: ReadonlyArray<Nodes>, separator: string): string {
   return children.map((child) => projectSourceNode(child)).join(separator);
+}
+
+function projectPhrasingChildren(children: ReadonlyArray<PhrasingContent>): string {
+  const parts: string[] = [];
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index];
+    if (child === undefined) {
+      continue;
+    }
+    if (child.type === "link") {
+      const label = slackLabeledAutolinkLabel(child);
+      if (label !== undefined) {
+        const previous = parts.at(-1);
+        const next = children[index + 1];
+        const close = next?.type === "text" ? next.value.indexOf(">") : -1;
+        if (previous?.endsWith("<") === true && next?.type === "text" && close >= 0) {
+          parts[parts.length - 1] = previous.slice(0, -1);
+          parts.push(label, slackEntitiesToPlain(next.value.slice(0, close)));
+          parts.push(slackEntitiesToPlain(next.value.slice(close + 1)));
+          index += 1;
+          continue;
+        }
+        parts.push(label);
+        continue;
+      }
+    }
+    parts.push(projectSourceNode(child));
+  }
+  return parts.join("");
+}
+
+function slackLabeledAutolinkLabel(
+  node: Extract<PhrasingContent, { type: "link" }>,
+): string | undefined {
+  const pipe = node.url.indexOf("|");
+  if (
+    pipe <= 0 ||
+    node.children.length !== 1 ||
+    node.children[0]?.type !== "text" ||
+    node.children[0].value !== node.url ||
+    !isValidLinkUrl(node.url.slice(0, pipe))
+  ) {
+    return undefined;
+  }
+  const label = node.url.slice(pipe + 1);
+  return label.length > 0 ? label : undefined;
 }
 
 /**

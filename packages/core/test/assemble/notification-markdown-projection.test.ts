@@ -91,9 +91,7 @@ describe("notification markdown projection", () => {
     const source = `- [ ] <span data-value="${brackets}">html</span> [label](${LINK_URL})`;
     const result = await convert(source);
 
-    expect(result.text).toBe(
-      `- [ ] <span data-value="${brackets}">html</span> label`,
-    );
+    expect(result.text).toBe(`- [ ] <span data-value="${brackets}">html</span> label`);
     expect(result.text).not.toContain(LINK_URL);
   });
 

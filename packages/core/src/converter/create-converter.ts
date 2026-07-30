@@ -74,10 +74,9 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
         : new GuardedMarkdownParser(options.parser);
     const configuredPlainText = options.plainText;
     const useSourceNodeProjections = configuredPlainText === undefined;
-    const plainText =
-      useSourceNodeProjections
-        ? new DeterministicPlainTextRenderer()
-        : new GuardedPlainTextRenderer(configuredPlainText);
+    const plainText = useSourceNodeProjections
+      ? new DeterministicPlainTextRenderer()
+      : new GuardedPlainTextRenderer(configuredPlainText);
     const pieParser = new MermaidPieParser();
     const xyParser = new MermaidXyChartParser();
 
