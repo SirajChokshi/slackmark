@@ -282,9 +282,9 @@ export class SlackMarkConverter {
         index += 1;
       }
 
-      const renderFootnoteReference = (identifier: string): string => {
+      const renderFootnoteReference = (identifier: string, label: string | undefined): string => {
         const n = footnoteNumbers.get(identifier);
-        return n !== undefined ? `[${String(n)}]` : `[^${identifier}]`;
+        return n !== undefined ? `[${String(n)}]` : `[^${label ?? identifier}]`;
       };
       const footnoteEntries = footnoteOrder.map((id, i) => {
         const def = footnotes.get(id);

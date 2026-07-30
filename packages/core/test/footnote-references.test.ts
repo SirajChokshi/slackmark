@@ -167,7 +167,14 @@ describe("footnote references inside footnote definitions", () => {
             children: [
               {
                 type: "paragraph",
-                children: [{ type: "text", value: "normalized body" }],
+                children: [
+                  { type: "text", value: "normalized body " },
+                  {
+                    type: "footnoteReference",
+                    identifier: "missing-id",
+                    label: "Original Missing",
+                  },
+                ],
               },
             ],
           },
@@ -178,7 +185,7 @@ describe("footnote references inside footnote definitions", () => {
     const result = await converter.convert("custom");
 
     expect(JSON.stringify(result.blocks)).toContain("[1]");
-    expect(contextNotes(result.blocks).join("\n")).toContain("normalized body");
+    expect(contextNotes(result.blocks).join("\n")).toContain("normalized body [^Original Missing]");
   });
 
   it("labels a preserved unresolved blockquote footnote as text, not omitted", async () => {
