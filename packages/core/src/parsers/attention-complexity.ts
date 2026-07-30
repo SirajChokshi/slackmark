@@ -77,8 +77,8 @@ function resolveAllAttentionWithBudget(
     if (
       event[0] === "enter" &&
       token.type === "attentionSequence" &&
-      token._open === true &&
-      token._close === true
+      Reflect.get(token, "_open") === true &&
+      Reflect.get(token, "_close") === true
     ) {
       ambiguousRuns += 1;
       if (ambiguousRuns > AMBIGUOUS_ATTENTION_RUN_MAX) {

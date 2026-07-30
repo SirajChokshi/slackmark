@@ -109,8 +109,14 @@ describe("micromark attention resolver budget", () => {
     const frontmatter = `---\n${PATHOLOGICAL_DELIMITERS}\n---\nbody`;
     const math = `$$\n${PATHOLOGICAL_DELIMITERS}\n$$`;
 
-    await expectBudgetError(parser.parse(frontmatter, DEFAULT_PARSER_OPTIONS));
-    await expectBudgetError(parser.parse(math, DEFAULT_PARSER_OPTIONS));
+    expect(
+      isAttentionParseBudgetError(
+        await captureError(parser.parse(frontmatter, DEFAULT_PARSER_OPTIONS)),
+      ),
+    ).toBe(true);
+    expect(
+      isAttentionParseBudgetError(await captureError(parser.parse(math, DEFAULT_PARSER_OPTIONS))),
+    ).toBe(true);
   });
 
   it("does not budget ordinary unambiguous emphasis globally", async () => {
@@ -259,10 +265,6 @@ function rawParse(markdown: string, options: ParserOptions): Root {
     processor.use(remarkMath, { singleDollarTextMath: options.enableInlineMath });
   }
   return processor.parse(markdown) as Root;
-}
-
-async function expectBudgetError(promise: Promise<unknown>): Promise<void> {
-  expect(isAttentionParseBudgetError(await captureError(promise))).toBe(true);
 }
 
 function mulberry32(seed: number): () => number {
