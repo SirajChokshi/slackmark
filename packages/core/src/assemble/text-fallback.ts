@@ -161,6 +161,8 @@ function projectAstNode(node: Nodes, source: string): string {
       return slackEntitiesToPlain(node.alt ?? "");
     case "inlineCode":
     case "code":
+    case "inlineMath":
+    case "math":
       return node.value;
     case "text":
       return projectInlineMarkdownText(sourceFragment(node, source) ?? node.value);
