@@ -64,16 +64,15 @@ describe("notification markdown projection", () => {
       },
     ]);
     expect(result.text).toBe("- [ ] known future readable");
-    expect(result.degradations).toContainEqual(
-      expect.objectContaining({
+    expect(result.degradations).toEqual([
+      {
         nodeType: "listItem",
         from: "futureBlock",
         to: "text",
-      }),
-    );
-    expect(result.degradations).not.toContainEqual(
-      expect.objectContaining({ nodeType: "document", to: "section" }),
-    );
+        reason: "Unsupported task item block flattened into markdown text",
+        path: "root[0]",
+      },
+    ]);
   });
 
   it("does not activate a Slack entity assembled across formatting boundaries", async () => {
