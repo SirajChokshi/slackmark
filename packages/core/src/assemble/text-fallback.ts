@@ -1,6 +1,10 @@
 import type { Nodes, PhrasingContent, RootContent } from "mdast";
 
-import { isValidLinkUrl, slackEntityRichTextInlines } from "../adapters/inline.js";
+import {
+  isValidLinkUrl,
+  slackEntityRichTextInlines,
+  slackLabeledLinkParts,
+} from "../adapters/inline.js";
 import type { Block, MarkdownBlock, RichTextElement, RichTextInline } from "../blocks/types.js";
 import type { PlainTextRenderer } from "../types.js";
 
@@ -239,7 +243,22 @@ function projectUnknownSourceChild(child: unknown): string {
 }
 
 function projectPhrasingChildren(children: ReadonlyArray<PhrasingContent>): string {
-  return children.map((child) => projectSourceNode(child)).join("");
+  const parts: string[] = [];
+  for (let index = 0; index < children.length; index += 1) {
+    const labeledLink = slackLabeledLinkParts(children, index);
+    if (labeledLink !== undefined) {
+      parts.push(slackEntitiesToPlain(labeledLink.leadingText));
+      parts.push(labeledLink.label);
+      parts.push(slackEntitiesToPlain(labeledLink.trailingText));
+      index += 2;
+      continue;
+    }
+    const child = children[index];
+    if (child !== undefined) {
+      parts.push(projectSourceNode(child));
+    }
+  }
+  return parts.join("");
 }
 
 /**

@@ -741,6 +741,13 @@ interface ReassembledSlackLink {
   readonly trailingText: Text;
 }
 
+export interface SlackLabeledLinkParts {
+  readonly leadingText: string;
+  readonly url: string;
+  readonly label: string;
+  readonly trailingText: string;
+}
+
 /**
  * Slack labeled links whose label contains spaces (`<https://u|two words>`)
  * parse as text ending in "<", an autolink whose url swallowed "|firstWord",
@@ -751,6 +758,31 @@ function reassembleSlackLabeledLink(
   i: number,
   style: RichTextStyle,
 ): ReassembledSlackLink | undefined {
+  const parts = slackLabeledLinkParts(work, i);
+  if (parts === undefined) {
+    return undefined;
+  }
+  return {
+    leadingText: { type: "text", value: parts.leadingText },
+    link: {
+      type: "link",
+      url: parts.url,
+      text: parts.label,
+      style: styleOrUndefined(style),
+    },
+    trailingText: { type: "text", value: parts.trailingText },
+  };
+}
+
+/**
+ * Recognize only GFM's three-node fracture of one lexical Slack link. This
+ * repairs a parser artifact without allowing entity recognition to cross
+ * formatting or arbitrary mdast boundaries.
+ */
+export function slackLabeledLinkParts(
+  work: ReadonlyArray<PhrasingContent>,
+  i: number,
+): SlackLabeledLinkParts | undefined {
   const lead = work[i];
   const linkNode = work[i + 1];
   const tail = work[i + 2];
@@ -782,9 +814,10 @@ function reassembleSlackLabeledLink(
     return undefined;
   }
   return {
-    leadingText: { type: "text", value: lead.value.slice(0, -1) },
-    link: { type: "link", url: realUrl, text: label, style: styleOrUndefined(style) },
-    trailingText: { type: "text", value: tail.value.slice(closeIndex + 1) },
+    leadingText: lead.value.slice(0, -1),
+    url: realUrl,
+    label,
+    trailingText: tail.value.slice(closeIndex + 1),
   };
 }
 
