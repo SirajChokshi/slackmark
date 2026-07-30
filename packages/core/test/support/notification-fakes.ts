@@ -3,13 +3,13 @@ import type { BlockContent, Link, Root, RootContent } from "mdast";
 import {
   ConfigurationError,
   GfmTableParseComplexityError,
-  OperationDeadlineExceededError,
   RemarkMarkdownParser,
   type Block,
   type Candidate,
   type ConversionContext,
   type MarkdownParser,
   type NodeAdapter,
+  type OperationDeadlineExceededError,
   type ParserOptions,
   type PlainTextRenderer,
 } from "../../src/index.js";
