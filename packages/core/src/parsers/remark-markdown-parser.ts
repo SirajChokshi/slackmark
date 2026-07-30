@@ -21,7 +21,7 @@ export function parseCommonMarkAst(markdown: string): Root {
  * Callers that accept untrusted source must apply the relevant complexity
  * guards before calling this synchronous helper.
  */
-export function parseMarkdownAst(markdown: string, options: ParserOptions): Root {
+function parseMarkdownAst(markdown: string, options: ParserOptions): Root {
   const processor = unified().use(remarkParse).use(remarkGfm);
   if (options.enableFrontmatter) {
     processor.use(remarkFrontmatter, ["yaml", "toml"]);
