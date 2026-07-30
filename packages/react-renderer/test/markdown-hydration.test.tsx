@@ -44,7 +44,6 @@ describe("Markdown hydration", () => {
     const container = document.createElement("div");
     const consoleErrors: unknown[][] = [];
     const recoverableErrors: unknown[] = [];
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     // React reports invalid nesting and hydration repairs through this process boundary.
     // oxlint-disable-next-line no-console
     const consoleError = vi
@@ -66,7 +65,6 @@ describe("Markdown hydration", () => {
       root.unmount();
     });
     consoleError.mockRestore();
-    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 
     expect(serverHtml.match(/<a\b/g)).toHaveLength(1);
     expect(links).toHaveLength(1);

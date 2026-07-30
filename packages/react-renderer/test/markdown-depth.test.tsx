@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { PhrasingContent, Root, RootContent } from "mdast";
+import type { BlockContent, PhrasingContent, Root } from "mdast";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -33,7 +33,7 @@ describe("Markdown renderer depth", () => {
 });
 
 function nestedBlockquotes(depth: number): Root {
-  let node: RootContent = paragraph();
+  let node: BlockContent = paragraph();
   for (let index = 0; index < depth; index += 1) {
     node = { type: "blockquote", children: [node] };
   }
@@ -41,7 +41,7 @@ function nestedBlockquotes(depth: number): Root {
 }
 
 function nestedLists(depth: number): Root {
-  let node: RootContent = paragraph();
+  let node: BlockContent = paragraph();
   for (let index = 0; index < depth; index += 1) {
     node = {
       type: "list",
@@ -59,7 +59,7 @@ function nestedPhrasing(depth: number): Root {
   return { type: "root", children: [{ type: "paragraph", children: [node] }] };
 }
 
-function paragraph(): RootContent {
+function paragraph(): BlockContent {
   return {
     type: "paragraph",
     children: [{ type: "text", value: "visible" }],
