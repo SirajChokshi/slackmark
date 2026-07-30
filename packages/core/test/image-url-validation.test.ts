@@ -18,7 +18,11 @@ describe("image URL validation", () => {
     ["reference image", `before ![x][img] after\n\n[img]: ${INVALID_IMAGE_URL}`, undefined],
     ["list image", `- before ![x](${INVALID_IMAGE_URL}) after`, undefined],
     ["heading image", `# before ![x](${INVALID_IMAGE_URL}) after`, undefined],
-    ["table image", `| image |\n| --- |\n| ![x](${INVALID_IMAGE_URL}) |`, undefined],
+    [
+      "table image",
+      `| image |\n| --- |\n| ![x](${INVALID_IMAGE_URL.replace("|", "\\|")}) |`,
+      undefined,
+    ],
     [
       "unicode task image",
       `- [ ] before ![x](${INVALID_IMAGE_URL}) after`,
