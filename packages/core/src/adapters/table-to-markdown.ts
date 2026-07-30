@@ -3,7 +3,7 @@ import type { Definition, Table } from "mdast";
 import { collectFlattenedUrls } from "./block-to-plain-text.js";
 import { phrasingToMarkdown } from "./phrasing-to-markdown.js";
 
-export interface SerializedTableImage {
+interface SerializedTableImage {
   readonly url: string;
 }
 

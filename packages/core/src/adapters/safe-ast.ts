@@ -1,7 +1,7 @@
 const DEFAULT_MAX_AST_DEPTH = 256;
 const DEFAULT_MAX_AST_NODES = 4_096;
 
-export type SafePropertyRead =
+type SafePropertyRead =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false };
 
@@ -132,7 +132,7 @@ export function walkSafeAst(
   return { visited, limited };
 }
 
-export function readSafeProperty(value: unknown, property: string): SafePropertyRead {
+function readSafeProperty(value: unknown, property: string): SafePropertyRead {
   const objectValue = asObject(value);
   if (objectValue === undefined) {
     return { ok: false };
