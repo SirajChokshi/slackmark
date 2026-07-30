@@ -6,10 +6,13 @@ describe("safe AST traversal budgets", () => {
   it.each(["dense", "sparse"] as const)(
     "does constant read work at maxNodes=1 for a huge %s child array",
     (kind) => {
-      const target =
+      const target: unknown[] =
         kind === "dense"
-          ? new Array<unknown>(100_000).fill({ type: "text", value: "x" })
-          : new Array<unknown>(100_000);
+          ? Array.from({ length: 100_000 }, () => ({ type: "text", value: "x" }))
+          : [];
+      if (kind === "sparse") {
+        target.length = 100_000;
+      }
       let nodePropertyReads = 0;
       let arrayPropertyReads = 0;
       let indexedReads = 0;
