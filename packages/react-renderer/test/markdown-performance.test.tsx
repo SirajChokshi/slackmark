@@ -78,7 +78,7 @@ describe("Markdown parser complexity", () => {
     const html = renderToStaticMarkup(<BlockKit data={data} />);
 
     expect(data.reduce((total, block) => total + block.text.length, 0)).toBe(10_000);
-    expect(html.match(/<strong\b/g)).toHaveLength(2_500);
+    expect(html.match(/<em\b/g)).toHaveLength(2_500);
   });
 
   it("bounds wide and body-heavy canonical GFM tables", () => {

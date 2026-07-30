@@ -4,10 +4,7 @@ import type { Root, Text } from "mdast";
 import { describe, expect, it } from "vitest";
 
 import { parseMarkdown } from "../src/text/markdown-parser.js";
-import {
-  sourceForNode,
-  sourceProtectionForText,
-} from "../src/text/markdown-source-protection.js";
+import { sourceForNode, sourceProtectionForText } from "../src/text/markdown-source-protection.js";
 
 function parse(source: string): Root {
   const root = parseMarkdown(source);

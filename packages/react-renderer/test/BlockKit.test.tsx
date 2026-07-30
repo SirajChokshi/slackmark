@@ -309,10 +309,9 @@ describe("<BlockKit />", () => {
         data={[
           {
             type: "markdown",
-            text: [
-              "**&lt;@ENC>\r\n<@BOLD>**",
-              "[\\<@ESC>\r\n<@LINKED>](https://example.com)",
-            ].join("\n\n"),
+            text: ["**&lt;@ENC>\r\n<@BOLD>**", "[\\<@ESC>\r\n<@LINKED>](https://example.com)"].join(
+              "\n\n",
+            ),
           },
         ]}
       />,

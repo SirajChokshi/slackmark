@@ -71,16 +71,17 @@ function createBoundedGfmExtension(
   const extension = gfm();
   const flowConstructs = extension.flow?.["null"];
   const tableConstruct =
-    Array.isArray(flowConstructs) && flowConstructs.length === 1
-      ? flowConstructs[0]
-      : undefined;
+    Array.isArray(flowConstructs) && flowConstructs.length === 1 ? flowConstructs[0] : undefined;
   if (tableConstruct?.tokenize === undefined) {
     throw new Error("The canonical GFM table construct shape is incompatible");
   }
 
   const strikeEntry = extension.text?.[126];
-  const strikeConstruct =
-    Array.isArray(strikeEntry) && strikeEntry.length === 1 ? strikeEntry[0] : strikeEntry;
+  const strikeConstruct = Array.isArray(strikeEntry)
+    ? strikeEntry.length === 1
+      ? strikeEntry[0]
+      : undefined
+    : strikeEntry;
   const insideSpanConstructs = extension.insideSpan?.["null"];
   if (
     strikeConstruct?.tokenize === undefined ||
@@ -147,10 +148,7 @@ function chargeDelimiterSequence(ledger: DelimiterSequenceLedger): void {
   ledger.remaining -= 1;
 }
 
-function withTableBound(
-  construct: NonNullable<NonNullable<GfmExtension["flow"]>["null"]>[number],
-  markdown: string,
-): NonNullable<NonNullable<GfmExtension["flow"]>["null"]>[number] {
+function withTableBound(construct: AttentionConstruct, markdown: string): AttentionConstruct {
   const ledger: TableWorkLedger = { remainingCells: GFM_TABLE_PARSE_MAX_CELLS };
   const tokenize = construct.tokenize;
   if (tokenize === undefined) {
@@ -165,25 +163,27 @@ function withTableBound(
         ...effects,
         enter(type, fields) {
           const token = effects.enter(type, fields);
-          if (type === "tableHead") {
+          const tokenType: string = type;
+          if (tokenType === "tableHead") {
             inHeader = true;
           }
           return token;
         },
         exit(type) {
           const token = effects.exit(type);
-          if (type === "tableRow") {
+          const tokenType: string = type;
+          if (tokenType === "tableRow") {
             const cells = rowCellCount(markdown, token.start.offset, token.end.offset);
             if (inHeader) {
               headerCells = cells;
             } else {
               chargeTableWork(cells, cells, ledger);
             }
-          } else if (type === "tableDelimiterRow") {
+          } else if (tokenType === "tableDelimiterRow") {
             const delimiterCells = rowCellCount(markdown, token.start.offset, token.end.offset);
             const columns = Math.max(headerCells, delimiterCells);
             chargeTableWork(columns, columns * 2, ledger);
-          } else if (type === "tableHead") {
+          } else if (tokenType === "tableHead") {
             inHeader = false;
           }
           return token;
