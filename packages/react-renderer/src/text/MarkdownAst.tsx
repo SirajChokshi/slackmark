@@ -391,8 +391,20 @@ function renderRootNode(node: RootContent, context: MarkdownRenderContext): Reac
         </pre>
       );
     case "definition":
-    case "footnoteDefinition":
       return null;
+    case "footnoteDefinition":
+      return (
+        <div {...stylex.props(styles.text)}>
+          <sup>{`[^${node.label ?? node.identifier}]:`}</sup>
+          {node.children.map((child, index) => (
+            <Fragment key={nodeKey(child, index)}>
+              {child.type === "paragraph"
+                ? renderPhrasing(child.children, context)
+                : renderRootNode(child, context)}
+            </Fragment>
+          ))}
+        </div>
+      );
     case "heading":
       return (
         <div {...stylex.props(styles.heading, headingStyle(node.depth))}>
