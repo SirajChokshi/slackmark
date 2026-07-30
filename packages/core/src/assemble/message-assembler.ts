@@ -16,21 +16,26 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import type { BudgetClaim, ConversionMessage, DegradationCollector } from "../types.js";
+import type {
+  BudgetClaim,
+  ConversionMessage,
+  DegradationCollector,
+  PlainTextRenderer,
+} from "../types.js";
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
-import type { BlockNotificationRenderer } from "./text-fallback.js";
+import { renderNotificationText } from "./text-fallback.js";
 
 export interface MessageAssemblerDeps {
-  readonly notificationText: BlockNotificationRenderer;
+  readonly notificationText: PlainTextRenderer | undefined;
 }
 
 /**
  * Packs blocks into messages, coalesces adjacent rich_text, attaches footnotes.
  */
 export class MessageAssembler {
-  private readonly notificationText: BlockNotificationRenderer;
+  private readonly notificationText: PlainTextRenderer | undefined;
 
   constructor(deps: MessageAssemblerDeps) {
     this.notificationText = deps.notificationText;
@@ -131,7 +136,13 @@ export class MessageAssembler {
   }
 
   private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
-    const raw = this.notificationText.render(blocks, ctx.markdownSourceNodes, ctx.footnoteNumbers);
+    let raw: string;
+    try {
+      raw = renderNotificationText(blocks, ctx, this.notificationText);
+    } catch (error) {
+      throwIfOperationEnded(ctx.config.operation, "notification");
+      throw error;
+    }
     throwIfOperationEnded(ctx.config.operation, "notification");
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };

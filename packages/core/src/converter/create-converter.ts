@@ -12,11 +12,7 @@ import { TableAdapter } from "../adapters/table-adapter.js";
 import { TaskListAdapter } from "../adapters/task-list-adapter.js";
 import { ThematicBreakAdapter } from "../adapters/thematic-break-adapter.js";
 import { MessageAssembler } from "../assemble/message-assembler.js";
-import {
-  DelegatingBlockNotificationRenderer,
-  DeterministicPlainTextRenderer,
-  ProjectedBlockNotificationRenderer,
-} from "../assemble/text-fallback.js";
+import { DeterministicPlainTextRenderer } from "../assemble/text-fallback.js";
 import { MermaidPieParser } from "../mermaid/mermaid-pie-parser.js";
 import { MermaidXyChartParser } from "../mermaid/mermaid-xychart-parser.js";
 import { RemarkMarkdownParser } from "../parsers/remark-markdown-parser.js";
@@ -81,10 +77,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       configuredPlainText === undefined
         ? new DeterministicPlainTextRenderer()
         : new GuardedPlainTextRenderer(configuredPlainText);
-    const notificationText =
-      configuredPlainText === undefined
-        ? new ProjectedBlockNotificationRenderer()
-        : new DelegatingBlockNotificationRenderer(plainText);
+    const notificationText = configuredPlainText === undefined ? undefined : plainText;
     const pieParser = new MermaidPieParser();
     const xyParser = new MermaidXyChartParser();
 

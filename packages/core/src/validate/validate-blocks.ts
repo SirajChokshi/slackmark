@@ -350,16 +350,34 @@ function validateTableCells(
  * URLs (`/path`, `#fragment`) or other schemes are rejected with invalid_blocks.
  * https://docs.slack.dev/reference/block-kit/block-elements/rich-text-elements
  *
- * Honest local duplicate of `isValidLinkUrl` in adapters/inline.ts — validate must
+ * Honest local duplicate of `isValidLinkUrl` in adapters/slack-labeled-link.ts — validate must
  * not import adapters (layering: adapters → … → validate).
  */
 const HTTP_OR_MAILTO_URL_RE = /^(https?:|mailto:)/i;
+const WHITESPACE_CHARACTER_RE = /\s/u;
 
 function isValidRichTextLinkUrl(url: string): boolean {
-  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
+  if (
+    url.length === 0 ||
+    url.length > IMAGE_URL_MAX_CHARS ||
+    !HTTP_OR_MAILTO_URL_RE.test(url)
+  ) {
     return false;
   }
-  return HTTP_OR_MAILTO_URL_RE.test(url);
+  for (const character of url) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (
+      character === "|" ||
+      character === "<" ||
+      character === ">" ||
+      WHITESPACE_CHARACTER_RE.test(character) ||
+      codePoint <= 31 ||
+      codePoint === 127
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function validateChart(

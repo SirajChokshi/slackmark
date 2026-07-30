@@ -129,6 +129,12 @@ describe("table fallbacks", () => {
     const result = await convert(`${header}\n${separator}\n${body}`);
 
     expect(result.blocks.some((block) => block.type === "data_table")).toBe(true);
+    expect(result.blocks).toContainEqual(
+      expect.objectContaining({
+        type: "image",
+        image_url: imageUrl,
+      }),
+    );
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
         nodeType: "link",
@@ -253,6 +259,26 @@ describe("table fallbacks", () => {
     expect(result.degradations).not.toContainEqual(
       expect.objectContaining({ nodeType: "image", to: "label_only" }),
     );
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({ nodeType: "image", from: imageUrl, to: "link" }),
+    );
+  });
+
+  it("hoists public images from native table cells", async () => {
+    const imageUrl = "https://example.test/native.png";
+    const result = await convert(`| Resource |\n| --- |\n| ![diagram](${imageUrl}) |`);
+
+    expect(result.blocks).toEqual([
+      expect.objectContaining({ type: "table" }),
+      expect.objectContaining({
+        type: "image",
+        image_url: imageUrl,
+        alt_text: "diagram",
+      }),
+    ]);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "image", from: imageUrl }),
+    );
   });
 
   it("keeps destinations readable in the preformatted table fallback", async () => {
@@ -274,6 +300,13 @@ describe("table fallbacks", () => {
         nodeType: "table",
         from: "markdown",
         to: "ascii_preformatted",
+      }),
+    );
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "image",
+        from: imageUrl,
+        to: "text",
       }),
     );
   });

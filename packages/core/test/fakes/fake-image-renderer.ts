@@ -12,6 +12,7 @@ export interface FakeImageRendererOptions {
   readonly lang?: string;
   readonly result?: RenderedImage | null;
   readonly resultPromise?: Promise<RenderedImage | null>;
+  readonly onCanRender?: (request: RenderRequest) => void;
   readonly onRender?: (request: RenderRequest, context: OperationContext) => void;
   readonly capabilityResult?: unknown;
   readonly canRenderError?: Error;
@@ -27,6 +28,7 @@ export class FakeImageRenderer implements ImageRenderer {
   readonly lang: string;
   readonly result: RenderedImage | null;
   readonly resultPromise: Promise<RenderedImage | null> | undefined;
+  readonly onCanRender: ((request: RenderRequest) => void) | undefined;
   readonly onRender: ((request: RenderRequest, context: OperationContext) => void) | undefined;
   readonly capabilityResult: unknown;
   readonly canRenderError: Error | undefined;
@@ -50,6 +52,7 @@ export class FakeImageRenderer implements ImageRenderer {
           }
         : options.result;
     this.resultPromise = options.resultPromise;
+    this.onCanRender = options.onCanRender;
     this.onRender = options.onRender;
     this.capabilityResult = options.capabilityResult;
     this.canRenderError = options.canRenderError;
@@ -61,6 +64,7 @@ export class FakeImageRenderer implements ImageRenderer {
 
   canRender(req: RenderRequest): boolean {
     this.canRenderCalls.push(req);
+    this.onCanRender?.(req);
     if (this.canRenderError !== undefined) {
       throw this.canRenderError;
     }

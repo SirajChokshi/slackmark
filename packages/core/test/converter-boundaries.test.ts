@@ -10,6 +10,7 @@ import {
   type ParserOptions,
   type PlainTextRenderer,
 } from "../src/index.js";
+import { OperationThrowingPlainTextRenderer } from "./support/notification-fakes.js";
 
 describe("converter runtime boundaries", () => {
   it.each([
@@ -197,22 +198,6 @@ class ThrowingPlainTextRenderer implements PlainTextRenderer {
 
   renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
     throw new Error("raw plain-text failure");
-  }
-}
-
-class OperationThrowingPlainTextRenderer implements PlainTextRenderer {
-  private readonly error: OperationDeadlineExceededError;
-
-  constructor(error: OperationDeadlineExceededError) {
-    this.error = error;
-  }
-
-  render(_markdown: string): string {
-    throw this.error;
-  }
-
-  renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
-    throw this.error;
   }
 }
 

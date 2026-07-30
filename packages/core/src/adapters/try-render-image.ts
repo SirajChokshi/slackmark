@@ -73,6 +73,7 @@ export async function tryRenderImage(
     try {
       capability = renderer.canRender(request);
     } catch (error) {
+      throwIfOperationEnded(ctx.config.operation, "renderer_admission");
       rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_capability_failed",
@@ -90,6 +91,7 @@ export async function tryRenderImage(
       );
       continue;
     }
+    throwIfOperationEnded(ctx.config.operation, "renderer_admission");
     if (typeof capability !== "boolean") {
       observeThenableRejection(capability);
       pendingFailures.push(
@@ -188,6 +190,7 @@ export async function tryRenderImage(
   }
 
   if (missingUploaderRendererId !== undefined) {
+    throwIfOperationEnded(ctx.config.operation, "renderer_admission");
     throw new ConfigurationError(
       `Renderer "${missingUploaderRendererId}" returned bytes but no uploader was configured`,
       {

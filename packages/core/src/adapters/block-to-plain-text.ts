@@ -1,5 +1,7 @@
-import type { Nodes } from "mdast";
+import type { Definition, Nodes } from "mdast";
 import { toString } from "mdast-util-to-string";
+
+import { readSafeString, walkSafeAst } from "./safe-ast.js";
 
 /**
  * Plain text for a block that had to be flattened into a single text run.
@@ -11,14 +13,19 @@ import { toString } from "mdast-util-to-string";
  * structure carried.
  */
 export function blockToPlainText(
-  node: Nodes,
+  node: unknown,
   referenceText?: (identifier: string) => string,
 ): string {
-  if (!isKnownNodeType(node.type)) {
+  const type = readSafeString(node, "type");
+  if (type === undefined || !isKnownNodeType(type)) {
     return unknownNodeToPlainText(node);
   }
-  const includeListMarkers = referenceText === undefined || node.type !== "footnoteDefinition";
-  return projectPlainText(node, referenceText, includeListMarkers);
+  const includeListMarkers = referenceText === undefined || type !== "footnoteDefinition";
+  try {
+    return projectPlainText(node as Nodes, referenceText, includeListMarkers);
+  } catch {
+    return unknownNodeToPlainText(node);
+  }
 }
 
 /**
@@ -28,39 +35,27 @@ export function blockToPlainText(
  */
 export function unknownNodeToPlainText(node: unknown): string {
   const readable: string[] = [];
-  const pending: unknown[] = [node];
-  const seen = new WeakSet<object>();
-  const rootType = readStringProperty(node, "type") ?? "unknown";
-
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (typeof current === "string") {
-      readable.push(current);
-      continue;
+  const rootType = readSafeString(node, "type") ?? "unknown";
+  const result = walkSafeAst(node, (item) => {
+    if (typeof item.node === "string") {
+      readable.push(item.node);
+      return "skip";
     }
-    if (typeof current !== "object" || current === null || seen.has(current)) {
-      continue;
+    if (item.value !== undefined && item.value.trim().length > 0) {
+      readable.push(item.value);
+      return "skip";
     }
-    seen.add(current);
-
-    const value = readStringProperty(current, "value");
-    if (value !== undefined && value.trim().length > 0) {
-      readable.push(value);
-      continue;
+    if (item.alt !== undefined && item.alt.trim().length > 0) {
+      readable.push(item.alt);
+      return "skip";
     }
-    const alt = readStringProperty(current, "alt");
-    if (alt !== undefined && alt.trim().length > 0) {
-      readable.push(alt);
-      continue;
+    if (item.children !== "array" || item.childCount === 0) {
+      readable.push(`[${item.type ?? "unknown"}]`);
     }
-    const children = readProperty(current, "children");
-    if (children.ok && pushArrayItems(children.value, pending)) {
-      continue;
-    }
-    const type = readStringProperty(current, "type");
-    if (typeof type === "string") {
-      readable.push(`[${type}]`);
-    }
+    return "continue";
+  });
+  if (result.limited) {
+    readable.push("[truncated]");
   }
 
   const text = readable
@@ -124,57 +119,33 @@ export interface FlattenedUrl {
  * flag these before they disappear — silent omission is a bug even when the
  * surrounding flattening is itself already flagged.
  */
-export function collectFlattenedUrls(node: unknown, into: FlattenedUrl[]): void {
-  const pending: unknown[] = [node];
-  const seen = new WeakSet<object>();
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (current === null || typeof current !== "object" || seen.has(current)) {
-      continue;
-    }
-    seen.add(current);
-    const type = readStringProperty(current, "type");
-    const url = readStringProperty(current, "url");
+export function collectFlattenedUrls(
+  node: unknown,
+  into: FlattenedUrl[],
+  definitions?: ReadonlyMap<string, Definition>,
+): void {
+  walkSafeAst(node, (item) => {
+    const type = item.type;
+    const url = readSafeString(item.node, "url");
     if ((type === "link" || type === "image") && url !== undefined) {
       into.push({ nodeType: type, url });
     }
-    const children = readProperty(current, "children");
-    if (children.ok) {
-      pushArrayItems(children.value, pending);
+    const identifier = readSafeString(item.node, "identifier");
+    if (
+      definitions !== undefined &&
+      identifier !== undefined &&
+      (type === "linkReference" || type === "imageReference")
+    ) {
+      const definition = definitions.get(identifier.toLowerCase());
+      if (definition !== undefined) {
+        into.push({
+          nodeType: type === "linkReference" ? "link" : "image",
+          url: definition.url,
+        });
+      }
     }
-  }
-}
-
-type PropertyRead = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
-
-function readProperty(value: unknown, property: string): PropertyRead {
-  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
-    return { ok: false };
-  }
-  try {
-    return { ok: true, value: Reflect.get(value, property) };
-  } catch {
-    return { ok: false };
-  }
-}
-
-function readStringProperty(value: unknown, property: string): string | undefined {
-  const read = readProperty(value, property);
-  return read.ok && typeof read.value === "string" ? read.value : undefined;
-}
-
-function pushArrayItems(value: unknown, pending: unknown[]): boolean {
-  if (!Array.isArray(value)) {
-    return false;
-  }
-  try {
-    for (let index = value.length - 1; index >= 0; index -= 1) {
-      pending.push(Reflect.get(value, index));
-    }
-    return true;
-  } catch {
-    return false;
-  }
+    return "continue";
+  });
 }
 
 function isKnownNodeType(type: string): boolean {

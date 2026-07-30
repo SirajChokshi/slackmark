@@ -10,9 +10,9 @@ import {
   emitPhrasing,
   hoistedImageBlock,
   isPublicImageUrl,
-  isValidLinkUrl,
 } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { isValidLinkUrl } from "./slack-labeled-link.js";
 
 /**
  * Paragraph → rich_text_section (coalesced later by assembler).

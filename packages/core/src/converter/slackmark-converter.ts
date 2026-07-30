@@ -7,6 +7,7 @@ import {
   type FlattenedUrl,
 } from "../adapters/block-to-plain-text.js";
 import { escapeSlackMrkdwnControlText } from "../adapters/phrasing-to-markdown.js";
+import { readSafeString, walkSafeAst } from "../adapters/safe-ast.js";
 import type { Block, MarkdownBlock } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
@@ -305,13 +306,16 @@ export class SlackMarkConverter {
         receipts: receipts.all(),
       };
     } catch (err) {
-      if (isConfigurationError(err)) {
-        throw cloneConfigurationError(err);
-      }
       if (isOperationError(err)) {
         throw err === operation.signal?.reason || isOperationErrorCarrier(err)
           ? err
           : cloneOperationError(err, "conversion");
+      }
+      // Once conversion observes both an operation end and another outcome,
+      // operation control flow is authoritative and no source fallback may run.
+      throwIfOperationEnded(operation, "conversion");
+      if (isConfigurationError(err)) {
+        throw cloneConfigurationError(err);
       }
       // User markdown must never throw — degrade to a single section.
       degradations.add({
@@ -455,7 +459,13 @@ function safeNotificationText(
   degradations: DegradationCollector,
   operation: OperationContext,
 ): string {
-  const raw = plainText.render(markdown);
+  let raw: string;
+  try {
+    raw = plainText.render(markdown);
+  } catch (error) {
+    throwIfOperationEnded(operation, "notification");
+    throw error;
+  }
   throwIfOperationEnded(operation, "notification");
   if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
     return raw;
@@ -558,50 +568,19 @@ function collectRefs(
 }
 
 function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {
-  const pending: unknown[] = [node];
-  const seen = new WeakSet<object>();
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (current === null || typeof current !== "object" || seen.has(current)) {
-      continue;
-    }
-    seen.add(current);
-    const type = readUnknownString(current, "type");
+  walkSafeAst(node, (item) => {
+    const type = item.type;
     // Definitions are not part of reading-order numbering.
     if (type === "footnoteDefinition") {
-      continue;
+      return "skip";
     }
-    const identifier = readUnknownString(current, "identifier");
+    const identifier = readSafeString(item.node, "identifier");
     if (type === "footnoteReference" && identifier !== undefined) {
       onRef(identifier);
-      continue;
+      return "skip";
     }
-    const children = readUnknownProperty(current, "children");
-    if (children.ok && Array.isArray(children.value)) {
-      try {
-        for (let index = children.value.length - 1; index >= 0; index -= 1) {
-          pending.push(Reflect.get(children.value, index));
-        }
-      } catch {
-        // Malformed extension children are local to that node.
-      }
-    }
-  }
-}
-
-type UnknownProperty = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
-
-function readUnknownProperty(value: object, property: string): UnknownProperty {
-  try {
-    return { ok: true, value: Reflect.get(value, property) };
-  } catch {
-    return { ok: false };
-  }
-}
-
-function readUnknownString(value: object, property: string): string | undefined {
-  const read = readUnknownProperty(value, property);
-  return read.ok && typeof read.value === "string" ? read.value : undefined;
+    return "continue";
+  });
 }
 
 function chunkMarkdown(text: string, max: number): string[] {
