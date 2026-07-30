@@ -166,9 +166,11 @@ describe("notification markdown projection", () => {
     ["escaped quote in a title", String.raw`[label](https://e.test/a "a \" title")`, "label"],
     ["single-quoted title", `[label](${LINK_URL}/a 'title')`, "label"],
     ["parenthesized title", `[label](${LINK_URL}/a (title))`, "label"],
+    ["balanced parenthesized title", `[label](${LINK_URL}/a (outer (inner)))`, "label"],
     ["multiline title separator", `[label](${LINK_URL}/a\n"title")`, "label"],
     ["multiline quoted title", `[label](${LINK_URL}/a "line one\nline two")`, "label"],
     ["angle destination containing spaces", `[label](<${LINK_URL}/a b>)`, "label"],
+    ["unbracketed angle punctuation", `[label](${LINK_URL}/a<b>)`, "label"],
     ["an image in the label", `[![alt](https://image.test/a_(b).png)](${LINK_URL})`, "alt"],
     [
       "inline code containing a bracket and trailing backslash",

@@ -343,9 +343,6 @@ function scanLinkSuffix(
   if (character === ")") {
     return { end: cursor + 1, valid: true };
   }
-  if (leading.consumed && isLinkTitleOpener(character)) {
-    return scanLinkTitle(source, cursor, candidateStarts);
-  }
   if (character === "<") {
     const angleEnd = scanAngleDestination(source, cursor, candidateStarts);
     return angleEnd === undefined
@@ -410,7 +407,7 @@ function scanUnbracketedDestination(
         ? scanAfterLinkDestination(source, cursor, candidateStarts)
         : { valid: false };
     }
-    if (character === "<" || character === ">" || isAsciiControl(character)) {
+    if (isAsciiControl(character)) {
       return { valid: false };
     }
     if (character === "(") {
@@ -455,6 +452,7 @@ function scanLinkTitle(
   const opener = source[start];
   const closer = opener === "(" ? ")" : opener;
   let afterLineEndingOnlyWhitespace = false;
+  let parenthesisDepth = 0;
   let cursor = start + 1;
   while (cursor < source.length) {
     if (candidateStarts.has(cursor)) {
@@ -470,14 +468,23 @@ function scanLinkTitle(
       cursor += 2;
       continue;
     }
+    if (opener === "(" && character === "(") {
+      parenthesisDepth += 1;
+      afterLineEndingOnlyWhitespace = false;
+      cursor += 1;
+      continue;
+    }
+    if (opener === "(" && character === ")" && parenthesisDepth > 0) {
+      parenthesisDepth -= 1;
+      afterLineEndingOnlyWhitespace = false;
+      cursor += 1;
+      continue;
+    }
     if (character === closer) {
       const trailing = scanLinkWhitespace(source, cursor + 1);
       return trailing.valid && source[trailing.end] === ")"
         ? { end: trailing.end + 1, valid: true }
         : { valid: false };
-    }
-    if (opener === "(" && character === "(") {
-      return { valid: false };
     }
     if (character === "\r" || character === "\n") {
       if (afterLineEndingOnlyWhitespace) {
