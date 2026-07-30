@@ -91,11 +91,7 @@ function nextControl(text: string, from: number): number {
   return text.length;
 }
 
-function nextSlackTextControl(
-  text: string,
-  from: number,
-  sourceProtection: Uint32Array,
-): number {
+function nextSlackTextControl(text: string, from: number, sourceProtection: Uint32Array): number {
   for (let index = from; index < text.length; index += 1) {
     if (
       SLACK_TEXT_CONTROL_CHARACTERS.has(text[index] ?? "") &&
@@ -109,20 +105,12 @@ function nextSlackTextControl(
 
 function isSourceProtected(sourceProtection: Uint32Array, index: number): boolean {
   return (
-    sourceProtection.length > index + 1 &&
-    sourceProtection[index + 1] !== sourceProtection[index]
+    sourceProtection.length > index + 1 && sourceProtection[index + 1] !== sourceProtection[index]
   );
 }
 
-function hasSourceProtection(
-  sourceProtection: Uint32Array,
-  start: number,
-  end: number,
-): boolean {
-  return (
-    sourceProtection.length > end + 1 &&
-    sourceProtection[end + 1] !== sourceProtection[start]
-  );
+function hasSourceProtection(sourceProtection: Uint32Array, start: number, end: number): boolean {
+  return sourceProtection.length > end + 1 && sourceProtection[end + 1] !== sourceProtection[start];
 }
 
 function appendSlackTextToken(tokens: MrkdwnToken[], token: MrkdwnToken): void {
