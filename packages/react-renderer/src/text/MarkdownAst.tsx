@@ -235,10 +235,14 @@ function renderImage(
   suppressLinks: boolean,
 ): ReactNode {
   const href = node.type === "image" ? node.url : context.definitions.get(node.identifier)?.url;
-  const safe = suppressLinks ? undefined : safeHref(href);
+  const safe = safeHref(href);
   const label = node.alt ?? "";
   return safe === undefined ? (
     <>!{label}</>
+  ) : suppressLinks ? (
+    <>
+      !{label} ({safe})
+    </>
   ) : (
     <>
       !

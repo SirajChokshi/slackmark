@@ -234,6 +234,27 @@ describe("<BlockKit />", () => {
     expect(container.textContent).toContain("unsafe");
   });
 
+  it("flattens linked label entities without dropping readable destinations", () => {
+    const imageUrl = "https://example.test/image.png";
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: `[<https://inner.example|inner> ![diagram](${imageUrl})](https://outer.example)`,
+          },
+        ]}
+      />,
+    );
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const links = block?.querySelectorAll("a");
+
+    expect(links).toHaveLength(1);
+    expect(links?.[0]?.getAttribute("href")).toBe("https://outer.example");
+    expect(links?.[0]?.textContent).toContain("inner");
+    expect(links?.[0]?.textContent).toContain(imageUrl);
+  });
+
   it.each([
     ["one-backtick fence", "`code\\`", "code\\"],
     ["two-backtick fence", "``code`\\``", "code`\\"],
