@@ -325,6 +325,43 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("@ULIVE")).toBeTruthy();
   });
 
+  it.each([
+    ["LF", "\n"],
+    ["CR", "\r"],
+    ["CRLF", "\r\n"],
+  ] as const)("keeps %s source coordinates aligned after entities and escapes", (_name, ending) => {
+    const source = [`&lt;@ENC>${ending}<@LIVE1>`, `\\<@ESC>${ending}<@LIVE2>`].join("\n");
+    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toBe([`<@ENC>${ending}@LIVE1`, `<@ESC>${ending}@LIVE2`].join("\n"));
+    expect(block?.querySelectorAll("span")).toHaveLength(2);
+  });
+
+  it("keeps CRLF source protection aligned in nested formatting and links", () => {
+    const source = [
+      "**&lt;@STRONG>\r\n<@LIVE1>**",
+      "",
+      "[\\<@LINK>\r\n<@LIVE2>](https://example.com)",
+    ].join("\n");
+    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const link = block?.querySelector("a");
+
+    expect(block?.querySelector("strong")?.textContent).toBe("<@STRONG>\r\n@LIVE1");
+    expect(link?.textContent).toBe("<@LINK>\r\n@LIVE2");
+    expect(block?.querySelectorAll("span")).toHaveLength(2);
+  });
+
+  it("maps Unicode, NUL, numeric entities, and CR with UTF-16 source offsets", () => {
+    const source = "😀\u0000&#60;@ENC>\r<@LIVE>";
+    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toBe("😀�<@ENC>\r@LIVE");
+    expect(block?.querySelectorAll("span")).toHaveLength(1);
+  });
+
   it("recognizes Slack syntax only in eligible Markdown text", () => {
     const { container } = render(
       <BlockKit

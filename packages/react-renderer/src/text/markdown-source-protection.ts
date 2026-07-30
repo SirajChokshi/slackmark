@@ -2,7 +2,6 @@ import type { Node, Text } from "mdast";
 import { decodeString } from "micromark-util-decode-string";
 
 const SOURCE_TRANSFORM_RE = /\\([!-/:-@[-`{-~])|&(#(?:\d{1,7}|x[\da-f]{1,6})|[\da-z]{1,31});/gi;
-const LINE_ENDING_RE = /\r\n?|\n/g;
 
 const EMPTY_SOURCE_PROTECTION = new Uint32Array(0);
 
@@ -31,7 +30,7 @@ export function sourceProtectionForText(node: Text, source: string): Uint32Array
     appendRaw(raw.slice(rawCursor, matchIndex));
     const encoded = match[0];
     const decoded = decodeString(encoded);
-    appendValue(normalizeSource(decoded), decoded !== encoded);
+    appendValue(decoded.replaceAll("\0", "\uFFFD"), decoded !== encoded);
     rawCursor = matchIndex + encoded.length;
   }
   appendRaw(raw.slice(rawCursor));
@@ -63,14 +62,11 @@ export function sourceProtectionForText(node: Text, source: string): Uint32Array
     let segmentStart = 0;
     for (let index = 0; index < value.length; index += 1) {
       const character = value[index];
-      if (character !== "\0" && character !== "\r") {
+      if (character !== "\0") {
         continue;
       }
       appendValue(value.slice(segmentStart, index), false);
-      if (character === "\r" && value[index + 1] === "\n") {
-        index += 1;
-      }
-      appendValue(character === "\0" ? "\uFFFD" : "\n", true);
+      appendValue("\uFFFD", true);
       segmentStart = index + 1;
     }
     appendValue(value.slice(segmentStart), false);
@@ -83,8 +79,4 @@ function fullyProtected(length: number): Uint32Array {
     protection[index + 1] = index + 1;
   }
   return protection;
-}
-
-function normalizeSource(value: string): string {
-  return value.replaceAll("\0", "\uFFFD").replace(LINE_ENDING_RE, "\n");
 }

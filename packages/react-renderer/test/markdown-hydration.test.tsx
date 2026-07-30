@@ -3,6 +3,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { MARKDOWN_DELIMITER_SEQUENCE_MAX } from "../src/constants.js";
 import { BlockKit } from "../src/index.js";
 
 describe("Markdown hydration", () => {
@@ -72,5 +73,27 @@ describe("Markdown hydration", () => {
     expect(links[0]?.textContent).toBe("inner");
     expect(recoverableErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  it("hydrates a delimiter-limit fallback without changing its source", async () => {
+    const text = `fallback 😀 ${"*_".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2 + 1)}`;
+    const element = <BlockKit data={[{ type: "markdown", text }]} />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(element);
+    const recoverableErrors: unknown[] = [];
+
+    const root = hydrateRoot(container, element, {
+      onRecoverableError(error) {
+        recoverableErrors.push(error);
+      },
+    });
+    await act(async () => {});
+
+    expect(recoverableErrors).toEqual([]);
+    expect(container.querySelector('[data-block-type="markdown"]')?.textContent).toBe(text);
+
+    await act(async () => {
+      root.unmount();
+    });
   });
 });

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { MarkdownDocumentView } from "../src/text/MarkdownAst.js";
+import { MARKDOWN_DELIMITER_SEQUENCE_MAX } from "../src/constants.js";
 import { parseMarkdown } from "../src/text/markdown-parser.js";
 
 const CORPUS_SIZE = 5_000;
@@ -30,6 +31,8 @@ const FRAGMENTS = [
   "> quote\n>\n> - nested\n> - list",
   "[reference label][target]\n\n[target]: https://example.com",
   "www.example.com test@example.com",
+  "&lt;@ENC>\r\n<@LIVE>",
+  String.raw`\<@ESC>` + "\r<@LIVE>",
 ] as const;
 
 const GENERATED_FRAGMENT_VARIANTS = 8;
@@ -57,6 +60,22 @@ describe("direct Markdown parser differential", () => {
       expect(render(direct, source), `render ${String(index)}`).toBe(render(reference, source));
     }
   }, 30_000);
+
+  it.each([
+    ["attention", "*x* ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
+    ["strikethrough", "~x~ ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
+    ["links", "[*x*](https://example.com) ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2)],
+  ] as const)("preserves canonical %s grammar at the sequence ceiling", async (_name, source) => {
+    const referenceParser = new RemarkMarkdownParser();
+    const direct = parseMarkdown(source);
+    const reference = await referenceParser.parse(source, {
+      enableFrontmatter: false,
+      enableInlineMath: false,
+      enableMath: false,
+    });
+
+    expect(direct).toEqual(reference);
+  });
 });
 
 function randomizedDocument(seed: number): string {
