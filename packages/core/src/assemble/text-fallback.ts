@@ -3,8 +3,7 @@ import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js"
 import type { PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
-const LABELLED_LINK_RE = /^\[([^\]]{0,200})\]\([^)]{0,3000}\)/;
-const LABELLED_LINK_MAX_CHARS = 3_204;
+const LINK_DESTINATION_WHITESPACE_RE = /\s/;
 // Match escapes before style markers so escaped punctuation remains literal.
 const MARKDOWN_PUNCTUATION_RE = /\\([\\`*_{}[\]()#+\-.!>~|])|[*_`~]/g;
 const HEADING_PREFIX_RE = /^[ \t]*#{1,6}[ \t]*/;
@@ -17,6 +16,13 @@ interface ProjectionMatch {
   readonly end: number;
   readonly text: string;
 }
+
+interface BalancedScan {
+  readonly closed: boolean;
+  readonly end: number;
+}
+
+type ProjectionMode = "document" | "inline";
 
 /**
  * Deterministic plain-text renderer for notifications / screen readers.
@@ -90,11 +96,19 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
  * projection. Every cursor only moves forward, including malformed input.
  */
 function projectNotificationMarkdown(source: string): string {
+  return projectMarkdown(source, "document").replace(WHITESPACE_RE, " ").trim();
+}
+
+function projectInlineMarkdown(source: string): string {
+  return projectMarkdown(source, "inline");
+}
+
+function projectMarkdown(source: string, mode: ProjectionMode): string {
   const parts: string[] = [];
   const inlineCodeClosers = indexInlineCodeClosers(source);
   let cursor = 0;
   let normalStart = 0;
-  let lineHasOnlyIndent = true;
+  let lineHasOnlyIndent = mode === "document";
 
   while (cursor < source.length) {
     const character = source[cursor];
@@ -108,9 +122,16 @@ function projectNotificationMarkdown(source: string): string {
         continue;
       }
       match = image;
-    } else if (character === "[") {
-      match = labelledLinkProjection(source, cursor);
+    } else if (mode === "document" && character === "[" && !isBackslashEscaped(source, cursor)) {
+      const link = labelledLinkProjection(source, cursor, inlineCodeClosers);
+      if (typeof link === "number") {
+        lineHasOnlyIndent = lineIndentStateAfter(source, cursor, link, lineHasOnlyIndent);
+        cursor = link;
+        continue;
+      }
+      match = link;
     } else if (
+      mode === "document" &&
       (character === "`" || character === "~") &&
       lineHasOnlyIndent &&
       repeatedCharacterLength(source, cursor, character) >= 3
@@ -128,7 +149,7 @@ function projectNotificationMarkdown(source: string): string {
     }
 
     if (match !== undefined) {
-      appendNormalProjection(parts, source, normalStart, cursor);
+      appendNormalProjection(parts, source, normalStart, cursor, mode);
       parts.push(match.text);
       lineHasOnlyIndent = lineIndentStateAfter(source, cursor, match.end, lineHasOnlyIndent);
       cursor = match.end;
@@ -140,23 +161,38 @@ function projectNotificationMarkdown(source: string): string {
     cursor += 1;
   }
 
-  appendNormalProjection(parts, source, normalStart, source.length);
-  return parts.join("").replace(WHITESPACE_RE, " ").trim();
+  appendNormalProjection(parts, source, normalStart, source.length, mode);
+  return parts.join("");
 }
 
-function appendNormalProjection(parts: string[], source: string, start: number, end: number): void {
+function appendNormalProjection(
+  parts: string[],
+  source: string,
+  start: number,
+  end: number,
+  mode: ProjectionMode,
+): void {
   if (start === end) {
     return;
   }
+  const text = source.slice(start, end);
+  if (mode === "inline") {
+    parts.push(projectInlineMarkdownText(text));
+    return;
+  }
   const startsAtLineStart = start === 0 || source[start - 1] === "\n" || source[start - 1] === "\r";
-  parts.push(projectNormalMarkdown(source.slice(start, end), startsAtLineStart));
+  parts.push(projectNormalMarkdown(text, startsAtLineStart));
 }
 
 function projectNormalMarkdown(text: string, startsAtLineStart: boolean): string {
-  const entities = slackEntitiesToPlain(text);
+  const entities = projectInlineMarkdownText(text);
   const withoutHeadings = stripLinePrefixes(entities, startsAtLineStart, HEADING_PREFIX_RE);
   const withoutQuotes = stripLinePrefixes(withoutHeadings, startsAtLineStart, QUOTE_PREFIX_RE);
-  return withoutQuotes.replace(MARKDOWN_PUNCTUATION_RE, "$1");
+  return withoutQuotes;
+}
+
+function projectInlineMarkdownText(text: string): string {
+  return slackEntitiesToPlain(text).replace(MARKDOWN_PUNCTUATION_RE, "$1");
 }
 
 function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: RegExp): string {
@@ -209,8 +245,20 @@ function imageProjection(source: string, start: number): ProjectionMatch | numbe
     return cursor;
   }
 
-  let depth = 1;
-  cursor += 1;
+  const destination = scanBalancedParentheses(source, cursor);
+  if (!destination.closed) {
+    return destination.end;
+  }
+  return { end: destination.end, text: altParts.join("") };
+}
+
+function labelledLinkProjection(
+  source: string,
+  start: number,
+  inlineCodeClosers: ReadonlyMap<number, number>,
+): ProjectionMatch | number {
+  let bracketDepth = 1;
+  let cursor = start + 1;
   while (cursor < source.length) {
     const character = source[cursor] ?? "";
     if (character === "\\" && cursor + 1 < source.length) {
@@ -220,29 +268,70 @@ function imageProjection(source: string, start: number): ProjectionMatch | numbe
     if (character === "\r" || character === "\n") {
       return cursor;
     }
+    if (character === "`") {
+      const closingStart = inlineCodeClosers.get(cursor);
+      if (closingStart !== undefined) {
+        cursor = closingStart + repeatedCharacterLength(source, cursor, "`");
+        continue;
+      }
+    }
+    if (character === "[") {
+      bracketDepth += 1;
+    } else if (character === "]") {
+      bracketDepth -= 1;
+      if (bracketDepth === 0) {
+        break;
+      }
+    }
+    cursor += 1;
+  }
+
+  if (bracketDepth !== 0) {
+    return cursor;
+  }
+  const labelEnd = cursor;
+  cursor += 1;
+  if (source[cursor] !== "(") {
+    return cursor;
+  }
+  const destinationStart = cursor;
+  const destination = scanBalancedParentheses(source, destinationStart);
+  if (!destination.closed) {
+    return destination.end;
+  }
+  const destinationText = source.slice(destinationStart + 1, destination.end - 1);
+  if (LINK_DESTINATION_WHITESPACE_RE.test(destinationText)) {
+    return destination.end;
+  }
+  return {
+    end: destination.end,
+    text: projectInlineMarkdown(source.slice(start + 1, labelEnd)),
+  };
+}
+
+function scanBalancedParentheses(source: string, start: number): BalancedScan {
+  let depth = 1;
+  let cursor = start + 1;
+  while (cursor < source.length) {
+    const character = source[cursor] ?? "";
+    if (character === "\\" && cursor + 1 < source.length) {
+      cursor += 2;
+      continue;
+    }
+    if (character === "\r" || character === "\n") {
+      return { closed: false, end: cursor };
+    }
     if (character === "(") {
       depth += 1;
     } else if (character === ")") {
       depth -= 1;
       if (depth === 0) {
-        return { end: cursor + 1, text: altParts.join("") };
+        return { closed: true, end: cursor + 1 };
       }
     }
     cursor += 1;
   }
-  return cursor;
-}
-
-function labelledLinkProjection(source: string, start: number): ProjectionMatch | undefined {
-  const candidate = source.slice(start, start + LABELLED_LINK_MAX_CHARS);
-  const match = LABELLED_LINK_RE.exec(candidate);
-  if (match === null) {
-    return undefined;
-  }
-  return {
-    end: start + match[0].length,
-    text: projectNotificationMarkdown(match[1] ?? ""),
-  };
+  return { closed: false, end: cursor };
 }
 
 function isMarkdownEscapable(character: string): boolean {

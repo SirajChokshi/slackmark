@@ -6,6 +6,7 @@ const IMAGE_URL = "https://example.com/diagram.png";
 const USER_ENTITY = "<@U012AB3CD>";
 const CHANNEL_ENTITY = "<#C123ABC456>";
 const RENDERER = new DeterministicPlainTextRenderer();
+const LINK_URL = "https://e.test";
 
 describe("notification markdown projection", () => {
   it.each([
@@ -118,6 +119,58 @@ describe("notification markdown projection", () => {
     const source = "[before `code\\` after](https://example.com)";
 
     expect(RENDERER.render(source)).toBe(String.raw`before code\ after`);
+  });
+
+  it.each([
+    ["heading-like label text", `[# literal](${LINK_URL})`, "# literal"],
+    ["meaningful trailing label space", `x[a ](${LINK_URL})y`, "xa y"],
+    ["escaped closing label bracket", String.raw`[a \] b](https://e.test)`, "a ] b"],
+    ["balanced destination parentheses", `[label](${LINK_URL}/a_(b))`, "label"],
+    ["an image in the label", `[![alt](https://image.test/a_(b).png)](${LINK_URL})`, "alt"],
+    [
+      "inline code containing a bracket and trailing backslash",
+      "[before `code]\\` after](https://e.test)",
+      String.raw`before code]\ after`,
+    ],
+    ["relative serializer destination", "[docs](/docs)", "docs"],
+  ])("projects %s inline", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it.each([
+    ["escaped opener", String.raw`\[label](https://e.test)`, "[label](https://e.test)"],
+    ["destination whitespace", "[label](not valid)", "[label](not valid)"],
+    ["unclosed destination", "[label](https://e.test", "[label](https://e.test"],
+  ])("keeps a link with %s literal", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it("preserves adjacent valid, escaped, and malformed link content", () => {
+    const source = String.raw`before [# literal](https://e.test); x[a ](https://e.test)y; \[label](https://e.test); [label](not valid); [tail](https://e.test) after`;
+
+    expect(RENDERER.render(source)).toBe(
+      "before # literal; xa y; [label](https://e.test); [label](not valid); tail after",
+    );
+  });
+
+  it("keeps task block JSON while projecting inline-only label content", async () => {
+    const source = `- [ ] [# literal](${LINK_URL})`;
+    const result = await convert(source);
+
+    expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+    expect(result.text).toBe("- [ ] # literal");
+  });
+
+  it.each([201, 20_000])("projects an unbounded %i-character link label", (length) => {
+    const label = "x".repeat(length);
+
+    expect(RENDERER.render(`[${label}](${LINK_URL})`)).toBe(label);
+  });
+
+  it("does not repeatedly rescan a long malformed link tail", () => {
+    const source = "[".repeat(30_000);
+
+    expect(RENDERER.render(source)).toBe(source);
   });
 
   const FENCED_CODE_CASES: ReadonlyArray<
