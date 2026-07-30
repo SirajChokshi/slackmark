@@ -787,7 +787,7 @@ function emitTextWithMentionsAndEmoji(
   return scanTextRun(node.value, style, resolvers?.resolveUser, resolvers?.resolveChannel).elements;
 }
 
-export interface SlackLabeledLinkParts {
+interface SlackLabeledLinkParts {
   readonly leadingText: string;
   readonly url: string;
   readonly label: string;
