@@ -20,8 +20,11 @@ export function phrasingToMarkdown(
   definitions: ReadonlyMap<string, Definition>,
 ): string {
   let out = "";
-  for (const node of nodes) {
-    out += nodeToMarkdown(node, definitions);
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+    if (node !== undefined) {
+      out += nodeToMarkdown(node, nodes[index + 1], definitions);
+    }
   }
   return out;
 }
@@ -30,10 +33,14 @@ export function phrasingToMarkdown(
 // text run for which `toString` is already the right answer.
 function nodeToMarkdown(
   node: PhrasingContent,
+  next: PhrasingContent | undefined,
   definitions: ReadonlyMap<string, Definition>,
 ): string {
   if (node.type === "text") {
-    return escapeMarkdownText(node.value);
+    const escaped = escapeMarkdownText(node.value);
+    return node.value.endsWith("!") && startsLabelledLink(next, definitions)
+      ? `${escaped.slice(0, -1)}\\!`
+      : escaped;
   }
   if (node.type === "inlineCode") {
     return inlineCodeToMarkdown(node.value);
@@ -68,6 +75,15 @@ function nodeToMarkdown(
     return " ";
   }
   return toString(node);
+}
+
+function startsLabelledLink(
+  node: PhrasingContent | undefined,
+  definitions: ReadonlyMap<string, Definition>,
+): boolean {
+  return (
+    node?.type === "link" || (node?.type === "linkReference" && definitions.has(node.identifier))
+  );
 }
 
 /**
