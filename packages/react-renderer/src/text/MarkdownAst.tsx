@@ -211,7 +211,12 @@ function renderListItemChildren(
   return node.children.map((child, index) => (
     <Fragment key={nodeKey(child, index)}>
       {child.type === "paragraph"
-        ? phrasingView(child.children, context, !loose, loose ? styles.listParagraphLoose : undefined)
+        ? phrasingView(
+            child.children,
+            context,
+            !loose,
+            loose ? styles.listParagraphLoose : undefined,
+          )
         : renderRootNode(child, context)}
     </Fragment>
   ));
@@ -239,7 +244,11 @@ function renderListItem(
           <input checked={node.checked === true} disabled readOnly type="checkbox" />
         </span>
       ) : null}
-      {needsTaskContent ? <div {...stylex.props(styles.listTaskContent)}>{children}</div> : children}
+      {needsTaskContent ? (
+        <div {...stylex.props(styles.listTaskContent)}>{children}</div>
+      ) : (
+        children
+      )}
     </li>
   );
 }
@@ -276,7 +285,8 @@ function renderTableCell(
     index === 0 && styles.tableCellFirstColumn,
   );
   const content = node === undefined ? null : phrasingView(node.children, context);
-  const style = alignment === null || alignment === undefined ? undefined : { textAlign: alignment };
+  const style =
+    alignment === null || alignment === undefined ? undefined : { textAlign: alignment };
   return header ? (
     <th {...props} scope="col" style={style}>
       {content}
@@ -301,7 +311,7 @@ function renderTableRow(
         const cell = node.children[index];
         return (
           <Fragment key={cell === undefined ? `empty-${String(index)}` : nodeKey(cell, index)}>
-            {renderTableCell(cell, context, header, index, align[index])}
+            {renderTableCell(cell, context, header, index, align?.[index])}
           </Fragment>
         );
       })}

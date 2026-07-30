@@ -70,6 +70,47 @@ describe("<BlockKit />", () => {
     expect(orderedItems[1]?.textContent).toContain("Second ordered");
   });
 
+  it("keeps ordered, nested, and multiline task semantics", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: [
+              "1. [x] Ordered done",
+              "2. [ ] Ordered pending",
+              "   - [x] Nested done",
+              "",
+              "- [ ] Multiline task",
+              "  continuation",
+            ].join("\n"),
+          },
+        ]}
+      />,
+    );
+    const tasks = container.querySelectorAll('[data-block-type="markdown"] input[type="checkbox"]');
+
+    expect(tasks).toHaveLength(4);
+    expect((tasks[0] as HTMLInputElement).checked).toBe(true);
+    expect((tasks[1] as HTMLInputElement).checked).toBe(false);
+    expect((tasks[2] as HTMLInputElement).checked).toBe(true);
+    expect((tasks[3] as HTMLInputElement).checked).toBe(false);
+    expect(tasks[2]?.closest("ol > li ul > li")).toBeTruthy();
+    expect(tasks[3]?.closest("li")?.textContent).toContain("Multiline task\ncontinuation");
+  });
+
+  it("renders loose list paragraphs as spaced blocks", () => {
+    const { container } = render(
+      <BlockKit data={[{ type: "markdown", text: "- first paragraph\n\n  second paragraph" }]} />,
+    );
+    const item = container.querySelector('[data-block-type="markdown"] li');
+    const paragraphs = item?.querySelectorAll(":scope > div");
+
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs?.[0]?.textContent).toBe("first paragraph");
+    expect(paragraphs?.[1]?.textContent).toBe("second paragraph");
+  });
+
   it("honors Markdown escapes without hiding real inline formatting", () => {
     const { container } = render(
       <BlockKit
@@ -224,6 +265,24 @@ describe("<BlockKit />", () => {
     expect(screen.getByRole("img", { name: ":wave:" })).toBeTruthy();
   });
 
+  it("does not activate encoded or NUL-adjacent escaped Slack syntax", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: "&lt;@U123&gt; &#58;wave&#58; <&#64;U456> \u0000\\<@U789> \\:wave: <@U000> :wave:",
+          },
+        ]}
+      />,
+    );
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toBe("<@U123> :wave: <@U456> �<@U789> :wave: @U000 👋");
+    expect(block?.querySelectorAll("span")).toHaveLength(2);
+    expect(block?.querySelectorAll('[role="img"]')).toHaveLength(1);
+  });
+
   it("recognizes Slack syntax only in eligible Markdown text", () => {
     const { container } = render(
       <BlockKit
@@ -303,6 +362,47 @@ describe("<BlockKit />", () => {
     expect(headers[0]?.textContent).toBe("a \\");
     expect(headers[1]?.textContent).toBe("b");
     expect(headers[2]?.textContent).toBe("c");
+  });
+
+  it("normalizes ragged GFM rows and applies every alignment", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: [
+              "| none | left | center | right |",
+              "| --- | :--- | :---: | ---: |",
+              "| short |",
+              "| one | two | three | four | discarded |",
+            ].join("\n"),
+          },
+        ]}
+      />,
+    );
+    const headers = [...container.querySelectorAll("th")];
+    const rows = [...container.querySelectorAll("tbody tr")];
+
+    expect(headers.map((cell) => cell.style.textAlign)).toEqual(["", "left", "center", "right"]);
+    expect(rows).toHaveLength(2);
+    expect([...rows[0]!.querySelectorAll("td")].map((cell) => cell.textContent)).toEqual([
+      "short",
+      "",
+      "",
+      "",
+    ]);
+    expect([...rows[1]!.querySelectorAll("td")].map((cell) => cell.textContent)).toEqual([
+      "one",
+      "two",
+      "three",
+      "four",
+    ]);
+    expect([...rows[1]!.querySelectorAll("td")].map((cell) => cell.style.textAlign)).toEqual([
+      "",
+      "left",
+      "center",
+      "right",
+    ]);
   });
 
   it("does not apply Markdown escape rules to other text surfaces", () => {

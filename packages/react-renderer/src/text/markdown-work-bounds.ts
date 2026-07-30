@@ -90,7 +90,7 @@ export function createAttentionBudgetExtension(): {
  */
 export function createBoundedGfmExtension(markdown: string): GfmExtension {
   const extension = gfm();
-  const flowConstructs = extension.flow?.null;
+  const flowConstructs = extension.flow?.["null"];
   if (!Array.isArray(flowConstructs)) {
     throw new Error("The canonical GFM table construct is unavailable");
   }
@@ -112,25 +112,25 @@ export function createBoundedGfmExtension(markdown: string): GfmExtension {
         ...effects,
         enter(type, fields) {
           const token = effects.enter(type, fields);
-          if (type === "tableHead") {
+          if (String(type) === "tableHead") {
             inHeader = true;
           }
           return token;
         },
         exit(type) {
           const token = effects.exit(type);
-          if (type === "tableRow") {
+          if (String(type) === "tableRow") {
             const cells = rowCellCount(markdown, token.start.offset, token.end.offset);
             if (inHeader) {
               headerCells = cells;
             } else {
               chargeTableWork(cells, cells, ledger);
             }
-          } else if (type === "tableDelimiterRow") {
+          } else if (String(type) === "tableDelimiterRow") {
             const delimiterCells = rowCellCount(markdown, token.start.offset, token.end.offset);
             const columns = Math.max(headerCells, delimiterCells);
             chargeTableWork(columns, columns * 2, ledger);
-          } else if (type === "tableHead") {
+          } else if (String(type) === "tableHead") {
             inHeader = false;
           }
           return token;
@@ -164,11 +164,7 @@ function chargeAttentionWork(
   ledger.remainingCandidateComparisons -= priorAttentionSequences;
 }
 
-function chargeTableWork(
-  columns: number,
-  cells: number,
-  ledger: TableWorkLedger,
-): void {
+function chargeTableWork(columns: number, cells: number, ledger: TableWorkLedger): void {
   if (columns > GFM_TABLE_PARSE_MAX_COLUMNS || cells > ledger.remainingCells) {
     throw new MarkdownWorkBudgetError();
   }

@@ -93,6 +93,30 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain("<!-- -->");
   });
 
+  it("server-renders encoded Slack syntax literally across NUL normalization", () => {
+    const source = "&lt;@U123&gt; &#58;wave&#58; \u0000\\<@U456> \\:wave:";
+    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+
+    expect(visibleText(html)).toContain("<@U123> :wave: �<@U456> :wave:");
+    expect(html).not.toContain('aria-label=":wave:"');
+  });
+
+  it("server-renders normalized table widths and alignment", () => {
+    const source = [
+      "| none | left | center | right |",
+      "| --- | :--- | :---: | ---: |",
+      "| short |",
+      "| one | two | three | four | discarded |",
+    ].join("\n");
+    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+
+    expect(html).toContain('style="text-align:left"');
+    expect(html).toContain('style="text-align:center"');
+    expect(html).toContain('style="text-align:right"');
+    expect(html.match(/<td/g)).toHaveLength(8);
+    expect(html).not.toContain("discarded");
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);
