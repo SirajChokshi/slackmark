@@ -27,10 +27,11 @@ export type MrkdwnToken =
   | { readonly kind: "broadcast"; readonly range: string };
 
 const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<", ":"]);
+const SLACK_TEXT_CONTROL_CHARACTERS = new Set(["<", ":"]);
 const EMOJI_NAME_RE = /^[a-z0-9_+-]{1,64}$/;
 const WORD_CHAR_RE = /[A-Za-z0-9]/;
 
-export function decodeSlackEntities(value: string): string {
+function decodeSlackEntities(value: string): string {
   return value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 }
 
@@ -90,20 +91,91 @@ function nextControl(text: string, from: number): number {
   return text.length;
 }
 
-function coalesceTextTokens(tokens: readonly MrkdwnToken[]): readonly MrkdwnToken[] {
-  const coalesced: MrkdwnToken[] = [];
-  for (const token of tokens) {
-    const previous = coalesced.at(-1);
-    if (previous?.kind === "text" && token.kind === "text") {
-      coalesced[coalesced.length - 1] = {
-        kind: "text",
-        value: previous.value + token.value,
-      };
-    } else {
-      coalesced.push(token);
+function nextSlackTextControl(
+  text: string,
+  from: number,
+  protectedIndexes: ReadonlySet<number>,
+): number {
+  for (let index = from; index < text.length; index += 1) {
+    if (SLACK_TEXT_CONTROL_CHARACTERS.has(text[index] ?? "") && !protectedIndexes.has(index)) {
+      return index;
     }
   }
-  return coalesced;
+  return text.length;
+}
+
+function findUnprotectedCharacter(
+  text: string,
+  from: number,
+  character: string,
+  protectedIndexes: ReadonlySet<number>,
+): number {
+  let cursor = from;
+  while (cursor < text.length) {
+    const candidate = text.indexOf(character, cursor);
+    if (candidate < 0) {
+      return -1;
+    }
+    if (!protectedIndexes.has(candidate)) {
+      return candidate;
+    }
+    cursor = candidate + 1;
+  }
+  return -1;
+}
+
+function appendSlackTextToken(tokens: MrkdwnToken[], token: MrkdwnToken): void {
+  const previous = tokens.at(-1);
+  if (previous?.kind === "text" && token.kind === "text") {
+    tokens[tokens.length - 1] = { kind: "text", value: previous.value + token.value };
+    return;
+  }
+  tokens.push(token);
+}
+
+/**
+ * Recognize Slack entities and emoji in already-parsed Markdown text.
+ * CommonMark owns formatting and code boundaries; this adapter intentionally
+ * does not run the mrkdwn delimiter grammar a second time.
+ */
+export function tokenizeSlackText(
+  text: string,
+  protectedIndexes: ReadonlySet<number>,
+): readonly MrkdwnToken[] {
+  const tokens: MrkdwnToken[] = [];
+  let cursor = 0;
+  while (cursor < text.length) {
+    const character = text[cursor] ?? "";
+    if (character === "<" && !protectedIndexes.has(cursor)) {
+      const end = findUnprotectedCharacter(text, cursor + 1, ">", protectedIndexes);
+      if (end >= 0) {
+        const token = specialToken(text.slice(cursor + 1, end));
+        if (token !== undefined) {
+          appendSlackTextToken(tokens, token);
+          cursor = end + 1;
+          continue;
+        }
+      }
+    }
+
+    if (character === ":" && !protectedIndexes.has(cursor)) {
+      const end = findUnprotectedCharacter(text, cursor + 1, ":", protectedIndexes);
+      const name = end < 0 ? "" : text.slice(cursor + 1, end);
+      const openBoundaryOk = cursor === 0 || !WORD_CHAR_RE.test(text[cursor - 1] ?? "");
+      const closeBoundaryOk =
+        end < 0 || end + 1 >= text.length || !WORD_CHAR_RE.test(text[end + 1] ?? "");
+      if (end > cursor + 1 && openBoundaryOk && closeBoundaryOk && EMOJI_NAME_RE.test(name)) {
+        appendSlackTextToken(tokens, { kind: "emoji", name });
+        cursor = end + 1;
+        continue;
+      }
+    }
+
+    const end = nextSlackTextControl(text, cursor + 1, protectedIndexes);
+    appendSlackTextToken(tokens, { kind: "text", value: text.slice(cursor, end) });
+    cursor = end;
+  }
+  return tokens;
 }
 
 function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
@@ -187,7 +259,7 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
     });
     cursor = end;
   }
-  return coalesceTextTokens(tokens);
+  return tokens;
 }
 
 export function tokenizeMrkdwn(text: string): readonly MrkdwnToken[] {
@@ -198,7 +270,7 @@ interface TokenViewProps {
   readonly token: MrkdwnToken;
 }
 
-function TokenView({ token }: TokenViewProps): ReactNode {
+export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
   const { resolvers } = useBlockKitContext();
   switch (token.kind) {
     case "text":
@@ -207,7 +279,7 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return (
         <strong {...stylex.props(styles.bold)}>
           {token.children.map((child, index) => (
-            <TokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView key={`${child.kind}-${String(index)}`} token={child} />
           ))}
         </strong>
       );
@@ -215,7 +287,7 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return (
         <em {...stylex.props(styles.italic)}>
           {token.children.map((child, index) => (
-            <TokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView key={`${child.kind}-${String(index)}`} token={child} />
           ))}
         </em>
       );
@@ -223,7 +295,7 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return (
         <s {...stylex.props(styles.strike)}>
           {token.children.map((child, index) => (
-            <TokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView key={`${child.kind}-${String(index)}`} token={child} />
           ))}
         </s>
       );
@@ -301,25 +373,11 @@ export interface MrkdwnProps {
   readonly text: string;
 }
 
-interface MrkdwnTokensProps {
-  readonly className?: string | undefined;
-  readonly inline?: boolean | undefined;
-  readonly tokens: readonly MrkdwnToken[];
-}
-
-export function MrkdwnTokens({
-  className,
-  inline = false,
-  tokens,
-}: MrkdwnTokensProps): ReactElement {
+export function Mrkdwn({ className, inline = false, text }: MrkdwnProps): ReactElement {
   const sx = stylex.props(styles.text);
   const props = { ...sx, className: joinClassNames(sx.className, className) };
-  const children = tokens.map((token, index) => (
-    <TokenView key={`${token.kind}-${String(index)}`} token={token} />
+  const children = tokenizeMrkdwn(text).map((token, index) => (
+    <MrkdwnTokenView key={`${token.kind}-${String(index)}`} token={token} />
   ));
   return inline ? <span {...props}>{children}</span> : <div {...props}>{children}</div>;
-}
-
-export function Mrkdwn({ className, inline = false, text }: MrkdwnProps): ReactElement {
-  return <MrkdwnTokens className={className} inline={inline} tokens={tokenizeMrkdwn(text)} />;
 }

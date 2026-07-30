@@ -2,4 +2,6 @@
 "react-blockkit": patch
 ---
 
-Render escaped Markdown delimiters literally in markdown blocks.
+Render markdown blocks with the canonical CommonMark and GFM parser, including
+correct delimiter flanking, nested links and formatting, code spans, tables,
+and Markdown escapes.
