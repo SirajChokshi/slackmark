@@ -535,6 +535,7 @@ const SLACK_ENTITY_AT_RE =
   /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}(?:\|[^<>]{1,300})?)>/iy;
 // charCodeAt gates so sticky regexes only run at plausible token starts.
 const CHAR_LT = 60; // <
+const CHAR_GT = 62; // >
 const CHAR_HASH = 35; // #
 const CHAR_AT = 64; // @
 const CHAR_COLON = 58; // :
@@ -696,10 +697,10 @@ function scanTextRun(
     let tokenEnd = 0;
 
     // Token table (priority order): entity → mention → emoji.
-    if (ch === CHAR_LT) {
+    if (ch === CHAR_LT && value.charCodeAt(i - 1) !== CHAR_LT) {
       SLACK_ENTITY_AT_RE.lastIndex = i;
       const match = SLACK_ENTITY_AT_RE.exec(value);
-      if (match !== null) {
+      if (match !== null && value.charCodeAt(SLACK_ENTITY_AT_RE.lastIndex) !== CHAR_GT) {
         // Failed strict parse: leave the candidate for later mention/emoji/text.
         element = slackEntityElement(match[1] ?? "", style);
         if (element !== undefined) {

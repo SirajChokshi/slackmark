@@ -489,11 +489,31 @@ function emitTaskItemContent(
     // one and the first word of the next arrive glued together. `itemMarkdown` joins
     // the same segments with a space; the two rungs have to agree.
     if (elements.length > 0) {
-      elements.push({ type: "text", text: " ", style: undefined });
+      appendTaskInline(elements, { type: "text", text: " ", style: undefined });
     }
-    elements.push(...segment);
+    for (const inline of segment) {
+      appendTaskInline(elements, inline);
+    }
   }
   return { elements, hoistedImages };
+}
+
+function appendTaskInline(elements: RichTextInline[], inline: RichTextInline): void {
+  const previous = elements.at(-1);
+  if (
+    previous?.type === "text" &&
+    previous.style === undefined &&
+    inline.type === "text" &&
+    inline.style === undefined
+  ) {
+    elements[elements.length - 1] = {
+      type: "text",
+      text: `${previous.text}${inline.text}`,
+      style: undefined,
+    };
+    return;
+  }
+  elements.push(inline);
 }
 
 function countHoistableImagesInTaskList(list: List, ctx: ConversionContext): number {
