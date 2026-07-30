@@ -1,9 +1,7 @@
 const DEFAULT_MAX_AST_DEPTH = 256;
 const DEFAULT_MAX_AST_NODES = 4_096;
 
-type SafePropertyRead =
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false };
+type SafePropertyRead = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
 export interface SafeAstVisit {
   readonly node: unknown;
