@@ -163,6 +163,32 @@ export function isMarkdownWorkBudgetError(value: unknown): value is MarkdownWork
   return value instanceof MarkdownWorkBudgetError;
 }
 
+/*
+ * Resolver event-editing logic below is adapted from micromark-core-commonmark
+ * and micromark-extension-gfm-strikethrough.
+ *
+ * The MIT License
+ * Copyright (c) Titus Wormer <tituswormer@gmail.com>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
 /**
  * This is the upstream micromark CommonMark resolver with one bounded charge
  * in its backwards-search loop. Keeping the event edits canonical avoids a
@@ -175,7 +201,7 @@ function createBudgetedAttentionResolver(ledger: ResolverWorkLedger): AttentionR
       if (
         events[index]?.[0] === "enter" &&
         events[index]?.[1].type === "attentionSequence" &&
-        events[index]?.[1]._close === true
+        tokenCanClose(events[index]?.[1])
       ) {
         let open = index;
         while (open--) {
@@ -185,7 +211,7 @@ function createBudgetedAttentionResolver(ledger: ResolverWorkLedger): AttentionR
           if (
             events[open]?.[0] === "exit" &&
             openingToken?.type === "attentionSequence" &&
-            openingToken._open === true &&
+            tokenCanOpen(openingToken) &&
             closingToken !== undefined &&
             context.sliceSerialize(openingToken).charCodeAt(0) ===
               context.sliceSerialize(closingToken).charCodeAt(0)
@@ -193,7 +219,7 @@ function createBudgetedAttentionResolver(ledger: ResolverWorkLedger): AttentionR
             const openingSize = tokenSize(openingToken);
             const closingSize = tokenSize(closingToken);
             if (
-              (openingToken._close === true || closingToken._open === true) &&
+              (tokenCanClose(openingToken) || tokenCanOpen(closingToken)) &&
               closingSize % 3 !== 0 &&
               (openingSize + closingSize) % 3 === 0
             ) {
@@ -295,7 +321,7 @@ function createBudgetedStrikethroughResolver(ledger: ResolverWorkLedger): Attent
       if (
         events[index]?.[0] === "enter" &&
         events[index]?.[1].type === "strikethroughSequenceTemporary" &&
-        events[index]?.[1]._close === true
+        tokenCanClose(events[index]?.[1])
       ) {
         let open = index;
         while (open--) {
@@ -305,7 +331,7 @@ function createBudgetedStrikethroughResolver(ledger: ResolverWorkLedger): Attent
           if (
             events[open]?.[0] === "exit" &&
             openingToken?.type === "strikethroughSequenceTemporary" &&
-            openingToken._open === true &&
+            tokenCanOpen(openingToken) &&
             closingToken !== undefined &&
             tokenSize(openingToken) === tokenSize(closingToken)
           ) {
@@ -370,10 +396,21 @@ function tokenSize(token: MarkdownToken): number {
   return token.end.offset - token.start.offset;
 }
 
+function tokenCanOpen(token: MarkdownToken | undefined): boolean {
+  return token !== undefined && Reflect.get(token, "_open") === true;
+}
+
+function tokenCanClose(token: MarkdownToken | undefined): boolean {
+  return token !== undefined && Reflect.get(token, "_close") === true;
+}
+
 function movePoint(point: MarkdownToken["start"], offset: number): void {
   point.column += offset;
   point.offset += offset;
-  point._bufferIndex += offset;
+  const bufferIndex = Reflect.get(point, "_bufferIndex");
+  if (typeof bufferIndex === "number") {
+    Reflect.set(point, "_bufferIndex", bufferIndex + offset);
+  }
 }
 
 function chargeTableWork(columns: number, cells: number, ledger: TableWorkLedger): void {

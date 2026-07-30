@@ -54,7 +54,15 @@ function nestedLists(depth: number): Root {
 function nestedPhrasing(depth: number): Root {
   let node: PhrasingContent = { type: "text", value: "visible" };
   for (let index = 0; index < depth; index += 1) {
-    node = { type: "emphasis", children: [node] };
+    const variant = index % 4;
+    node =
+      variant === 0
+        ? { type: "emphasis", children: [node] }
+        : variant === 1
+          ? { type: "strong", children: [node] }
+          : variant === 2
+            ? { type: "delete", children: [node] }
+            : { type: "link", url: "https://example.com", children: [node] };
   }
   return { type: "root", children: [{ type: "paragraph", children: [node] }] };
 }

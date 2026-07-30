@@ -74,8 +74,24 @@ function fallbackText(node: RootContent): string {
       case "thematicBreak":
         parts.push("---");
         break;
-      default:
+      case "blockquote":
+      case "definition":
+      case "delete":
+      case "emphasis":
+      case "footnoteDefinition":
+      case "heading":
+      case "link":
+      case "linkReference":
+      case "list":
+      case "listItem":
+      case "paragraph":
+      case "strong":
+      case "table":
+      case "tableCell":
+      case "tableRow":
         break;
+      default:
+        return assertNever(current);
     }
     if ("children" in current) {
       for (let index = current.children.length - 1; index >= 0; index -= 1) {
