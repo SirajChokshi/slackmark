@@ -369,7 +369,7 @@ function scanAngleDestination(
     if (
       character === "\\" &&
       cursor + 1 < source.length &&
-      isMarkdownEscapable(source[cursor + 1] ?? "")
+      isAsciiPunctuation(source[cursor + 1] ?? "")
     ) {
       cursor += 2;
       continue;
@@ -400,7 +400,7 @@ function scanUnbracketedDestination(
     if (
       character === "\\" &&
       cursor + 1 < source.length &&
-      isMarkdownEscapable(source[cursor + 1] ?? "")
+      isAsciiPunctuation(source[cursor + 1] ?? "")
     ) {
       cursor += 2;
       continue;
@@ -464,7 +464,7 @@ function scanLinkTitle(
     if (
       character === "\\" &&
       cursor + 1 < source.length &&
-      isMarkdownEscapable(source[cursor + 1] ?? "")
+      isAsciiPunctuation(source[cursor + 1] ?? "")
     ) {
       afterLineEndingOnlyWhitespace = false;
       cursor += 2;
@@ -533,6 +533,16 @@ function isLinkWhitespace(character: string): boolean {
 function isAsciiControl(character: string): boolean {
   const code = character.charCodeAt(0);
   return code < 32 || code === 127;
+}
+
+function isAsciiPunctuation(character: string): boolean {
+  const code = character.charCodeAt(0);
+  return (
+    (code >= 33 && code <= 47) ||
+    (code >= 58 && code <= 64) ||
+    (code >= 91 && code <= 96) ||
+    (code >= 123 && code <= 126)
+  );
 }
 
 function scanBalancedParentheses(source: string, start: number): BalancedScan {

@@ -163,6 +163,7 @@ describe("notification markdown projection", () => {
     ["escaped closing label bracket", String.raw`[a \] b](https://e.test)`, "a ] b"],
     ["balanced destination parentheses", `[label](${LINK_URL}/a_(b))`, "label"],
     ["double-quoted title", `[label](${LINK_URL}/a "title")`, "label"],
+    ["escaped quote in a title", String.raw`[label](https://e.test/a "a \" title")`, "label"],
     ["single-quoted title", `[label](${LINK_URL}/a 'title')`, "label"],
     ["parenthesized title", `[label](${LINK_URL}/a (title))`, "label"],
     ["multiline title separator", `[label](${LINK_URL}/a\n"title")`, "label"],
