@@ -8,21 +8,22 @@ const GFM_TABLE_PARSE_MAX_CELLS = 4_096;
 const MARKDOWN_PARSE_LIMIT = Symbol("markdownParseLimit");
 
 type GfmExtension = ReturnType<typeof gfm>;
+type SequenceTokenType = "attentionSequence" | "strikethroughSequenceTemporary";
 
 /**
- * Count canonical delimiter sequences while their tokenizers run. Exceeding
- * the ceiling stops parsing before micromark gives the event list to its
- * attention and strikethrough resolvers.
+ * Count sequences accepted by the canonical delimiter tokenizers. Throwing as
+ * the over-limit sequence is emitted prevents its resolver from receiving the
+ * event slice without duplicating delimiter matching.
  */
 export function createBoundedMarkdownExtensions(
   markdown: string,
 ): readonly [GfmExtension, GfmExtension] {
-  let delimiterSequences = 0;
+  let remainingDelimiterSequences = MARKDOWN_DELIMITER_SEQUENCE_MAX;
   const chargeDelimiterSequence = (): void => {
-    delimiterSequences += 1;
-    if (delimiterSequences > MARKDOWN_DELIMITER_SEQUENCE_MAX) {
+    if (remainingDelimiterSequences === 0) {
       throw MARKDOWN_PARSE_LIMIT;
     }
+    remainingDelimiterSequences -= 1;
   };
 
   return [
@@ -36,7 +37,7 @@ export function isMarkdownWorkBudgetError(value: unknown): boolean {
 }
 
 function createAttentionLimitExtension(charge: () => void): GfmExtension {
-  const boundedAttention = createSequenceLimitedConstruct(attention, "attentionSequence", charge);
+  const boundedAttention = withSequenceBound(attention, "attentionSequence", charge);
   return {
     insideSpan: { null: [boundedAttention] },
     text: {
@@ -47,35 +48,91 @@ function createAttentionLimitExtension(charge: () => void): GfmExtension {
 }
 
 /**
- * Keep the existing table tokenizer guard. Valid tables are charged before
- * GFM performs its event-editing resolution, while code and literal pipes do
- * not enter this construct.
+ * Preserve the canonical GFM extension while replacing its unique public
+ * strikethrough and table construct slots with tokenizer-only guards.
  */
 function createBoundedGfmExtension(markdown: string, charge: () => void): GfmExtension {
   const extension = gfm();
   const flowConstructs = extension.flow?.["null"];
-  if (!Array.isArray(flowConstructs)) {
-    throw new Error("The canonical GFM table construct is unavailable");
-  }
-  const tableIndex = flowConstructs.findIndex((construct) => construct.name === "table");
-  const tableConstruct = flowConstructs[tableIndex];
+  const tableConstruct =
+    Array.isArray(flowConstructs) && flowConstructs.length === 1 ? flowConstructs[0] : undefined;
   if (tableConstruct?.tokenize === undefined) {
-    throw new Error("The canonical GFM table tokenizer is unavailable");
-  }
-  const strikeEntry = extension.text?.[126];
-  const strikeConstruct = Array.isArray(strikeEntry)
-    ? strikeEntry.find((construct) => construct.name === "strikethrough")
-    : strikeEntry;
-  const insideSpanConstructs = extension.insideSpan?.["null"];
-  if (strikeConstruct?.tokenize === undefined || !Array.isArray(insideSpanConstructs)) {
-    throw new Error("The canonical GFM strikethrough tokenizer is unavailable");
+    throw new Error("The canonical GFM table construct shape is incompatible");
   }
 
-  let remainingTableCells = GFM_TABLE_PARSE_MAX_CELLS;
-  const tokenizeTable = tableConstruct.tokenize;
-  const boundedTable: typeof tableConstruct = {
-    ...tableConstruct,
-    name: "reactBlockKitTableBudget",
+  const strikeEntry = extension.text?.[126];
+  const strikeConstruct =
+    Array.isArray(strikeEntry) && strikeEntry.length === 1 ? strikeEntry[0] : strikeEntry;
+  const insideSpanConstructs = extension.insideSpan?.["null"];
+  if (
+    strikeConstruct?.tokenize === undefined ||
+    !Array.isArray(insideSpanConstructs) ||
+    insideSpanConstructs.length !== 1 ||
+    insideSpanConstructs[0] !== strikeConstruct
+  ) {
+    throw new Error("The canonical GFM strikethrough construct shape is incompatible");
+  }
+
+  const boundedStrikethrough = withSequenceBound(
+    strikeConstruct,
+    "strikethroughSequenceTemporary",
+    charge,
+  );
+  return {
+    ...extension,
+    flow: {
+      ...extension.flow,
+      null: [withTableBound(tableConstruct, markdown)],
+    },
+    insideSpan: {
+      ...extension.insideSpan,
+      null: [boundedStrikethrough],
+    },
+    text: {
+      ...extension.text,
+      126: Array.isArray(strikeEntry) ? [boundedStrikethrough] : boundedStrikethrough,
+    },
+  };
+}
+
+function withSequenceBound(
+  construct: typeof attention,
+  sequenceType: SequenceTokenType,
+  charge: () => void,
+): typeof attention {
+  const tokenize = construct.tokenize;
+  if (tokenize === undefined) {
+    throw new Error("The canonical delimiter tokenizer is unavailable");
+  }
+  return {
+    ...construct,
+    tokenize(effects, ok, nok) {
+      const trackingEffects: typeof effects = {
+        ...effects,
+        exit(type) {
+          const token = effects.exit(type);
+          if (type === sequenceType) {
+            charge();
+          }
+          return token;
+        },
+      };
+      return tokenize.call(this, trackingEffects, ok, nok);
+    },
+  };
+}
+
+function withTableBound(
+  construct: NonNullable<NonNullable<GfmExtension["flow"]>["null"]>[number],
+  markdown: string,
+): NonNullable<NonNullable<GfmExtension["flow"]>["null"]>[number] {
+  let remainingCells = GFM_TABLE_PARSE_MAX_CELLS;
+  const tokenize = construct.tokenize;
+  if (tokenize === undefined) {
+    throw new Error("The canonical GFM table tokenizer is unavailable");
+  }
+  return {
+    ...construct,
     tokenize(effects, ok, nok) {
       let inHeader = false;
       let headerCells = 0;
@@ -107,84 +164,16 @@ function createBoundedGfmExtension(markdown: string, charge: () => void): GfmExt
           return token;
         },
       };
-      return tokenizeTable.call(this, trackingEffects, ok, nok);
-    },
-  };
-  const boundedStrikethrough = createSequenceLimitedConstruct(
-    strikeConstruct,
-    "strikethroughSequenceTemporary",
-    charge,
-  );
-  const boundedStrikeEntry = Array.isArray(strikeEntry)
-    ? strikeEntry.map((construct) =>
-        construct === strikeConstruct ? boundedStrikethrough : construct,
-      )
-    : boundedStrikethrough;
-
-  return {
-    ...extension,
-    flow: {
-      ...extension.flow,
-      null: flowConstructs.map((construct, index) =>
-        index === tableIndex ? boundedTable : construct,
-      ),
-    },
-    insideSpan: {
-      ...extension.insideSpan,
-      null: insideSpanConstructs.map((construct) =>
-        construct === strikeConstruct ? boundedStrikethrough : construct,
-      ),
-    },
-    text: {
-      ...extension.text,
-      126: boundedStrikeEntry,
+      return tokenize.call(this, trackingEffects, ok, nok);
     },
   };
 
   function chargeTableWork(columns: number, cells: number): void {
-    if (columns > GFM_TABLE_PARSE_MAX_COLUMNS || cells > remainingTableCells) {
+    if (columns > GFM_TABLE_PARSE_MAX_COLUMNS || cells > remainingCells) {
       throw MARKDOWN_PARSE_LIMIT;
     }
-    remainingTableCells -= cells;
+    remainingCells -= cells;
   }
-}
-
-function createSequenceLimitedConstruct(
-  construct: typeof attention,
-  sequenceType: "attentionSequence" | "strikethroughSequenceTemporary",
-  charge: () => void,
-): typeof attention {
-  const tokenize = construct.tokenize;
-  if (tokenize === undefined) {
-    throw new Error("The canonical delimiter tokenizer is unavailable");
-  }
-  return {
-    ...construct,
-    tokenize(effects, ok, nok) {
-      let emittedSequence = false;
-      const trackingEffects: typeof effects = {
-        ...effects,
-        exit(type) {
-          const token = effects.exit(type);
-          if (type === sequenceType) {
-            emittedSequence = true;
-          }
-          return token;
-        },
-      };
-      return tokenize.call(
-        this,
-        trackingEffects,
-        (code) => {
-          if (emittedSequence) {
-            charge();
-          }
-          return ok(code);
-        },
-        nok,
-      );
-    },
-  };
 }
 
 function rowCellCount(markdown: string, start: number, end: number): number {

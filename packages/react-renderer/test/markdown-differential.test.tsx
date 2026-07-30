@@ -32,7 +32,10 @@ const FRAGMENTS = [
   "[reference label][target]\n\n[target]: https://example.com",
   "www.example.com test@example.com",
   "&lt;@ENC>\r\n<@LIVE>",
-  String.raw`\<@ESC>` + "\r<@LIVE>",
+  "\\<@ESC>\r<@LIVE>",
+  "**&lt;@ENC>\r\n<@LIVE>**",
+  "[\\<@ESC>\r<@LIVE>](https://example.com)",
+  "`&lt;@CODE>\r\n<@CODE2>`",
 ] as const;
 
 const GENERATED_FRAGMENT_VARIANTS = 8;

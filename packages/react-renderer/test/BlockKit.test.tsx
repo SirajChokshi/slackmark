@@ -288,6 +288,42 @@ describe("<BlockKit />", () => {
     expect(screen.getByRole("img", { name: ":wave:" })).toBeTruthy();
   });
 
+  it.each([
+    ["encoded syntax before CRLF", "&lt;@ENC>\r\n<@LIVE>", "<@ENC>\r\n@LIVE"],
+    ["escaped syntax before CRLF", "\\<@ESC>\r\n<@LIVE>", "<@ESC>\r\n@LIVE"],
+    ["encoded syntax before CR", "&lt;@ENC>\r<@LIVE>", "<@ENC>\r@LIVE"],
+    ["escaped syntax before LF", "\\<@ESC>\n<@LIVE>", "<@ESC>\n@LIVE"],
+  ])("activates later eligible Slack syntax after %s", (_name, text, expected) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const mentions = block?.querySelectorAll("span");
+
+    expect(block?.textContent).toBe(expected);
+    expect(mentions).toHaveLength(1);
+    expect(mentions?.[0]?.textContent).toBe("@LIVE");
+  });
+
+  it("keeps CRLF source protection exact in nested strong and linked text", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: ["**&lt;@ENC>\r\n<@BOLD>**", "[\\<@ESC>\r\n<@LINKED>](https://example.com)"].join(
+              "\n\n",
+            ),
+          },
+        ]}
+      />,
+    );
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const link = block?.querySelector("a");
+
+    expect(block?.querySelector("strong")?.textContent).toBe("<@ENC>\r\n@BOLD");
+    expect(link?.textContent).toBe("<@ESC>\r\n@LINKED");
+    expect(block?.querySelectorAll("span")).toHaveLength(2);
+  });
+
   it("does not activate encoded or NUL-adjacent escaped Slack syntax", () => {
     const { container } = render(
       <BlockKit
@@ -323,34 +359,6 @@ describe("<BlockKit />", () => {
     expect(block?.querySelector("strong")?.textContent).toBe("<@U�>");
     expect(block?.querySelectorAll("span")).toHaveLength(1);
     expect(screen.getByText("@ULIVE")).toBeTruthy();
-  });
-
-  it.each([
-    ["LF", "\n"],
-    ["CR", "\r"],
-    ["CRLF", "\r\n"],
-  ] as const)("keeps %s source coordinates aligned after entities and escapes", (_name, ending) => {
-    const source = [`&lt;@ENC>${ending}<@LIVE1>`, `\\<@ESC>${ending}<@LIVE2>`].join("\n");
-    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
-    const block = container.querySelector('[data-block-type="markdown"]');
-
-    expect(block?.textContent).toBe([`<@ENC>${ending}@LIVE1`, `<@ESC>${ending}@LIVE2`].join("\n"));
-    expect(block?.querySelectorAll("span")).toHaveLength(2);
-  });
-
-  it("keeps CRLF source protection aligned in nested formatting and links", () => {
-    const source = [
-      "**&lt;@STRONG>\r\n<@LIVE1>**",
-      "",
-      "[\\<@LINK>\r\n<@LIVE2>](https://example.com)",
-    ].join("\n");
-    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
-    const block = container.querySelector('[data-block-type="markdown"]');
-    const link = block?.querySelector("a");
-
-    expect(block?.querySelector("strong")?.textContent).toBe("<@STRONG>\r\n@LIVE1");
-    expect(link?.textContent).toBe("<@LINK>\r\n@LIVE2");
-    expect(block?.querySelectorAll("span")).toHaveLength(2);
   });
 
   it("maps Unicode, NUL, numeric entities, and CR with UTF-16 source offsets", () => {

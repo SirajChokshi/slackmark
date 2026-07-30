@@ -2,6 +2,7 @@ import type { Root } from "mdast";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
+import { MARKDOWN_CUMULATIVE_MAX_CHARS } from "../constants.js";
 import {
   createBoundedMarkdownExtensions,
   isMarkdownWorkBudgetError,
@@ -13,6 +14,9 @@ import {
  * original source without entering a known superlinear resolver.
  */
 export function parseMarkdown(markdown: string): Root | undefined {
+  if (markdown.length > MARKDOWN_CUMULATIVE_MAX_CHARS) {
+    return undefined;
+  }
   try {
     return fromMarkdown(markdown, {
       extensions: [...createBoundedMarkdownExtensions(markdown)],

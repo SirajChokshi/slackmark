@@ -75,12 +75,17 @@ describe("Markdown hydration", () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  it("hydrates a delimiter-limit fallback without changing its source", async () => {
-    const text = `fallback 😀 ${"*_".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2 + 1)}`;
+  it("hydrates an exact accessible parser fallback without recovery", async () => {
+    const text = `&lt;@ENC> \\<@ESC> ${"*x* ".repeat(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2 + 1)}`;
     const element = <BlockKit data={[{ type: "markdown", text }]} />;
     const container = document.createElement("div");
-    container.innerHTML = renderToString(element);
     const recoverableErrors: unknown[] = [];
+    container.innerHTML = renderToString(element);
+
+    expect(container.querySelector('[role="article"]')?.getAttribute("aria-label")).toBe(
+      "Slack Block Kit preview",
+    );
+    expect(container.querySelector('[data-block-type="markdown"]')?.textContent).toBe(text);
 
     const root = hydrateRoot(container, element, {
       onRecoverableError(error) {
@@ -91,6 +96,7 @@ describe("Markdown hydration", () => {
 
     expect(recoverableErrors).toEqual([]);
     expect(container.querySelector('[data-block-type="markdown"]')?.textContent).toBe(text);
+    expect(container.querySelector("strong")).toBeNull();
 
     await act(async () => {
       root.unmount();

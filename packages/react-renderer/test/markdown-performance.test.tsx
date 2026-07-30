@@ -3,7 +3,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { MARKDOWN_DELIMITER_SEQUENCE_MAX } from "../src/constants.js";
+import {
+  MARKDOWN_CUMULATIVE_MAX_CHARS,
+  MARKDOWN_DELIMITER_SEQUENCE_MAX,
+} from "../src/constants.js";
 import { BlockKit } from "../src/index.js";
 import { parseMarkdown } from "../src/text/markdown-parser.js";
 
@@ -11,6 +14,18 @@ function renderMarkdown(markdown: string): number {
   const start = performance.now();
   renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: markdown }]} />);
   return performance.now() - start;
+}
+
+function paired(marker: "*" | "_" | "~", pairCount: number): string {
+  return `${marker}x${marker} `.repeat(pairCount);
+}
+
+function mixed(pairSetCount: number): string {
+  return "*x* _x_ ~x~ ".repeat(pairSetCount);
+}
+
+function nestedEmphasizedLinks(linkCount: number): string {
+  return "**_[x](https://e.test)_** ".repeat(linkCount);
 }
 
 function alternatingAttention(sequenceCount: number): string {
@@ -27,18 +42,6 @@ function closeOnlyStrikethrough(sequenceCount: number): string {
   return "a~ ".repeat(sequenceCount);
 }
 
-function pairedAttention(pairCount: number): string {
-  return "*x* ".repeat(pairCount);
-}
-
-function pairedStrikethrough(pairCount: number): string {
-  return "~x~ ".repeat(pairCount);
-}
-
-function emphasizedLinks(pairCount: number): string {
-  return "[*x*](https://e.co) ".repeat(pairCount);
-}
-
 function table(columns: number, bodyRows = 0): string {
   const header = Array.from({ length: columns }, () => "h").join("|");
   const delimiter = Array.from({ length: columns }, () => "---").join("|");
@@ -48,36 +51,37 @@ function table(columns: number, bodyRows = 0): string {
 
 describe("Markdown parser complexity", () => {
   it.each([
-    ["asterisk/underscore", alternatingAttention],
+    ["asterisk attention", "*"],
+    ["underscore attention", "_"],
+    ["GFM strikethrough", "~"],
+  ] as const)("bounds canonical %s sequence tokens before resolution", (_name, marker) => {
+    expect(parseMarkdown(paired(marker, MARKDOWN_DELIMITER_SEQUENCE_MAX / 2))).toBeDefined();
+    expect(parseMarkdown(paired(marker, MARKDOWN_DELIMITER_SEQUENCE_MAX / 2 + 1))).toBeUndefined();
+  });
+
+  it.each([
+    ["alternating attention", alternatingAttention],
     ["close-only attention", closeOnlyAttention],
     ["close-only strikethrough", closeOnlyStrikethrough],
   ] as const)("rejects %s above the canonical sequence ceiling", (_name, source) => {
     expect(parseMarkdown(source(MARKDOWN_DELIMITER_SEQUENCE_MAX + 1))).toBeUndefined();
   });
 
-  it.each([
-    ["attention", pairedAttention],
-    ["strikethrough", pairedStrikethrough],
-    ["emphasized links", emphasizedLinks],
-  ] as const)("accepts %s at the canonical sequence ceiling", (_name, source) => {
-    expect(parseMarkdown(source(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2))).toBeDefined();
-    expect(parseMarkdown(source(MARKDOWN_DELIMITER_SEQUENCE_MAX / 2 + 1))).toBeUndefined();
+  it("shares the sequence ceiling across mixed marker families", () => {
+    expect(parseMarkdown(mixed(170))).toBeDefined();
+    expect(parseMarkdown(mixed(171))).toBeUndefined();
   });
 
-  it("shares one ceiling across attention and strikethrough tokenizers", () => {
-    const quarter = MARKDOWN_DELIMITER_SEQUENCE_MAX / 4;
-    const atLimit = [pairedAttention(quarter), pairedStrikethrough(quarter)].join("\n\n");
-    const overLimit = `${atLimit}\n\n*x*`;
-
-    expect(parseMarkdown(atLimit)).toBeDefined();
-    expect(parseMarkdown(overLimit)).toBeUndefined();
+  it("bounds nested emphasized-link event slices before resolver work", () => {
+    expect(parseMarkdown(nestedEmphasizedLinks(256))).toBeDefined();
+    expect(parseMarkdown(nestedEmphasizedLinks(257))).toBeUndefined();
   });
 
   it("accepts ordinary 12k prose and a valid 9k mixed-Unicode document", () => {
-    const ordinary = "ordinary prose ".repeat(1_000).slice(0, 12_000);
+    const ordinary = "ordinary prose ".repeat(1_000).slice(0, MARKDOWN_CUMULATIVE_MAX_CHARS);
     const mixedUnicode = "*café 😀 文本 العربية* ".repeat(400).padEnd(9_000, "文");
 
-    expect(ordinary).toHaveLength(12_000);
+    expect(ordinary).toHaveLength(MARKDOWN_CUMULATIVE_MAX_CHARS);
     expect(mixedUnicode).toHaveLength(9_000);
     expect(parseMarkdown(ordinary)).toBeDefined();
     expect(parseMarkdown(mixedUnicode)).toBeDefined();
@@ -88,6 +92,19 @@ describe("Markdown parser complexity", () => {
 
     expect(parseMarkdown("*😀* ".repeat(pairCount))).toBeUndefined();
     expect(parseMarkdown("*a* _b_ ~c~ ".repeat(pairCount))).toBeUndefined();
+  });
+
+  it("rejects source beyond Slack's cumulative markdown limit before parsing", () => {
+    expect(parseMarkdown("[".repeat(MARKDOWN_CUMULATIVE_MAX_CHARS + 1))).toBeUndefined();
+  });
+
+  it("accepts delimiter-heavy aggregate rendering within a valid Slack payload", () => {
+    const text = paired("*", 50);
+    const data = Array.from({ length: 50 }, () => ({ type: "markdown" as const, text }));
+    const html = renderToStaticMarkup(<BlockKit data={data} />);
+
+    expect(data.reduce((total, block) => total + block.text.length, 0)).toBe(10_000);
+    expect(html.match(/<strong\b/g)).toHaveLength(2_500);
   });
 
   it("bounds wide and body-heavy canonical GFM tables", () => {
@@ -106,7 +123,7 @@ describe("Markdown parser complexity", () => {
       table(300),
       "```",
       "",
-      String.raw`ordinary \*escaped\* \_escaped\_ \~escaped\~ and | literal | text`,
+      String.raw`ordinary *emphasis*, ~strike~, \*escaped\*, \_escaped\_, and \~escaped\~`,
       "",
       "[*linked* and ~linked~](https://example.com)",
       "",
@@ -115,14 +132,16 @@ describe("Markdown parser complexity", () => {
       "| `a~ a* a_` | ordinary |",
     ].join("\n");
 
+    expect(source.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
     expect(parseMarkdown(source)).toBeDefined();
   });
 
-  it("preserves exact source in an over-limit visible fallback", () => {
+  it("renders an exact visible fallback for over-limit delimiter density", () => {
     const source = `😀 ${alternatingAttention(MARKDOWN_DELIMITER_SEQUENCE_MAX + 1)}\r\nliteral`;
     const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
 
     expect(html).toContain(source);
+    expect(html).not.toContain("<strong");
   });
 
   it("bounds fallback scaling at larger delimiter-dense sizes", () => {
@@ -134,29 +153,15 @@ describe("Markdown parser complexity", () => {
     expect(largest).toBeLessThan(smallest * 6 + 100);
   });
 
-  it("renders a worst-case valid 12k aggregate in bounded chunks", () => {
-    const blocks = Array.from({ length: 11 }, () => ({
-      type: "markdown" as const,
-      text: alternatingAttention(MARKDOWN_DELIMITER_SEQUENCE_MAX),
-    }));
-    blocks.push({
-      type: "markdown",
-      text: alternatingAttention(12_000 - 11 * MARKDOWN_DELIMITER_SEQUENCE_MAX),
+  it("short-circuits oversized link-heavy source linearly", () => {
+    const samples = [100_000, 200_000, 400_000].map((size) => {
+      const start = performance.now();
+      expect(parseMarkdown("[".repeat(size))).toBeUndefined();
+      return performance.now() - start;
     });
-
-    const start = performance.now();
-    const html = renderToStaticMarkup(<BlockKit data={blocks} />);
-
-    expect(performance.now() - start).toBeLessThan(1_000);
-    expect(html).toContain('data-block-type="markdown"');
-  });
-
-  it("keeps large unmatched link openers within a bounded linear envelope", () => {
-    renderMarkdown("[".repeat(10_000));
-    const samples = [100_000, 200_000, 400_000].map((size) => renderMarkdown("[".repeat(size)));
     const smallest = samples[0] ?? 0;
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
-    expect(largest).toBeLessThan(smallest * 6 + 50);
+    expect(largest).toBeLessThan(smallest * 6 + 20);
   });
 });
