@@ -173,7 +173,7 @@ describe("task-list block structure", () => {
           to: "inline_text",
         }),
         expect.objectContaining({
-          nodeType: "listItem",
+          nodeType: "blockquote",
           from: "blockquote",
           to: "text",
         }),

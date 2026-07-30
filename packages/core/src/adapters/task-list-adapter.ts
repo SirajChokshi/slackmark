@@ -1,18 +1,9 @@
-import type {
-  Blockquote,
-  Code,
-  Definition,
-  List,
-  ListItem,
-  PhrasingContent,
-  RootContent,
-  Table,
-} from "mdast";
+import type { Blockquote, Code, List, ListItem, RootContent } from "mdast";
 
 import type {
   Block,
-  MarkdownBlock,
   RichTextBlock,
+  RichTextInline,
   RichTextList,
   RichTextSection,
 } from "../blocks/types.js";
@@ -23,6 +14,7 @@ import {
   blockToPlainText,
   collectFlattenedUrls,
   type FlattenedUrl,
+  unknownNodeToPlainText,
 } from "./block-to-plain-text.js";
 import {
   countHoistableImages,
@@ -32,7 +24,9 @@ import {
 } from "./inline.js";
 import { isTaskList } from "./list-adapter.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
-import { phrasingToMarkdown } from "./phrasing-to-markdown.js";
+import { inertTextToMarkdown, phrasingToMarkdown } from "./phrasing-to-markdown.js";
+import { readSafeString } from "./safe-ast.js";
+import { serializeTableToMarkdown } from "./table-to-markdown.js";
 
 /**
  * Task lists → markdown block (checkboxes); fallback unicode in rich_text_list.
@@ -49,7 +43,7 @@ export class TaskListAdapter implements NodeAdapter {
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const list = node as List;
-    const md = serializeTaskList(list, ctx.definitions);
+    const md = serializeTaskList(list, ctx);
     const hoistCount = countHoistableImagesInTaskList(list, ctx);
     const unicodeReason = ctx.config.capabilities.markdownBlock
       ? `Markdown ${String(MARKDOWN_CUMULATIVE_MAX_CHARS / 1000)}k cumulative character budget exhausted`
@@ -61,8 +55,7 @@ export class TaskListAdapter implements NodeAdapter {
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
           flagMarkdownTaskFallbacks(list, emitCtx);
           flagImagesRenderedAsLinks(list, emitCtx);
-          const block: MarkdownBlock = { type: "markdown", text: md };
-          return [block];
+          return [emitCtx.createMarkdownBlock(md, list)];
         },
       },
       {
@@ -113,11 +106,12 @@ function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
   for (const item of list.children) {
     let sawItemBlock = false;
     for (const child of item.children) {
-      if (child.type === "list") {
-        flagRichTextTaskLosses(child, ctx);
+      const type = readSafeString(child, "type");
+      if (type === "list") {
+        flagRichTextTaskLosses(child as List, ctx);
         continue;
       }
-      if (child.type === "paragraph") {
+      if (type === "paragraph") {
         if (sawItemBlock) {
           ctx.degradations.add({
             nodeType: "listItem",
@@ -130,10 +124,12 @@ function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
         sawItemBlock = true;
         continue;
       }
-      const text = blockToPlainText(child);
+      const text = blockToPlainText(child, (identifier, label) =>
+        renderTaskFootnoteReference(identifier, label, ctx),
+      );
       ctx.degradations.add({
-        nodeType: "listItem",
-        from: child.type,
+        nodeType: type === "blockquote" ? "blockquote" : "listItem",
+        from: type ?? "unknown",
         to: text.length > 0 ? "text" : "omitted",
         reason:
           text.length > 0
@@ -154,11 +150,12 @@ function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
 function flagBlockChildUrlLoss(list: List, ctx: ConversionContext): void {
   for (const item of list.children) {
     for (const child of item.children) {
-      if (child.type === "list") {
-        flagBlockChildUrlLoss(child, ctx);
+      const type = readSafeString(child, "type");
+      if (type === "list") {
+        flagBlockChildUrlLoss(child as List, ctx);
         continue;
       }
-      if (child.type === "paragraph") {
+      if (type === "paragraph") {
         continue;
       }
       const urls: FlattenedUrl[] = [];
@@ -190,17 +187,18 @@ function flagMarkdownTaskFallbacks(list: List, ctx: ConversionContext): void {
 }
 
 function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): void {
-  if (node.type === "list") {
-    flagMarkdownTaskFallbacks(node, ctx);
+  const type = readSafeString(node, "type");
+  if (type === "list") {
+    flagMarkdownTaskFallbacks(node as List, ctx);
     return;
   }
-  if (node.type === "blockquote") {
-    for (const child of node.children) {
+  if (type === "blockquote") {
+    for (const child of (node as Blockquote).children) {
       flagMarkdownBlockFallback(child, ctx);
     }
     return;
   }
-  if (node.type === "math") {
+  if (type === "math") {
     ctx.degradations.add({
       nodeType: "math",
       from: "math",
@@ -211,15 +209,15 @@ function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): v
     return;
   }
   if (
-    node.type !== "paragraph" &&
-    node.type !== "heading" &&
-    node.type !== "thematicBreak" &&
-    node.type !== "code" &&
-    node.type !== "table"
+    type !== "paragraph" &&
+    type !== "heading" &&
+    type !== "thematicBreak" &&
+    type !== "code" &&
+    type !== "table"
   ) {
     ctx.degradations.add({
       nodeType: "listItem",
-      from: node.type,
+      from: type ?? "unknown",
       to: "text",
       reason: "Unsupported task item block flattened into markdown text",
       path: ctx.path,
@@ -234,9 +232,12 @@ function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): v
  */
 function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
   for (const item of list.children) {
-    const urls: string[] = [];
-    collectRenderedImageUrls(item, ctx.definitions, urls);
-    for (const url of urls) {
+    const urls: FlattenedUrl[] = [];
+    collectFlattenedUrls(item, urls, ctx.definitions);
+    for (const { nodeType, url } of urls) {
+      if (nodeType !== "image") {
+        continue;
+      }
       ctx.degradations.add({
         nodeType: "image",
         from: url,
@@ -248,48 +249,13 @@ function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
   }
 }
 
-/**
- * Image URLs this rung will render as link text, reference images included.
- * {@link collectFlattenedUrls} cannot see those: a reference carries an identifier,
- * not a url. But {@link phrasingToMarkdown} resolves it and emits the same
- * `![alt](url)`, so it loses the same fidelity and owes the same note. An
- * unresolvable reference emits no image, and so is correctly skipped here.
- */
-function collectRenderedImageUrls(
-  node: unknown,
-  definitions: ReadonlyMap<string, Definition>,
-  into: string[],
-): void {
-  if (node === null || typeof node !== "object") {
-    return;
-  }
-  const record = node as {
-    readonly type?: string;
-    readonly url?: string;
-    readonly identifier?: string;
-    readonly children?: ReadonlyArray<unknown>;
-  };
-  if (record.type === "image" && typeof record.url === "string") {
-    into.push(record.url);
-  }
-  if (record.type === "imageReference" && typeof record.identifier === "string") {
-    const resolved = definitions.get(record.identifier)?.url;
-    if (resolved !== undefined) {
-      into.push(resolved);
-    }
-  }
-  for (const child of record.children ?? []) {
-    collectRenderedImageUrls(child, definitions, into);
-  }
-}
-
-function serializeTaskList(list: List, definitions: ReadonlyMap<string, Definition>): string {
+function serializeTaskList(list: List, ctx: ConversionContext): string {
   const lines: string[] = [];
   const ordered = list.ordered === true;
   const start = ordered && list.start !== null && list.start !== undefined ? list.start : 1;
   for (const [index, item] of list.children.entries()) {
     const marker = ordered ? `${String(start + index)}. ` : "- ";
-    lines.push(serializeTaskItem(item, marker, definitions));
+    lines.push(serializeTaskItem(item, marker, ctx));
   }
   return lines.join("\n");
 }
@@ -299,16 +265,12 @@ function serializeTaskList(list: List, definitions: ReadonlyMap<string, Definiti
  * based on the list marker width; the task checkbox belongs to the first
  * paragraph and does not change GFM's container indentation.
  */
-function serializeTaskItem(
-  item: ListItem,
-  marker: string,
-  definitions: ReadonlyMap<string, Definition>,
-): string {
-  const blocks = item.children.map((child) => taskBlockToMarkdown(child, definitions));
+function serializeTaskItem(item: ListItem, marker: string, ctx: ConversionContext): string {
+  const blocks = item.children.map((child) => taskBlockToMarkdown(child, ctx));
   const first = blocks[0] ?? "";
   const checkbox = taskCheckbox(item.checked);
   const continuationPad = " ".repeat(marker.length);
-  const firstIsParagraph = item.children[0]?.type === "paragraph";
+  const firstIsParagraph = readSafeString(item.children[0], "type") === "paragraph";
   const lines =
     firstIsParagraph || blocks.length === 0
       ? [`${marker}${checkbox}${escapeLeadingCheckbox(item.checked, first)}`]
@@ -351,36 +313,47 @@ function escapeLeadingCheckbox(checked: boolean | null | undefined, text: string
 /**
  * Standard Markdown block forms supported by Slack's markdown block.
  */
-function taskBlockToMarkdown(
-  node: RootContent,
-  definitions: ReadonlyMap<string, Definition>,
-): string {
-  if (node.type === "paragraph") {
-    return phrasingToMarkdown(node.children, definitions);
+function taskBlockToMarkdown(node: RootContent, ctx: ConversionContext): string {
+  const type = readSafeString(node, "type");
+  if (type === "paragraph") {
+    return phrasingToMarkdown(
+      (node as Extract<RootContent, { type: "paragraph" }>).children,
+      ctx.definitions,
+      ctx.footnoteNumbers,
+    );
   }
-  if (node.type === "heading") {
-    return `${"#".repeat(node.depth)} ${phrasingToMarkdown(node.children, definitions)}`;
+  if (type === "heading") {
+    const heading = node as Extract<RootContent, { type: "heading" }>;
+    return `${"#".repeat(heading.depth)} ${phrasingToMarkdown(
+      heading.children,
+      ctx.definitions,
+      ctx.footnoteNumbers,
+    )}`;
   }
-  if (node.type === "thematicBreak") {
+  if (type === "thematicBreak") {
     return "---";
   }
-  if (node.type === "code") {
-    return codeToMarkdown(node);
+  if (type === "code") {
+    return codeToMarkdown(node as Code);
   }
-  if (node.type === "blockquote") {
-    return blockquoteToMarkdown(node, definitions);
+  if (type === "blockquote") {
+    return blockquoteToMarkdown(node as Blockquote, ctx);
   }
-  if (node.type === "list") {
-    return serializeTaskList(node, definitions);
+  if (type === "list") {
+    return serializeTaskList(node as List, ctx);
   }
-  if (node.type === "table") {
-    return tableToMarkdown(node, definitions);
+  if (type === "table") {
+    return serializeTableToMarkdown(
+      node as Extract<RootContent, { type: "table" }>,
+      ctx.definitions,
+      ctx.footnoteNumbers,
+    ).markdown;
   }
-  if (node.type === "math") {
-    const value = "value" in node && typeof node.value === "string" ? node.value : "";
+  if (type === "math") {
+    const value = readSafeString(node, "value") ?? "";
     return fencedCodeToMarkdown(value, "latex");
   }
-  return blockToPlainText(node);
+  return inertTextToMarkdown(unknownNodeToPlainText(node));
 }
 
 function indentMarkdownBlock(block: string, pad: string): string {
@@ -390,11 +363,8 @@ function indentMarkdownBlock(block: string, pad: string): string {
     .join("\n");
 }
 
-function blockquoteToMarkdown(
-  quote: Blockquote,
-  definitions: ReadonlyMap<string, Definition>,
-): string {
-  const body = quote.children.map((child) => taskBlockToMarkdown(child, definitions)).join("\n\n");
+function blockquoteToMarkdown(quote: Blockquote, ctx: ConversionContext): string {
+  const body = quote.children.map((child) => taskBlockToMarkdown(child, ctx)).join("\n\n");
   return body
     .split("\n")
     .map((line) => (line.length > 0 ? `> ${line}` : ">"))
@@ -422,40 +392,30 @@ function fencedCodeToMarkdown(value: string, language: string): string {
   return `${fence}${language}\n${value}\n${fence}`;
 }
 
-function tableToMarkdown(table: Table, definitions: ReadonlyMap<string, Definition>): string {
-  const rows = table.children.map((row) =>
-    row.children.map((cell) =>
-      phrasingToMarkdown(cell.children, definitions).replace(/\|/g, "\\|"),
-    ),
-  );
-  const header = rows[0];
-  if (header === undefined) {
-    return "";
-  }
-  const separator = header.map((_cell, index) => {
-    const alignment = table.align?.[index];
-    if (alignment === "left") return ":---";
-    if (alignment === "center") return ":---:";
-    if (alignment === "right") return "---:";
-    return "---";
-  });
-  return [
-    `| ${header.join(" | ")} |`,
-    `| ${separator.join(" | ")} |`,
-    ...rows.slice(1).map((row) => `| ${row.join(" | ")} |`),
-  ].join("\n");
-}
-
-/** Phrasing content of a task item, for hoist counting and for emission. */
-function taskItemPhrasing(item: ListItem): PhrasingContent[] {
-  const phrasing: PhrasingContent[] = [];
+function emitTaskItemContent(
+  item: ListItem,
+  ctx: ConversionContext,
+): { readonly elements: RichTextInline[]; readonly hoistedImages: HoistedImage[] } {
+  const elements: RichTextInline[] = [];
+  const hoistedImages: HoistedImage[] = [];
   for (const child of item.children) {
-    let segment: ReadonlyArray<PhrasingContent> = [];
-    if (child.type === "paragraph") {
-      segment = child.children;
-    } else if (child.type !== "list") {
-      const text = blockToPlainText(child);
-      segment = text.length > 0 ? [{ type: "text", value: text }] : [];
+    const type = readSafeString(child, "type");
+    if (type === "list") {
+      continue;
+    }
+    let segment: ReadonlyArray<RichTextInline>;
+    if (type === "paragraph") {
+      const inline = emitPhrasing(
+        (child as Extract<RootContent, { type: "paragraph" }>).children,
+        ctx,
+      );
+      segment = inline.elements;
+      hoistedImages.push(...inline.hoistedImages);
+    } else {
+      const text = blockToPlainText(child, (identifier, label) =>
+        renderTaskFootnoteReference(identifier, label, ctx),
+      );
+      segment = text.length > 0 ? [{ type: "text", text, style: undefined }] : [];
     }
     if (segment.length === 0) {
       continue;
@@ -464,21 +424,55 @@ function taskItemPhrasing(item: ListItem): PhrasingContent[] {
     // `emitPhrasing` coalesces adjacent text runs, so without this the last word of
     // one and the first word of the next arrive glued together. `itemMarkdown` joins
     // the same segments with a space; the two rungs have to agree.
-    if (phrasing.length > 0) {
-      phrasing.push({ type: "text", value: " " });
+    if (elements.length > 0) {
+      appendTaskInline(elements, { type: "text", text: " ", style: undefined });
     }
-    phrasing.push(...segment);
+    for (const inline of segment) {
+      appendTaskInline(elements, inline);
+    }
   }
-  return phrasing;
+  return { elements, hoistedImages };
+}
+
+function renderTaskFootnoteReference(
+  identifier: string,
+  label: string | undefined,
+  ctx: ConversionContext,
+): string {
+  const number = ctx.footnoteNumbers.get(identifier);
+  return number === undefined ? `[^${label ?? identifier}]` : `[${String(number)}]`;
+}
+
+function appendTaskInline(elements: RichTextInline[], inline: RichTextInline): void {
+  const previous = elements.at(-1);
+  if (
+    previous?.type === "text" &&
+    previous.style === undefined &&
+    inline.type === "text" &&
+    inline.style === undefined
+  ) {
+    elements[elements.length - 1] = {
+      type: "text",
+      text: `${previous.text}${inline.text}`,
+      style: undefined,
+    };
+    return;
+  }
+  elements.push(inline);
 }
 
 function countHoistableImagesInTaskList(list: List, ctx: ConversionContext): number {
   let count = 0;
   for (const item of list.children) {
-    count += countHoistableImages(taskItemPhrasing(item), ctx);
     for (const child of item.children) {
-      if (child.type === "list") {
-        count += countHoistableImagesInTaskList(child, ctx);
+      const type = readSafeString(child, "type");
+      if (type === "paragraph") {
+        count += countHoistableImages(
+          (child as Extract<RootContent, { type: "paragraph" }>).children,
+          ctx,
+        );
+      } else if (type === "list") {
+        count += countHoistableImagesInTaskList(child as List, ctx);
       }
     }
   }
@@ -554,7 +548,7 @@ function emitUnicodeTaskTree(
     const prefix = item.checked === true ? "☑ " : item.checked === false ? "☐ " : "";
     // The checkbox is a character, not a Slack element, so it is simply the
     // first text run — leaving the rest of the item free to hold real links.
-    const inline = emitPhrasing(taskItemPhrasing(item), ctx);
+    const inline = emitTaskItemContent(item, ctx);
     hoistedImages.push(...inline.hoistedImages);
     // An empty text run is not valid Slack, so the prefix is only its own
     // element when there is one, and an empty item still needs something.
@@ -568,8 +562,8 @@ function emitUnicodeTaskTree(
     });
     const childLists: List[] = [];
     for (const child of item.children) {
-      if (child.type === "list") {
-        childLists.push(child);
+      if (readSafeString(child, "type") === "list") {
+        childLists.push(child as List);
       }
     }
     if (childLists.length === 0) {

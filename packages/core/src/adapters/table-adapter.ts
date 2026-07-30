@@ -4,7 +4,6 @@ import { toString } from "mdast-util-to-string";
 import type {
   Block,
   DataTableBlock,
-  MarkdownBlock,
   RichTextBlock,
   TableBlock,
   TableCell,
@@ -23,8 +22,16 @@ import {
 } from "../constants.js";
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 
-import { emitPhrasing, preformattedRichText } from "./inline.js";
+import { collectFlattenedUrls, type FlattenedUrl } from "./block-to-plain-text.js";
+import {
+  countHoistableImages,
+  emitPhrasing,
+  hoistedImageBlock,
+  type HoistedImage,
+  preformattedRichText,
+} from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { serializeTableToMarkdown, type TableMarkdownSerialization } from "./table-to-markdown.js";
 
 /**
  * GFM tables → table / data_table / markdown / ASCII fallbacks.
@@ -36,26 +43,33 @@ export class TableAdapter implements NodeAdapter {
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const table = normalizeTableRows(node as Table, ctx);
+    const serialization = serializeTableToMarkdown(table, ctx.definitions, ctx.footnoteNumbers);
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
 
     if (colCount > TABLE_MAX_COLS) {
       const cellChars = countEmittedCellChars(table, ctx, "table");
-      return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
+      return markdownThenAscii(table, serialization, cellChars, "Table exceeds 20 columns");
     }
 
     if (rowCount <= TABLE_PREFERRED_MAX_ROWS) {
       // Match validateBlocks measurement (JSON size for rich_text cells).
       const cellChars = countEmittedCellChars(table, ctx, "table");
+      const hoistedImages = countTableHoistableImages(table, ctx);
       return [
         {
           requires: ["tableBlock"],
-          budget: { blocks: 1, tableChars: cellChars },
+          budget: { blocks: 1 + hoistedImages, tableChars: cellChars },
           emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
-            return [buildTableBlock(table, ctx)];
+            return buildTableBlocks(table, ctx);
           },
         },
-        ...markdownThenAscii(table, cellChars, "tableBlock unavailable or char budget"),
+        ...markdownThenAscii(
+          table,
+          serialization,
+          cellChars,
+          "tableBlock unavailable or char budget",
+        ),
       ];
     }
 
@@ -64,12 +78,14 @@ export class TableAdapter implements NodeAdapter {
     if (dataRows <= DATA_TABLE_MAX_DATA_ROWS) {
       const preferredTable = truncateRows(table, TABLE_PREFERRED_MAX_ROWS);
       const preferredChars = countEmittedCellChars(preferredTable, ctx, "table");
+      const preferredImages = countTableHoistableImages(preferredTable, ctx);
       // data_table headers stay raw_text — count with that mode so budget matches emit.
       const dataTableChars = countEmittedCellChars(table, ctx, "data_table");
+      const dataTableImages = countTableHoistableImages(table, ctx);
       return [
         {
           requires: ["dataTable"],
-          budget: { blocks: 1, dataTableChars },
+          budget: { blocks: 1 + dataTableImages, dataTableChars },
           emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
             emitCtx.degradations.add({
               nodeType: "table",
@@ -78,12 +94,12 @@ export class TableAdapter implements NodeAdapter {
               reason: `Table has ${String(rowCount)} rows (>${String(TABLE_PREFERRED_MAX_ROWS)}); using data_table`,
               path: emitCtx.path,
             });
-            return [buildDataTable(table, emitCtx)];
+            return buildDataTableBlocks(table, emitCtx);
           },
         },
         {
           requires: ["tableBlock"],
-          budget: { blocks: 1, tableChars: preferredChars },
+          budget: { blocks: 1 + preferredImages, tableChars: preferredChars },
           emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
             emitCtx.degradations.add({
               nodeType: "table",
@@ -92,20 +108,21 @@ export class TableAdapter implements NodeAdapter {
               reason: "dataTable unavailable; truncating to table block capacity",
               path: emitCtx.path,
             });
-            return [buildTableBlock(preferredTable, emitCtx)];
+            return buildTableBlocks(preferredTable, emitCtx);
           },
         },
-        ...markdownThenAscii(table, dataTableChars, "native table unavailable"),
+        ...markdownThenAscii(table, serialization, dataTableChars, "native table unavailable"),
       ];
     }
 
     // >200 data rows → split warning + first chunk as data_table / table
     const dataChunk = truncateRows(table, DATA_TABLE_MAX_DATA_ROWS + 1);
     const dataChunkChars = countEmittedCellChars(dataChunk, ctx, "data_table");
+    const dataChunkImages = countTableHoistableImages(dataChunk, ctx);
     return [
       {
         requires: ["dataTable"],
-        budget: { blocks: 1, dataTableChars: dataChunkChars },
+        budget: { blocks: 1 + dataChunkImages, dataTableChars: dataChunkChars },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
           emitCtx.degradations.add({
             nodeType: "table",
@@ -114,10 +131,10 @@ export class TableAdapter implements NodeAdapter {
             reason: `Table has ${String(dataRows)} data rows; emitting first ${String(DATA_TABLE_MAX_DATA_ROWS)}`,
             path: emitCtx.path,
           });
-          return [buildDataTable(dataChunk, emitCtx)];
+          return buildDataTableBlocks(dataChunk, emitCtx);
         },
       },
-      ...markdownThenAscii(table, dataChunkChars, "oversized table"),
+      ...markdownThenAscii(table, serialization, dataChunkChars, "oversized table"),
     ];
   }
 }
@@ -157,12 +174,16 @@ function normalizeTableRows(table: Table, ctx: ConversionContext): Table {
   return { ...table, children };
 }
 
-function markdownThenAscii(table: Table, cellChars: number, reason: string): Candidate[] {
-  const md = toPipeMarkdown(table);
+function markdownThenAscii(
+  table: Table,
+  serialization: TableMarkdownSerialization,
+  cellChars: number,
+  reason: string,
+): Candidate[] {
   return [
     {
       requires: ["markdownBlock"],
-      budget: { blocks: 1, markdownChars: md.length },
+      budget: { blocks: 1, markdownChars: serialization.markdown.length },
       emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
         ctx.degradations.add({
           nodeType: "table",
@@ -171,8 +192,8 @@ function markdownThenAscii(table: Table, cellChars: number, reason: string): Can
           reason,
           path: ctx.path,
         });
-        const block: MarkdownBlock = { type: "markdown", text: md };
-        return [block];
+        flagSerializedImageSubstitutions(serialization, "link", ctx);
+        return [ctx.createMarkdownBlock(serialization.markdown, table)];
       },
     },
     {
@@ -185,18 +206,21 @@ function markdownThenAscii(table: Table, cellChars: number, reason: string): Can
           reason: `${reason}; markdown unavailable (chars≈${String(cellChars)})`,
           path: ctx.path,
         });
-        return [asciiTableBlock(table)];
+        flagSerializedImageSubstitutions(serialization, "text", ctx);
+        return [asciiTableBlock(serialization.markdown)];
       },
     },
   ];
 }
 
-function buildTableBlock(table: Table, ctx: ConversionContext): TableBlock {
-  return {
+function buildTableBlocks(table: Table, ctx: ConversionContext): ReadonlyArray<Block> {
+  const emitted = buildRows(table, ctx, "table");
+  const tableBlock: TableBlock = {
     type: "table",
-    rows: buildRows(table, ctx, "table"),
+    rows: emitted.rows,
     column_settings: columnSettings(table),
   };
+  return [tableBlock, ...emitted.hoistedImages.map((image) => hoistedImageBlock(image, ctx))];
 }
 
 /**
@@ -207,18 +231,26 @@ function buildRows(
   table: Table,
   ctx: ConversionContext,
   mode: "table" | "data_table",
-): ReadonlyArray<ReadonlyArray<TableCell>> {
+): {
+  readonly rows: ReadonlyArray<ReadonlyArray<TableCell>>;
+  readonly hoistedImages: ReadonlyArray<HoistedImage>;
+} {
   let padded = 0;
+  const hoistedImages: HoistedImage[] = [];
   const rows = table.children.map((row, rowIndex) =>
     row.children.map((cell) => {
+      if (mode === "data_table" && rowIndex === 0) {
+        flagDataTableHeaderUrlLosses(cell, ctx);
+      }
       const emitted =
         mode === "data_table"
           ? cellForDataTable(cell, ctx, rowIndex)
           : cellToSlack(cell, ctx, rowIndex === 0);
-      if (emitted.type === "raw_text" && emitted.text === EMPTY_CELL_TEXT) {
+      hoistedImages.push(...emitted.hoistedImages);
+      if (emitted.cell.type === "raw_text" && emitted.cell.text === EMPTY_CELL_TEXT) {
         padded += 1;
       }
-      return emitted;
+      return emitted.cell;
     }),
   );
   if (padded > 0) {
@@ -230,10 +262,10 @@ function buildRows(
       path: ctx.path,
     });
   }
-  return rows;
+  return { rows, hoistedImages };
 }
 
-function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
+function buildDataTableBlocks(table: Table, ctx: ConversionContext): ReadonlyArray<Block> {
   const captionRaw =
     ctx.precedingHeading !== undefined && ctx.precedingHeading.length > 0
       ? ctx.precedingHeading
@@ -248,13 +280,15 @@ function buildDataTable(table: Table, ctx: ConversionContext): DataTableBlock {
       path: ctx.path,
     });
   }
-  return {
+  const emitted = buildRows(table, ctx, "data_table");
+  const tableBlock: DataTableBlock = {
     type: "data_table",
     caption,
-    rows: buildRows(table, ctx, "data_table"),
+    rows: emitted.rows,
     page_size: 5,
     row_header_column_index: 0,
   };
+  return [tableBlock, ...emitted.hoistedImages.map((image) => hoistedImageBlock(image, ctx))];
 }
 
 /**
@@ -273,14 +307,27 @@ function cellForDataTable(
   cell: MdastTableCell,
   ctx: ConversionContext,
   rowIndex: number,
-): TableCell {
+): EmittedTableCell {
   if (rowIndex === 0) {
-    return { type: "raw_text", text: cellText(toString(cell)) };
+    const inline = emitPhrasing(cell.children, ctx);
+    return {
+      cell: { type: "raw_text", text: cellText(toString(cell)) },
+      hoistedImages: inline.hoistedImages,
+    };
   }
   return cellToSlack(cell, ctx, false);
 }
 
-function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boolean): TableCell {
+interface EmittedTableCell {
+  readonly cell: TableCell;
+  readonly hoistedImages: ReadonlyArray<HoistedImage>;
+}
+
+function cellToSlack(
+  cell: MdastTableCell,
+  ctx: ConversionContext,
+  header: boolean,
+): EmittedTableCell {
   // Emit the cell through the shared inline pipeline so Slack entity tokens
   // (<@U…>, <!here>), emoji shortcodes, mention resolvers, and labeled links
   // are converted instead of landing in raw_text as literal source text. A
@@ -294,9 +341,15 @@ function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boole
     // Header row titles must stay text — numeric-looking labels like "2024" are not values.
     const trimmed = plainText.trim();
     if (!header && /^-?\d+(\.\d+)?$/.test(trimmed)) {
-      return { type: "raw_number", value: Number(trimmed), text: trimmed };
+      return {
+        cell: { type: "raw_number", value: Number(trimmed), text: trimmed },
+        hoistedImages: inline.hoistedImages,
+      };
     }
-    return { type: "raw_text", text: cellText(plainText) };
+    return {
+      cell: { type: "raw_text", text: cellText(plainText) },
+      hoistedImages: inline.hoistedImages,
+    };
   }
   const rich: RichTextBlock = {
     type: "rich_text",
@@ -307,7 +360,7 @@ function cellToSlack(cell: MdastTableCell, ctx: ConversionContext, header: boole
       },
     ],
   };
-  return rich;
+  return { cell: rich, hoistedImages: inline.hoistedImages };
 }
 
 function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> {
@@ -346,7 +399,7 @@ function countEmittedCellChars(
         mode === "data_table"
           ? cellForDataTable(cell, probe, rowIndex)
           : cellToSlack(cell, probe, rowIndex === 0);
-      n += tableCellCharCount(emitted);
+      n += tableCellCharCount(emitted.cell);
     }
   }
   return n;
@@ -359,30 +412,53 @@ function truncateRows(table: Table, maxRows: number): Table {
   };
 }
 
-function toPipeMarkdown(table: Table): string {
-  const rows = table.children.map((row) =>
-    row.children.map((c) => toString(c).replace(/\|/g, "\\|")),
-  );
-  if (rows.length === 0) {
-    return "";
-  }
-  const header = rows[0] ?? [];
-  const align = table.align ?? [];
-  const sep = header.map((_, i) => {
-    const a = align[i];
-    if (a === "center") return ":---:";
-    if (a === "right") return "---:";
-    if (a === "left") return ":---";
-    return "---";
-  });
-  const lines = [
-    `| ${header.join(" | ")} |`,
-    `| ${sep.join(" | ")} |`,
-    ...rows.slice(1).map((r) => `| ${r.join(" | ")} |`),
-  ];
-  return lines.join("\n");
+function asciiTableBlock(markdown: string): RichTextBlock {
+  return preformattedRichText(markdown, undefined);
 }
 
-function asciiTableBlock(table: Table): RichTextBlock {
-  return preformattedRichText(toPipeMarkdown(table), undefined);
+function flagDataTableHeaderUrlLosses(cell: MdastTableCell, ctx: ConversionContext): void {
+  for (const { nodeType, url } of tableCellUrls(cell, ctx)) {
+    ctx.degradations.add({
+      nodeType,
+      from: url,
+      to: "label_only",
+      reason: "data_table headers require raw text; URL dropped",
+      path: ctx.path,
+    });
+  }
+}
+
+function flagSerializedImageSubstitutions(
+  serialization: TableMarkdownSerialization,
+  destination: "link" | "text",
+  ctx: ConversionContext,
+): void {
+  for (const image of serialization.images) {
+    ctx.degradations.add({
+      nodeType: "image",
+      from: image.url,
+      to: destination,
+      reason:
+        destination === "link"
+          ? "Slack renders table fallback images in a markdown block as link text"
+          : "Preformatted table fallback renders image Markdown as literal text",
+      path: ctx.path,
+    });
+  }
+}
+
+function tableCellUrls(cell: MdastTableCell, ctx: ConversionContext): FlattenedUrl[] {
+  const urls: FlattenedUrl[] = [];
+  collectFlattenedUrls(cell, urls, ctx.definitions);
+  return urls;
+}
+
+function countTableHoistableImages(table: Table, ctx: ConversionContext): number {
+  let count = 0;
+  for (const row of table.children) {
+    for (const cell of row.children) {
+      count += countHoistableImages(cell.children, ctx);
+    }
+  }
+  return count;
 }

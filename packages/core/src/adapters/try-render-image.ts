@@ -30,6 +30,7 @@ import {
 } from "../types.js";
 
 import { clampImageText } from "./inline.js";
+import { isValidLinkUrl } from "./slack-labeled-link.js";
 
 const SAFE_METADATA_RE = /^[a-z0-9][a-z0-9._-]*$/u;
 const SAFE_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -73,6 +74,7 @@ export async function tryRenderImage(
     try {
       capability = renderer.canRender(request);
     } catch (error) {
+      throwIfOperationEnded(ctx.config.operation, "renderer_admission");
       rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_capability_failed",
@@ -90,6 +92,7 @@ export async function tryRenderImage(
       );
       continue;
     }
+    throwIfOperationEnded(ctx.config.operation, "renderer_admission");
     if (typeof capability !== "boolean") {
       observeThenableRejection(capability);
       pendingFailures.push(
@@ -116,6 +119,10 @@ export async function tryRenderImage(
     try {
       rawResult = await renderer.render(request, ctx.config.operation);
     } catch (error) {
+      // A renderer can reject in the same turn that the operation expires.
+      // Operation control flow wins deterministically over renderer failure
+      // routing, matching the fulfilled-render path below.
+      throwIfOperationEnded(ctx.config.operation, "render");
       rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_failed",
@@ -184,6 +191,7 @@ export async function tryRenderImage(
   }
 
   if (missingUploaderRendererId !== undefined) {
+    throwIfOperationEnded(ctx.config.operation, "renderer_admission");
     throw new ConfigurationError(
       `Renderer "${missingUploaderRendererId}" returned bytes but no uploader was configured`,
       {
@@ -214,6 +222,7 @@ async function uploadImage(
   } catch (error) {
     const receipt = receiptFromUploadError(error, renderer.id, image.filename);
     ctx.receipts.add(receipt);
+    throwIfOperationEnded(ctx.config.operation, "upload");
     rethrowNonDegradationError(error, ctx);
     const metadata = uploadFailureMetadata(error, renderer.id);
     return {
@@ -362,11 +371,11 @@ function observeThenableRejection(value: unknown): void {
 }
 
 function validateRendererUrl(imageUrl: string): string | undefined {
-  if (imageUrl !== imageUrl.trim() || hasControlCharacter(imageUrl)) {
-    return "Renderer URL must not contain surrounding or control whitespace";
-  }
   if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
     return "Renderer URL is empty or exceeds Slack's 3000-character limit";
+  }
+  if (!isValidLinkUrl(imageUrl)) {
+    return "Renderer URL contains invalid Slack link characters, whitespace, or controls";
   }
   try {
     const url = new URL(imageUrl);
@@ -380,16 +389,6 @@ function validateRendererUrl(imageUrl: string): string | undefined {
   } catch {
     return "Renderer URL must be absolute";
   }
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 0;
-    if (code <= 31 || code === 127) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function validateBytes(

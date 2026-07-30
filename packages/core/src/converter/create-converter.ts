@@ -72,10 +72,12 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       options.parser === undefined
         ? new RemarkMarkdownParser()
         : new GuardedMarkdownParser(options.parser);
+    const configuredPlainText = options.plainText;
     const plainText =
-      options.plainText === undefined
+      configuredPlainText === undefined
         ? new DeterministicPlainTextRenderer()
-        : new GuardedPlainTextRenderer(options.plainText);
+        : new GuardedPlainTextRenderer(configuredPlainText);
+    const notificationText = configuredPlainText === undefined ? undefined : plainText;
     const pieParser = new MermaidPieParser();
     const xyParser = new MermaidXyChartParser();
 
@@ -96,7 +98,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
 
     const adapters = validateAdapters(options.adapters);
     const registry = new AdapterRegistry([...adapters, ...builtIns]);
-    const assembler = new MessageAssembler({ plainText });
+    const assembler = new MessageAssembler({ notificationText });
 
     const configuredDefaults: ConvertOptions = {
       capabilities: options.capabilities,
@@ -190,6 +192,9 @@ class GuardedPlainTextRenderer implements PlainTextRenderer {
       }
       return rendered;
     } catch (cause) {
+      if (isConfigurationError(cause) || isOperationError(cause)) {
+        throw cause;
+      }
       throw new ConfigurationError("Injected plain-text renderer failed", {
         code: "plain_text_failed",
         stage: "fallback",
@@ -206,6 +211,9 @@ class GuardedPlainTextRenderer implements PlainTextRenderer {
       }
       return rendered;
     } catch (cause) {
+      if (isConfigurationError(cause) || isOperationError(cause)) {
+        throw cause;
+      }
       throw new ConfigurationError("Injected plain-text renderer failed", {
         code: "plain_text_failed",
         stage: "fallback",

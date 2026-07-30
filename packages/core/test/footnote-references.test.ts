@@ -1,6 +1,7 @@
+import type { PhrasingContent, Root } from "mdast";
 import { describe, expect, it } from "vitest";
 
-import { convert } from "../src/index.js";
+import { convert, createConverter, type MarkdownParser, type ParserOptions } from "../src/index.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 
 function contextNotes(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): string[] {
@@ -18,6 +19,40 @@ function contextNotes(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): st
 // reference gets a marker and its definition joins the footnote list.
 
 describe("footnote references inside footnote definitions", () => {
+  it("uses resolved footnote numbers in task notification text", async () => {
+    const result = await convert("- [ ] task[^alpha]\n\n[^alpha]: note");
+    const task = result.blocks.find((block) => block.type === "markdown");
+
+    expect(task).toMatchObject({ type: "markdown", text: "- [ ] task[1]" });
+    expect(result.text).toContain("- [ ] task[1]");
+    expect(result.text).not.toContain("[^alpha]");
+  });
+
+  it("uses the shared resolved number in table Markdown fallback", async () => {
+    const result = await convert("| Item |\n| --- |\n| value[^alpha] |\n\n[^alpha]: note", {
+      capabilities: "2025-02",
+    });
+    const table = result.blocks.find((block) => block.type === "markdown");
+
+    expect(table).toMatchObject({
+      type: "markdown",
+      text: "| Item |\n| --- |\n| value[1] |",
+    });
+    expect(result.text).toContain("value[1]");
+    expect(result.text).not.toContain("[^alpha]");
+  });
+
+  it("keeps unresolved footnote-reference syntax in generated Markdown", async () => {
+    const result = await convert("- [ ] unresolved[^missing]");
+    const task = result.blocks.find((block) => block.type === "markdown");
+
+    expect(task).toMatchObject({
+      type: "markdown",
+      text: "- [ ] unresolved[^missing]",
+    });
+    expect(result.text).toContain("[^missing]");
+  });
+
   it("renders a footnote referenced only from another footnote body", async () => {
     const md = "top[^a]\n\n[^a]: body a with [^b]\n\n[^b]: body b";
     const result = await convert(md);
@@ -66,4 +101,160 @@ describe("footnote references inside footnote definitions", () => {
     expect(notes[1]).toContain("[2] second [3]");
     expect(notes[2]).toContain("[3] third");
   });
+
+  it("discovers a late footnote after more than 4,096 canonical nodes", async () => {
+    const markdown = `- [ ] ${"*x* ".repeat(2_100)}late[^note]\n\n[^note]: found`;
+
+    expect(markdown.length).toBeLessThan(12_000);
+    const result = await convert(markdown);
+    const task = result.blocks.find((block) => block.type === "markdown");
+
+    expect(task).toMatchObject({ type: "markdown" });
+    expect(task?.type === "markdown" ? task.text : "").toContain("late[1]");
+    expect(contextNotes(result.blocks).join("\n")).toContain("found");
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ details: expect.objectContaining({ stage: "discovery" }) }),
+    );
+  });
+
+  it("uses source fallback instead of partial semantics for an oversized injected AST", async () => {
+    const children: PhrasingContent[] = Array.from({ length: 5_000 }, () => ({
+      type: "text",
+      value: "injected",
+    }));
+    const converter = createConverter({
+      parser: new StaticParser({
+        type: "root",
+        children: [{ type: "paragraph", children }],
+      }),
+    });
+
+    const result = await converter.convert("source survives");
+
+    expect(result.blocks).toEqual([{ type: "markdown", text: "source survives" }]);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "document",
+        from: "parsed AST",
+        to: "markdown",
+        details: expect.objectContaining({
+          code: "semantic_ast_budget_exceeded",
+          stage: "discovery",
+        }),
+      }),
+    );
+  });
+
+  it("normalizes identifiers from a custom parser before resolving footnotes", async () => {
+    const converter = createConverter({
+      parser: new StaticParser({
+        type: "root",
+        children: [
+          {
+            type: "paragraph",
+            children: [
+              {
+                type: "footnoteReference",
+                identifier: "Alpha\t Note",
+                label: "Alpha Note",
+              },
+            ],
+          },
+          {
+            type: "footnoteDefinition",
+            identifier: "alpha note",
+            label: "alpha note",
+            children: [
+              {
+                type: "paragraph",
+                children: [
+                  { type: "text", value: "normalized body " },
+                  {
+                    type: "footnoteReference",
+                    identifier: "missing-id",
+                    label: "Original Missing",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    const result = await converter.convert("custom");
+
+    expect(JSON.stringify(result.blocks)).toContain("[1]");
+    expect(contextNotes(result.blocks).join("\n")).toContain("normalized body [^Original Missing]");
+  });
+
+  it("labels a preserved unresolved blockquote footnote as text, not omitted", async () => {
+    const converter = createConverter({
+      parser: new StaticParser({
+        type: "root",
+        children: [
+          {
+            type: "list",
+            ordered: false,
+            start: null,
+            spread: false,
+            children: [
+              {
+                type: "listItem",
+                checked: false,
+                spread: false,
+                children: [
+                  {
+                    type: "paragraph",
+                    children: [{ type: "text", value: "task" }],
+                  },
+                  {
+                    type: "blockquote",
+                    children: [
+                      {
+                        type: "paragraph",
+                        children: [
+                          {
+                            type: "footnoteReference",
+                            identifier: "normalized-id",
+                            label: "Original Label",
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    const result = await converter.convert("custom", { capabilities: "conservative" });
+
+    expect(JSON.stringify(result.blocks)).toContain("[^Original Label]");
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "blockquote",
+        from: "blockquote",
+        to: "text",
+      }),
+    );
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ from: "blockquote", to: "omitted" }),
+    );
+  });
 });
+
+class StaticParser implements MarkdownParser {
+  private readonly root: Root;
+
+  constructor(root: Root) {
+    this.root = root;
+  }
+
+  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
+    return Promise.resolve(this.root);
+  }
+}

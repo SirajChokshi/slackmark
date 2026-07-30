@@ -9,6 +9,7 @@ import type {
 import { tableCellCharCount } from "../blocks/table-cell.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { throwIfOperationEnded } from "../budget/operation-scope.js";
 import {
   CONTEXT_ELEMENTS_MAX,
   MAX_BLOCKS_PER_MESSAGE,
@@ -24,18 +25,20 @@ import type {
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
+import { renderNotificationText } from "./text-fallback.js";
+
 export interface MessageAssemblerDeps {
-  readonly plainText: PlainTextRenderer;
+  readonly notificationText: PlainTextRenderer | undefined;
 }
 
 /**
  * Packs blocks into messages, coalesces adjacent rich_text, attaches footnotes.
  */
 export class MessageAssembler {
-  private readonly plainText: PlainTextRenderer;
+  private readonly notificationText: PlainTextRenderer | undefined;
 
   constructor(deps: MessageAssemblerDeps) {
-    this.plainText = deps.plainText;
+    this.notificationText = deps.notificationText;
   }
 
   assemble(
@@ -133,7 +136,14 @@ export class MessageAssembler {
   }
 
   private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
-    const raw = this.plainText.renderFromBlocks(blocks);
+    let raw: string;
+    try {
+      raw = renderNotificationText(blocks, ctx, this.notificationText);
+    } catch (error) {
+      throwIfOperationEnded(ctx.config.operation, "notification");
+      throw error;
+    }
+    throwIfOperationEnded(ctx.config.operation, "notification");
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };
     }

@@ -1,5 +1,6 @@
-import type { Definition, FootnoteDefinition } from "mdast";
+import type { Definition, FootnoteDefinition, RootContent } from "mdast";
 
+import type { MarkdownBlock } from "../blocks/types.js";
 import type { CapabilityFlags } from "../capabilities/capabilities.js";
 import type {
   BudgetLedger,
@@ -37,8 +38,10 @@ export interface ConversionContextDeps {
   readonly definitions: ReadonlyMap<string, Definition>;
   readonly footnotes: ReadonlyMap<string, FootnoteDefinition>;
   readonly footnoteOrder: ReadonlyArray<string>;
+  readonly footnoteNumbers?: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
+  readonly markdownSourceNodes?: Map<MarkdownBlock, RootContent>;
 }
 
 /**
@@ -52,8 +55,11 @@ export class ConversionContext {
   readonly definitions: ReadonlyMap<string, Definition>;
   readonly footnotes: ReadonlyMap<string, FootnoteDefinition>;
   readonly footnoteOrder: ReadonlyArray<string>;
+  readonly footnoteNumbers: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
+  private readonly mutableMarkdownSourceNodes: Map<MarkdownBlock, RootContent>;
+  readonly markdownSourceNodes: ReadonlyMap<MarkdownBlock, RootContent>;
 
   constructor(deps: ConversionContextDeps) {
     this.config = deps.config;
@@ -63,8 +69,24 @@ export class ConversionContext {
     this.definitions = deps.definitions;
     this.footnotes = deps.footnotes;
     this.footnoteOrder = deps.footnoteOrder;
+    this.footnoteNumbers =
+      deps.footnoteNumbers ??
+      new Map(deps.footnoteOrder.map((identifier, index) => [identifier, index + 1]));
     this.precedingHeading = deps.precedingHeading;
     this.path = deps.path;
+    this.mutableMarkdownSourceNodes =
+      deps.markdownSourceNodes ?? new Map<MarkdownBlock, RootContent>();
+    this.markdownSourceNodes = this.mutableMarkdownSourceNodes;
+  }
+
+  /**
+   * Create an associated Markdown projection and register its provenance in one
+   * operation. Callers never need to coordinate block identity with a side map.
+   */
+  createMarkdownBlock(text: string, source: RootContent): MarkdownBlock {
+    const block: MarkdownBlock = { type: "markdown", text };
+    this.mutableMarkdownSourceNodes.set(block, source);
+    return block;
   }
 
   withDegradations(degradations: DegradationCollector): ConversionContext {
@@ -76,8 +98,10 @@ export class ConversionContext {
       definitions: this.definitions,
       footnotes: this.footnotes,
       footnoteOrder: this.footnoteOrder,
+      footnoteNumbers: this.footnoteNumbers,
       precedingHeading: this.precedingHeading,
       path: this.path,
+      markdownSourceNodes: this.mutableMarkdownSourceNodes,
     });
   }
 }

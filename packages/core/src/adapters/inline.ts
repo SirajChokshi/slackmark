@@ -11,15 +11,17 @@ import type {
   RichTextText,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import {
-  ELLIPSIS,
-  IMAGE_ALT_MAX_CHARS,
-  IMAGE_URL_MAX_CHARS,
-  SECTION_TEXT_MAX_CHARS,
-} from "../constants.js";
+import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, SECTION_TEXT_MAX_CHARS } from "../constants.js";
 import { sliceGraphemeSafe, sliceRequiredGraphemeSafe } from "../utf16.js";
 
-const HTTP_URL_RE = /^(https?:|mailto:)/i;
+import {
+  createPhrasingCursor,
+  isValidLinkUrl,
+  nextPhrasingCursorItem,
+  parseSlackLabeledLink,
+} from "./slack-labeled-link.js";
+
+const PUBLIC_IMAGE_URL_RE = /^https?:/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
 
 export type HoistedImage = {
@@ -43,9 +45,7 @@ export function emitPhrasing(
 ): InlineEmitResult {
   const elements: RichTextInline[] = [];
   const hoistedImages: HoistedImage[] = [];
-  // Mutable working copy: Slack labeled links with spaces (<https://u|two words>)
-  // parse as text("…<") + autolink + text("words>…") and are reassembled in place.
-  const work: PhrasingContent[] = [...nodes];
+  const cursor = createPhrasingCursor(nodes);
   // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
   let pendingAnchor: OpenAnchor | undefined;
   // remark also splits <b>bold</b> into html/text/html siblings, so formatting
@@ -62,28 +62,30 @@ export function emitPhrasing(
     pendingAnchor = undefined;
   };
 
-  for (let i = 0; i < work.length; i += 1) {
-    const node = work[i] as PhrasingContent;
-    if (pendingAnchor === undefined) {
-      const reassembled = reassembleSlackLabeledLink(work, i, activeStyle());
-      if (reassembled !== undefined) {
-        if (reassembled.leadingText.value.length > 0) {
-          elements.push(
-            ...emitTextWithMentionsAndEmoji(reassembled.leadingText, activeStyle(), ctx),
-          );
-        }
-        elements.push(reassembled.link);
-        // Drop the lead+autolink+tail trio so the fractured autolink cannot be
-        // emitLink'd again; keep only a non-empty trailing remnant for the next pass.
-        if (reassembled.trailingText.value.length > 0) {
-          work.splice(i, 3, reassembled.trailingText);
-        } else {
-          work.splice(i, 3);
-        }
-        i -= 1;
-        continue;
+  for (
+    let item = nextPhrasingCursorItem(cursor, pendingAnchor === undefined);
+    item !== undefined;
+    item = nextPhrasingCursorItem(cursor, pendingAnchor === undefined)
+  ) {
+    if (item.kind === "slackLabeledLink") {
+      if (item.parts.leadingText.length > 0) {
+        elements.push(
+          ...emitTextWithMentionsAndEmoji(
+            { type: "text", value: item.parts.leadingText },
+            activeStyle(),
+            ctx,
+          ),
+        );
       }
+      elements.push({
+        type: "link",
+        url: item.parts.url,
+        text: item.parts.label,
+        style: styleOrUndefined(activeStyle()),
+      });
+      continue;
     }
+    const node = item.node;
     if (pendingAnchor !== undefined) {
       if (node.type === "html" && /^<\/a\s*>$/i.test(node.value.trim())) {
         flushPendingAnchor();
@@ -207,14 +209,7 @@ export function emitPhrasing(
           // Slack link elements require absolute http(s)/mailto URLs; anything
           // else (relative, ftp:, data:, empty) must degrade to text or the
           // whole message is rejected with invalid_blocks.
-          const linkable = isValidLinkUrl(url);
-          ctx.degradations.add({
-            nodeType: "image",
-            from: "image",
-            to: linkable ? "link" : "text",
-            reason: "Image URL is not a public http(s) png/jpg/gif ≤3000 chars",
-            path: ctx.path,
-          });
+          const linkable = recordImageUrlFallback(url, ctx);
           const label = node.alt && node.alt.length > 0 ? node.alt : url.length > 0 ? url : "image";
           if (linkable) {
             elements.push({
@@ -261,11 +256,11 @@ export function emitPhrasing(
         break;
       }
       case "footnoteReference": {
-        const idx = ctx.footnoteOrder.indexOf(node.identifier);
-        const n = idx >= 0 ? idx + 1 : 1;
+        const number = ctx.footnoteNumbers.get(node.identifier);
         elements.push({
           type: "text",
-          text: `[${String(n)}]`,
+          text:
+            number === undefined ? `[^${node.label ?? node.identifier}]` : `[${String(number)}]`,
           style: styleOrUndefined(activeStyle()),
         });
         break;
@@ -307,10 +302,7 @@ export function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
 }
 
 export function isPublicImageUrl(url: string): boolean {
-  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
-    return false;
-  }
-  if (!HTTP_URL_RE.test(url)) {
+  if (!isValidLinkUrl(url) || !PUBLIC_IMAGE_URL_RE.test(url)) {
     return false;
   }
   if (
@@ -321,6 +313,31 @@ export function isPublicImageUrl(url: string): boolean {
     return false;
   }
   return IMAGE_EXT_RE.test(url);
+}
+
+/**
+ * Record why an image cannot become an image block and return whether its URL
+ * can still become a Slack rich-text link.
+ */
+export function recordImageUrlFallback(url: string, ctx: ConversionContext): boolean {
+  const linkable = isValidLinkUrl(url);
+  ctx.degradations.add({
+    nodeType: "image",
+    from: url.length > 0 ? url : "image",
+    to: linkable ? "link" : "text",
+    reason: linkable
+      ? "Image URL is not a public http(s) png/jpg/gif ≤3000 chars"
+      : "Image URL failed Slack rich-link validation; emitted inert text",
+    path: ctx.path,
+    details: linkable
+      ? undefined
+      : {
+          code: "invalid_image_url",
+          stage: "validation",
+          retryable: false,
+        },
+  });
+  return linkable;
 }
 
 /**
@@ -532,9 +549,10 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
 // These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
 // Sticky + ignoreCase (`iy`) candidate form for the single-pass scanner; strict parse follows.
 const SLACK_ENTITY_AT_RE =
-  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/iy;
+  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}(?:\|[^<>]{1,300})?)>/iy;
 // charCodeAt gates so sticky regexes only run at plausible token starts.
 const CHAR_LT = 60; // <
+const CHAR_GT = 62; // >
 const CHAR_HASH = 35; // #
 const CHAR_AT = 64; // @
 const CHAR_COLON = 58; // :
@@ -544,7 +562,6 @@ const SLACK_USERGROUP_RE = /^!subteam\^(S[A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_BROADCAST_RE = /^!(here|channel|everyone)(?:\|[^>]{0,300})?$/;
 const SLACK_DATE_RE =
   /^!date\^(\d{1,13})\^([^^|]{1,300})(?:\^([^^|]{1,3000}))?(?:\|([^]{0,300}))?$/;
-const SLACK_LINK_RE = /^((?:https?:|mailto:)[^|]{1,3000})\|([^]{1,300})$/i;
 
 // Require a non-identifier boundary so emails like user@example.com are not
 // mentions. Handles may contain dots ("john.doe") but never start or end with
@@ -563,15 +580,20 @@ const EMOJI_AT_RE = /(?<![A-Za-z0-9]):([a-z0-9_+-]{1,64}):(?![A-Za-z0-9])/y;
 
 /** Parse the inside of one `<…>` token into a rich text element, or undefined if not Slack syntax. */
 function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline | undefined {
-  const labeledLink = SLACK_LINK_RE.exec(inner);
-  if (labeledLink?.[1] !== undefined && labeledLink[2] !== undefined) {
-    if (!isValidLinkUrl(labeledLink[1])) {
-      return undefined;
-    }
+  const labeledLink = parseSlackLabeledLink(inner, false);
+  if (labeledLink !== undefined) {
     return {
       type: "link",
-      url: labeledLink[1],
-      text: labeledLink[2],
+      url: labeledLink.url,
+      text: labeledLink.label,
+      style: styleOrUndefined(style),
+    };
+  }
+  if (isValidLinkUrl(inner)) {
+    return {
+      type: "link",
+      url: inner,
+      text: inner,
       style: styleOrUndefined(style),
     };
   }
@@ -636,10 +658,10 @@ function scanTextRun(
     let tokenEnd = 0;
 
     // Token table (priority order): entity → mention → emoji.
-    if (ch === CHAR_LT) {
+    if (ch === CHAR_LT && value.charCodeAt(i - 1) !== CHAR_LT) {
       SLACK_ENTITY_AT_RE.lastIndex = i;
       const match = SLACK_ENTITY_AT_RE.exec(value);
-      if (match !== null) {
+      if (match !== null && value.charCodeAt(SLACK_ENTITY_AT_RE.lastIndex) !== CHAR_GT) {
         // Failed strict parse: leave the candidate for later mention/emoji/text.
         element = slackEntityElement(match[1] ?? "", style);
         if (element !== undefined) {
@@ -735,73 +757,10 @@ function emitTextWithMentionsAndEmoji(
   return scanTextRun(node.value, style, resolvers?.resolveUser, resolvers?.resolveChannel).elements;
 }
 
-interface ReassembledSlackLink {
-  readonly leadingText: Text;
-  readonly link: RichTextLink;
-  readonly trailingText: Text;
-}
-
-/**
- * Slack labeled links whose label contains spaces (`<https://u|two words>`)
- * parse as text ending in "<", an autolink whose url swallowed "|firstWord",
- * then text carrying the rest of the label up to ">". Reassemble the trio.
- */
-function reassembleSlackLabeledLink(
-  work: ReadonlyArray<PhrasingContent>,
-  i: number,
-  style: RichTextStyle,
-): ReassembledSlackLink | undefined {
-  const lead = work[i];
-  const linkNode = work[i + 1];
-  const tail = work[i + 2];
-  if (lead?.type !== "text" || !lead.value.endsWith("<")) {
-    return undefined;
-  }
-  if (linkNode?.type !== "link" || tail?.type !== "text") {
-    return undefined;
-  }
-  const url = linkNode.url;
-  const pipeIndex = url.indexOf("|");
-  if (pipeIndex <= 0 || !HTTP_URL_RE.test(url)) {
-    return undefined;
-  }
-  // Only GFM literal autolinks qualify (label text equals the raw url).
-  if (phrasingToPlain(linkNode.children) !== url) {
-    return undefined;
-  }
-  const closeIndex = tail.value.indexOf(">");
-  if (closeIndex === -1) {
-    return undefined;
-  }
-  const realUrl = url.slice(0, pipeIndex);
-  if (!isValidLinkUrl(realUrl)) {
-    return undefined;
-  }
-  const label = `${url.slice(pipeIndex + 1)}${tail.value.slice(0, closeIndex)}`;
-  if (label.length === 0) {
-    return undefined;
-  }
-  return {
-    leadingText: { type: "text", value: lead.value.slice(0, -1) },
-    link: { type: "link", url: realUrl, text: label, style: styleOrUndefined(style) },
-    trailingText: { type: "text", value: tail.value.slice(closeIndex + 1) },
-  };
-}
-
 function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
   const url = node.url;
   const text = phrasingToPlain(node.children);
   flagImagesLostInLabel(node.children, ctx);
-  // Slack-style labeled autolink <https://url|label>: remark folds the pipe and
-  // label into the URL of an autolink. Split them back apart.
-  const pipeIndex = url.indexOf("|");
-  if (pipeIndex > 0 && HTTP_URL_RE.test(url) && text === url) {
-    const realUrl = url.slice(0, pipeIndex);
-    const label = url.slice(pipeIndex + 1);
-    if (label.length > 0 && isValidLinkUrl(realUrl)) {
-      return [{ type: "link", url: realUrl, text: label, style: styleOrUndefined(style) }];
-    }
-  }
   if (!isValidLinkUrl(url)) {
     ctx.degradations.add({
       nodeType: "link",
@@ -848,18 +807,6 @@ function emitLinkReference(
     ctx,
     style,
   );
-}
-
-/**
- * Slack rich text link elements require absolute http(s)/mailto URLs; relative
- * URLs (`/path`, `#fragment`) or other schemes are rejected with invalid_blocks.
- * https://docs.slack.dev/reference/block-kit/block-elements/rich-text-elements
- */
-export function isValidLinkUrl(url: string): boolean {
-  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
-    return false;
-  }
-  return HTTP_URL_RE.test(url);
 }
 
 /** Anchor state collected across `<a href>` … `</a>` tags before emission. */
