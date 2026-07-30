@@ -16,17 +16,14 @@ import type {
   TableRow,
   Text,
 } from "mdast";
-import { decodeString } from "micromark-util-decode-string";
 import { Fragment } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { assertNever } from "../assert-never.js";
 import { safeHref } from "../safe-url.js";
 import { styles } from "../styles.js";
+import { sourceForNode, sourceProtectionForText } from "./markdown-source-protection.js";
 import { MrkdwnTokenView, tokenizeSlackText } from "./Mrkdwn.js";
-
-const LINE_ENDING_RE = /\r\n?|\n/g;
-const EMPTY_INDEXES: ReadonlySet<number> = new Set<number>();
 
 interface MarkdownRenderContext {
   readonly definitions: ReadonlyMap<string, Definition>;
@@ -48,64 +45,6 @@ function headingStyle(level: number): stylex.StyleXStyles {
     return styles.heading3;
   }
   return styles.heading4;
-}
-
-function sourceForNode(node: Node, context: MarkdownRenderContext): string | undefined {
-  const start = node.position?.start.offset;
-  const end = node.position?.end.offset;
-  return start === undefined || end === undefined ? undefined : context.source.slice(start, end);
-}
-
-function isAsciiPunctuation(character: string): boolean {
-  const code = character.charCodeAt(0);
-  return (
-    (code >= 33 && code <= 47) ||
-    (code >= 58 && code <= 64) ||
-    (code >= 91 && code <= 96) ||
-    (code >= 123 && code <= 126)
-  );
-}
-
-function decodeSourceString(value: string): string {
-  return decodeString(value).replace(LINE_ENDING_RE, "\n");
-}
-
-function escapedPunctuationIndexes(
-  node: Text,
-  context: MarkdownRenderContext,
-): ReadonlySet<number> {
-  const raw = sourceForNode(node, context);
-  if (raw === undefined || raw === node.value || !raw.includes("\\")) {
-    return EMPTY_INDEXES;
-  }
-
-  const protectedIndexes = new Set<number>();
-  let decoded = "";
-  let rawCursor = 0;
-  let index = 0;
-  while (index < raw.length) {
-    if (raw[index] !== "\\") {
-      index += 1;
-      continue;
-    }
-    const runStart = index;
-    while (raw[index] === "\\") {
-      index += 1;
-    }
-    const escaped = raw[index];
-    if ((index - runStart) % 2 === 0 || escaped === undefined || !isAsciiPunctuation(escaped)) {
-      continue;
-    }
-
-    const segmentEnd = index + 1;
-    const segment = decodeSourceString(raw.slice(rawCursor, segmentEnd));
-    protectedIndexes.add(decoded.length + segment.length - 1);
-    decoded += segment;
-    rawCursor = segmentEnd;
-    index = segmentEnd;
-  }
-  decoded += decodeSourceString(raw.slice(rawCursor));
-  return decoded === node.value ? protectedIndexes : EMPTY_INDEXES;
 }
 
 function collectDefinitions(root: Root): ReadonlyMap<string, Definition> {
@@ -154,7 +93,7 @@ function isEscapedLinkAutolink(
     return false;
   }
 
-  const raw = sourceForNode(previous, context);
+  const raw = sourceForNode(previous, context.source);
   if (raw === undefined || !raw.endsWith("](")) {
     return false;
   }
@@ -169,7 +108,7 @@ function isEscapedLinkAutolink(
 }
 
 function renderText(node: Text, context: MarkdownRenderContext): ReactNode {
-  return tokenizeSlackText(node.value, escapedPunctuationIndexes(node, context)).map(
+  return tokenizeSlackText(node.value, sourceProtectionForText(node, context.source)).map(
     (token, index) => <MrkdwnTokenView key={`${token.kind}-${String(index)}`} token={token} />,
   );
 }
@@ -257,23 +196,42 @@ function phrasingView(
   nodes: ReadonlyArray<PhrasingContent>,
   context: MarkdownRenderContext,
   inline = false,
+  additionalStyle?: stylex.StyleXStyles,
 ): ReactElement {
-  const props = stylex.props(styles.text);
+  const props = stylex.props(styles.text, additionalStyle);
   const content = renderPhrasing(nodes, context);
   return inline ? <span {...props}>{content}</span> : <div {...props}>{content}</div>;
+}
+
+function renderListItemChildren(
+  node: ListItem,
+  context: MarkdownRenderContext,
+  loose: boolean,
+): ReactNode {
+  return node.children.map((child, index) => (
+    <Fragment key={nodeKey(child, index)}>
+      {child.type === "paragraph"
+        ? phrasingView(child.children, context, !loose, loose ? styles.listParagraphLoose : undefined)
+        : renderRootNode(child, context)}
+    </Fragment>
+  ));
 }
 
 function renderListItem(
   node: ListItem,
   context: MarkdownRenderContext,
   ordered: boolean,
+  listSpread = false,
 ): ReactElement {
-  const task = !ordered && node.checked !== null && node.checked !== undefined;
-  const itemStyle = ordered
-    ? styles.listItemOrdered
-    : task
-      ? styles.listItemTask
+  const task = node.checked !== null && node.checked !== undefined;
+  const loose = listSpread || node.spread === true;
+  const itemStyle = task
+    ? styles.listItemTask
+    : ordered
+      ? styles.listItemOrdered
       : [styles.listItemBullet, styles.listBullet];
+  const children = renderListItemChildren(node, context, loose);
+  const needsTaskContent = task && (loose || node.children.length > 1);
   return (
     <li {...stylex.props(itemStyle)}>
       {task ? (
@@ -281,13 +239,7 @@ function renderListItem(
           <input checked={node.checked === true} disabled readOnly type="checkbox" />
         </span>
       ) : null}
-      {node.children.map((child, index) => (
-        <Fragment key={nodeKey(child, index)}>
-          {child.type === "paragraph"
-            ? phrasingView(child.children, context, true)
-            : renderRootNode(child, context)}
-        </Fragment>
-      ))}
+      {needsTaskContent ? <div {...stylex.props(styles.listTaskContent)}>{children}</div> : children}
     </li>
   );
 }
@@ -295,7 +247,9 @@ function renderListItem(
 function renderList(node: List, context: MarkdownRenderContext): ReactElement {
   const ordered = node.ordered === true;
   const items = node.children.map((item, index) => (
-    <Fragment key={nodeKey(item, index)}>{renderListItem(item, context, ordered)}</Fragment>
+    <Fragment key={nodeKey(item, index)}>
+      {renderListItem(item, context, ordered, node.spread === true)}
+    </Fragment>
   ));
   return ordered ? (
     <ol
@@ -310,23 +264,27 @@ function renderList(node: List, context: MarkdownRenderContext): ReactElement {
 }
 
 function renderTableCell(
-  node: TableCell,
+  node: TableCell | undefined,
   context: MarkdownRenderContext,
   header: boolean,
   index: number,
+  alignment: "center" | "left" | "right" | null | undefined,
 ): ReactElement {
   const props = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
     index === 0 && styles.tableCellFirstColumn,
   );
-  const content = phrasingView(node.children, context);
+  const content = node === undefined ? null : phrasingView(node.children, context);
+  const style = alignment === null || alignment === undefined ? undefined : { textAlign: alignment };
   return header ? (
-    <th {...props} scope="col">
+    <th {...props} scope="col" style={style}>
       {content}
     </th>
   ) : (
-    <td {...props}>{content}</td>
+    <td {...props} style={style}>
+      {content}
+    </td>
   );
 }
 
@@ -334,14 +292,19 @@ function renderTableRow(
   node: TableRow,
   context: MarkdownRenderContext,
   header: boolean,
+  width: number,
+  align: Table["align"],
 ): ReactElement {
   return (
     <tr>
-      {node.children.map((cell, index) => (
-        <Fragment key={nodeKey(cell, index)}>
-          {renderTableCell(cell, context, header, index)}
-        </Fragment>
-      ))}
+      {Array.from({ length: width }, (_, index) => {
+        const cell = node.children[index];
+        return (
+          <Fragment key={cell === undefined ? `empty-${String(index)}` : nodeKey(cell, index)}>
+            {renderTableCell(cell, context, header, index, align[index])}
+          </Fragment>
+        );
+      })}
     </tr>
   );
 }
@@ -351,10 +314,14 @@ function renderTable(node: Table, context: MarkdownRenderContext): ReactElement 
   return (
     <div {...stylex.props(styles.tableScroller)}>
       <table {...stylex.props(styles.table)}>
-        {header === undefined ? null : <thead>{renderTableRow(header, context, true)}</thead>}
+        {header === undefined ? null : (
+          <thead>{renderTableRow(header, context, true, header.children.length, node.align)}</thead>
+        )}
         <tbody>
           {rows.map((row, index) => (
-            <Fragment key={nodeKey(row, index)}>{renderTableRow(row, context, false)}</Fragment>
+            <Fragment key={nodeKey(row, index)}>
+              {renderTableRow(row, context, false, header?.children.length ?? 0, node.align)}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -423,11 +390,11 @@ function renderRootNode(node: RootContent, context: MarkdownRenderContext): Reac
     case "table":
       return renderTable(node, context);
     case "tableCell":
-      return renderTableCell(node, context, false, 0);
+      return renderTableCell(node, context, false, 0, undefined);
     case "tableRow":
       return (
         <table {...stylex.props(styles.table)}>
-          <tbody>{renderTableRow(node, context, false)}</tbody>
+          <tbody>{renderTableRow(node, context, false, node.children.length, [])}</tbody>
         </table>
       );
     case "thematicBreak":

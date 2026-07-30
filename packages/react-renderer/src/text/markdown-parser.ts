@@ -1,14 +1,28 @@
 import type { Root } from "mdast";
-import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { fromMarkdown } from "mdast-util-from-markdown";
 
-const MARKDOWN_PROCESSOR = unified().use(remarkParse).use(remarkGfm).freeze();
+import {
+  createAttentionBudgetExtension,
+  createBoundedGfmExtension,
+  isMarkdownWorkBudgetError,
+} from "./markdown-work-bounds.js";
 
 /**
- * Parse CommonMark plus GFM synchronously with the same universal stack used
- * by slackmark core, without introducing a package dependency cycle.
+ * Parse CommonMark plus GFM directly through the canonical micromark/mdast
+ * stack. Work-budget failures return no tree so the renderer can show the
+ * original source without entering a known superlinear resolver.
  */
-export function parseMarkdown(markdown: string): Root {
-  return MARKDOWN_PROCESSOR.parse(markdown) as Root;
+export function parseMarkdown(markdown: string): Root | undefined {
+  try {
+    return fromMarkdown(markdown, {
+      extensions: [createAttentionBudgetExtension(), createBoundedGfmExtension(markdown)],
+      mdastExtensions: [gfmFromMarkdown()],
+    });
+  } catch (error) {
+    if (isMarkdownWorkBudgetError(error)) {
+      return undefined;
+    }
+    throw error;
+  }
 }

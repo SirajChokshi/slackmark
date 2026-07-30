@@ -94,14 +94,35 @@ function nextControl(text: string, from: number): number {
 function nextSlackTextControl(
   text: string,
   from: number,
-  protectedIndexes: ReadonlySet<number>,
+  sourceProtection: Uint32Array,
 ): number {
   for (let index = from; index < text.length; index += 1) {
-    if (SLACK_TEXT_CONTROL_CHARACTERS.has(text[index] ?? "") && !protectedIndexes.has(index)) {
+    if (
+      SLACK_TEXT_CONTROL_CHARACTERS.has(text[index] ?? "") &&
+      !isSourceProtected(sourceProtection, index)
+    ) {
       return index;
     }
   }
   return text.length;
+}
+
+function isSourceProtected(sourceProtection: Uint32Array, index: number): boolean {
+  return (
+    sourceProtection.length > index + 1 &&
+    sourceProtection[index + 1] !== sourceProtection[index]
+  );
+}
+
+function hasSourceProtection(
+  sourceProtection: Uint32Array,
+  start: number,
+  end: number,
+): boolean {
+  return (
+    sourceProtection.length > end + 1 &&
+    sourceProtection[end + 1] !== sourceProtection[start]
+  );
 }
 
 function appendSlackTextToken(tokens: MrkdwnToken[], token: MrkdwnToken): void {
@@ -120,44 +141,60 @@ function appendSlackTextToken(tokens: MrkdwnToken[], token: MrkdwnToken): void {
  */
 export function tokenizeSlackText(
   text: string,
-  protectedIndexes: ReadonlySet<number>,
+  sourceProtection: Uint32Array,
 ): readonly MrkdwnToken[] {
   const tokens: MrkdwnToken[] = [];
   let cursor = 0;
+  let entityEnd = -1;
+  let entityPipe = -1;
   while (cursor < text.length) {
     const character = text[cursor] ?? "";
-    if (character === "<" && !protectedIndexes.has(cursor)) {
-      const end = text.indexOf(">", cursor + 1);
-      if (end >= 0 && !protectedIndexes.has(end)) {
-        const token = specialToken(text.slice(cursor + 1, end));
+    if (character === "<" && !isSourceProtected(sourceProtection, cursor)) {
+      if (cursor > entityEnd) {
+        entityEnd = text.indexOf(">", cursor + 1);
+        entityPipe = entityEnd < 0 ? -1 : text.lastIndexOf("|", entityEnd - 1);
+      }
+      if (
+        entityEnd >= 0 &&
+        !hasSourceProtection(sourceProtection, cursor, entityEnd) &&
+        (entityPipe > cursor ||
+          text[cursor + 1] === "@" ||
+          text[cursor + 1] === "#" ||
+          text[cursor + 1] === "!" ||
+          text[cursor + 1] === "h" ||
+          text[cursor + 1] === "H" ||
+          text[cursor + 1] === "m" ||
+          text[cursor + 1] === "M")
+      ) {
+        const token = specialToken(text.slice(cursor + 1, entityEnd));
         if (token !== undefined) {
           appendSlackTextToken(tokens, token);
-          cursor = end + 1;
+          cursor = entityEnd + 1;
           continue;
         }
       }
     }
 
-    if (character === ":" && !protectedIndexes.has(cursor)) {
+    if (character === ":" && !isSourceProtected(sourceProtection, cursor)) {
       const end = text.indexOf(":", cursor + 1);
-      const name = end < 0 ? "" : text.slice(cursor + 1, end);
       const openBoundaryOk = cursor === 0 || !WORD_CHAR_RE.test(text[cursor - 1] ?? "");
       const closeBoundaryOk =
         end < 0 || end + 1 >= text.length || !WORD_CHAR_RE.test(text[end + 1] ?? "");
       if (
         end > cursor + 1 &&
-        !protectedIndexes.has(end) &&
+        end - cursor <= 65 &&
+        !hasSourceProtection(sourceProtection, cursor, end) &&
         openBoundaryOk &&
         closeBoundaryOk &&
-        EMOJI_NAME_RE.test(name)
+        EMOJI_NAME_RE.test(text.slice(cursor + 1, end))
       ) {
-        appendSlackTextToken(tokens, { kind: "emoji", name });
+        appendSlackTextToken(tokens, { kind: "emoji", name: text.slice(cursor + 1, end) });
         cursor = end + 1;
         continue;
       }
     }
 
-    const end = nextSlackTextControl(text, cursor + 1, protectedIndexes);
+    const end = nextSlackTextControl(text, cursor + 1, sourceProtection);
     appendSlackTextToken(tokens, { kind: "text", value: text.slice(cursor, end) });
     cursor = end;
   }

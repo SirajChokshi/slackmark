@@ -12,9 +12,14 @@ export interface MarkdownProps {
 }
 
 export function Markdown({ markdown }: MarkdownProps): ReactElement {
+  const root = parseMarkdown(markdown);
   return (
     <div {...stylex.props(styles.markdown)}>
-      <MarkdownDocumentView root={parseMarkdown(markdown)} source={markdown} />
+      {root === undefined ? (
+        <div {...stylex.props(styles.text)}>{markdown}</div>
+      ) : (
+        <MarkdownDocumentView root={root} source={markdown} />
+      )}
     </div>
   );
 }
