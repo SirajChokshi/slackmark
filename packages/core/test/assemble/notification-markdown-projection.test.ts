@@ -4,11 +4,9 @@ import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 
 import {
-  ConversionStrategy,
   convert,
   createConverter,
   DeterministicPlainTextRenderer,
-  OverflowMode,
   RemarkMarkdownParser,
   type Block,
   type MarkdownParser,
@@ -255,7 +253,7 @@ describe("notification markdown projection", () => {
     const parser = new CountingParser();
     const converter = createConverter({
       parser,
-      strategy: ConversionStrategy.MarkdownBlock,
+      strategy: "markdown-block",
     });
 
     const result = await converter.convert(String.raw`- [ ] \*literal\*`);
@@ -265,7 +263,7 @@ describe("notification markdown projection", () => {
   });
 
   it("keeps markdown-block projection linear on fake indented fences", async () => {
-    const converter = createConverter({ strategy: ConversionStrategy.MarkdownBlock });
+    const converter = createConverter({ strategy: "markdown-block" });
     const measureMedian = async (nesting: number): Promise<number> => {
       const malformed = "[".repeat(nesting) + "x" + "](a".repeat(nesting);
       const source = `    \`\`\`\n${malformed}\n    \`\`\``;
@@ -323,7 +321,7 @@ describe("notification markdown projection", () => {
 
     const result = await converter.convertToMessages(source, {
       capabilities: "latest",
-      overflow: OverflowMode.Split,
+      overflow: "split",
     });
 
     expect(result.messages).toHaveLength(2);
