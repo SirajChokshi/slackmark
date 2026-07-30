@@ -91,6 +91,136 @@ describe("<BlockKit />", () => {
     expect(block?.textContent).not.toContain("\\");
   });
 
+  it.each([
+    ["asterisk", String.raw`*bold \* still bold*`, "strong", "bold * still bold"],
+    ["underscore", String.raw`_italic \_ still italic_`, "em", "italic _ still italic"],
+    ["tilde", String.raw`~strike \~ still strike~`, "s", "strike ~ still strike"],
+    ["double asterisk", String.raw`**bold \** still bold**`, "strong", "bold ** still bold"],
+    ["double underscore", String.raw`__bold \__ still bold__`, "strong", "bold __ still bold"],
+    ["double tilde", String.raw`~~strike \~~ still strike~~`, "s", "strike ~~ still strike"],
+  ])(
+    "skips an odd-backslash %s closer",
+    (_name, text, selector, expected) => {
+      const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+      const block = container.querySelector('[data-block-type="markdown"]');
+
+      expect(block?.textContent).toBe(expected);
+      expect(block?.querySelector(selector)?.textContent).toBe(expected);
+    },
+  );
+
+  it.each([
+    ["asterisk", String.raw`*bold \\* tail`, "strong"],
+    ["underscore", String.raw`_italic \\_ tail`, "em"],
+    ["tilde", String.raw`~strike \\~ tail`, "s"],
+  ])("accepts an even-backslash %s closer", (_name, text, selector) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toMatch(/\\ tail$/);
+    expect(block?.querySelector(selector)?.textContent).toMatch(/\\$/);
+  });
+
+  it("keeps a strong span open across an escaped single asterisk", () => {
+    const { container } = render(
+      <BlockKit data={[{ type: "markdown", text: String.raw`**bold \* still bold**` }]} />,
+    );
+    const strong = container.querySelector('[data-block-type="markdown"] strong');
+
+    expect(strong?.textContent).toBe("bold * still bold");
+    expect(strong?.childNodes).toHaveLength(1);
+  });
+
+  it.each([
+    ["ordinary link", "[open](https://example.com)", "open", 1],
+    [
+      "escaped punctuation in a label",
+      String.raw`[\*literal\*](https://example.com)`,
+      "*literal*",
+      1,
+    ],
+    [
+      "escaped link opener",
+      String.raw`\[open](https://example.com)`,
+      "[open](https://example.com)",
+      0,
+    ],
+  ])("preserves Markdown context for an %s", (_name, text, expected, linkCount) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toBe(expected);
+    expect(block?.querySelectorAll("a")).toHaveLength(linkCount);
+  });
+
+  it.each([
+    ["one-backtick fence", "`code\\`", "code\\"],
+    ["two-backtick fence", "``code`\\``", "code`\\"],
+  ])("keeps backslashes literal in a %s", (_name, text, expected) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+    const code = container.querySelector('[data-block-type="markdown"] code');
+
+    expect(code?.textContent).toBe(expected);
+  });
+
+  it("preserves Markdown escape context around Slack entities and emoji", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          { type: "markdown", text: String.raw`<@U123\> \<@U456> \:wave: <@U789> :wave:` },
+        ]}
+      />,
+    );
+    const block = container.querySelector('[data-block-type="markdown"]');
+
+    expect(block?.textContent).toBe("<@U123> <@U456> :wave: @U789 👋");
+    expect(block?.querySelectorAll("span")).toHaveLength(2);
+    expect(screen.getByRole("img", { name: ":wave:" })).toBeTruthy();
+  });
+
+  it("splits Markdown tables only on unescaped pipes", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: String.raw`| a \| b | c |
+| --- | --- |
+| d | e |`,
+          },
+        ]}
+      />,
+    );
+
+    const headers = container.querySelectorAll("th");
+    const cells = container.querySelectorAll("td");
+    expect(headers).toHaveLength(2);
+    expect(headers[0]?.textContent).toBe("a | b");
+    expect(headers[1]?.textContent).toBe("c");
+    expect(cells).toHaveLength(2);
+  });
+
+  it("treats a pipe after an even backslash run as a table delimiter", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: String.raw`| a \\| b | c |
+| --- | --- | --- |
+| d | e | f |`,
+          },
+        ]}
+      />,
+    );
+
+    const headers = container.querySelectorAll("th");
+    expect(headers).toHaveLength(3);
+    expect(headers[0]?.textContent).toBe("a \\");
+    expect(headers[1]?.textContent).toBe("b");
+    expect(headers[2]?.textContent).toBe("c");
+  });
+
   it("does not apply Markdown escape rules to other text surfaces", () => {
     const { container } = render(
       <BlockKit

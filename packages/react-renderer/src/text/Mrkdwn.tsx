@@ -27,11 +27,10 @@ export type MrkdwnToken =
   | { readonly kind: "broadcast"; readonly range: string };
 
 const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<", ":"]);
-const MARKDOWN_CONTROL_CHARACTERS = new Set([...CONTROL_CHARACTERS, "\\"]);
 const EMOJI_NAME_RE = /^[a-z0-9_+-]{1,64}$/;
 const WORD_CHAR_RE = /[A-Za-z0-9]/;
 
-function decodeSlackEntities(value: string): string {
+export function decodeSlackEntities(value: string): string {
   return value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 }
 
@@ -82,21 +81,32 @@ function specialToken(contents: string): MrkdwnToken | undefined {
   return undefined;
 }
 
-function nextControl(text: string, from: number, markdownEscapes: boolean): number {
-  const controls = markdownEscapes ? MARKDOWN_CONTROL_CHARACTERS : CONTROL_CHARACTERS;
+function nextControl(text: string, from: number): number {
   for (let index = from; index < text.length; index += 1) {
-    if (controls.has(text[index] ?? "")) {
+    if (CONTROL_CHARACTERS.has(text[index] ?? "")) {
       return index;
     }
   }
   return text.length;
 }
 
-function tokenizeInline(
-  text: string,
-  depth: number,
-  markdownEscapes: boolean,
-): readonly MrkdwnToken[] {
+function coalesceTextTokens(tokens: readonly MrkdwnToken[]): readonly MrkdwnToken[] {
+  const coalesced: MrkdwnToken[] = [];
+  for (const token of tokens) {
+    const previous = coalesced.at(-1);
+    if (previous?.kind === "text" && token.kind === "text") {
+      coalesced[coalesced.length - 1] = {
+        kind: "text",
+        value: previous.value + token.value,
+      };
+    } else {
+      coalesced.push(token);
+    }
+  }
+  return coalesced;
+}
+
+function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
   if (depth > 16) {
     return [{ kind: "text", value: decodeSlackEntities(text) }];
   }
@@ -117,17 +127,6 @@ function tokenizeInline(
     }
 
     const character = text[cursor] ?? "";
-    const escaped = text[cursor + 1];
-    if (
-      markdownEscapes &&
-      character === "\\" &&
-      escaped !== undefined &&
-      isAsciiPunctuation(escaped)
-    ) {
-      tokens.push({ kind: "text", value: escaped });
-      cursor += 2;
-      continue;
-    }
     if (character === "`") {
       const end = text.indexOf("`", cursor + 1);
       if (end > cursor + 1) {
@@ -145,7 +144,7 @@ function tokenizeInline(
       if (end > cursor + 1) {
         const kind = character === "*" ? "bold" : character === "_" ? "italic" : "strike";
         tokens.push({
-          children: tokenizeInline(text.slice(cursor + 1, end), depth + 1, markdownEscapes),
+          children: tokenizeInline(text.slice(cursor + 1, end), depth + 1),
           kind,
         });
         cursor = end + 1;
@@ -181,28 +180,18 @@ function tokenizeInline(
       }
     }
 
-    const end = nextControl(text, cursor + 1, markdownEscapes);
+    const end = nextControl(text, cursor + 1);
     tokens.push({
       kind: "text",
       value: decodeSlackEntities(text.slice(cursor, end)),
     });
     cursor = end;
   }
-  return tokens;
+  return coalesceTextTokens(tokens);
 }
 
 export function tokenizeMrkdwn(text: string): readonly MrkdwnToken[] {
-  return tokenizeInline(text, 0, false);
-}
-
-function isAsciiPunctuation(character: string): boolean {
-  const code = character.charCodeAt(0);
-  return (
-    (code >= 33 && code <= 47) ||
-    (code >= 58 && code <= 64) ||
-    (code >= 91 && code <= 96) ||
-    (code >= 123 && code <= 126)
-  );
+  return tokenizeInline(text, 0);
 }
 
 interface TokenViewProps {
@@ -309,21 +298,28 @@ export interface MrkdwnProps {
    * marker; a block div would force a wrap under the marker.
    */
   readonly inline?: boolean | undefined;
-  readonly source?: "markdown" | "mrkdwn" | undefined;
   readonly text: string;
 }
 
-export function Mrkdwn({
+interface MrkdwnTokensProps {
+  readonly className?: string | undefined;
+  readonly inline?: boolean | undefined;
+  readonly tokens: readonly MrkdwnToken[];
+}
+
+export function MrkdwnTokens({
   className,
   inline = false,
-  source = "mrkdwn",
-  text,
-}: MrkdwnProps): ReactElement {
+  tokens,
+}: MrkdwnTokensProps): ReactElement {
   const sx = stylex.props(styles.text);
   const props = { ...sx, className: joinClassNames(sx.className, className) };
-  const tokens = source === "markdown" ? tokenizeInline(text, 0, true) : tokenizeMrkdwn(text);
   const children = tokens.map((token, index) => (
     <TokenView key={`${token.kind}-${String(index)}`} token={token} />
   ));
   return inline ? <span {...props}>{children}</span> : <div {...props}>{children}</div>;
+}
+
+export function Mrkdwn({ className, inline = false, text }: MrkdwnProps): ReactElement {
+  return <MrkdwnTokens className={className} inline={inline} tokens={tokenizeMrkdwn(text)} />;
 }
