@@ -358,9 +358,9 @@ describe("renderer failure truthfulness", () => {
       stage: "render",
       receipts: [expect.objectContaining({ fileId: "FRECEIPT1" })],
     });
-    await expect(
-      (error as OperationError).settledReceipts,
-    ).resolves.toEqual([expect.objectContaining({ fileId: "FRECEIPT1" })]);
+    await expect((error as OperationError).settledReceipts).resolves.toEqual([
+      expect.objectContaining({ fileId: "FRECEIPT1" }),
+    ]);
   });
 
   it("gives operation expiry precedence over a concurrent renderer configuration error", async () => {

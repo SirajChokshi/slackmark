@@ -1,6 +1,8 @@
 import type { Definition, PhrasingContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
+import { unknownNodeToPlainText } from "./block-to-plain-text.js";
+
 const MARKDOWN_PUNCTUATION_RE = /[\\`*_[\]()~]/g;
 const CODE_NON_SPACE_RE = /[^ \r\n]/;
 
@@ -18,12 +20,13 @@ const CODE_NON_SPACE_RE = /[^ \r\n]/;
 export function phrasingToMarkdown(
   nodes: ReadonlyArray<PhrasingContent>,
   definitions: ReadonlyMap<string, Definition>,
+  footnoteNumbers?: ReadonlyMap<string, number>,
 ): string {
   let out = "";
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index];
     if (node !== undefined) {
-      out += nodeToMarkdown(node, nodes[index + 1], definitions);
+      out += nodeToMarkdown(node, nodes[index + 1], definitions, footnoteNumbers);
     }
   }
   return out;
@@ -35,6 +38,7 @@ function nodeToMarkdown(
   node: PhrasingContent,
   next: PhrasingContent | undefined,
   definitions: ReadonlyMap<string, Definition>,
+  footnoteNumbers: ReadonlyMap<string, number> | undefined,
 ): string {
   if (node.type === "text") {
     const escaped = escapeMarkdownText(node.value);
@@ -46,23 +50,23 @@ function nodeToMarkdown(
     return inlineCodeToMarkdown(node.value);
   }
   if (node.type === "strong") {
-    return `**${phrasingToMarkdown(node.children, definitions)}**`;
+    return `**${phrasingToMarkdown(node.children, definitions, footnoteNumbers)}**`;
   }
   if (node.type === "emphasis") {
-    return `_${phrasingToMarkdown(node.children, definitions)}_`;
+    return `_${phrasingToMarkdown(node.children, definitions, footnoteNumbers)}_`;
   }
   if (node.type === "delete") {
-    return `~~${phrasingToMarkdown(node.children, definitions)}~~`;
+    return `~~${phrasingToMarkdown(node.children, definitions, footnoteNumbers)}~~`;
   }
   if (node.type === "link") {
-    return labelledLink(phrasingToMarkdown(node.children, definitions), node.url);
+    return labelledLink(phrasingToMarkdown(node.children, definitions, footnoteNumbers), node.url);
   }
   if (node.type === "image") {
     return `![${escapeMarkdownText(node.alt ?? "")}](${node.url})`;
   }
   if (node.type === "linkReference") {
     const url = definitions.get(node.identifier)?.url;
-    const label = phrasingToMarkdown(node.children, definitions);
+    const label = phrasingToMarkdown(node.children, definitions, footnoteNumbers);
     return url === undefined ? label : labelledLink(label, url);
   }
   if (node.type === "imageReference") {
@@ -74,7 +78,17 @@ function nodeToMarkdown(
   if (node.type === "break") {
     return " ";
   }
-  return toString(node);
+  if (node.type === "footnoteReference") {
+    const number = footnoteNumbers?.get(node.identifier);
+    return number === undefined ? `[^${node.label ?? node.identifier}]` : `[${String(number)}]`;
+  }
+  if (node.type === "html" || node.type === "inlineMath") {
+    return toString(node);
+  }
+  const untrustedNode: unknown = node;
+  const knownNode: never = node;
+  void knownNode;
+  return inertTextToMarkdown(unknownNodeToPlainText(untrustedNode));
 }
 
 function startsLabelledLink(
@@ -95,7 +109,33 @@ function labelledLink(label: string, url: string): string {
 }
 
 function escapeMarkdownText(value: string): string {
-  return value.replace(MARKDOWN_PUNCTUATION_RE, "\\$&");
+  const parts: string[] = [];
+  let cursor = 0;
+  while (cursor < value.length) {
+    const opening = value.indexOf("[^", cursor);
+    if (opening === -1) {
+      parts.push(value.slice(cursor).replace(MARKDOWN_PUNCTUATION_RE, "\\$&"));
+      break;
+    }
+    parts.push(value.slice(cursor, opening).replace(MARKDOWN_PUNCTUATION_RE, "\\$&"));
+    const closing = value.indexOf("]", opening + 2);
+    if (closing === -1 || closing === opening + 2) {
+      parts.push("\\[\\^");
+      cursor = opening + 2;
+      continue;
+    }
+    parts.push(value.slice(opening, closing + 1));
+    cursor = closing + 1;
+  }
+  return parts.join("");
+}
+
+export function inertTextToMarkdown(value: string): string {
+  return escapeSlackMrkdwnControlText(escapeMarkdownText(value));
+}
+
+export function escapeSlackMrkdwnControlText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 /**

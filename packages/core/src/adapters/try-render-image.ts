@@ -116,6 +116,10 @@ export async function tryRenderImage(
     try {
       rawResult = await renderer.render(request, ctx.config.operation);
     } catch (error) {
+      // A renderer can reject in the same turn that the operation expires.
+      // Operation control flow wins deterministically over renderer failure
+      // routing, matching the fulfilled-render path below.
+      throwIfOperationEnded(ctx.config.operation, "render");
       rethrowNonDegradationError(error, ctx);
       const metadata = rendererFailureMetadata(error, renderer.id, {
         code: "renderer_failed",
@@ -214,6 +218,7 @@ async function uploadImage(
   } catch (error) {
     const receipt = receiptFromUploadError(error, renderer.id, image.filename);
     ctx.receipts.add(receipt);
+    throwIfOperationEnded(ctx.config.operation, "upload");
     rethrowNonDegradationError(error, ctx);
     const metadata = uploadFailureMetadata(error, renderer.id);
     return {

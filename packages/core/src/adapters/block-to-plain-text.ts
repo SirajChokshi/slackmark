@@ -30,6 +30,7 @@ export function unknownNodeToPlainText(node: unknown): string {
   const readable: string[] = [];
   const pending: unknown[] = [node];
   const seen = new WeakSet<object>();
+  const rootType = readStringProperty(node, "type") ?? "unknown";
 
   while (pending.length > 0) {
     const current = pending.pop();
@@ -42,42 +43,31 @@ export function unknownNodeToPlainText(node: unknown): string {
     }
     seen.add(current);
 
-    let type: unknown;
-    let value: unknown;
-    let alt: unknown;
-    let children: unknown;
-    try {
-      type = Reflect.get(current, "type");
-      value = Reflect.get(current, "value");
-      alt = Reflect.get(current, "alt");
-      children = Reflect.get(current, "children");
-    } catch {
-      continue;
-    }
-
-    if (typeof value === "string") {
+    const value = readStringProperty(current, "value");
+    if (value !== undefined && value.trim().length > 0) {
       readable.push(value);
       continue;
     }
-    if (typeof alt === "string") {
+    const alt = readStringProperty(current, "alt");
+    if (alt !== undefined && alt.trim().length > 0) {
       readable.push(alt);
       continue;
     }
-    if (Array.isArray(children)) {
-      for (let index = children.length - 1; index >= 0; index -= 1) {
-        pending.push(children[index]);
-      }
+    const children = readProperty(current, "children");
+    if (children.ok && pushArrayItems(children.value, pending)) {
       continue;
     }
+    const type = readStringProperty(current, "type");
     if (typeof type === "string") {
       readable.push(`[${type}]`);
     }
   }
 
-  return readable
+  const text = readable
     .map((value) => value.trim())
     .filter((value) => value.length > 0)
     .join(" ");
+  return text.length > 0 ? text : `[${rootType}]`;
 }
 
 function projectPlainText(
@@ -143,19 +133,47 @@ export function collectFlattenedUrls(node: unknown, into: FlattenedUrl[]): void 
       continue;
     }
     seen.add(current);
-    const record = current as {
-      readonly type?: string;
-      readonly url?: string;
-      readonly children?: ReadonlyArray<unknown>;
-    };
-    if ((record.type === "link" || record.type === "image") && typeof record.url === "string") {
-      into.push({ nodeType: record.type, url: record.url });
+    const type = readStringProperty(current, "type");
+    const url = readStringProperty(current, "url");
+    if ((type === "link" || type === "image") && url !== undefined) {
+      into.push({ nodeType: type, url });
     }
-    if (Array.isArray(record.children)) {
-      for (let index = record.children.length - 1; index >= 0; index -= 1) {
-        pending.push(record.children[index]);
-      }
+    const children = readProperty(current, "children");
+    if (children.ok) {
+      pushArrayItems(children.value, pending);
     }
+  }
+}
+
+type PropertyRead = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
+
+function readProperty(value: unknown, property: string): PropertyRead {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+    return { ok: false };
+  }
+  try {
+    return { ok: true, value: Reflect.get(value, property) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function readStringProperty(value: unknown, property: string): string | undefined {
+  const read = readProperty(value, property);
+  return read.ok && typeof read.value === "string" ? read.value : undefined;
+}
+
+function pushArrayItems(value: unknown, pending: unknown[]): boolean {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  try {
+    for (let index = value.length - 1; index >= 0; index -= 1) {
+      pending.push(Reflect.get(value, index));
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 

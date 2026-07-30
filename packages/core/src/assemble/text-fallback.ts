@@ -2,7 +2,6 @@ import type { Nodes, PhrasingContent, RootContent } from "mdast";
 
 import {
   createPhrasingCursor,
-  isValidLinkUrl,
   nextPhrasingCursorItem,
   slackEntityRichTextInlines,
 } from "../adapters/inline.js";
@@ -10,8 +9,6 @@ import { unknownNodeToPlainText } from "../adapters/block-to-plain-text.js";
 import type { Block, MarkdownBlock, RichTextElement, RichTextInline } from "../blocks/types.js";
 import type { PlainTextRenderer } from "../types.js";
 
-const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
-const LABELLED_LINK_RE = /\[([^\]]{0,200})\]\([^)]{0,3000}\)/g;
 // Consume escapes before style markers so literal punctuation survives.
 const MARKDOWN_PUNCTUATION_RE = /\\([\\`*_{}[\]()#+\-.!>~|])|[*_`~]/g;
 const HEADING_PREFIX_RE = /^[ \t]*#{1,6}[ \t]*/;
@@ -322,10 +319,93 @@ function appendNormalProjection(parts: string[], source: string, start: number, 
 }
 
 function projectNormalMarkdown(text: string, startsAtLineStart: boolean): string {
-  const entitiesAndLinks = slackEntitiesToPlain(text).replace(LABELLED_LINK_RE, "$1");
+  const entitiesAndLinks = projectMarkdownLinks(slackEntitiesToPlain(text));
   const withoutHeadings = stripLinePrefixes(entitiesAndLinks, startsAtLineStart, HEADING_PREFIX_RE);
   const withoutQuotes = stripLinePrefixes(withoutHeadings, startsAtLineStart, QUOTE_PREFIX_RE);
   return withoutQuotes.replace(MARKDOWN_PUNCTUATION_RE, "$1");
+}
+
+function projectMarkdownLinks(source: string): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  let plainStart = 0;
+
+  while (cursor < source.length) {
+    if (source[cursor] !== "[" || isBackslashEscaped(source, cursor)) {
+      cursor += 1;
+      continue;
+    }
+    const match = markdownLinkProjection(source, cursor);
+    if (typeof match === "number") {
+      cursor = Math.max(cursor + 1, match);
+      continue;
+    }
+    if (match === undefined) {
+      cursor += 1;
+      continue;
+    }
+    parts.push(source.slice(plainStart, cursor), match.text);
+    cursor = match.end;
+    plainStart = cursor;
+  }
+
+  parts.push(source.slice(plainStart));
+  return parts.join("");
+}
+
+/**
+ * Project one inline Markdown link without reparsing the document. Failed
+ * candidates return their furthest inspected offset so malformed bracket runs
+ * remain linear.
+ */
+function markdownLinkProjection(
+  source: string,
+  start: number,
+): ProjectionMatch | number | undefined {
+  const labelParts: string[] = [];
+  let cursor = start + 1;
+  while (cursor < source.length) {
+    const character = source[cursor] ?? "";
+    if (character === "]") {
+      break;
+    }
+    if (character === "\r" || character === "\n" || character === "[") {
+      return cursor;
+    }
+    if (character === "\\" && cursor + 1 < source.length) {
+      labelParts.push(character, source[cursor + 1] ?? "");
+      cursor += 2;
+      continue;
+    }
+    labelParts.push(character);
+    cursor += 1;
+  }
+  if (cursor >= source.length || source[cursor + 1] !== "(") {
+    return cursor;
+  }
+
+  let depth = 1;
+  cursor += 2;
+  while (cursor < source.length) {
+    const character = source[cursor] ?? "";
+    if (character === "\\" && cursor + 1 < source.length) {
+      cursor += 2;
+      continue;
+    }
+    if (character === "\r" || character === "\n") {
+      return cursor;
+    }
+    if (character === "(") {
+      depth += 1;
+    } else if (character === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return { end: cursor + 1, text: labelParts.join("") };
+      }
+    }
+    cursor += 1;
+  }
+  return cursor;
 }
 
 function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: RegExp): string {
@@ -571,17 +651,8 @@ function stripMrkdwn(text: string): string {
  * and also a heading, so stripping those characters first leaves `<@U123` behind.
  */
 function slackEntitiesToPlain(text: string): string {
-  return text.replace(SLACK_ENTITY_RE, (match, body: string) => {
-    const inlines = slackEntityRichTextInlines(match, {});
-    if (inlines !== undefined) {
-      return inlinesToPlain(inlines);
-    }
-    // Bare links are parsed as mdast links before the inline entity scanner runs.
-    if (!body.includes("|") && isValidLinkUrl(body)) {
-      return body;
-    }
-    return match;
-  });
+  const inlines = slackEntityRichTextInlines(text, {});
+  return inlines === undefined ? text : inlinesToPlain(inlines);
 }
 
 function richTextToPlain(elements: ReadonlyArray<RichTextElement>): string {

@@ -199,6 +199,9 @@ class GuardedPlainTextRenderer implements PlainTextRenderer {
       }
       return rendered;
     } catch (cause) {
+      if (isConfigurationError(cause) || isOperationError(cause)) {
+        throw cause;
+      }
       throw new ConfigurationError("Injected plain-text renderer failed", {
         code: "plain_text_failed",
         stage: "fallback",
@@ -215,6 +218,9 @@ class GuardedPlainTextRenderer implements PlainTextRenderer {
       }
       return rendered;
     } catch (cause) {
+      if (isConfigurationError(cause) || isOperationError(cause)) {
+        throw cause;
+      }
       throw new ConfigurationError("Injected plain-text renderer failed", {
         code: "plain_text_failed",
         stage: "fallback",

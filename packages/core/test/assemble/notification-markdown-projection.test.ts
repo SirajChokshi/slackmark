@@ -197,22 +197,25 @@ describe("notification markdown projection", () => {
       },
       "[futureBlock]",
     ],
-  ])("keeps future nodes with throwing %s accessors local and readable", async (_name, node, text) => {
-    const converter = createConverter({ parser: new FutureTaskNodeParser(node) });
+  ])(
+    "keeps future nodes with throwing %s accessors local and readable",
+    async (_name, node, text) => {
+      const converter = createConverter({ parser: new FutureTaskNodeParser(node) });
 
-    const result = await converter.convert("ignored");
+      const result = await converter.convert("ignored");
 
-    expect(result.blocks).toEqual([
-      {
-        type: "markdown",
-        text: `- [ ] known\n\n  ${text}`,
-      },
-    ]);
-    expect(result.text).toBe(`- [ ] known ${text}`);
-    expect(result.degradations).not.toContainEqual(
-      expect.objectContaining({ nodeType: "document", to: "section" }),
-    );
-  });
+      expect(result.blocks).toEqual([
+        {
+          type: "markdown",
+          text: `- [ ] known\n\n  ${text}`,
+        },
+      ]);
+      expect(result.text).toBe(`- [ ] known ${text}`);
+      expect(result.degradations).not.toContainEqual(
+        expect.objectContaining({ nodeType: "document", to: "section" }),
+      );
+    },
+  );
 
   it("keeps future-node Slack syntax inert when markdown blocks are unavailable", async () => {
     const converter = createConverter({
@@ -244,9 +247,7 @@ describe("notification markdown projection", () => {
 
     const result = await converter.convert("ignored");
 
-    expect(richTextLinks(result.blocks)).toEqual([
-      { url: "https://e.test", text: "two words" },
-    ]);
+    expect(richTextLinks(result.blocks)).toEqual([{ url: "https://e.test", text: "two words" }]);
   });
 
   it("projects a 2,995-character Slack URL with a label in markdown strategy", async () => {
@@ -263,15 +264,12 @@ describe("notification markdown projection", () => {
     ["3,001-character URL", urlOfLength(3_001), "label", undefined],
     ["300-character label", LINK_URL, "l".repeat(300), "l".repeat(300)],
     ["301-character label", LINK_URL, "l".repeat(301), undefined],
-  ])(
-    "enforces labeled-link component boundary: %s",
-    async (_name, url, label, expected) => {
-      const source = `<${url}|${label}>`;
-      const result = await createConverter({ strategy: "markdown-block" }).convert(source);
+  ])("enforces labeled-link component boundary: %s", async (_name, url, label, expected) => {
+    const source = `<${url}|${label}>`;
+    const result = await createConverter({ strategy: "markdown-block" }).convert(source);
 
-      expect(result.text).toBe(expected ?? source);
-    },
-  );
+    expect(result.text).toBe(expected ?? source);
+  });
 
   it("projects long standard Markdown labels in one bounded pass", () => {
     const label = "label ".repeat(100).trim();
@@ -888,7 +886,10 @@ class OmittedTitleSlackLinkParser implements MarkdownParser {
   }
 }
 
-function position(start: number, end: number): {
+function position(
+  start: number,
+  end: number,
+): {
   readonly start: { readonly line: number; readonly column: number; readonly offset: number };
   readonly end: { readonly line: number; readonly column: number; readonly offset: number };
 } {

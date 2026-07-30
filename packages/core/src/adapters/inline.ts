@@ -261,11 +261,11 @@ export function emitPhrasing(
         break;
       }
       case "footnoteReference": {
-        const idx = ctx.footnoteOrder.indexOf(node.identifier);
-        const n = idx >= 0 ? idx + 1 : 1;
+        const number = ctx.footnoteNumbers.get(node.identifier);
         elements.push({
           type: "text",
-          text: `[${String(n)}]`,
+          text:
+            number === undefined ? `[^${node.label ?? node.identifier}]` : `[${String(number)}]`,
           style: styleOrUndefined(activeStyle()),
         });
         break;
@@ -532,7 +532,7 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
 // These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
 // Sticky + ignoreCase (`iy`) candidate form for the single-pass scanner; strict parse follows.
 const SLACK_ENTITY_AT_RE =
-  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}\|[^<>]{1,300})>/iy;
+  /<([@#!][^<>]{1,340}|(?:https?:|mailto:)[^<>|]{1,3000}(?:\|[^<>]{1,300})?)>/iy;
 // charCodeAt gates so sticky regexes only run at plausible token starts.
 const CHAR_LT = 60; // <
 const CHAR_HASH = 35; // #
@@ -570,6 +570,14 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
       type: "link",
       url: labeledLink.url,
       text: labeledLink.label,
+      style: styleOrUndefined(style),
+    };
+  }
+  if (isValidLinkUrl(inner) && SLACK_LINK_URL_RE.test(inner)) {
+    return {
+      type: "link",
+      url: inner,
+      text: inner,
       style: styleOrUndefined(style),
     };
   }
@@ -922,7 +930,7 @@ function isCanonicalGfmAutolink(node: Link, enclosed: boolean): boolean {
     node.children.length !== 1 ||
     child?.type !== "text" ||
     child.value !== node.url ||
-    node.title !== null
+    (node.title !== null && node.title !== undefined)
   ) {
     return false;
   }

@@ -23,8 +23,10 @@ import {
 } from "../constants.js";
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 
+import { collectFlattenedUrls, type FlattenedUrl } from "./block-to-plain-text.js";
 import { emitPhrasing, preformattedRichText } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { phrasingToMarkdown } from "./phrasing-to-markdown.js";
 
 /**
  * GFM tables → table / data_table / markdown / ASCII fallbacks.
@@ -36,12 +38,13 @@ export class TableAdapter implements NodeAdapter {
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const table = normalizeTableRows(node as Table, ctx);
+    const markdown = toPipeMarkdown(table, ctx);
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
 
     if (colCount > TABLE_MAX_COLS) {
       const cellChars = countEmittedCellChars(table, ctx, "table");
-      return markdownThenAscii(table, cellChars, "Table exceeds 20 columns");
+      return markdownThenAscii(table, markdown, cellChars, "Table exceeds 20 columns");
     }
 
     if (rowCount <= TABLE_PREFERRED_MAX_ROWS) {
@@ -55,7 +58,7 @@ export class TableAdapter implements NodeAdapter {
             return [buildTableBlock(table, ctx)];
           },
         },
-        ...markdownThenAscii(table, cellChars, "tableBlock unavailable or char budget"),
+        ...markdownThenAscii(table, markdown, cellChars, "tableBlock unavailable or char budget"),
       ];
     }
 
@@ -95,7 +98,7 @@ export class TableAdapter implements NodeAdapter {
             return [buildTableBlock(preferredTable, emitCtx)];
           },
         },
-        ...markdownThenAscii(table, dataTableChars, "native table unavailable"),
+        ...markdownThenAscii(table, markdown, dataTableChars, "native table unavailable"),
       ];
     }
 
@@ -117,7 +120,7 @@ export class TableAdapter implements NodeAdapter {
           return [buildDataTable(dataChunk, emitCtx)];
         },
       },
-      ...markdownThenAscii(table, dataChunkChars, "oversized table"),
+      ...markdownThenAscii(table, markdown, dataChunkChars, "oversized table"),
     ];
   }
 }
@@ -157,12 +160,16 @@ function normalizeTableRows(table: Table, ctx: ConversionContext): Table {
   return { ...table, children };
 }
 
-function markdownThenAscii(table: Table, cellChars: number, reason: string): Candidate[] {
-  const md = toPipeMarkdown(table);
+function markdownThenAscii(
+  table: Table,
+  markdown: string,
+  cellChars: number,
+  reason: string,
+): Candidate[] {
   return [
     {
       requires: ["markdownBlock"],
-      budget: { blocks: 1, markdownChars: md.length },
+      budget: { blocks: 1, markdownChars: markdown.length },
       emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
         ctx.degradations.add({
           nodeType: "table",
@@ -171,7 +178,8 @@ function markdownThenAscii(table: Table, cellChars: number, reason: string): Can
           reason,
           path: ctx.path,
         });
-        const block: MarkdownBlock = { type: "markdown", text: md };
+        flagMarkdownImageSubstitutions(table, ctx);
+        const block: MarkdownBlock = { type: "markdown", text: markdown };
         ctx.markdownSourceNodes.set(block, table);
         return [block];
       },
@@ -186,7 +194,7 @@ function markdownThenAscii(table: Table, cellChars: number, reason: string): Can
           reason: `${reason}; markdown unavailable (chars≈${String(cellChars)})`,
           path: ctx.path,
         });
-        return [asciiTableBlock(table)];
+        return [asciiTableBlock(markdown)];
       },
     },
   ];
@@ -212,6 +220,9 @@ function buildRows(
   let padded = 0;
   const rows = table.children.map((row, rowIndex) =>
     row.children.map((cell) => {
+      if (mode === "data_table" && rowIndex === 0) {
+        flagDataTableHeaderUrlLosses(cell, ctx);
+      }
       const emitted =
         mode === "data_table"
           ? cellForDataTable(cell, ctx, rowIndex)
@@ -360,9 +371,11 @@ function truncateRows(table: Table, maxRows: number): Table {
   };
 }
 
-function toPipeMarkdown(table: Table): string {
+function toPipeMarkdown(table: Table, ctx: ConversionContext): string {
   const rows = table.children.map((row) =>
-    row.children.map((c) => toString(c).replace(/\|/g, "\\|")),
+    row.children.map((cell) =>
+      phrasingToMarkdown(cell.children, ctx.definitions, ctx.footnoteNumbers).replace(/\|/g, "\\|"),
+    ),
   );
   if (rows.length === 0) {
     return "";
@@ -384,6 +397,72 @@ function toPipeMarkdown(table: Table): string {
   return lines.join("\n");
 }
 
-function asciiTableBlock(table: Table): RichTextBlock {
-  return preformattedRichText(toPipeMarkdown(table), undefined);
+function asciiTableBlock(markdown: string): RichTextBlock {
+  return preformattedRichText(markdown, undefined);
+}
+
+function flagDataTableHeaderUrlLosses(cell: MdastTableCell, ctx: ConversionContext): void {
+  for (const { nodeType, url } of tableCellUrls(cell, ctx)) {
+    ctx.degradations.add({
+      nodeType,
+      from: url,
+      to: "label_only",
+      reason: "data_table headers require raw text; URL dropped",
+      path: ctx.path,
+    });
+  }
+}
+
+function flagMarkdownImageSubstitutions(table: Table, ctx: ConversionContext): void {
+  for (const row of table.children) {
+    for (const cell of row.children) {
+      for (const { nodeType, url } of tableCellUrls(cell, ctx)) {
+        if (nodeType !== "image") {
+          continue;
+        }
+        ctx.degradations.add({
+          nodeType,
+          from: url,
+          to: "link",
+          reason: "Slack renders table fallback images in a markdown block as link text",
+          path: ctx.path,
+        });
+      }
+    }
+  }
+}
+
+function tableCellUrls(cell: MdastTableCell, ctx: ConversionContext): FlattenedUrl[] {
+  const urls: FlattenedUrl[] = [];
+  collectFlattenedUrls(cell, urls);
+  const pending: unknown[] = [...cell.children];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== "object" || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const node = current as {
+      readonly type?: string;
+      readonly identifier?: string;
+      readonly children?: ReadonlyArray<unknown>;
+    };
+    if (
+      (node.type === "linkReference" || node.type === "imageReference") &&
+      typeof node.identifier === "string"
+    ) {
+      const definition = ctx.definitions.get(node.identifier.toLowerCase());
+      if (definition !== undefined) {
+        urls.push({
+          nodeType: node.type === "linkReference" ? "link" : "image",
+          url: definition.url,
+        });
+      }
+    }
+    if (Array.isArray(node.children)) {
+      pending.push(...node.children);
+    }
+  }
+  return urls;
 }

@@ -28,10 +28,9 @@ describe("footnote references inside footnote definitions", () => {
   });
 
   it("uses the shared resolved number in table Markdown fallback", async () => {
-    const result = await convert(
-      "| Item |\n| --- |\n| value[^alpha] |\n\n[^alpha]: note",
-      { capabilities: "2025-02" },
-    );
+    const result = await convert("| Item |\n| --- |\n| value[^alpha] |\n\n[^alpha]: note", {
+      capabilities: "2025-02",
+    });
     const table = result.blocks.find((block) => block.type === "markdown");
 
     expect(table).toMatchObject({

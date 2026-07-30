@@ -6,6 +6,7 @@ import {
   collectFlattenedUrls,
   type FlattenedUrl,
 } from "../adapters/block-to-plain-text.js";
+import { escapeSlackMrkdwnControlText } from "../adapters/phrasing-to-markdown.js";
 import type { Block, MarkdownBlock } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
@@ -190,6 +191,9 @@ export class SlackMarkConverter {
           enableFrontmatter: config.enableFrontmatter,
         });
       } catch (error) {
+        // Parser refusal and operation expiry can happen in the same turn.
+        // Never start source-fallback rendering after the operation has ended.
+        throwIfOperationEnded(operation, "parse");
         if (!isGfmTableParseComplexityError(error)) {
           throw error;
         }
@@ -402,9 +406,10 @@ function firstMessageResult(result: ConversionMessagesResult): ConversionResult 
 }
 
 function sectionFallbackBlock(text: string, degradations: DegradationCollector): Block {
+  const escaped = escapeSlackMrkdwnControlText(text);
   return {
     type: "section",
-    text: { type: "mrkdwn", text: clampSectionFallback(text, degradations) },
+    text: { type: "mrkdwn", text: clampSectionFallback(escaped, degradations) },
   };
 }
 
@@ -527,7 +532,7 @@ function collectRefs(
   const footnoteOrder: string[] = [];
   const seen = new Set<string>();
   walkFootnoteReferences(tree, (id) => {
-    if (!seen.has(id)) {
+    if (footnotes.has(id) && !seen.has(id)) {
       seen.add(id);
       footnoteOrder.push(id);
     }
@@ -542,7 +547,7 @@ function collectRefs(
     }
     for (const child of def.children) {
       walkFootnoteReferences(child, (id) => {
-        if (!seen.has(id)) {
+        if (footnotes.has(id) && !seen.has(id)) {
           seen.add(id);
           footnoteOrder.push(id);
         }
@@ -561,25 +566,42 @@ function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): voi
       continue;
     }
     seen.add(current);
-    const record = current as {
-      readonly type?: string;
-      readonly identifier?: string;
-      readonly children?: ReadonlyArray<unknown>;
-    };
+    const type = readUnknownString(current, "type");
     // Definitions are not part of reading-order numbering.
-    if (record.type === "footnoteDefinition") {
+    if (type === "footnoteDefinition") {
       continue;
     }
-    if (record.type === "footnoteReference" && typeof record.identifier === "string") {
-      onRef(record.identifier);
+    const identifier = readUnknownString(current, "identifier");
+    if (type === "footnoteReference" && identifier !== undefined) {
+      onRef(identifier);
       continue;
     }
-    if (Array.isArray(record.children)) {
-      for (let index = record.children.length - 1; index >= 0; index -= 1) {
-        pending.push(record.children[index]);
+    const children = readUnknownProperty(current, "children");
+    if (children.ok && Array.isArray(children.value)) {
+      try {
+        for (let index = children.value.length - 1; index >= 0; index -= 1) {
+          pending.push(Reflect.get(children.value, index));
+        }
+      } catch {
+        // Malformed extension children are local to that node.
       }
     }
   }
+}
+
+type UnknownProperty = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
+
+function readUnknownProperty(value: object, property: string): UnknownProperty {
+  try {
+    return { ok: true, value: Reflect.get(value, property) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function readUnknownString(value: object, property: string): string | undefined {
+  const read = readUnknownProperty(value, property);
+  return read.ok && typeof read.value === "string" ? read.value : undefined;
 }
 
 function chunkMarkdown(text: string, max: number): string[] {
