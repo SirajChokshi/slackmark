@@ -73,6 +73,42 @@ describe("notification markdown projection", () => {
     expect(control.text).toBe(expectedAlt);
   });
 
+  it.each([
+    ["checked task", "- [x]"],
+    ["unchecked task", "- [ ]"],
+  ])("keeps an escaped image opener literal in a %s", async (_name, prefix) => {
+    const source = String.raw`${prefix} \![alt](https://img.test/i.png)`;
+    const result = await convert(source);
+
+    expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+    expect(result.text).toBe(`${prefix} ![alt](https://img.test/i.png)`);
+  });
+
+  it.each([
+    [
+      "ordinary paragraph",
+      String.raw`before \![alt](https://img.test/i.png) after`,
+      "before ![alt](https://img.test/i.png) after",
+    ],
+    [
+      "ordinary list text",
+      String.raw`- item \![alt](https://img.test/i.png)`,
+      "- item ![alt](https://img.test/i.png)",
+    ],
+    [
+      "even escape parity",
+      String.raw`before \\![alt](https://img.test/i.png) after`,
+      String.raw`before \alt after`,
+    ],
+    [
+      "odd escape parity",
+      String.raw`before \\\![alt](https://img.test/i.png) after`,
+      String.raw`before \![alt](https://img.test/i.png) after`,
+    ],
+  ])("applies escaped image parity in %s", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
   const INLINE_CODE_CASES: ReadonlyArray<readonly [string, string]> = [
     [`\`${USER_ENTITY} *_literal_*\``, `${USER_ENTITY} *_literal_*`],
     [`\`\` \`${USER_ENTITY} *_literal_*\` \`\``, `\`${USER_ENTITY} *_literal_*\``],
@@ -126,6 +162,12 @@ describe("notification markdown projection", () => {
     ["meaningful trailing label space", `x[a ](${LINK_URL})y`, "xa y"],
     ["escaped closing label bracket", String.raw`[a \] b](https://e.test)`, "a ] b"],
     ["balanced destination parentheses", `[label](${LINK_URL}/a_(b))`, "label"],
+    ["double-quoted title", `[label](${LINK_URL}/a "title")`, "label"],
+    ["single-quoted title", `[label](${LINK_URL}/a 'title')`, "label"],
+    ["parenthesized title", `[label](${LINK_URL}/a (title))`, "label"],
+    ["multiline title separator", `[label](${LINK_URL}/a\n"title")`, "label"],
+    ["multiline quoted title", `[label](${LINK_URL}/a "line one\nline two")`, "label"],
+    ["angle destination containing spaces", `[label](<${LINK_URL}/a b>)`, "label"],
     ["an image in the label", `[![alt](https://image.test/a_(b).png)](${LINK_URL})`, "alt"],
     [
       "inline code containing a bracket and trailing backslash",
@@ -140,6 +182,7 @@ describe("notification markdown projection", () => {
   it.each([
     ["escaped opener", String.raw`\[label](https://e.test)`, "[label](https://e.test)"],
     ["destination whitespace", "[label](not valid)", "[label](not valid)"],
+    ["unquoted destination whitespace", `[label](${LINK_URL}/a b)`, `[label](${LINK_URL}/a b)`],
     ["unclosed destination", "[label](https://e.test", "[label](https://e.test"],
     [
       "unclosed label before a valid image",
@@ -156,6 +199,26 @@ describe("notification markdown projection", () => {
     expect(RENDERER.render(source)).toBe(
       "before # literal; xa y; [label](https://e.test); [label](not valid); tail after",
     );
+  });
+
+  it.each([
+    [
+      "malformed outer label",
+      `before [broken [good](${LINK_URL}) after`,
+      "before [broken good after",
+    ],
+    [
+      "unclosed outer destination",
+      `before [broken](${LINK_URL}/unclosed[good](${LINK_URL}) after`,
+      `before [broken](${LINK_URL}/unclosedgood after`,
+    ],
+    [
+      "malformed and valid adjacent links",
+      `[bad](not valid) then [good](${LINK_URL})`,
+      "[bad](not valid) then good",
+    ],
+  ])("recovers a valid link after %s", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
   });
 
   it("keeps task block JSON while projecting inline-only label content", async () => {
@@ -176,6 +239,12 @@ describe("notification markdown projection", () => {
     const source = "[".repeat(30_000);
 
     expect(RENDERER.render(source)).toBe(source);
+  });
+
+  it("recovers links throughout a long malformed sequence", () => {
+    const source = `x[broken [good](${LINK_URL}) `.repeat(2_000);
+
+    expect(RENDERER.render(source)).toBe("x[broken good ".repeat(2_000).trim());
   });
 
   const FENCED_CODE_CASES: ReadonlyArray<

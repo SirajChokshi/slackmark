@@ -3,7 +3,6 @@ import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js"
 import type { PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
-const LINK_DESTINATION_WHITESPACE_RE = /\s/;
 // Match escapes before style markers so escaped punctuation remains literal.
 const MARKDOWN_PUNCTUATION_RE = /\\([\\`*_{}[\]()#+\-.!>~|])|[*_`~]/g;
 const HEADING_PREFIX_RE = /^[ \t]*#{1,6}[ \t]*/;
@@ -20,6 +19,14 @@ interface ProjectionMatch {
 interface BalancedScan {
   readonly closed: boolean;
   readonly end: number;
+}
+
+type LinkSuffixScan = { readonly valid: false } | { readonly end: number; readonly valid: true };
+
+interface LinkWhitespaceScan {
+  readonly consumed: boolean;
+  readonly end: number;
+  readonly valid: boolean;
 }
 
 type ProjectionMode = "document" | "inline";
@@ -106,8 +113,9 @@ function projectInlineMarkdown(source: string): string {
 function projectMarkdown(source: string, mode: ProjectionMode): string {
   const parts: string[] = [];
   const inlineCodeClosers = indexInlineCodeClosers(source);
+  const labelledLinks =
+    mode === "document" ? indexLabelledLinks(source, inlineCodeClosers) : undefined;
   let cursor = 0;
-  let linkScanBlockedUntil = 0;
   let normalStart = 0;
   let lineHasOnlyIndent = mode === "document";
 
@@ -115,7 +123,7 @@ function projectMarkdown(source: string, mode: ProjectionMode): string {
     const character = source[cursor];
     let match: ProjectionMatch | undefined;
 
-    if (character === "!" && source[cursor + 1] === "[") {
+    if (character === "!" && source[cursor + 1] === "[" && !isBackslashEscaped(source, cursor)) {
       const image = imageProjection(source, cursor);
       if (typeof image === "number") {
         lineHasOnlyIndent = lineIndentStateAfter(source, cursor, image, lineHasOnlyIndent);
@@ -123,20 +131,8 @@ function projectMarkdown(source: string, mode: ProjectionMode): string {
         continue;
       }
       match = image;
-    } else if (
-      mode === "document" &&
-      character === "[" &&
-      cursor >= linkScanBlockedUntil &&
-      !isBackslashEscaped(source, cursor)
-    ) {
-      const link = labelledLinkProjection(source, cursor, inlineCodeClosers);
-      if (typeof link === "number") {
-        // Keep scanning other syntax in the failed range, but do not retry
-        // nested link candidates that this linear pass already inspected.
-        linkScanBlockedUntil = link;
-      } else {
-        match = link;
-      }
+    } else if (mode === "document" && character === "[") {
+      match = labelledLinks?.get(cursor);
     } else if (
       mode === "document" &&
       (character === "`" || character === "~") &&
@@ -259,21 +255,59 @@ function imageProjection(source: string, start: number): ProjectionMatch | numbe
   return { end: destination.end, text: altParts.join("") };
 }
 
-function labelledLinkProjection(
+/**
+ * Pair brackets once, then validate non-overlapping link suffixes in source
+ * order. A malformed suffix stops at the next indexed candidate so recovery
+ * can retain that candidate without rescanning an attacker-controlled tail.
+ */
+function indexLabelledLinks(
   source: string,
-  start: number,
   inlineCodeClosers: ReadonlyMap<number, number>,
-): ProjectionMatch | number {
-  let bracketDepth = 1;
-  let cursor = start + 1;
+): ReadonlyMap<number, ProjectionMatch> {
+  const bracketPairs = indexBracketPairs(source, inlineCodeClosers);
+  const candidateStarts = new Set<number>();
+  for (const [start, labelEnd] of bracketPairs) {
+    if (source[start - 1] !== "!" && source[labelEnd + 1] === "(") {
+      candidateStarts.add(start);
+    }
+  }
+
+  const links = new Map<number, ProjectionMatch>();
+  let coveredUntil = 0;
+  for (let start = 0; start < source.length; start += 1) {
+    if (start < coveredUntil || !candidateStarts.has(start)) {
+      continue;
+    }
+    const labelEnd = bracketPairs.get(start);
+    if (labelEnd === undefined) {
+      continue;
+    }
+    const suffix = scanLinkSuffix(source, labelEnd + 1, candidateStarts);
+    if (!suffix.valid) {
+      continue;
+    }
+    links.set(start, {
+      end: suffix.end,
+      text: projectInlineMarkdown(source.slice(start + 1, labelEnd)),
+    });
+    coveredUntil = suffix.end;
+    start = suffix.end - 1;
+  }
+  return links;
+}
+
+function indexBracketPairs(
+  source: string,
+  inlineCodeClosers: ReadonlyMap<number, number>,
+): ReadonlyMap<number, number> {
+  const openings: number[] = [];
+  const pairs = new Map<number, number>();
+  let cursor = 0;
   while (cursor < source.length) {
     const character = source[cursor] ?? "";
     if (character === "\\" && cursor + 1 < source.length) {
       cursor += 2;
       continue;
-    }
-    if (character === "\r" || character === "\n") {
-      return cursor;
     }
     if (character === "`") {
       const closingStart = inlineCodeClosers.get(cursor);
@@ -283,37 +317,222 @@ function labelledLinkProjection(
       }
     }
     if (character === "[") {
-      bracketDepth += 1;
+      openings.push(cursor);
     } else if (character === "]") {
-      bracketDepth -= 1;
-      if (bracketDepth === 0) {
-        break;
+      const opening = openings.pop();
+      if (opening !== undefined) {
+        pairs.set(opening, cursor);
       }
     }
     cursor += 1;
   }
+  return pairs;
+}
 
-  if (bracketDepth !== 0) {
-    return cursor;
+function scanLinkSuffix(
+  source: string,
+  start: number,
+  candidateStarts: ReadonlySet<number>,
+): LinkSuffixScan {
+  const leading = scanLinkWhitespace(source, start + 1);
+  if (!leading.valid) {
+    return { valid: false };
   }
-  const labelEnd = cursor;
-  cursor += 1;
-  if (source[cursor] !== "(") {
-    return cursor;
+  const cursor = leading.end;
+  const character = source[cursor];
+  if (character === ")") {
+    return { end: cursor + 1, valid: true };
   }
-  const destinationStart = cursor;
-  const destination = scanBalancedParentheses(source, destinationStart);
-  if (!destination.closed) {
-    return destination.end;
+  if (leading.consumed && isLinkTitleOpener(character)) {
+    return scanLinkTitle(source, cursor, candidateStarts);
   }
-  const destinationText = source.slice(destinationStart + 1, destination.end - 1);
-  if (LINK_DESTINATION_WHITESPACE_RE.test(destinationText)) {
-    return destination.end;
+  if (character === "<") {
+    const angleEnd = scanAngleDestination(source, cursor, candidateStarts);
+    return angleEnd === undefined
+      ? { valid: false }
+      : scanAfterLinkDestination(source, angleEnd, candidateStarts);
   }
-  return {
-    end: destination.end,
-    text: projectInlineMarkdown(source.slice(start + 1, labelEnd)),
-  };
+  return scanUnbracketedDestination(source, cursor, candidateStarts);
+}
+
+function scanAngleDestination(
+  source: string,
+  start: number,
+  candidateStarts: ReadonlySet<number>,
+): number | undefined {
+  let cursor = start + 1;
+  while (cursor < source.length) {
+    if (candidateStarts.has(cursor)) {
+      return undefined;
+    }
+    const character = source[cursor] ?? "";
+    if (
+      character === "\\" &&
+      cursor + 1 < source.length &&
+      isMarkdownEscapable(source[cursor + 1] ?? "")
+    ) {
+      cursor += 2;
+      continue;
+    }
+    if (character === "\r" || character === "\n" || character === "<") {
+      return undefined;
+    }
+    if (character === ">") {
+      return cursor + 1;
+    }
+    cursor += 1;
+  }
+  return undefined;
+}
+
+function scanUnbracketedDestination(
+  source: string,
+  start: number,
+  candidateStarts: ReadonlySet<number>,
+): LinkSuffixScan {
+  let parenthesisDepth = 0;
+  let cursor = start;
+  while (cursor < source.length) {
+    if (candidateStarts.has(cursor)) {
+      return { valid: false };
+    }
+    const character = source[cursor] ?? "";
+    if (
+      character === "\\" &&
+      cursor + 1 < source.length &&
+      isMarkdownEscapable(source[cursor + 1] ?? "")
+    ) {
+      cursor += 2;
+      continue;
+    }
+    if (isLinkWhitespace(character)) {
+      return parenthesisDepth === 0
+        ? scanAfterLinkDestination(source, cursor, candidateStarts)
+        : { valid: false };
+    }
+    if (character === "<" || character === ">" || isAsciiControl(character)) {
+      return { valid: false };
+    }
+    if (character === "(") {
+      parenthesisDepth += 1;
+    } else if (character === ")") {
+      if (parenthesisDepth === 0) {
+        return { end: cursor + 1, valid: true };
+      }
+      parenthesisDepth -= 1;
+    }
+    cursor += 1;
+  }
+  return { valid: false };
+}
+
+function scanAfterLinkDestination(
+  source: string,
+  start: number,
+  candidateStarts: ReadonlySet<number>,
+): LinkSuffixScan {
+  if (source[start] === ")") {
+    return { end: start + 1, valid: true };
+  }
+  const whitespace = scanLinkWhitespace(source, start);
+  if (!whitespace.valid || !whitespace.consumed) {
+    return { valid: false };
+  }
+  const cursor = whitespace.end;
+  if (source[cursor] === ")") {
+    return { end: cursor + 1, valid: true };
+  }
+  return isLinkTitleOpener(source[cursor])
+    ? scanLinkTitle(source, cursor, candidateStarts)
+    : { valid: false };
+}
+
+function scanLinkTitle(
+  source: string,
+  start: number,
+  candidateStarts: ReadonlySet<number>,
+): LinkSuffixScan {
+  const opener = source[start];
+  const closer = opener === "(" ? ")" : opener;
+  let afterLineEndingOnlyWhitespace = false;
+  let cursor = start + 1;
+  while (cursor < source.length) {
+    if (candidateStarts.has(cursor)) {
+      return { valid: false };
+    }
+    const character = source[cursor] ?? "";
+    if (
+      character === "\\" &&
+      cursor + 1 < source.length &&
+      isMarkdownEscapable(source[cursor + 1] ?? "")
+    ) {
+      afterLineEndingOnlyWhitespace = false;
+      cursor += 2;
+      continue;
+    }
+    if (character === closer) {
+      const trailing = scanLinkWhitespace(source, cursor + 1);
+      return trailing.valid && source[trailing.end] === ")"
+        ? { end: trailing.end + 1, valid: true }
+        : { valid: false };
+    }
+    if (opener === "(" && character === "(") {
+      return { valid: false };
+    }
+    if (character === "\r" || character === "\n") {
+      if (afterLineEndingOnlyWhitespace) {
+        return { valid: false };
+      }
+      afterLineEndingOnlyWhitespace = true;
+      cursor += character === "\r" && source[cursor + 1] === "\n" ? 2 : 1;
+      continue;
+    }
+    if (afterLineEndingOnlyWhitespace && (character === " " || character === "\t")) {
+      cursor += 1;
+      continue;
+    }
+    afterLineEndingOnlyWhitespace = false;
+    cursor += 1;
+  }
+  return { valid: false };
+}
+
+function scanLinkWhitespace(source: string, start: number): LinkWhitespaceScan {
+  let consumed = false;
+  let lineEndings = 0;
+  let cursor = start;
+  while (cursor < source.length) {
+    const character = source[cursor] ?? "";
+    if (character === " " || character === "\t") {
+      consumed = true;
+      cursor += 1;
+      continue;
+    }
+    if (character === "\r" || character === "\n") {
+      consumed = true;
+      lineEndings += 1;
+      if (lineEndings > 1) {
+        return { consumed, end: cursor, valid: false };
+      }
+      cursor += character === "\r" && source[cursor + 1] === "\n" ? 2 : 1;
+      continue;
+    }
+    break;
+  }
+  return { consumed, end: cursor, valid: true };
+}
+
+function isLinkTitleOpener(character: string | undefined): boolean {
+  return character === '"' || character === "'" || character === "(";
+}
+
+function isLinkWhitespace(character: string): boolean {
+  return character === " " || character === "\t" || character === "\r" || character === "\n";
+}
+
+function isAsciiControl(character: string): boolean {
+  const code = character.charCodeAt(0);
+  return code < 32 || code === 127;
 }
 
 function scanBalancedParentheses(source: string, start: number): BalancedScan {
