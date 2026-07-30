@@ -77,7 +77,6 @@ export function createAttentionBudgetExtension(): {
     ...attention,
     name: "slackmarkAttentionBudget",
     tokenize(effects, ok, nok) {
-      const context = this;
       let attentionToken: ReturnType<typeof effects.exit> | undefined;
       const trackingEffects: typeof effects = {
         ...effects,
@@ -90,16 +89,16 @@ export function createAttentionBudgetExtension(): {
         },
       };
       return tokenizeAttention.call(
-        context,
+        this,
         trackingEffects,
-        function afterCanonicalClassification(code) {
+        (code) => {
           const token = attentionToken;
           if (token !== undefined) {
-            const prior = priorAttentionSequences.get(context) ?? 0;
+            const prior = priorAttentionSequences.get(this) ?? 0;
             if (Reflect.get(token, "_close") === true) {
               chargeCandidateComparisons(token, prior, ledger);
             }
-            priorAttentionSequences.set(context, prior + 1);
+            priorAttentionSequences.set(this, prior + 1);
           }
           return ok(code);
         },
