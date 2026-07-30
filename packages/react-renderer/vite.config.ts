@@ -10,6 +10,11 @@ export default defineConfig({
     }),
     react(),
   ],
+  resolve: {
+    // Prefer the parser stack's universal decoder over its DOM-optimized
+    // browser export so the same package bundle remains importable during SSR.
+    conditions: ["workerd", "module", "browser", "development|production"],
+  },
   build: {
     lib: {
       // bundle-entry adds the base.css side effect that must stay out of
