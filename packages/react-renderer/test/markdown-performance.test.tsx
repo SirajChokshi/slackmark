@@ -59,9 +59,12 @@ describe("Markdown parser complexity", () => {
   });
 
   it("shares resolver work across delimiter families and document blocks", () => {
-    const source = [closeOnlyAttention(1_600), closeOnlyStrikethrough(1_600)].join("\n\n");
+    const attention = closeOnlyAttention(800);
+    const strikethrough = closeOnlyStrikethrough(800);
 
-    expect(parseMarkdown(source)).toBeUndefined();
+    expect(parseMarkdown(attention)).toBeDefined();
+    expect(parseMarkdown(strikethrough)).toBeDefined();
+    expect(parseMarkdown([attention, strikethrough].join("\n\n"))).toBeUndefined();
   });
 
   it("bounds wide and body-heavy canonical GFM tables", () => {
@@ -102,6 +105,13 @@ describe("Markdown parser complexity", () => {
   it.each([
     ["close-only attention", closeOnlyAttention],
     ["close-only strikethrough", closeOnlyStrikethrough],
+  ] as const)("caps %s operations at every larger input size", (_name, source) => {
+    for (const size of [2_000, 4_000, 8_000]) {
+      expect(parseMarkdown(source(size))).toBeUndefined();
+    }
+  });
+
+  it.each([
     ["alternating attention", alternatingAttention],
     ["wide table", table],
   ] as const)("bounds %s scaling before resolver work", (_name, source) => {

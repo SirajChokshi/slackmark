@@ -247,7 +247,7 @@ function createBudgetedAttentionResolver(ledger: ResolverWorkLedger): AttentionR
             nextEvents = push(
               nextEvents,
               resolveAll(
-                context.parser.constructs.insideSpan.null,
+                context.parser.constructs.insideSpan.null ?? [],
                 events.slice(open + 1, index),
                 context,
               ),
@@ -327,7 +327,7 @@ function createBudgetedStrikethroughResolver(ledger: ResolverWorkLedger): Attent
               ["exit", openingToken, context],
               ["enter", text, context],
             ];
-            const insideSpan = context.parser.constructs.insideSpan.null;
+            const insideSpan = context.parser.constructs.insideSpan.null ?? [];
             if (insideSpan.length > 0) {
               splice(
                 nextEvents,

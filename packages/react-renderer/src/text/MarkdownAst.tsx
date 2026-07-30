@@ -31,6 +31,7 @@ interface MarkdownRenderContext {
 }
 
 const MARKDOWN_RENDER_DEPTH_MAX = 64;
+const SLACK_AUTOLINK_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
 
 function nodeKey(node: Node, index: number): string {
   return `${node.type}-${String(node.position?.start.offset ?? index)}`;
@@ -173,15 +174,35 @@ function renderText(node: Text, context: MarkdownRenderContext, suppressLinks: b
   );
 }
 
+function slackAutolinkParts(
+  node: Link | LinkReference,
+  context: MarkdownRenderContext,
+): { readonly href: string; readonly label: string } | undefined {
+  if (node.type !== "link") {
+    return undefined;
+  }
+  const separator = node.url.indexOf("|");
+  const raw = sourceForNode(node, context.source);
+  if (separator <= 0 || raw !== `<${node.url}>` || !SLACK_AUTOLINK_PROTOCOL_RE.test(node.url)) {
+    return undefined;
+  }
+  return {
+    href: node.url.slice(0, separator),
+    label: node.url.slice(separator + 1),
+  };
+}
+
 function renderLink(
   node: Link | LinkReference,
   context: MarkdownRenderContext,
   suppressLinks: boolean,
   depth: number,
 ): ReactNode {
+  const slackAutolink = slackAutolinkParts(node, context);
   const href =
-    node.type === "link" ? node.url : (context.definitions.get(node.identifier)?.url ?? "");
-  const content = renderPhrasing(node.children, context, depth + 1, true);
+    slackAutolink?.href ??
+    (node.type === "link" ? node.url : (context.definitions.get(node.identifier)?.url ?? ""));
+  const content = slackAutolink?.label ?? renderPhrasing(node.children, context, depth + 1, true);
   const safe = suppressLinks ? undefined : safeHref(href);
   return safe === undefined ? (
     content
@@ -215,8 +236,8 @@ function renderImage(
 function renderPhrasingNode(
   node: PhrasingContent,
   context: MarkdownRenderContext,
-  suppressLinks: boolean,
   depth: number,
+  suppressLinks: boolean,
 ): ReactNode {
   if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
     return renderDepthFallback(node, context);
