@@ -1,4 +1,4 @@
-import type { Root } from "mdast";
+import type { Root, RootContent } from "mdast";
 import { performance } from "node:perf_hooks";
 
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,10 @@ import {
   DeterministicPlainTextRenderer,
   RemarkMarkdownParser,
   type Block,
+  type Candidate,
+  type ConversionContext,
   type MarkdownParser,
+  type NodeAdapter,
   type ParserOptions,
   type PlainTextRenderer,
 } from "../../src/index.js";
@@ -73,6 +76,111 @@ describe("notification markdown projection", () => {
         path: "root[0]",
       },
     ]);
+  });
+
+  it("keeps successful task blocks when a future node contains a cycle", async () => {
+    const cyclic: FutureNode = { type: "futureBlock", children: [] };
+    cyclic.children?.push(
+      { type: "text", value: "cycle" },
+      cyclic,
+      { type: "text", value: "safe" },
+    );
+    const converter = createConverter({ parser: new FutureTaskNodeParser(cyclic) });
+
+    const result = await converter.convert("ignored");
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: "- [ ] known\n\n  cycle safe",
+      },
+    ]);
+    expect(result.text).toBe("- [ ] known cycle safe");
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "document", to: "section" }),
+    );
+  });
+
+  it("projects a 20k-deep future node without document fallback", async () => {
+    let future: FutureNode = { type: "text", value: "deep readable" };
+    for (let depth = 0; depth < 20_000; depth += 1) {
+      future = { type: "futureBlock", children: [future] };
+    }
+    const converter = createConverter({ parser: new FutureTaskNodeParser(future) });
+
+    const result = await converter.convert("ignored");
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: "- [ ] known\n\n  deep readable",
+      },
+    ]);
+    expect(result.text).toBe("- [ ] known deep readable");
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "document", to: "section" }),
+    );
+  });
+
+  it("keeps future-node entity text literal and separates readable siblings", async () => {
+    const future: FutureNode = {
+      type: "futureBlock",
+      children: [
+        { type: "text", value: "hello" },
+        { type: "text", value: USER_ENTITY },
+        { type: "text", value: "world" },
+      ],
+    };
+    const converter = createConverter({ parser: new FutureTaskNodeParser(future) });
+
+    const result = await converter.convert("ignored");
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: `- [ ] known\n\n  hello ${USER_ENTITY} world`,
+      },
+    ]);
+    expect(result.text).toBe(`- [ ] known hello ${USER_ENTITY} world`);
+  });
+
+  it("projects adjacent labeled Slack links in tasks and normal rich text", async () => {
+    const links = "<https://e.test|two words><https://f.test|three words>";
+    const task = await convert(`- [ ] ${links}`);
+    const paragraph = await convert(links);
+
+    expect(task.text).toBe("- [ ] two wordsthree words");
+    expect(richTextLinks(paragraph.blocks)).toEqual([
+      { url: "https://e.test", text: "two words" },
+      { url: "https://f.test", text: "three words" },
+    ]);
+  });
+
+  it("does not repair labeled links across formatting boundaries", async () => {
+    const source = "<https://e.test|two **words**>";
+    const paragraph = await convert(source);
+    const task = await convert(`- [ ] ${source}`);
+    const markdown = await createConverter({ strategy: "markdown-block" }).convert(source);
+
+    expect(richTextLinks(paragraph.blocks)).toEqual([]);
+    expect(task.text).toContain("https://e.test|two words");
+    expect(markdown.text).toContain("https://e.test|two words");
+  });
+
+  it.each([
+    ["CRLF", "\r\n"],
+    ["tab", "\t"],
+    ["leading label whitespace", " "],
+    ["trailing label whitespace", "word "],
+  ])("keeps %s-spanning or malformed labeled links literal", async (_name, whitespace) => {
+    const label =
+      whitespace === " " ? `${whitespace}two words` : whitespace === "word " ? whitespace : `two${whitespace}words`;
+    const source = `<https://e.test|${label}>`;
+    const task = await convert(`- [ ] ${source}`);
+    const markdown = await createConverter({ strategy: "markdown-block" }).convert(source);
+
+    expect(task.text).toContain("https://e.test|");
+    expect(markdown.text).toContain("https://e.test|");
   });
 
   it("does not activate a Slack entity assembled across formatting boundaries", async () => {
@@ -419,6 +527,57 @@ describe("notification markdown projection", () => {
     expect(renderer.renderFromBlocksCalls).toBe(0);
   });
 
+  it("observes an operation deadline after the final adapter emits", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const converter = createConverter({
+      adapters: [
+        new DeadlineExpiringAdapter(() => {
+          deadlineMs = 0;
+        }),
+      ],
+    });
+
+    await expect(
+      converter.convertWithContext("final adapter", undefined, {
+        signal: undefined,
+        get deadlineMs() {
+          return deadlineMs;
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "conversion",
+    });
+  });
+
+  it.each([
+    ["normal", undefined],
+    ["split", { overflow: "split" as const }],
+    ["markdown", { strategy: "markdown-block" as const }],
+  ])("observes an operation deadline after %s notification rendering", async (_name, options) => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const renderer = new DeadlineExpiringPlainTextRenderer(() => {
+      deadlineMs = 0;
+    });
+    const converter = createConverter({ plainText: renderer });
+    const operation = {
+      signal: undefined,
+      get deadlineMs() {
+        return deadlineMs;
+      },
+    };
+
+    await expect(
+      options?.overflow === "split"
+        ? converter.convertToMessagesWithContext("- [ ] task", options, operation)
+        : converter.convertWithContext("- [ ] task", options, operation),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "notification",
+    });
+    expect(renderer.renderFromBlocksCalls).toBe(1);
+  });
+
   it("honors an injected PlainTextRenderer for generated markdown blocks", async () => {
     const renderer = new RecordingPlainTextRenderer();
     const converter = createConverter({ plainText: renderer });
@@ -478,7 +637,24 @@ class DeadlineExpiringParser implements MarkdownParser {
   }
 }
 
+interface FutureNode {
+  readonly type: string;
+  readonly value?: string;
+  readonly children?: FutureNode[];
+}
+
 class FutureTaskNodeParser implements MarkdownParser {
+  private readonly futureNode: RootContent;
+
+  constructor(
+    futureNode: FutureNode = {
+      type: "futureBlock",
+      value: "future readable",
+    },
+  ) {
+    this.futureNode = futureNode as RootContent;
+  }
+
   parse(_markdown: string, _options: ParserOptions): Promise<Root> {
     return Promise.resolve({
       type: "root",
@@ -498,16 +674,42 @@ class FutureTaskNodeParser implements MarkdownParser {
                   type: "paragraph",
                   children: [{ type: "text", value: "known" }],
                 },
-                {
-                  type: "futureBlock",
-                  value: "future readable",
-                } as never,
+                this.futureNode,
               ],
             },
           ],
         },
       ],
     });
+  }
+}
+
+class DeadlineExpiringAdapter implements NodeAdapter {
+  private readonly expire: () => void;
+
+  constructor(expire: () => void) {
+    this.expire = expire;
+  }
+
+  match(node: RootContent, _ctx: ConversionContext): boolean {
+    return node.type === "paragraph";
+  }
+
+  plan(_node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
+    return [
+      {
+        budget: { blocks: 1 },
+        emit: (): ReadonlyArray<Block> => {
+          this.expire();
+          return [
+            {
+              type: "section",
+              text: { type: "mrkdwn", text: "final adapter" },
+            },
+          ];
+        },
+      },
+    ];
   }
 }
 
@@ -526,6 +728,44 @@ class RecordingPlainTextRenderer implements PlainTextRenderer {
     this.blocks.push(blocks);
     return "custom block projection";
   }
+}
+
+class DeadlineExpiringPlainTextRenderer implements PlainTextRenderer {
+  renderFromBlocksCalls = 0;
+  private readonly expire: () => void;
+
+  constructor(expire: () => void) {
+    this.expire = expire;
+  }
+
+  render(markdown: string): string {
+    return markdown;
+  }
+
+  renderFromBlocks(_blocks: ReadonlyArray<Block>): string {
+    this.renderFromBlocksCalls += 1;
+    this.expire();
+    return "custom block projection";
+  }
+}
+
+function richTextLinks(
+  blocks: ReadonlyArray<Block>,
+): Array<{ readonly url: string; readonly text: string | undefined }> {
+  const links: Array<{ readonly url: string; readonly text: string | undefined }> = [];
+  for (const block of blocks) {
+    if (block.type !== "rich_text") {
+      continue;
+    }
+    for (const element of block.elements) {
+      for (const inline of "elements" in element ? element.elements : []) {
+        if (inline.type === "link") {
+          links.push({ url: inline.url, text: inline.text });
+        }
+      }
+    }
+  }
+  return links;
 }
 
 function parserSafetyFallbackSource(prefix: string, newline: "\n" | "\r\n"): string {

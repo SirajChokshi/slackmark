@@ -18,6 +18,13 @@ function contextNotes(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): st
 // reference gets a marker and its definition joins the footnote list.
 
 describe("footnote references inside footnote definitions", () => {
+  it("uses resolved footnote numbers in task notification text", async () => {
+    const result = await convert("- [ ] task[^alpha]\n\n[^alpha]: note");
+
+    expect(result.text).toContain("- [ ] task[1]");
+    expect(result.text).not.toContain("[^alpha]");
+  });
+
   it("renders a footnote referenced only from another footnote body", async () => {
     const md = "top[^a]\n\n[^a]: body a with [^b]\n\n[^b]: body b";
     const result = await convert(md);
