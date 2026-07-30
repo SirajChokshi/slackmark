@@ -14,7 +14,6 @@ describe("notification markdown projection", () => {
   ])("keeps escaped delimiters in %s task notification text", async (_name, source, expected) => {
     const result = await convert(source);
 
-    expect(new TextEncoder().encode(source)).toHaveLength(17);
     expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
     expect(result.text).toBe(expected);
   });

@@ -4,7 +4,8 @@ import type { PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
 const LABELLED_LINK_RE = /\[([^\]]{0,200})\]\([^)]{0,3000}\)/g;
-const MARKDOWN_STYLE_CHARACTERS = "*_`~";
+// Match escapes before style markers so escaped punctuation remains literal.
+const MARKDOWN_PUNCTUATION_RE = /\\([\\`*_{}[\]()#+\-.!>~|])|[*_`~]/g;
 const HEADING_PREFIX_RE = /^[ \t]*#{1,6}[ \t]*/;
 const QUOTE_PREFIX_RE = /^[ \t]*>[ \t]?/;
 const LINE_ENDING_RE = /\r\n?|\n/g;
@@ -152,32 +153,7 @@ function projectNormalMarkdown(text: string, startsAtLineStart: boolean): string
   const entitiesAndLinks = slackEntitiesToPlain(text).replace(LABELLED_LINK_RE, "$1");
   const withoutHeadings = stripLinePrefixes(entitiesAndLinks, startsAtLineStart, HEADING_PREFIX_RE);
   const withoutQuotes = stripLinePrefixes(withoutHeadings, startsAtLineStart, QUOTE_PREFIX_RE);
-  return projectMarkdownPunctuation(withoutQuotes);
-}
-
-/**
- * Remove formatting markers while preserving escaped punctuation as literal
- * text. A single pass is necessary: stripping `*` before resolving `\*` leaks
- * the escape backslash, while resolving it first makes the literal star look
- * like formatting.
- */
-function projectMarkdownPunctuation(text: string): string {
-  const parts: string[] = [];
-  let cursor = 0;
-  while (cursor < text.length) {
-    const character = text[cursor] ?? "";
-    const escaped = text[cursor + 1];
-    if (character === "\\" && escaped !== undefined && isMarkdownEscapable(escaped)) {
-      parts.push(escaped);
-      cursor += 2;
-      continue;
-    }
-    if (!MARKDOWN_STYLE_CHARACTERS.includes(character)) {
-      parts.push(character);
-    }
-    cursor += 1;
-  }
-  return parts.join("");
+  return withoutQuotes.replace(MARKDOWN_PUNCTUATION_RE, "$1");
 }
 
 function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: RegExp): string {
