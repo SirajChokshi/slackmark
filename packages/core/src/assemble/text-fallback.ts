@@ -1,4 +1,5 @@
 import type { Nodes, PhrasingContent, RootContent } from "mdast";
+import { toString } from "mdast-util-to-string";
 
 import { assertNever } from "../assert-never.js";
 import { isValidLinkUrl, slackEntityRichTextInlines } from "../adapters/inline.js";
@@ -178,48 +179,33 @@ function projectSourceChildren(children: ReadonlyArray<Nodes>, separator: string
 
 function projectPhrasingChildren(children: ReadonlyArray<PhrasingContent>): string {
   const parts: string[] = [];
-  for (let index = 0; index < children.length; index += 1) {
-    const child = children[index];
-    if (child === undefined) {
-      continue;
-    }
-    if (child.type === "link") {
-      const label = slackLabeledAutolinkLabel(child);
-      if (label !== undefined) {
-        const previous = parts.at(-1);
-        const next = children[index + 1];
-        const close = next?.type === "text" ? next.value.indexOf(">") : -1;
-        if (previous?.endsWith("<") === true && next?.type === "text" && close >= 0) {
-          parts[parts.length - 1] = previous.slice(0, -1);
-          parts.push(label, slackEntitiesToPlain(next.value.slice(0, close)));
-          parts.push(slackEntitiesToPlain(next.value.slice(close + 1)));
-          index += 1;
-          continue;
-        }
-        parts.push(label);
-        continue;
+  let normal: PhrasingContent[] = [];
+  for (const child of children) {
+    if (containsInlineLiteral(child)) {
+      if (normal.length > 0) {
+        parts.push(projectPhrasingChunk(normal));
+        normal = [];
       }
+      parts.push(projectSourceNode(child));
+    } else {
+      normal.push(child);
     }
-    parts.push(projectSourceNode(child));
+  }
+  if (normal.length > 0) {
+    parts.push(projectPhrasingChunk(normal));
   }
   return parts.join("");
 }
 
-function slackLabeledAutolinkLabel(
-  node: Extract<PhrasingContent, { type: "link" }>,
-): string | undefined {
-  const pipe = node.url.indexOf("|");
-  if (
-    pipe <= 0 ||
-    node.children.length !== 1 ||
-    node.children[0]?.type !== "text" ||
-    node.children[0].value !== node.url ||
-    !isValidLinkUrl(node.url.slice(0, pipe))
-  ) {
-    return undefined;
+function containsInlineLiteral(node: PhrasingContent): boolean {
+  if (node.type === "inlineCode" || node.type === "inlineMath") {
+    return true;
   }
-  const label = node.url.slice(pipe + 1);
-  return label.length > 0 ? label : undefined;
+  return "children" in node && node.children.some((child) => containsInlineLiteral(child));
+}
+
+function projectPhrasingChunk(nodes: ReadonlyArray<PhrasingContent>): string {
+  return slackEntitiesToPlain(toString({ type: "paragraph", children: [...nodes] }));
 }
 
 /**
