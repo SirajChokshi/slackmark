@@ -3,7 +3,11 @@ import { gfm } from "micromark-extension-gfm";
 import { push, splice } from "micromark-util-chunked";
 import { resolveAll } from "micromark-util-resolve-all";
 
+// Resolver work is linear in source size with headroom for canonical event
+// expansion; the ceiling also bounds very large aggregate documents.
 const ATTENTION_RESOLVER_WORK_MAX = 1_999_000;
+const ATTENTION_RESOLVER_BASE_WORK = 1_024;
+const ATTENTION_RESOLVER_WORK_PER_CODE_UNIT = 16;
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4096;
 
@@ -39,7 +43,10 @@ export function createBoundedMarkdownExtensions(
   markdown: string,
 ): readonly [GfmExtension, GfmExtension] {
   const ledger: ResolverWorkLedger = {
-    remainingBackwardSteps: ATTENTION_RESOLVER_WORK_MAX,
+    remainingBackwardSteps: Math.min(
+      ATTENTION_RESOLVER_WORK_MAX,
+      ATTENTION_RESOLVER_BASE_WORK + markdown.length * ATTENTION_RESOLVER_WORK_PER_CODE_UNIT,
+    ),
   };
   return [createAttentionBudgetExtension(ledger), createBoundedGfmExtension(markdown, ledger)];
 }

@@ -59,11 +59,15 @@ describe("Markdown parser complexity", () => {
   });
 
   it("shares resolver work across delimiter families and document blocks", () => {
-    const attention = closeOnlyAttention(800);
-    const strikethrough = closeOnlyStrikethrough(800);
+    const attention = closeOnlyAttention(4_000);
+    const strikethrough = closeOnlyStrikethrough(4_000);
+    const ordinary = [
+      pairedAttention(4_000),
+      "_x_ ".repeat(4_000),
+      pairedStrikethrough(4_000),
+    ].join("\n\n");
 
-    expect(parseMarkdown(attention)).toBeDefined();
-    expect(parseMarkdown(strikethrough)).toBeDefined();
+    expect(parseMarkdown(ordinary)).toBeDefined();
     expect(parseMarkdown([attention, strikethrough].join("\n\n"))).toBeUndefined();
   });
 
