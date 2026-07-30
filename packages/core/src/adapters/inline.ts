@@ -751,9 +751,6 @@ function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): Ric
   const url = node.url;
   const text = phrasingToPlain(node.children);
   flagImagesLostInLabel(node.children, ctx);
-  if (url.includes("|") && isCanonicalGfmAutolink(node, false)) {
-    return [{ type: "text", text, style: styleOrUndefined(style) }];
-  }
   if (!isValidLinkUrl(url)) {
     ctx.degradations.add({
       nodeType: "link",
