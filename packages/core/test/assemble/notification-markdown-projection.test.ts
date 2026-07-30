@@ -207,7 +207,10 @@ describe("notification markdown projection", () => {
       expect(result.blocks).toEqual([
         {
           type: "markdown",
-          text: `- [ ] known\n\n  ${text}`,
+          text:
+            text === "[futureBlock]"
+              ? "- [ ] known\n\n  \\[futureBlock\\]"
+              : `- [ ] known\n\n  ${text}`,
         },
       ]);
       expect(result.text).toBe(`- [ ] known ${text}`);
@@ -222,7 +225,10 @@ describe("notification markdown projection", () => {
       parser: new FutureTaskNodeParser({ type: "futureBlock", value: USER_ENTITY }),
     });
 
-    const result = await converter.convert("ignored", { capabilities: "2025-02" });
+    const result = await converter.convert("ignored", {
+      capabilities: "2025-02",
+      capabilityOverrides: { markdownBlock: false },
+    });
     const serializedBlocks = JSON.stringify(result.blocks);
 
     expect(serializedBlocks).toContain(USER_ENTITY);
