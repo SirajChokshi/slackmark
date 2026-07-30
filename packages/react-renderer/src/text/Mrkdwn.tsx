@@ -27,6 +27,7 @@ export type MrkdwnToken =
   | { readonly kind: "broadcast"; readonly range: string };
 
 const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<", ":"]);
+const SLACK_TEXT_CONTROL_CHARACTERS = new Set(["<", ":"]);
 const EMOJI_NAME_RE = /^[a-z0-9_+-]{1,64}$/;
 const WORD_CHAR_RE = /[A-Za-z0-9]/;
 
@@ -88,6 +89,104 @@ function nextControl(text: string, from: number): number {
     }
   }
   return text.length;
+}
+
+function nextSlackTextControl(text: string, from: number, sourceProtection: Uint32Array): number {
+  for (let index = from; index < text.length; index += 1) {
+    if (
+      SLACK_TEXT_CONTROL_CHARACTERS.has(text[index] ?? "") &&
+      !isSourceProtected(sourceProtection, index)
+    ) {
+      return index;
+    }
+  }
+  return text.length;
+}
+
+function isSourceProtected(sourceProtection: Uint32Array, index: number): boolean {
+  return (
+    sourceProtection.length > index + 1 && sourceProtection[index + 1] !== sourceProtection[index]
+  );
+}
+
+function hasSourceProtection(sourceProtection: Uint32Array, start: number, end: number): boolean {
+  return sourceProtection.length > end + 1 && sourceProtection[end + 1] !== sourceProtection[start];
+}
+
+function appendSlackTextToken(tokens: MrkdwnToken[], token: MrkdwnToken): void {
+  const previous = tokens.at(-1);
+  if (previous?.kind === "text" && token.kind === "text") {
+    tokens[tokens.length - 1] = { kind: "text", value: previous.value + token.value };
+    return;
+  }
+  tokens.push(token);
+}
+
+/**
+ * Recognize Slack entities and emoji in already-parsed Markdown text.
+ * CommonMark owns formatting and code boundaries; this adapter intentionally
+ * does not run the mrkdwn delimiter grammar a second time.
+ */
+export function tokenizeSlackText(
+  text: string,
+  sourceProtection: Uint32Array,
+): readonly MrkdwnToken[] {
+  const tokens: MrkdwnToken[] = [];
+  let cursor = 0;
+  let entityEnd = -1;
+  let entityPipe = -1;
+  while (cursor < text.length) {
+    const character = text[cursor] ?? "";
+    if (character === "<" && !isSourceProtected(sourceProtection, cursor)) {
+      if (cursor > entityEnd) {
+        entityEnd = text.indexOf(">", cursor + 1);
+        entityPipe = entityEnd < 0 ? -1 : text.lastIndexOf("|", entityEnd - 1);
+      }
+      if (
+        entityEnd >= 0 &&
+        !hasSourceProtection(sourceProtection, cursor, entityEnd) &&
+        (entityPipe > cursor ||
+          text[cursor + 1] === "@" ||
+          text[cursor + 1] === "#" ||
+          text[cursor + 1] === "!" ||
+          text[cursor + 1] === "h" ||
+          text[cursor + 1] === "H" ||
+          text[cursor + 1] === "m" ||
+          text[cursor + 1] === "M")
+      ) {
+        const token = specialToken(text.slice(cursor + 1, entityEnd));
+        if (token !== undefined) {
+          appendSlackTextToken(tokens, token);
+          cursor = entityEnd + 1;
+          continue;
+        }
+      }
+    }
+
+    if (character === ":" && !isSourceProtected(sourceProtection, cursor)) {
+      const end = text.indexOf(":", cursor + 1);
+      const openBoundaryOk = cursor === 0 || !WORD_CHAR_RE.test(text[cursor - 1] ?? "");
+      const closeBoundaryOk =
+        end < 0 || end + 1 >= text.length || !WORD_CHAR_RE.test(text[end + 1] ?? "");
+      if (
+        end > cursor + 1 &&
+        end - cursor <= 65 &&
+        !hasSourceProtection(sourceProtection, cursor, end) &&
+        openBoundaryOk &&
+        closeBoundaryOk &&
+        EMOJI_NAME_RE.test(text.slice(cursor + 1, end))
+      ) {
+        appendSlackTextToken(tokens, { kind: "emoji", name: text.slice(cursor + 1, end) });
+        cursor = end + 1;
+        continue;
+      }
+    }
+
+    const end = nextSlackTextControl(text, cursor + 1, sourceProtection);
+    appendSlackTextToken(tokens, { kind: "text", value: text.slice(cursor, end) });
+    cursor = end;
+  }
+  return tokens;
 }
 
 function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
@@ -179,10 +278,11 @@ export function tokenizeMrkdwn(text: string): readonly MrkdwnToken[] {
 }
 
 interface TokenViewProps {
+  readonly suppressLinks?: boolean | undefined;
   readonly token: MrkdwnToken;
 }
 
-function TokenView({ token }: TokenViewProps): ReactNode {
+export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps): ReactNode {
   const { resolvers } = useBlockKitContext();
   switch (token.kind) {
     case "text":
@@ -191,7 +291,11 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return (
         <strong {...stylex.props(styles.bold)}>
           {token.children.map((child, index) => (
-            <TokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView
+              key={`${child.kind}-${String(index)}`}
+              suppressLinks={suppressLinks}
+              token={child}
+            />
           ))}
         </strong>
       );
@@ -199,7 +303,11 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return (
         <em {...stylex.props(styles.italic)}>
           {token.children.map((child, index) => (
-            <TokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView
+              key={`${child.kind}-${String(index)}`}
+              suppressLinks={suppressLinks}
+              token={child}
+            />
           ))}
         </em>
       );
@@ -207,7 +315,11 @@ function TokenView({ token }: TokenViewProps): ReactNode {
       return (
         <s {...stylex.props(styles.strike)}>
           {token.children.map((child, index) => (
-            <TokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView
+              key={`${child.kind}-${String(index)}`}
+              suppressLinks={suppressLinks}
+              token={child}
+            />
           ))}
         </s>
       );
@@ -222,7 +334,7 @@ function TokenView({ token }: TokenViewProps): ReactNode {
         </span>
       );
     case "link": {
-      const href = safeHref(token.href);
+      const href = suppressLinks ? undefined : safeHref(token.href);
       return href === undefined ? (
         token.label
       ) : (
@@ -261,7 +373,7 @@ function TokenView({ token }: TokenViewProps): ReactNode {
         ? (resolvers.date?.(seconds, token.format ?? "") ??
           formatSlackDate(seconds, token.format ?? "", token.fallback))
         : (token.fallback ?? token.id);
-      const href = safeHref(token.href);
+      const href = suppressLinks ? undefined : safeHref(token.href);
       return href === undefined ? (
         content
       ) : (
@@ -289,7 +401,7 @@ export function Mrkdwn({ className, inline = false, text }: MrkdwnProps): ReactE
   const sx = stylex.props(styles.text);
   const props = { ...sx, className: joinClassNames(sx.className, className) };
   const children = tokenizeMrkdwn(text).map((token, index) => (
-    <TokenView key={`${token.kind}-${String(index)}`} token={token} />
+    <MrkdwnTokenView key={`${token.kind}-${String(index)}`} token={token} />
   ));
   return inline ? <span {...props}>{children}</span> : <div {...props}>{children}</div>;
 }

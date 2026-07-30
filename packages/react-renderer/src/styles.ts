@@ -104,7 +104,9 @@ type StyleKey =
   | "listOrdered"
   | "listOrderedAlpha"
   | "listOrderedRoman"
+  | "listParagraphLoose"
   | "listTaskCheckbox"
+  | "listTaskContent"
   | "markdown"
   | "mention"
   | "overflowButton"
@@ -350,6 +352,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   listOrderedRoman: {
     listStyleType: "lower-roman",
+  },
+  listParagraphLoose: {
+    marginBlockEnd: tokens.space2,
+  },
+  listTaskContent: {
+    flexGrow: 1,
+    minWidth: 0,
   },
   // Slack quotes draw a rounded 4px bar as a ::before overlay, not a border.
   quote: {
