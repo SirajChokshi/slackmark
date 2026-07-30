@@ -101,6 +101,25 @@ describe("notification markdown projection", () => {
     },
   );
 
+  it.each([
+    ["one trailing backslash", 1, 1],
+    ["three trailing backslashes", 1, 3],
+    ["two-backtick fence", 2, 1],
+    ["three-backtick fence", 3, 3],
+    ["four-backtick fence", 4, 1],
+  ])("keeps %s inside an inline code span", (_name, fenceLength, backslashes) => {
+    const fence = "`".repeat(fenceLength);
+    const suffix = "\\".repeat(backslashes);
+
+    expect(RENDERER.render(`${fence}code${suffix}${fence}`)).toBe(`code${suffix}`);
+  });
+
+  it("projects an inline code span inside a link label", () => {
+    const source = "[before `code\\` after](https://example.com)";
+
+    expect(RENDERER.render(source)).toBe(String.raw`before code\ after`);
+  });
+
   const FENCED_CODE_CASES: ReadonlyArray<
     readonly [name: string, marker: "`" | "~", length: number, body: string, newline: "\n" | "\r\n"]
   > = [

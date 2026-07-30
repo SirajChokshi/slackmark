@@ -3,7 +3,8 @@ import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js"
 import type { PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
-const LABELLED_LINK_RE = /\[([^\]]{0,200})\]\([^)]{0,3000}\)/g;
+const LABELLED_LINK_RE = /^\[([^\]]{0,200})\]\([^)]{0,3000}\)/;
+const LABELLED_LINK_MAX_CHARS = 3_204;
 // Match escapes before style markers so escaped punctuation remains literal.
 const MARKDOWN_PUNCTUATION_RE = /\\([\\`*_{}[\]()#+\-.!>~|])|[*_`~]/g;
 const HEADING_PREFIX_RE = /^[ \t]*#{1,6}[ \t]*/;
@@ -107,6 +108,8 @@ function projectNotificationMarkdown(source: string): string {
         continue;
       }
       match = image;
+    } else if (character === "[") {
+      match = labelledLinkProjection(source, cursor);
     } else if (
       (character === "`" || character === "~") &&
       lineHasOnlyIndent &&
@@ -150,8 +153,8 @@ function appendNormalProjection(parts: string[], source: string, start: number, 
 }
 
 function projectNormalMarkdown(text: string, startsAtLineStart: boolean): string {
-  const entitiesAndLinks = slackEntitiesToPlain(text).replace(LABELLED_LINK_RE, "$1");
-  const withoutHeadings = stripLinePrefixes(entitiesAndLinks, startsAtLineStart, HEADING_PREFIX_RE);
+  const entities = slackEntitiesToPlain(text);
+  const withoutHeadings = stripLinePrefixes(entities, startsAtLineStart, HEADING_PREFIX_RE);
   const withoutQuotes = stripLinePrefixes(withoutHeadings, startsAtLineStart, QUOTE_PREFIX_RE);
   return withoutQuotes.replace(MARKDOWN_PUNCTUATION_RE, "$1");
 }
@@ -230,6 +233,18 @@ function imageProjection(source: string, start: number): ProjectionMatch | numbe
   return cursor;
 }
 
+function labelledLinkProjection(source: string, start: number): ProjectionMatch | undefined {
+  const candidate = source.slice(start, start + LABELLED_LINK_MAX_CHARS);
+  const match = LABELLED_LINK_RE.exec(candidate);
+  if (match === null) {
+    return undefined;
+  }
+  return {
+    end: start + match[0].length,
+    text: projectNotificationMarkdown(match[1] ?? ""),
+  };
+}
+
 function isMarkdownEscapable(character: string): boolean {
   return "\\`*_{}[]()#+-.!>~|".includes(character);
 }
@@ -289,15 +304,17 @@ function inlineCodeProjection(
 }
 
 /**
- * Index the next equal-length unescaped backtick run once. Looking ahead from
- * every malformed opener would be quadratic on attacker-controlled Markdown.
+ * Index the next equal-length backtick run once. Escapes only disqualify an
+ * opener; once a code span starts, backslashes do not escape its closing fence.
+ * Looking ahead from every malformed opener would be quadratic on
+ * attacker-controlled Markdown.
  */
 function indexInlineCodeClosers(source: string): ReadonlyMap<number, number> {
   const starts: number[] = [];
   const lengths: number[] = [];
   let cursor = 0;
   while (cursor < source.length) {
-    if (source[cursor] !== "`" || isBackslashEscaped(source, cursor)) {
+    if (source[cursor] !== "`") {
       cursor += 1;
       continue;
     }
