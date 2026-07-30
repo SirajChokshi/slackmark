@@ -2,4 +2,4 @@
 "slackmark": patch
 ---
 
-Bound pathological alternating emphasis delimiter parsing with source fallback.
+Bound pathological Markdown attention resolution with source fallback.

@@ -8,7 +8,7 @@ import { unified } from "unified";
 import { GfmTableParseComplexityError } from "../errors.js";
 import type { MarkdownParser, ParserOptions } from "../types.js";
 
-import { attentionBudgetExtension } from "./attention-complexity.js";
+import { createAttentionBudgetExtension } from "./attention-complexity.js";
 import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
 
 /**
@@ -31,7 +31,7 @@ export class RemarkMarkdownParser implements MarkdownParser {
     }
 
     const processor = unified().use(remarkParse).use(remarkGfm);
-    processor.data("micromarkExtensions", [attentionBudgetExtension()]);
+    processor.data("micromarkExtensions", [createAttentionBudgetExtension()]);
     if (options.enableFrontmatter) {
       processor.use(remarkFrontmatter, ["yaml", "toml"]);
     }

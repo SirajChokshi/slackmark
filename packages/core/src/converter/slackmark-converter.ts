@@ -195,9 +195,9 @@ export class SlackMarkConverter {
           const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
           degradations.add({
             nodeType: "document",
-            from: `${String(error.observed)} ambiguous attention runs`,
+            from: `${String(error.observedCandidateComparisons)} candidate comparisons`,
             to: fallback,
-            reason: `Markdown attention exceeds parser safety limit of ${String(error.limit)} ambiguous runs; applying source fallback`,
+            reason: `Markdown attention resolver exceeds safety budget of ${String(error.candidateComparisonLimit)} candidate comparisons; applying source fallback`,
             path: `line[${String(error.line)}]`,
             details: {
               code: error.code,

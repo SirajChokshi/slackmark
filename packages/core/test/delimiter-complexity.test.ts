@@ -14,7 +14,7 @@ import {
 } from "../src/index.js";
 import { MARKDOWN_CUMULATIVE_MAX_CHARS } from "../src/constants.js";
 import {
-  AMBIGUOUS_ATTENTION_RUN_MAX,
+  ATTENTION_RESOLVER_WORK_MAX,
   isAttentionParseBudgetError,
 } from "../src/parsers/attention-complexity.js";
 
@@ -27,37 +27,94 @@ const FRONTMATTER_PARSER_OPTIONS = {
   ...DEFAULT_PARSER_OPTIONS,
   enableFrontmatter: true,
 } as const satisfies ParserOptions;
-const MATH_PARSER_OPTIONS = {
+const DISPLAY_MATH_PARSER_OPTIONS = {
   ...DEFAULT_PARSER_OPTIONS,
   enableMath: true,
 } as const satisfies ParserOptions;
+const ALL_EXTENSION_PARSER_OPTIONS = {
+  enableMath: true,
+  enableInlineMath: true,
+  enableFrontmatter: true,
+} as const satisfies ParserOptions;
+const ATTENTION_SEQUENCES_AT_WORK_LIMIT = 2_000;
+const FIRST_WORK_OVER_BUDGET = ATTENTION_RESOLVER_WORK_MAX + 1;
 const PATHOLOGICAL_DELIMITERS = alternatingDelimiters(4_000);
-const FIRST_OVER_BUDGET = AMBIGUOUS_ATTENTION_RUN_MAX + 1;
 
-describe("micromark attention resolver budget", () => {
-  it("parses the exact ambiguous-run limit and rejects the next run", async () => {
+describe("micromark attention resolver work budget", () => {
+  it.each([
+    ["alternating", alternatingDelimiters],
+    ["close-only", closeOnlyAttention],
+  ] as const)(
+    "accepts the exact candidate-comparison limit and rejects the next %s sequence",
+    async (_name, sourceForSequenceCount) => {
+      const parser = new RemarkMarkdownParser();
+      const atLimit = sourceForSequenceCount(ATTENTION_SEQUENCES_AT_WORK_LIMIT);
+      const aboveLimit = sourceForSequenceCount(ATTENTION_SEQUENCES_AT_WORK_LIMIT + 1);
+
+      expect(candidateComparisonUpperBound(ATTENTION_SEQUENCES_AT_WORK_LIMIT)).toBe(
+        ATTENTION_RESOLVER_WORK_MAX,
+      );
+      expect(candidateComparisonUpperBound(ATTENTION_SEQUENCES_AT_WORK_LIMIT + 1)).toBeGreaterThan(
+        ATTENTION_RESOLVER_WORK_MAX,
+      );
+      await expect(parser.parse(atLimit, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
+        type: "root",
+      });
+
+      const error = await captureError(parser.parse(aboveLimit, DEFAULT_PARSER_OPTIONS));
+      expect(isAttentionParseBudgetError(error)).toBe(true);
+      if (!isAttentionParseBudgetError(error)) {
+        throw new Error("Expected private attention parse-budget sentinel");
+      }
+      expect(error).toMatchObject({
+        name: "AttentionParseBudgetError",
+        code: "attention_resolver_work_budget_exceeded",
+        stage: "parse",
+        retryable: false,
+        line: 1,
+        observedCandidateComparisons: FIRST_WORK_OVER_BUDGET,
+        candidateComparisonLimit: ATTENTION_RESOLVER_WORK_MAX,
+      });
+    },
+  );
+
+  it("aggregates resolver work across every inline flow in one parse", async () => {
+    const attentionSequencesPerParagraph = 320;
+    const paragraph = alternatingDelimiters(attentionSequencesPerParagraph);
+    const workPerParagraph = candidateComparisonUpperBound(attentionSequencesPerParagraph);
+    const belowParagraphs = 39;
+    const aboveParagraphs = 40;
+    const below = Array.from({ length: belowParagraphs }, () => paragraph).join("\n\n");
+    const above = Array.from({ length: aboveParagraphs }, () => paragraph).join("\n\n");
     const parser = new RemarkMarkdownParser();
-    const atLimit = alternatingDelimiters(AMBIGUOUS_ATTENTION_RUN_MAX + 2);
-    await expect(parser.parse(atLimit, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
+
+    expect(workPerParagraph).toBeLessThan(ATTENTION_RESOLVER_WORK_MAX);
+    expect(workPerParagraph * belowParagraphs).toBeLessThanOrEqual(ATTENTION_RESOLVER_WORK_MAX);
+    expect(workPerParagraph * aboveParagraphs).toBeGreaterThan(ATTENTION_RESOLVER_WORK_MAX);
+    await expect(parser.parse(below, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
       type: "root",
     });
+    expect(
+      isAttentionParseBudgetError(await captureError(parser.parse(above, DEFAULT_PARSER_OPTIONS))),
+    ).toBe(true);
+  });
 
-    const aboveLimit = alternatingDelimiters(AMBIGUOUS_ATTENTION_RUN_MAX + 3);
-    const error = await captureError(parser.parse(aboveLimit, DEFAULT_PARSER_OPTIONS));
+  it("creates an independent work ledger for every sequential and concurrent parse", async () => {
+    const source = alternatingDelimiters(ATTENTION_SEQUENCES_AT_WORK_LIMIT);
+    const parser = new RemarkMarkdownParser();
 
-    expect(isAttentionParseBudgetError(error)).toBe(true);
-    if (!isAttentionParseBudgetError(error)) {
-      throw new Error("Expected private attention parse-budget sentinel");
-    }
-    expect(error).toMatchObject({
-      name: "AttentionParseBudgetError",
-      code: "attention_parse_budget_exceeded",
-      stage: "parse",
-      retryable: false,
-      line: 1,
-      observed: FIRST_OVER_BUDGET,
-      limit: AMBIGUOUS_ATTENTION_RUN_MAX,
+    await expect(parser.parse(source, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
+      type: "root",
     });
+    await expect(parser.parse(source, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
+      type: "root",
+    });
+    await expect(
+      Promise.all([
+        parser.parse(source, DEFAULT_PARSER_OPTIONS),
+        parser.parse(source, DEFAULT_PARSER_OPTIONS),
+      ]),
+    ).resolves.toHaveLength(2);
   });
 
   it.each([
@@ -68,8 +125,9 @@ describe("micromark attention resolver budget", () => {
     ["heading", `# ${PATHOLOGICAL_DELIMITERS}`, 1],
     ["blockquote", `> ${PATHOLOGICAL_DELIMITERS}`, 1],
     ["list item", `- ${PATHOLOGICAL_DELIMITERS}`, 1],
+    ["close-only run", closeOnlyAttention(4_000), 1],
     ["invalid backtick fence info", `\`\`\`bad\`info\n${PATHOLOGICAL_DELIMITERS}\n\`\`\``, 2],
-  ])("bounds the canonical attention events for %s", async (_name, source, line) => {
+  ])("bounds canonical attention resolver work for %s", async (_name, source, line) => {
     const error = await captureError(
       new RemarkMarkdownParser().parse(source, DEFAULT_PARSER_OPTIONS),
     );
@@ -77,8 +135,8 @@ describe("micromark attention resolver budget", () => {
     expect(error).toMatchObject({
       name: "AttentionParseBudgetError",
       line,
-      observed: FIRST_OVER_BUDGET,
-      limit: AMBIGUOUS_ATTENTION_RUN_MAX,
+      observedCandidateComparisons: FIRST_WORK_OVER_BUDGET,
+      candidateComparisonLimit: ATTENTION_RESOLVER_WORK_MAX,
     });
   });
 
@@ -97,11 +155,55 @@ describe("micromark attention resolver budget", () => {
       `---\n${PATHOLOGICAL_DELIMITERS}\n---\nbody`,
       FRONTMATTER_PARSER_OPTIONS,
     ],
-    ["enabled display math", `$$\n${PATHOLOGICAL_DELIMITERS}\n$$`, MATH_PARSER_OPTIONS],
+    ["enabled display math", `$$\n${PATHOLOGICAL_DELIMITERS}\n$$`, DISPLAY_MATH_PARSER_OPTIONS],
+    ["enabled inline math", `$${PATHOLOGICAL_DELIMITERS}$`, ALL_EXTENSION_PARSER_OPTIONS],
   ])("leaves %s to canonical literal-region parsing", async (_name, source, options) => {
     const guarded = await new RemarkMarkdownParser().parse(source, options);
 
     expect(guarded).toEqual(rawParse(source, options));
+  });
+
+  it("preserves combined frontmatter, math, and GFM plugin ordering", async () => {
+    const source = `---
+title: ${PATHOLOGICAL_DELIMITERS}
+---
+
+$$
+${PATHOLOGICAL_DELIMITERS}
+$$
+
+$${PATHOLOGICAL_DELIMITERS}$
+
+\`${PATHOLOGICAL_DELIMITERS}\`
+
+\`\`\`text
+${PATHOLOGICAL_DELIMITERS}
+\`\`\`
+
+<script>
+${PATHOLOGICAL_DELIMITERS}
+</script>
+
+~~deleted~~
+
+| A | B |
+| - | - |
+| 1 | 2 |
+
+- [x] done`;
+    const guarded = await new RemarkMarkdownParser().parse(source, ALL_EXTENSION_PARSER_OPTIONS);
+
+    expect(guarded).toEqual(rawParse(source, ALL_EXTENSION_PARSER_OPTIONS));
+    expect(guarded.children.map((child) => child.type)).toEqual(
+      expect.arrayContaining(["yaml", "math", "code", "html", "table", "list"]),
+    );
+    expect(
+      guarded.children.some(
+        (child) =>
+          child.type === "paragraph" &&
+          child.children.some((grandchild) => grandchild.type === "inlineMath"),
+      ),
+    ).toBe(true);
   });
 
   it("respects disabled frontmatter and math parser options", async () => {
@@ -119,34 +221,37 @@ describe("micromark attention resolver budget", () => {
     ).toBe(true);
   });
 
-  it("does not budget ordinary unambiguous emphasis globally", async () => {
-    const paragraphs = Array.from({ length: 1_100 }, () => "*word*").join("\n\n");
-    const oneParagraph = `${"*word* ".repeat(1_100)}done`;
+  it("keeps large realistic paired-emphasis documents below the conservative bound", async () => {
+    const manyParagraphs = Array.from(
+      { length: 800 },
+      (_value, index) => `Paragraph ${String(index)} has *alpha* and _beta_.`,
+    ).join("\n\n");
+    const oneParagraph = `${"*word* ".repeat(1_200)}done`;
     const parser = new RemarkMarkdownParser();
 
-    expect(await parser.parse(paragraphs, DEFAULT_PARSER_OPTIONS)).toEqual(
-      rawParse(paragraphs, DEFAULT_PARSER_OPTIONS),
+    expect(await parser.parse(manyParagraphs, DEFAULT_PARSER_OPTIONS)).toEqual(
+      rawParse(manyParagraphs, DEFAULT_PARSER_OPTIONS),
     );
     expect(await parser.parse(oneParagraph, DEFAULT_PARSER_OPTIONS)).toEqual(
       rawParse(oneParagraph, DEFAULT_PARSER_OPTIONS),
     );
   });
 
-  it("keeps total conversion, original source, and document-level degradation", async () => {
+  it("keeps total conversion, original source, and resolver-work degradation", async () => {
     const source = `prefix ${PATHOLOGICAL_DELIMITERS} suffix`;
     const result = await createConverter().convert(source);
 
     expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
     expect(result.degradations).toContainEqual({
       nodeType: "document",
-      from: `${String(FIRST_OVER_BUDGET)} ambiguous attention runs`,
+      from: `${String(FIRST_WORK_OVER_BUDGET)} candidate comparisons`,
       to: "markdown",
-      reason: `Markdown attention exceeds parser safety limit of ${String(
-        AMBIGUOUS_ATTENTION_RUN_MAX,
-      )} ambiguous runs; applying source fallback`,
+      reason: `Markdown attention resolver exceeds safety budget of ${String(
+        ATTENTION_RESOLVER_WORK_MAX,
+      )} candidate comparisons; applying source fallback`,
       path: "line[1]",
       details: {
-        code: "attention_parse_budget_exceeded",
+        code: "attention_resolver_work_budget_exceeded",
         stage: "parse",
         retryable: false,
       },
@@ -170,7 +275,7 @@ describe("micromark attention resolver budget", () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeType: "document",
-          from: `${String(FIRST_OVER_BUDGET)} ambiguous attention runs`,
+          from: `${String(FIRST_WORK_OVER_BUDGET)} candidate comparisons`,
           to: "section",
         }),
         {
@@ -197,7 +302,9 @@ describe("micromark attention resolver budget", () => {
     expect(result.degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          details: expect.objectContaining({ code: "attention_parse_budget_exceeded" }),
+          details: expect.objectContaining({
+            code: "attention_resolver_work_budget_exceeded",
+          }),
         }),
         {
           nodeType: "document",
@@ -254,6 +361,14 @@ describe("micromark attention resolver budget", () => {
 
 function alternatingDelimiters(length: number): string {
   return Array.from({ length }, (_value, index) => (index % 2 === 0 ? "*" : "_")).join("");
+}
+
+function closeOnlyAttention(sequenceCount: number): string {
+  return "a* ".repeat(sequenceCount);
+}
+
+function candidateComparisonUpperBound(attentionSequenceCount: number): number {
+  return (attentionSequenceCount * (attentionSequenceCount - 1)) / 2;
 }
 
 function rawParse(markdown: string, options: ParserOptions): Root {

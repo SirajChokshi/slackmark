@@ -20,6 +20,9 @@ const NODE_DIST = path.join(ROOT, "packages/node-renderers/dist");
 const PNG_HEADER = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
 const distIndex = await importDist("index.js");
+const distIndexCopy = await import(
+  `${pathToFileURL(path.join(DIST, "index.js")).href}?copy=attention`
+);
 const distSlack = await importDist("slack.js");
 const distRenderers = await importDist("renderers.js");
 
@@ -40,6 +43,7 @@ await checkUploaderSlackUploadError();
 checkRendererConfigurationError();
 checkGuardsRejectForeignValues();
 await checkCoreGuardMatrix();
+await checkPrivateAttentionSentinelCrossesCopies();
 await checkConversionRejectsOnUploadAbort();
 await checkNodeRenderErrorCrossesEntries();
 await checkBlockKitInvariantErrorCrossesBuilds();
@@ -50,10 +54,45 @@ if (failures.length > 0) {
 
 process.stdout.write(
   `check-built-error-identity: ok (slackmark index/slack/renderers, slackmark-node ` +
-    `index/renderers/puppeteer, react-blockkit esm/cjs${
+    `index/renderers/puppeteer, private attention sentinel, react-blockkit esm/cjs${
       separateBundleCopies ? ", separate class copies confirmed" : ", single shared copy"
     })\n`,
 );
+
+/**
+ * The parser safety sentinel is intentionally not public, but an injected
+ * parser can still come from another installed or bundled Slackmark copy.
+ */
+async function checkPrivateAttentionSentinelCrossesCopies() {
+  expect(
+    distIndex.RemarkMarkdownParser !== distIndexCopy.RemarkMarkdownParser,
+    "duplicate index modules shared one RemarkMarkdownParser, so this check proves nothing",
+  );
+  const source = "a* ".repeat(2_001);
+  let result;
+  let rejected;
+  try {
+    result = await distIndex
+      .createConverter({ parser: new distIndexCopy.RemarkMarkdownParser() })
+      .convert(source);
+  } catch (error) {
+    rejected = error;
+  }
+  expect(
+    rejected === undefined,
+    `cross-copy attention sentinel escaped total conversion as ${label(rejected)}`,
+  );
+  expect(
+    result?.blocks[0]?.type === "markdown" && result.blocks[0].text === source,
+    "cross-copy attention sentinel did not preserve source fallback",
+  );
+  expect(
+    result?.degradations.some(
+      (degradation) => degradation.details?.code === "attention_resolver_work_budget_exceeded",
+    ) === true,
+    "cross-copy attention sentinel did not emit resolver-work degradation",
+  );
+}
 
 /** An abort raised inside `slackmark/slack` must be recognisable from `slackmark`. */
 async function checkUploaderOperationError() {
