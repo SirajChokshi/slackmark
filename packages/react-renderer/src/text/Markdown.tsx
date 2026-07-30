@@ -170,30 +170,31 @@ export function tokenizeMarkdown(markdown: string): readonly MarkdownBlockToken[
 
 function gfmInlineToMrkdwn(value: string): string {
   const linked = value.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "<$2|$1>");
-  const parts: string[] = [];
+  let mrkdwn = "";
   let cursor = 0;
   while (cursor < linked.length) {
     const character = linked[cursor] ?? "";
-    if (character === "\\" && cursor + 1 < linked.length) {
-      parts.push(character, linked[cursor + 1] ?? "");
+    const following = linked[cursor + 1];
+    if (character === "\\" && following !== undefined) {
+      mrkdwn += character;
+      mrkdwn += following;
       cursor += 2;
       continue;
     }
-    const pair = linked.slice(cursor, cursor + 2);
-    if (pair === "**" || pair === "__") {
-      parts.push("*");
+    if ((character === "*" || character === "_") && following === character) {
+      mrkdwn += "*";
       cursor += 2;
       continue;
     }
-    if (pair === "~~") {
-      parts.push("~");
+    if (character === "~" && following === "~") {
+      mrkdwn += "~";
       cursor += 2;
       continue;
     }
-    parts.push(character);
+    mrkdwn += character;
     cursor += 1;
   }
-  return parts.join("");
+  return mrkdwn;
 }
 
 function headingStyle(level: number): stylex.StyleXStyles {

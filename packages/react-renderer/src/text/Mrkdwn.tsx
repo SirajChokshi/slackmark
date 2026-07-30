@@ -195,10 +195,6 @@ export function tokenizeMrkdwn(text: string): readonly MrkdwnToken[] {
   return tokenizeInline(text, 0, false);
 }
 
-function tokenizeMarkdownInline(text: string): readonly MrkdwnToken[] {
-  return tokenizeInline(text, 0, true);
-}
-
 function isAsciiPunctuation(character: string): boolean {
   const code = character.charCodeAt(0);
   return (
@@ -325,7 +321,7 @@ export function Mrkdwn({
 }: MrkdwnProps): ReactElement {
   const sx = stylex.props(styles.text);
   const props = { ...sx, className: joinClassNames(sx.className, className) };
-  const tokens = source === "markdown" ? tokenizeMarkdownInline(text) : tokenizeMrkdwn(text);
+  const tokens = source === "markdown" ? tokenizeInline(text, 0, true) : tokenizeMrkdwn(text);
   const children = tokens.map((token, index) => (
     <TokenView key={`${token.kind}-${String(index)}`} token={token} />
   ));
