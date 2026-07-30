@@ -278,10 +278,11 @@ export function tokenizeMrkdwn(text: string): readonly MrkdwnToken[] {
 }
 
 interface TokenViewProps {
+  readonly suppressLinks?: boolean | undefined;
   readonly token: MrkdwnToken;
 }
 
-export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
+export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps): ReactNode {
   const { resolvers } = useBlockKitContext();
   switch (token.kind) {
     case "text":
@@ -290,7 +291,11 @@ export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
       return (
         <strong {...stylex.props(styles.bold)}>
           {token.children.map((child, index) => (
-            <MrkdwnTokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView
+              key={`${child.kind}-${String(index)}`}
+              suppressLinks={suppressLinks}
+              token={child}
+            />
           ))}
         </strong>
       );
@@ -298,7 +303,11 @@ export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
       return (
         <em {...stylex.props(styles.italic)}>
           {token.children.map((child, index) => (
-            <MrkdwnTokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView
+              key={`${child.kind}-${String(index)}`}
+              suppressLinks={suppressLinks}
+              token={child}
+            />
           ))}
         </em>
       );
@@ -306,7 +315,11 @@ export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
       return (
         <s {...stylex.props(styles.strike)}>
           {token.children.map((child, index) => (
-            <MrkdwnTokenView key={`${child.kind}-${String(index)}`} token={child} />
+            <MrkdwnTokenView
+              key={`${child.kind}-${String(index)}`}
+              suppressLinks={suppressLinks}
+              token={child}
+            />
           ))}
         </s>
       );
@@ -321,7 +334,7 @@ export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
         </span>
       );
     case "link": {
-      const href = safeHref(token.href);
+      const href = suppressLinks ? undefined : safeHref(token.href);
       return href === undefined ? (
         token.label
       ) : (
@@ -360,7 +373,7 @@ export function MrkdwnTokenView({ token }: TokenViewProps): ReactNode {
         ? (resolvers.date?.(seconds, token.format ?? "") ??
           formatSlackDate(seconds, token.format ?? "", token.fallback))
         : (token.fallback ?? token.id);
-      const href = safeHref(token.href);
+      const href = suppressLinks ? undefined : safeHref(token.href);
       return href === undefined ? (
         content
       ) : (

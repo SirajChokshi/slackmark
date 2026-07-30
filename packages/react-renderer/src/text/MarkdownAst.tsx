@@ -30,8 +30,62 @@ interface MarkdownRenderContext {
   readonly source: string;
 }
 
+const MARKDOWN_RENDER_DEPTH_MAX = 64;
+
 function nodeKey(node: Node, index: number): string {
   return `${node.type}-${String(node.position?.start.offset ?? index)}`;
+}
+
+function renderDepthFallback(node: RootContent, context: MarkdownRenderContext): ReactElement {
+  return (
+    <span data-markdown-depth-fallback="true">
+      {sourceForNode(node, context.source) ?? fallbackText(node)}
+    </span>
+  );
+}
+
+function fallbackText(node: RootContent): string {
+  const parts: string[] = [];
+  const pending: RootContent[] = [node];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined) {
+      continue;
+    }
+    switch (current.type) {
+      case "break":
+        parts.push("\n");
+        break;
+      case "code":
+      case "html":
+      case "inlineCode":
+      case "text":
+      case "yaml":
+        parts.push(current.value);
+        break;
+      case "footnoteReference":
+        parts.push(`[^${current.label ?? current.identifier}]`);
+        break;
+      case "image":
+      case "imageReference":
+        parts.push(current.alt ?? "");
+        break;
+      case "thematicBreak":
+        parts.push("---");
+        break;
+      default:
+        break;
+    }
+    if ("children" in current) {
+      for (let index = current.children.length - 1; index >= 0; index -= 1) {
+        const child = current.children[index];
+        if (child !== undefined) {
+          pending.push(child);
+        }
+      }
+    }
+  }
+  return parts.join("");
 }
 
 function headingStyle(level: number): stylex.StyleXStyles {
@@ -107,21 +161,28 @@ function isEscapedLinkAutolink(
   return false;
 }
 
-function renderText(node: Text, context: MarkdownRenderContext): ReactNode {
+function renderText(node: Text, context: MarkdownRenderContext, suppressLinks: boolean): ReactNode {
   return tokenizeSlackText(node.value, sourceProtectionForText(node, context.source)).map(
-    (token, index) => <MrkdwnTokenView key={`${token.kind}-${String(index)}`} token={token} />,
+    (token, index) => (
+      <MrkdwnTokenView
+        key={`${token.kind}-${String(index)}`}
+        suppressLinks={suppressLinks}
+        token={token}
+      />
+    ),
   );
 }
 
 function renderLink(
   node: Link | LinkReference,
   context: MarkdownRenderContext,
-  suppress: boolean,
+  suppressLinks: boolean,
+  depth: number,
 ): ReactNode {
   const href =
     node.type === "link" ? node.url : (context.definitions.get(node.identifier)?.url ?? "");
-  const content = renderPhrasing(node.children, context);
-  const safe = suppress ? undefined : safeHref(href);
+  const content = renderPhrasing(node.children, context, depth + 1, true);
+  const safe = suppressLinks ? undefined : safeHref(href);
   return safe === undefined ? (
     content
   ) : (
@@ -131,9 +192,13 @@ function renderLink(
   );
 }
 
-function renderImage(node: Image | ImageReference, context: MarkdownRenderContext): ReactNode {
+function renderImage(
+  node: Image | ImageReference,
+  context: MarkdownRenderContext,
+  suppressLinks: boolean,
+): ReactNode {
   const href = node.type === "image" ? node.url : context.definitions.get(node.identifier)?.url;
-  const safe = safeHref(href);
+  const safe = suppressLinks ? undefined : safeHref(href);
   const label = node.alt ?? "";
   return safe === undefined ? (
     <>!{label}</>
@@ -150,33 +215,47 @@ function renderImage(node: Image | ImageReference, context: MarkdownRenderContex
 function renderPhrasingNode(
   node: PhrasingContent,
   context: MarkdownRenderContext,
-  suppressLink: boolean,
+  suppressLinks: boolean,
+  depth: number,
 ): ReactNode {
+  if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+    return renderDepthFallback(node, context);
+  }
   switch (node.type) {
     case "break":
       return <br />;
     case "delete":
-      return <s {...stylex.props(styles.strike)}>{renderPhrasing(node.children, context)}</s>;
+      return (
+        <s {...stylex.props(styles.strike)}>
+          {renderPhrasing(node.children, context, depth + 1, suppressLinks)}
+        </s>
+      );
     case "emphasis":
-      return <em {...stylex.props(styles.italic)}>{renderPhrasing(node.children, context)}</em>;
+      return (
+        <em {...stylex.props(styles.italic)}>
+          {renderPhrasing(node.children, context, depth + 1, suppressLinks)}
+        </em>
+      );
     case "footnoteReference":
       return <sup>{`[^${node.label ?? node.identifier}]`}</sup>;
     case "html":
       return node.value;
     case "image":
     case "imageReference":
-      return renderImage(node, context);
+      return renderImage(node, context, suppressLinks);
     case "inlineCode":
       return <code {...stylex.props(styles.inlineCode)}>{node.value}</code>;
     case "link":
     case "linkReference":
-      return renderLink(node, context, suppressLink);
+      return renderLink(node, context, suppressLinks, depth);
     case "strong":
       return (
-        <strong {...stylex.props(styles.bold)}>{renderPhrasing(node.children, context)}</strong>
+        <strong {...stylex.props(styles.bold)}>
+          {renderPhrasing(node.children, context, depth + 1, suppressLinks)}
+        </strong>
       );
     case "text":
-      return renderText(node, context);
+      return renderText(node, context, suppressLinks);
   }
   return assertNever(node);
 }
@@ -184,10 +263,17 @@ function renderPhrasingNode(
 function renderPhrasing(
   nodes: ReadonlyArray<PhrasingContent>,
   context: MarkdownRenderContext,
+  depth: number,
+  suppressLinks = false,
 ): ReactNode {
   return nodes.map((node, index) => (
     <Fragment key={nodeKey(node, index)}>
-      {renderPhrasingNode(node, context, isEscapedLinkAutolink(nodes, index, context))}
+      {renderPhrasingNode(
+        node,
+        context,
+        depth,
+        suppressLinks || isEscapedLinkAutolink(nodes, index, context),
+      )}
     </Fragment>
   ));
 }
@@ -195,11 +281,12 @@ function renderPhrasing(
 function phrasingView(
   nodes: ReadonlyArray<PhrasingContent>,
   context: MarkdownRenderContext,
+  depth: number,
   inline = false,
   additionalStyle?: stylex.StyleXStyles,
 ): ReactElement {
   const props = stylex.props(styles.text, additionalStyle);
-  const content = renderPhrasing(nodes, context);
+  const content = renderPhrasing(nodes, context, depth);
   return inline ? <span {...props}>{content}</span> : <div {...props}>{content}</div>;
 }
 
@@ -207,17 +294,21 @@ function renderListItemChildren(
   node: ListItem,
   context: MarkdownRenderContext,
   loose: boolean,
+  depth: number,
 ): ReactNode {
   return node.children.map((child, index) => (
     <Fragment key={nodeKey(child, index)}>
-      {child.type === "paragraph"
-        ? phrasingView(
-            child.children,
-            context,
-            !loose,
-            loose ? styles.listParagraphLoose : undefined,
-          )
-        : renderRootNode(child, context)}
+      {depth + 1 >= MARKDOWN_RENDER_DEPTH_MAX
+        ? renderDepthFallback(child, context)
+        : child.type === "paragraph"
+          ? phrasingView(
+              child.children,
+              context,
+              depth + 2,
+              !loose,
+              loose ? styles.listParagraphLoose : undefined,
+            )
+          : renderRootNode(child, context, depth + 1)}
     </Fragment>
   ));
 }
@@ -226,8 +317,12 @@ function renderListItem(
   node: ListItem,
   context: MarkdownRenderContext,
   ordered: boolean,
+  depth: number,
   listSpread = false,
 ): ReactElement {
+  if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+    return <li>{renderDepthFallback(node, context)}</li>;
+  }
   const task = node.checked !== null && node.checked !== undefined;
   const loose = listSpread || node.spread === true;
   const itemStyle = task
@@ -235,13 +330,19 @@ function renderListItem(
     : ordered
       ? styles.listItemOrdered
       : [styles.listItemBullet, styles.listBullet];
-  const children = renderListItemChildren(node, context, loose);
+  const children = renderListItemChildren(node, context, loose, depth);
   const needsTaskContent = task && (loose || node.children.length > 1);
   return (
     <li {...stylex.props(itemStyle)}>
       {task ? (
         <span {...stylex.props(styles.listTaskCheckbox)}>
-          <input checked={node.checked === true} disabled readOnly type="checkbox" />
+          <input
+            aria-label={node.checked === true ? "Completed task" : "Incomplete task"}
+            checked={node.checked === true}
+            disabled
+            readOnly
+            type="checkbox"
+          />
         </span>
       ) : null}
       {needsTaskContent ? (
@@ -253,11 +354,11 @@ function renderListItem(
   );
 }
 
-function renderList(node: List, context: MarkdownRenderContext): ReactElement {
+function renderList(node: List, context: MarkdownRenderContext, depth: number): ReactElement {
   const ordered = node.ordered === true;
   const items = node.children.map((item, index) => (
     <Fragment key={nodeKey(item, index)}>
-      {renderListItem(item, context, ordered, node.spread === true)}
+      {renderListItem(item, context, ordered, depth + 1, node.spread === true)}
     </Fragment>
   ));
   return ordered ? (
@@ -278,13 +379,14 @@ function renderTableCell(
   header: boolean,
   index: number,
   alignment: "center" | "left" | "right" | null | undefined,
+  depth: number,
 ): ReactElement {
   const props = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
     index === 0 && styles.tableCellFirstColumn,
   );
-  const content = node === undefined ? null : phrasingView(node.children, context);
+  const content = node === undefined ? null : phrasingView(node.children, context, depth + 1);
   const style =
     alignment === null || alignment === undefined ? undefined : { textAlign: alignment };
   return header ? (
@@ -304,6 +406,7 @@ function renderTableRow(
   header: boolean,
   width: number,
   align: Table["align"],
+  depth: number,
 ): ReactElement {
   return (
     <tr>
@@ -311,7 +414,7 @@ function renderTableRow(
         const cell = node.children[index];
         return (
           <Fragment key={cell === undefined ? `empty-${String(index)}` : nodeKey(cell, index)}>
-            {renderTableCell(cell, context, header, index, align?.[index])}
+            {renderTableCell(cell, context, header, index, align?.[index], depth + 1)}
           </Fragment>
         );
       })}
@@ -319,18 +422,27 @@ function renderTableRow(
   );
 }
 
-function renderTable(node: Table, context: MarkdownRenderContext): ReactElement {
+function renderTable(node: Table, context: MarkdownRenderContext, depth: number): ReactElement {
   const [header, ...rows] = node.children;
   return (
     <div {...stylex.props(styles.tableScroller)}>
       <table {...stylex.props(styles.table)}>
         {header === undefined ? null : (
-          <thead>{renderTableRow(header, context, true, header.children.length, node.align)}</thead>
+          <thead>
+            {renderTableRow(header, context, true, header.children.length, node.align, depth + 1)}
+          </thead>
         )}
         <tbody>
           {rows.map((row, index) => (
             <Fragment key={nodeKey(row, index)}>
-              {renderTableRow(row, context, false, header?.children.length ?? 0, node.align)}
+              {renderTableRow(
+                row,
+                context,
+                false,
+                header?.children.length ?? 0,
+                node.align,
+                depth + 1,
+              )}
             </Fragment>
           ))}
         </tbody>
@@ -339,13 +451,22 @@ function renderTable(node: Table, context: MarkdownRenderContext): ReactElement 
   );
 }
 
-function renderRootNode(node: RootContent, context: MarkdownRenderContext): ReactNode {
+function renderRootNode(
+  node: RootContent,
+  context: MarkdownRenderContext,
+  depth: number,
+): ReactNode {
+  if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+    return renderDepthFallback(node, context);
+  }
   switch (node.type) {
     case "blockquote":
       return (
         <blockquote {...stylex.props(styles.quote)}>
           {node.children.map((child, index) => (
-            <Fragment key={nodeKey(child, index)}>{renderRootNode(child, context)}</Fragment>
+            <Fragment key={nodeKey(child, index)}>
+              {renderRootNode(child, context, depth + 1)}
+            </Fragment>
           ))}
         </blockquote>
       );
@@ -360,7 +481,7 @@ function renderRootNode(node: RootContent, context: MarkdownRenderContext): Reac
     case "linkReference":
     case "strong":
     case "text":
-      return phrasingView([node], context, node.type !== "break");
+      return phrasingView([node], context, depth, node.type !== "break");
     case "code":
       return (
         <pre {...stylex.props(styles.pre)} data-language={node.lang ?? undefined}>
@@ -375,9 +496,11 @@ function renderRootNode(node: RootContent, context: MarkdownRenderContext): Reac
           <sup>{`[^${node.label ?? node.identifier}]:`}</sup>
           {node.children.map((child, index) => (
             <Fragment key={nodeKey(child, index)}>
-              {child.type === "paragraph"
-                ? renderPhrasing(child.children, context)
-                : renderRootNode(child, context)}
+              {depth + 1 >= MARKDOWN_RENDER_DEPTH_MAX
+                ? renderDepthFallback(child, context)
+                : child.type === "paragraph"
+                  ? renderPhrasing(child.children, context, depth + 2)
+                  : renderRootNode(child, context, depth + 1)}
             </Fragment>
           ))}
         </div>
@@ -385,26 +508,26 @@ function renderRootNode(node: RootContent, context: MarkdownRenderContext): Reac
     case "heading":
       return (
         <div {...stylex.props(styles.heading, headingStyle(node.depth))}>
-          {phrasingView(node.children, context)}
+          {phrasingView(node.children, context, depth + 1)}
         </div>
       );
     case "html":
     case "yaml":
       return <div {...stylex.props(styles.text)}>{node.value}</div>;
     case "list":
-      return renderList(node, context);
+      return renderList(node, context, depth);
     case "listItem":
-      return renderListItem(node, context, false);
+      return renderListItem(node, context, false, depth);
     case "paragraph":
-      return phrasingView(node.children, context);
+      return phrasingView(node.children, context, depth + 1);
     case "table":
-      return renderTable(node, context);
+      return renderTable(node, context, depth);
     case "tableCell":
-      return renderTableCell(node, context, false, 0, undefined);
+      return renderTableCell(node, context, false, 0, undefined, depth);
     case "tableRow":
       return (
         <table {...stylex.props(styles.table)}>
-          <tbody>{renderTableRow(node, context, false, node.children.length, [])}</tbody>
+          <tbody>{renderTableRow(node, context, false, node.children.length, [], depth)}</tbody>
         </table>
       );
     case "thematicBreak":
@@ -426,7 +549,7 @@ export function MarkdownDocumentView({ root, source }: MarkdownDocumentViewProps
   return (
     <>
       {root.children.map((node, index) => (
-        <Fragment key={nodeKey(node, index)}>{renderRootNode(node, context)}</Fragment>
+        <Fragment key={nodeKey(node, index)}>{renderRootNode(node, context, 0)}</Fragment>
       ))}
     </>
   );

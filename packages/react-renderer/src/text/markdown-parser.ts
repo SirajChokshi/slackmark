@@ -3,8 +3,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
 import {
-  createAttentionBudgetExtension,
-  createBoundedGfmExtension,
+  createBoundedMarkdownExtensions,
   isMarkdownWorkBudgetError,
 } from "./markdown-work-bounds.js";
 
@@ -16,7 +15,7 @@ import {
 export function parseMarkdown(markdown: string): Root | undefined {
   try {
     return fromMarkdown(markdown, {
-      extensions: [createAttentionBudgetExtension(), createBoundedGfmExtension(markdown)],
+      extensions: [...createBoundedMarkdownExtensions(markdown)],
       mdastExtensions: [gfmFromMarkdown()],
     });
   } catch (error) {

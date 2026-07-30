@@ -1,16 +1,20 @@
 import { attention } from "micromark-core-commonmark";
 import { gfm } from "micromark-extension-gfm";
+import { push, splice } from "micromark-util-chunked";
+import { resolveAll } from "micromark-util-resolve-all";
 
 const ATTENTION_RESOLVER_WORK_MAX = 1_999_000;
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4096;
 
-type AttentionTokenizer = (typeof attention)["tokenize"];
-type AttentionTokenizeContext = ThisParameterType<AttentionTokenizer>;
+type AttentionResolver = NonNullable<(typeof attention)["resolveAll"]>;
 type GfmExtension = ReturnType<typeof gfm>;
+type MarkdownEvents = Parameters<AttentionResolver>[0];
+type MarkdownEvent = MarkdownEvents[number];
+type MarkdownToken = MarkdownEvent[1];
 
-interface AttentionResolverWorkLedger {
-  remainingCandidateComparisons: number;
+interface ResolverWorkLedger {
+  remainingBackwardSteps: number;
 }
 
 interface TableWorkLedger {
@@ -27,55 +31,27 @@ class MarkdownWorkBudgetError extends Error {
 }
 
 /**
- * Bound CommonMark attention resolver work after canonical token
- * classification. A close-capable sequence can inspect every prior sequence,
- * so charging that upper bound prevents the known quadratic families.
+ * Bound the actual backwards steps performed by the canonical CommonMark and
+ * GFM delimiter resolvers. Matched pairs stay linear while unmatched or
+ * incompatible delimiter families consume the shared document budget.
  */
-export function createAttentionBudgetExtension(): {
-  readonly text: {
-    readonly 42: typeof attention;
-    readonly 95: typeof attention;
+export function createBoundedMarkdownExtensions(
+  markdown: string,
+): readonly [GfmExtension, GfmExtension] {
+  const ledger: ResolverWorkLedger = {
+    remainingBackwardSteps: ATTENTION_RESOLVER_WORK_MAX,
   };
-} {
-  const ledger: AttentionResolverWorkLedger = {
-    remainingCandidateComparisons: ATTENTION_RESOLVER_WORK_MAX,
-  };
-  const priorAttentionSequences = new WeakMap<AttentionTokenizeContext, number>();
-  const tokenizeAttention = attention.tokenize;
+  return [createAttentionBudgetExtension(ledger), createBoundedGfmExtension(markdown, ledger)];
+}
+
+function createAttentionBudgetExtension(ledger: ResolverWorkLedger): GfmExtension {
   const budgetedAttention: typeof attention = {
     ...attention,
     name: "reactBlockKitAttentionBudget",
-    tokenize(effects, ok, nok) {
-      let attentionToken: ReturnType<typeof effects.exit> | undefined;
-      const trackingEffects: typeof effects = {
-        ...effects,
-        exit(type) {
-          const token = effects.exit(type);
-          if (type === "attentionSequence") {
-            attentionToken = token;
-          }
-          return token;
-        },
-      };
-      return tokenizeAttention.call(
-        this,
-        trackingEffects,
-        (code) => {
-          const token = attentionToken;
-          if (token !== undefined) {
-            const prior = priorAttentionSequences.get(this) ?? 0;
-            if (Reflect.get(token, "_close") === true) {
-              chargeAttentionWork(prior, ledger);
-            }
-            priorAttentionSequences.set(this, prior + 1);
-          }
-          return ok(code);
-        },
-        nok,
-      );
-    },
+    resolveAll: createBudgetedAttentionResolver(ledger),
   };
   return {
+    insideSpan: { null: [budgetedAttention] },
     text: {
       42: budgetedAttention,
       95: budgetedAttention,
@@ -88,7 +64,10 @@ export function createAttentionBudgetExtension(): {
  * tokenization, before its event-editing resolver runs. Failed table
  * candidates and literal/code regions therefore retain canonical treatment.
  */
-export function createBoundedGfmExtension(markdown: string): GfmExtension {
+function createBoundedGfmExtension(
+  markdown: string,
+  resolverLedger: ResolverWorkLedger,
+): GfmExtension {
   const extension = gfm();
   const flowConstructs = extension.flow?.["null"];
   if (!Array.isArray(flowConstructs)) {
@@ -98,6 +77,14 @@ export function createBoundedGfmExtension(markdown: string): GfmExtension {
   const tableConstruct = flowConstructs[tableIndex];
   if (tableConstruct?.tokenize === undefined) {
     throw new Error("The canonical GFM table tokenizer is unavailable");
+  }
+  const strikeEntry = extension.text?.[126];
+  const strikeConstruct = Array.isArray(strikeEntry)
+    ? strikeEntry.find((construct) => construct.name === "strikethrough")
+    : strikeEntry;
+  const insideSpanConstructs = extension.insideSpan?.["null"];
+  if (strikeConstruct?.resolveAll === undefined || !Array.isArray(insideSpanConstructs)) {
+    throw new Error("The canonical GFM strikethrough resolver is unavailable");
   }
 
   const ledger: TableWorkLedger = { remainingCells: GFM_TABLE_PARSE_MAX_CELLS };
@@ -141,6 +128,16 @@ export function createBoundedGfmExtension(markdown: string): GfmExtension {
       return tokenizeTable.call(this, trackingEffects, ok, nok);
     },
   };
+  const boundedStrikethrough: typeof strikeConstruct = {
+    ...strikeConstruct,
+    name: "reactBlockKitStrikethroughBudget",
+    resolveAll: createBudgetedStrikethroughResolver(resolverLedger),
+  };
+  const boundedStrikeEntry = Array.isArray(strikeEntry)
+    ? strikeEntry.map((construct) =>
+        construct === strikeConstruct ? boundedStrikethrough : construct,
+      )
+    : boundedStrikethrough;
   return {
     ...extension,
     flow: {
@@ -149,6 +146,16 @@ export function createBoundedGfmExtension(markdown: string): GfmExtension {
         index === tableIndex ? boundedTable : construct,
       ),
     },
+    insideSpan: {
+      ...extension.insideSpan,
+      null: insideSpanConstructs.map((construct) =>
+        construct === strikeConstruct ? boundedStrikethrough : construct,
+      ),
+    },
+    text: {
+      ...extension.text,
+      126: boundedStrikeEntry,
+    },
   };
 }
 
@@ -156,14 +163,217 @@ export function isMarkdownWorkBudgetError(value: unknown): value is MarkdownWork
   return value instanceof MarkdownWorkBudgetError;
 }
 
-function chargeAttentionWork(
-  priorAttentionSequences: number,
-  ledger: AttentionResolverWorkLedger,
-): void {
-  if (priorAttentionSequences > ledger.remainingCandidateComparisons) {
+/**
+ * This is the upstream micromark CommonMark resolver with one bounded charge
+ * in its backwards-search loop. Keeping the event edits canonical avoids a
+ * source-level estimate that either misses mixed syntax or rejects cheap pairs.
+ */
+function createBudgetedAttentionResolver(ledger: ResolverWorkLedger): AttentionResolver {
+  return (events, context) => {
+    let index = -1;
+    while (++index < events.length) {
+      if (
+        events[index]?.[0] === "enter" &&
+        events[index]?.[1].type === "attentionSequence" &&
+        events[index]?.[1]._close === true
+      ) {
+        let open = index;
+        while (open--) {
+          chargeResolverStep(ledger);
+          const openingToken = events[open]?.[1];
+          const closingToken = events[index]?.[1];
+          if (
+            events[open]?.[0] === "exit" &&
+            openingToken?.type === "attentionSequence" &&
+            openingToken._open === true &&
+            closingToken !== undefined &&
+            context.sliceSerialize(openingToken).charCodeAt(0) ===
+              context.sliceSerialize(closingToken).charCodeAt(0)
+          ) {
+            const openingSize = tokenSize(openingToken);
+            const closingSize = tokenSize(closingToken);
+            if (
+              (openingToken._close === true || closingToken._open === true) &&
+              closingSize % 3 !== 0 &&
+              (openingSize + closingSize) % 3 === 0
+            ) {
+              continue;
+            }
+
+            const use = openingSize > 1 && closingSize > 1 ? 2 : 1;
+            const start = { ...openingToken.end };
+            const end = { ...closingToken.start };
+            movePoint(start, -use);
+            movePoint(end, use);
+            const sequenceType = use > 1 ? "strongSequence" : "emphasisSequence";
+            const textType = use > 1 ? "strongText" : "emphasisText";
+            const groupType = use > 1 ? "strong" : "emphasis";
+            const openingSequence: MarkdownToken = {
+              type: sequenceType,
+              start,
+              end: { ...openingToken.end },
+            };
+            const closingSequence: MarkdownToken = {
+              type: sequenceType,
+              start: { ...closingToken.start },
+              end,
+            };
+            const text: MarkdownToken = {
+              type: textType,
+              start: { ...openingToken.end },
+              end: { ...closingToken.start },
+            };
+            const group: MarkdownToken = {
+              type: groupType,
+              start: { ...openingSequence.start },
+              end: { ...closingSequence.end },
+            };
+
+            openingToken.end = { ...openingSequence.start };
+            closingToken.start = { ...closingSequence.end };
+            let nextEvents: MarkdownEvents = [];
+            if (tokenSize(openingToken) > 0) {
+              nextEvents = push(nextEvents, [
+                ["enter", openingToken, context],
+                ["exit", openingToken, context],
+              ]);
+            }
+            nextEvents = push(nextEvents, [
+              ["enter", group, context],
+              ["enter", openingSequence, context],
+              ["exit", openingSequence, context],
+              ["enter", text, context],
+            ]);
+            nextEvents = push(
+              nextEvents,
+              resolveAll(
+                context.parser.constructs.insideSpan.null,
+                events.slice(open + 1, index),
+                context,
+              ),
+            );
+            nextEvents = push(nextEvents, [
+              ["exit", text, context],
+              ["enter", closingSequence, context],
+              ["exit", closingSequence, context],
+              ["exit", group, context],
+            ]);
+
+            let offset = 0;
+            if (tokenSize(closingToken) > 0) {
+              offset = 2;
+              nextEvents = push(nextEvents, [
+                ["enter", closingToken, context],
+                ["exit", closingToken, context],
+              ]);
+            }
+            splice(events, open - 1, index - open + 3, nextEvents);
+            index = open + nextEvents.length - offset - 2;
+            break;
+          }
+        }
+      }
+    }
+
+    for (const event of events) {
+      if (event[1].type === "attentionSequence") {
+        event[1].type = "data";
+      }
+    }
+    return events;
+  };
+}
+
+/**
+ * This mirrors the upstream GFM strikethrough resolver and shares the same
+ * backwards-step ledger as CommonMark attention.
+ */
+function createBudgetedStrikethroughResolver(ledger: ResolverWorkLedger): AttentionResolver {
+  return (events, context) => {
+    let index = -1;
+    while (++index < events.length) {
+      if (
+        events[index]?.[0] === "enter" &&
+        events[index]?.[1].type === "strikethroughSequenceTemporary" &&
+        events[index]?.[1]._close === true
+      ) {
+        let open = index;
+        while (open--) {
+          chargeResolverStep(ledger);
+          const openingToken = events[open]?.[1];
+          const closingToken = events[index]?.[1];
+          if (
+            events[open]?.[0] === "exit" &&
+            openingToken?.type === "strikethroughSequenceTemporary" &&
+            openingToken._open === true &&
+            closingToken !== undefined &&
+            tokenSize(openingToken) === tokenSize(closingToken)
+          ) {
+            openingToken.type = "strikethroughSequence";
+            closingToken.type = "strikethroughSequence";
+            const strikethrough: MarkdownToken = {
+              type: "strikethrough",
+              start: { ...openingToken.start },
+              end: { ...closingToken.end },
+            };
+            const text: MarkdownToken = {
+              type: "strikethroughText",
+              start: { ...openingToken.end },
+              end: { ...closingToken.start },
+            };
+            const nextEvents: MarkdownEvents = [
+              ["enter", strikethrough, context],
+              ["enter", openingToken, context],
+              ["exit", openingToken, context],
+              ["enter", text, context],
+            ];
+            const insideSpan = context.parser.constructs.insideSpan.null;
+            if (insideSpan.length > 0) {
+              splice(
+                nextEvents,
+                nextEvents.length,
+                0,
+                resolveAll(insideSpan, events.slice(open + 1, index), context),
+              );
+            }
+            splice(nextEvents, nextEvents.length, 0, [
+              ["exit", text, context],
+              ["enter", closingToken, context],
+              ["exit", closingToken, context],
+              ["exit", strikethrough, context],
+            ]);
+            splice(events, open - 1, index - open + 3, nextEvents);
+            index = open + nextEvents.length - 2;
+            break;
+          }
+        }
+      }
+    }
+
+    for (const event of events) {
+      if (event[1].type === "strikethroughSequenceTemporary") {
+        event[1].type = "data";
+      }
+    }
+    return events;
+  };
+}
+
+function chargeResolverStep(ledger: ResolverWorkLedger): void {
+  if (ledger.remainingBackwardSteps === 0) {
     throw new MarkdownWorkBudgetError();
   }
-  ledger.remainingCandidateComparisons -= priorAttentionSequences;
+  ledger.remainingBackwardSteps -= 1;
+}
+
+function tokenSize(token: MarkdownToken): number {
+  return token.end.offset - token.start.offset;
+}
+
+function movePoint(point: MarkdownToken["start"], offset: number): void {
+  point.column += offset;
+  point.offset += offset;
+  point._bufferIndex += offset;
 }
 
 function chargeTableWork(columns: number, cells: number, ledger: TableWorkLedger): void {

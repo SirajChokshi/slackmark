@@ -68,7 +68,9 @@
     "mdast-util-gfm": "^3.1.0",
     "micromark-core-commonmark": "^2.0.3",
     "micromark-extension-gfm": "^3.0.0",
-    "micromark-util-decode-string": "^2.0.1"
+    "micromark-util-chunked": "^2.0.1",
+    "micromark-util-decode-string": "^2.0.1",
+    "micromark-util-resolve-all": "^2.0.1"
   },
   "devDependencies": {
     "@stylexjs/unplugin": "^0.19.0",

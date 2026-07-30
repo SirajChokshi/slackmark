@@ -28,13 +28,13 @@ export function sourceProtectionForText(node: Text, source: string): Uint32Array
   let rawCursor = 0;
   for (const match of raw.matchAll(SOURCE_TRANSFORM_RE)) {
     const matchIndex = match.index;
-    appendDecoded(raw.slice(rawCursor, matchIndex), false);
+    appendRaw(raw.slice(rawCursor, matchIndex));
     const encoded = match[0];
     const decoded = decodeString(encoded);
-    appendDecoded(decoded, decoded !== encoded);
+    appendValue(normalizeSource(decoded), decoded !== encoded);
     rawCursor = matchIndex + encoded.length;
   }
-  appendDecoded(raw.slice(rawCursor), false);
+  appendRaw(raw.slice(rawCursor));
 
   if (decodedParts.join("") !== node.value) {
     return fullyProtected(node.value.length);
@@ -49,15 +49,31 @@ export function sourceProtectionForText(node: Text, source: string): Uint32Array
   }
   return protection;
 
-  function appendDecoded(value: string, protect: boolean): void {
-    const decoded = normalizeSource(value);
-    decodedParts.push(decoded);
+  function appendValue(value: string, protect: boolean): void {
+    decodedParts.push(value);
     if (protect) {
-      for (let index = 0; index < decoded.length; index += 1) {
+      for (let index = 0; index < value.length; index += 1) {
         protectedOffsets.add(decodedLength + index);
       }
     }
-    decodedLength += decoded.length;
+    decodedLength += value.length;
+  }
+
+  function appendRaw(value: string): void {
+    let segmentStart = 0;
+    for (let index = 0; index < value.length; index += 1) {
+      const character = value[index];
+      if (character !== "\0" && character !== "\r") {
+        continue;
+      }
+      appendValue(value.slice(segmentStart, index), false);
+      if (character === "\r" && value[index + 1] === "\n") {
+        index += 1;
+      }
+      appendValue(character === "\0" ? "\uFFFD" : "\n", true);
+      segmentStart = index + 1;
+    }
+    appendValue(value.slice(segmentStart), false);
   }
 }
 
