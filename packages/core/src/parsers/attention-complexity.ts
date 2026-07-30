@@ -1,5 +1,7 @@
 import { attention } from "micromark-core-commonmark";
 
+import { brandErrorPrototype, hasErrorBrand } from "../errors.js";
+
 /**
  * Bound the ambiguous attention runs that make micromark's CommonMark
  * attention resolver superlinear. Ordinary opener/closer pairs do not consume
@@ -11,8 +13,13 @@ type AttentionResolveAll = NonNullable<(typeof attention)["resolveAll"]>;
 type AttentionEvents = Parameters<AttentionResolveAll>[0];
 type AttentionContext = Parameters<AttentionResolveAll>[1];
 const resolveAttention = attention.resolveAll as AttentionResolveAll;
+const ATTENTION_PARSE_BUDGET_SENTINEL_BRAND = Symbol.for("slackmark.private.attentionParseBudget");
 
 class AttentionParseBudgetError extends Error {
+  static {
+    brandErrorPrototype(this.prototype, ATTENTION_PARSE_BUDGET_SENTINEL_BRAND);
+  }
+
   override readonly name: string;
   readonly code: "attention_parse_budget_exceeded";
   readonly stage: "parse";
@@ -64,7 +71,7 @@ export function attentionBudgetExtension(): {
 }
 
 export function isAttentionParseBudgetError(value: unknown): value is AttentionParseBudgetError {
-  return value instanceof AttentionParseBudgetError;
+  return hasErrorBrand(value, ATTENTION_PARSE_BUDGET_SENTINEL_BRAND);
 }
 
 function resolveAllAttentionWithBudget(
