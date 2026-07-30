@@ -11,6 +11,23 @@ import type { MarkdownParser, ParserOptions } from "../types.js";
 import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
 
 /**
+ * Parse Markdown with the same remark configuration as the public parser.
+ *
+ * Callers that accept untrusted source must apply the relevant complexity
+ * guards before calling this synchronous helper.
+ */
+export function parseMarkdownAst(markdown: string, options: ParserOptions): Root {
+  const processor = unified().use(remarkParse).use(remarkGfm);
+  if (options.enableFrontmatter) {
+    processor.use(remarkFrontmatter, ["yaml", "toml"]);
+  }
+  if (options.enableMath) {
+    processor.use(remarkMath, { singleDollarTextMath: options.enableInlineMath });
+  }
+  return processor.parse(markdown) as Root;
+}
+
+/**
  * Default markdown parser wrapping the unified/remark pipeline.
  *
  * Rejects with {@link GfmTableParseComplexityError} before remark when a table
@@ -29,13 +46,6 @@ export class RemarkMarkdownParser implements MarkdownParser {
       );
     }
 
-    const processor = unified().use(remarkParse).use(remarkGfm);
-    if (options.enableFrontmatter) {
-      processor.use(remarkFrontmatter, ["yaml", "toml"]);
-    }
-    if (options.enableMath) {
-      processor.use(remarkMath, { singleDollarTextMath: options.enableInlineMath });
-    }
-    return processor.parse(markdown) as Root;
+    return parseMarkdownAst(markdown, options);
   }
 }

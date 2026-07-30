@@ -1,6 +1,11 @@
+import type { List, ListItem, Nodes } from "mdast";
+
+import { assertNever } from "../assert-never.js";
 import { isValidLinkUrl, slackEntityRichTextInlines } from "../adapters/inline.js";
 import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js";
-import type { PlainTextRenderer } from "../types.js";
+import { findGfmTableComplexityRisk } from "../parsers/gfm-table-complexity.js";
+import { parseMarkdownAst } from "../parsers/remark-markdown-parser.js";
+import type { ParserOptions, PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
 // Match escapes before style markers so escaped punctuation remains literal.
@@ -10,26 +15,23 @@ const QUOTE_PREFIX_RE = /^[ \t]*>[ \t]?/;
 const LINE_ENDING_RE = /\r\n?|\n/g;
 const WHITESPACE_RE = /\s+/g;
 const NON_SPACE_RE = /[^ ]/;
+const LINK_PARSE_MAX_NESTING = 256;
+
+const NOTIFICATION_PARSER_OPTIONS = {
+  enableMath: false,
+  enableInlineMath: false,
+  enableFrontmatter: false,
+} as const satisfies ParserOptions;
 
 interface ProjectionMatch {
   readonly end: number;
   readonly text: string;
 }
 
-interface BalancedScan {
-  readonly closed: boolean;
-  readonly end: number;
+interface CodeRunIndex {
+  readonly closers: ReadonlyMap<number, number>;
+  readonly escapedStarts: ReadonlySet<number>;
 }
-
-type LinkSuffixScan = { readonly valid: false } | { readonly end: number; readonly valid: true };
-
-interface LinkWhitespaceScan {
-  readonly consumed: boolean;
-  readonly end: number;
-  readonly valid: boolean;
-}
-
-type ProjectionMode = "document" | "inline";
 
 /**
  * Deterministic plain-text renderer for notifications / screen readers.
@@ -97,94 +99,24 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
   }
 }
 
-/**
- * Project the Markdown subset emitted in `markdown` blocks. Code and image alt
- * text are literal regions; normal regions retain the established lightweight
- * projection. Every cursor only moves forward, including malformed input.
- */
 function projectNotificationMarkdown(source: string): string {
-  return projectMarkdown(source, "document").replace(WHITESPACE_RE, " ").trim();
-}
-
-function projectInlineMarkdown(source: string): string {
-  return projectMarkdown(source, "inline");
-}
-
-function projectMarkdown(source: string, mode: ProjectionMode): string {
-  const parts: string[] = [];
-  const inlineCodeClosers = indexInlineCodeClosers(source);
-  const labelledLinks =
-    mode === "document" ? indexLabelledLinks(source, inlineCodeClosers) : undefined;
-  let cursor = 0;
-  let normalStart = 0;
-  let lineHasOnlyIndent = mode === "document";
-
-  while (cursor < source.length) {
-    const character = source[cursor];
-    let match: ProjectionMatch | undefined;
-
-    if (character === "!" && source[cursor + 1] === "[" && !isBackslashEscaped(source, cursor)) {
-      const image = imageProjection(source, cursor);
-      if (typeof image === "number") {
-        lineHasOnlyIndent = lineIndentStateAfter(source, cursor, image, lineHasOnlyIndent);
-        cursor = image;
-        continue;
-      }
-      match = image;
-    } else if (mode === "document" && character === "[") {
-      match = labelledLinks?.get(cursor);
-    } else if (
-      mode === "document" &&
-      (character === "`" || character === "~") &&
-      lineHasOnlyIndent &&
-      repeatedCharacterLength(source, cursor, character) >= 3
-    ) {
-      match = fencedCodeProjection(source, cursor, character);
+  const codeRuns = indexInlineCodeRuns(source);
+  const parserWorkExceeded =
+    findGfmTableComplexityRisk(source) !== undefined ||
+    exceedsLinkParseNesting(source, codeRuns);
+  let raw: string;
+  if (parserWorkExceeded) {
+    raw = projectCodeAwareLiteral(source, codeRuns);
+  } else {
+    try {
+      raw = projectAstNode(parseMarkdownAst(source, NOTIFICATION_PARSER_OPTIONS), source);
+    } catch {
+      // Notification rendering is the final total-function fallback. A parser
+      // defect must retain user content instead of failing the conversion.
+      raw = projectCodeAwareLiteral(source, codeRuns);
     }
-    if (match === undefined && character === "`" && !isBackslashEscaped(source, cursor)) {
-      const closingStart = inlineCodeClosers.get(cursor);
-      if (closingStart === undefined) {
-        cursor += repeatedCharacterLength(source, cursor, character);
-        lineHasOnlyIndent = false;
-        continue;
-      }
-      match = inlineCodeProjection(source, cursor, closingStart);
-    }
-
-    if (match !== undefined) {
-      appendNormalProjection(parts, source, normalStart, cursor, mode);
-      parts.push(match.text);
-      lineHasOnlyIndent = lineIndentStateAfter(source, cursor, match.end, lineHasOnlyIndent);
-      cursor = match.end;
-      normalStart = cursor;
-      continue;
-    }
-
-    lineHasOnlyIndent = nextLineIndentState(lineHasOnlyIndent, character);
-    cursor += 1;
   }
-
-  appendNormalProjection(parts, source, normalStart, source.length, mode);
-  return parts.join("");
-}
-
-function appendNormalProjection(
-  parts: string[],
-  source: string,
-  start: number,
-  end: number,
-  mode: ProjectionMode,
-): void {
-  if (start === end) {
-    return;
-  }
-  const text = source.slice(start, end);
-  if (mode === "inline") {
-    parts.push(projectInlineMarkdownText(text));
-    return;
-  }
-  const startsAtLineStart = start === 0 || source[start - 1] === "\n" || source[start - 1] === "\r";
-  parts.push(projectNormalMarkdown(text, startsAtLineStart));
+  return raw.replace(WHITESPACE_RE, " ").trim();
 }
 
 function projectNormalMarkdown(text: string, startsAtLineStart: boolean): string {
@@ -208,377 +140,222 @@ function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: Reg
 }
 
 /**
- * A number result is the furthest failed parse position. The caller leaves that
- * source normal but resumes there, so overlapping malformed candidates cannot
- * force repeated rescans.
+ * Project remark's canonical CommonMark/GFM interpretation instead of
+ * duplicating link, image, title, and destination grammars here.
  */
-function imageProjection(source: string, start: number): ProjectionMatch | number {
-  const altParts: string[] = [];
-  let cursor = start + 2;
-  let closedAlt = false;
-
-  while (cursor < source.length) {
-    const character = source[cursor] ?? "";
-    if (character === "]") {
-      closedAlt = true;
-      cursor += 1;
-      break;
-    }
-    if (character === "\\" && cursor + 1 < source.length) {
-      const escaped = source[cursor + 1] ?? "";
-      if (isMarkdownEscapable(escaped)) {
-        altParts.push(escaped);
-        cursor += 2;
-        continue;
-      }
-    }
-    if (character === "\r" || character === "\n") {
-      return cursor;
-    }
-    // Task serialization escapes literal brackets in image alt text. Treat a
-    // nested candidate as a new attempt instead of repeatedly scanning its tail.
-    if (character === "[") {
-      return source[cursor - 1] === "!" ? cursor - 1 : cursor + 1;
-    }
-    altParts.push(character);
-    cursor += 1;
+function projectAstNode(node: Nodes, source: string): string {
+  switch (node.type) {
+    case "root":
+    case "blockquote":
+      return projectAstChildren(node.children, source, "\n");
+    case "list":
+      return projectAstList(node, source);
+    case "listItem":
+      return projectAstChildren(node.children, source, " ");
+    case "table":
+      return projectAstChildren(node.children, source, "\n");
+    case "tableRow":
+      return projectAstChildren(node.children, source, " | ");
+    case "paragraph":
+    case "heading":
+    case "tableCell":
+    case "delete":
+    case "emphasis":
+    case "strong":
+    case "link":
+    case "linkReference":
+      return projectAstChildren(node.children, source, "");
+    case "image":
+    case "imageReference":
+      return slackEntitiesToPlain(node.alt ?? "");
+    case "inlineCode":
+    case "code":
+      return node.value;
+    case "text":
+      return projectInlineMarkdownText(sourceFragment(node, source) ?? node.value);
+    case "html":
+      return slackEntitiesToPlain(node.value);
+    case "break":
+      return " ";
+    case "footnoteReference":
+      return projectInlineMarkdownText(
+        sourceFragment(node, source) ?? `[^${node.label ?? node.identifier}]`,
+      );
+    case "thematicBreak":
+      return projectInlineMarkdownText(sourceFragment(node, source) ?? "---");
+    case "definition":
+    case "footnoteDefinition":
+      return "";
+    case "yaml":
+      return node.value;
+    default:
+      return assertNever(node);
   }
+}
 
-  if (!closedAlt || source[cursor] !== "(") {
-    return cursor;
-  }
+function projectAstChildren(
+  children: ReadonlyArray<Nodes>,
+  source: string,
+  separator: string,
+): string {
+  return children.map((child) => projectAstNode(child, source)).join(separator);
+}
 
-  const destination = scanBalancedParentheses(source, cursor);
-  if (!destination.closed) {
-    return destination.end;
+function projectAstList(list: List, source: string): string {
+  const orderedStart = list.start ?? 1;
+  return list.children
+    .map((item, index) => {
+      const marker = sourceListMarker(item, list, orderedStart + index, source);
+      const markerPrefix = marker.length > 0 ? `${marker} ` : "";
+      const checkbox =
+        item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
+      return `${markerPrefix}${checkbox}${projectAstNode(item, source)}`;
+    })
+    .join("\n");
+}
+
+function sourceListMarker(
+  item: ListItem,
+  list: List,
+  ordinal: number,
+  source: string,
+): string {
+  const offset = item.position?.start.offset;
+  if (offset !== undefined) {
+    if (list.ordered !== true) {
+      const marker = source[offset] ?? "";
+      // Preserve the historical lightweight projection, which treated `*`
+      // bullets as Markdown punctuation but retained `-` and `+`.
+      return marker === "*" ? "" : marker;
+    }
+    let end = offset;
+    while (source[end] !== undefined && source[end] !== " " && source[end] !== "\t") {
+      end += 1;
+    }
+    if (end > offset) {
+      return source.slice(offset, end);
+    }
   }
-  return { end: destination.end, text: altParts.join("") };
+  return list.ordered === true ? `${String(ordinal)}.` : "-";
+}
+
+function sourceFragment(node: Nodes, source: string): string | undefined {
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  return start === undefined || end === undefined ? undefined : source.slice(start, end);
 }
 
 /**
- * Pair brackets once, then validate non-overlapping link suffixes in source
- * order. A malformed suffix stops at the next indexed candidate so recovery
- * can retain that candidate without rescanning an attacker-controlled tail.
+ * Micromark's label resolution is superlinear at attacker-controlled nesting
+ * depths. Cap active label nesting before invoking remark; code spans and
+ * fences are skipped because brackets inside them never enter label parsing.
  */
-function indexLabelledLinks(
-  source: string,
-  inlineCodeClosers: ReadonlyMap<number, number>,
-): ReadonlyMap<number, ProjectionMatch> {
-  const bracketPairs = indexBracketPairs(source, inlineCodeClosers);
-  const candidateStarts = new Set<number>();
-  for (const [start, labelEnd] of bracketPairs) {
-    if (source[start - 1] !== "!" && source[labelEnd + 1] === "(") {
-      candidateStarts.add(start);
-    }
-  }
-
-  const links = new Map<number, ProjectionMatch>();
-  let coveredUntil = 0;
-  for (let start = 0; start < source.length; start += 1) {
-    if (start < coveredUntil || !candidateStarts.has(start)) {
-      continue;
-    }
-    const labelEnd = bracketPairs.get(start);
-    if (labelEnd === undefined) {
-      continue;
-    }
-    const suffix = scanLinkSuffix(source, labelEnd + 1, candidateStarts);
-    if (!suffix.valid) {
-      continue;
-    }
-    links.set(start, {
-      end: suffix.end,
-      text: projectInlineMarkdown(source.slice(start + 1, labelEnd)),
-    });
-    coveredUntil = suffix.end;
-    start = suffix.end - 1;
-  }
-  return links;
-}
-
-function indexBracketPairs(
-  source: string,
-  inlineCodeClosers: ReadonlyMap<number, number>,
-): ReadonlyMap<number, number> {
-  const openings: number[] = [];
-  const pairs = new Map<number, number>();
+function exceedsLinkParseNesting(source: string, codeRuns: CodeRunIndex): boolean {
   let cursor = 0;
+  let nesting = 0;
+  let lineHasOnlyIndent = true;
   while (cursor < source.length) {
-    const character = source[cursor] ?? "";
-    if (character === "\\" && cursor + 1 < source.length) {
-      cursor += 2;
+    const character = source[cursor];
+    const fence =
+      lineHasOnlyIndent && (character === "`" || character === "~")
+        ? fencedCodeProjection(source, cursor, character)
+        : undefined;
+    if (fence !== undefined) {
+      lineHasOnlyIndent = lineIndentStateAfter(source, cursor, fence.end, lineHasOnlyIndent);
+      cursor = fence.end;
       continue;
     }
-    if (character === "`") {
-      const closingStart = inlineCodeClosers.get(cursor);
-      if (closingStart !== undefined) {
-        cursor = closingStart + repeatedCharacterLength(source, cursor, "`");
+    if (
+      character === "`" &&
+      !codeRuns.escapedStarts.has(cursor) &&
+      codeRuns.closers.has(cursor)
+    ) {
+      const closingStart = codeRuns.closers.get(cursor) ?? cursor;
+      const end = closingStart + repeatedCharacterLength(source, cursor, "`");
+      lineHasOnlyIndent = lineIndentStateAfter(source, cursor, end, lineHasOnlyIndent);
+      cursor = end;
+      continue;
+    }
+    if (character === "\\") {
+      const runLength = repeatedCharacterLength(source, cursor, "\\");
+      const next = cursor + runLength;
+      if (
+        runLength % 2 === 1 &&
+        (source[next] === "[" || source[next] === "]")
+      ) {
+        cursor = next + 1;
+        lineHasOnlyIndent = false;
         continue;
       }
+      cursor = next;
+      lineHasOnlyIndent = false;
+      continue;
     }
     if (character === "[") {
-      openings.push(cursor);
+      nesting += 1;
+      if (nesting > LINK_PARSE_MAX_NESTING) {
+        return true;
+      }
     } else if (character === "]") {
-      const opening = openings.pop();
-      if (opening !== undefined) {
-        pairs.set(opening, cursor);
-      }
+      nesting = Math.max(0, nesting - 1);
     }
+    lineHasOnlyIndent = nextLineIndentState(lineHasOnlyIndent, character);
     cursor += 1;
   }
-  return pairs;
+  return false;
 }
 
-function scanLinkSuffix(
-  source: string,
-  start: number,
-  candidateStarts: ReadonlySet<number>,
-): LinkSuffixScan {
-  const leading = scanLinkWhitespace(source, start + 1);
-  if (!leading.valid) {
-    return { valid: false };
-  }
-  const cursor = leading.end;
-  const character = source[cursor];
-  if (character === ")") {
-    return { end: cursor + 1, valid: true };
-  }
-  if (character === "<") {
-    const angleEnd = scanAngleDestination(source, cursor, candidateStarts);
-    return angleEnd === undefined
-      ? { valid: false }
-      : scanAfterLinkDestination(source, angleEnd, candidateStarts);
-  }
-  return scanUnbracketedDestination(source, cursor, candidateStarts);
-}
-
-function scanAngleDestination(
-  source: string,
-  start: number,
-  candidateStarts: ReadonlySet<number>,
-): number | undefined {
-  let cursor = start + 1;
+/**
+ * Over-budget label nesting stays literal, while code still uses CommonMark's
+ * code-span and fenced-code projection. No link grammar is duplicated here.
+ */
+function projectCodeAwareLiteral(source: string, codeRuns: CodeRunIndex): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  let normalStart = 0;
+  let lineHasOnlyIndent = true;
   while (cursor < source.length) {
-    if (candidateStarts.has(cursor)) {
-      return undefined;
-    }
-    const character = source[cursor] ?? "";
+    const character = source[cursor];
+    let match =
+      lineHasOnlyIndent && (character === "`" || character === "~")
+        ? fencedCodeProjection(source, cursor, character)
+        : undefined;
     if (
-      character === "\\" &&
-      cursor + 1 < source.length &&
-      isAsciiPunctuation(source[cursor + 1] ?? "")
+      match === undefined &&
+      character === "`" &&
+      !codeRuns.escapedStarts.has(cursor)
     ) {
-      cursor += 2;
+      const closingStart = codeRuns.closers.get(cursor);
+      if (closingStart !== undefined) {
+        match = inlineCodeProjection(source, cursor, closingStart);
+      }
+    }
+    if (match !== undefined) {
+      appendLiteralProjection(parts, source, normalStart, cursor);
+      parts.push(match.text);
+      lineHasOnlyIndent = lineIndentStateAfter(source, cursor, match.end, lineHasOnlyIndent);
+      cursor = match.end;
+      normalStart = cursor;
       continue;
     }
-    if (character === "\r" || character === "\n" || character === "<") {
-      return undefined;
-    }
-    if (character === ">") {
-      return cursor + 1;
-    }
+    lineHasOnlyIndent = nextLineIndentState(lineHasOnlyIndent, character);
     cursor += 1;
   }
-  return undefined;
+  appendLiteralProjection(parts, source, normalStart, source.length);
+  return parts.join("");
 }
 
-function scanUnbracketedDestination(
+function appendLiteralProjection(
+  parts: string[],
   source: string,
   start: number,
-  candidateStarts: ReadonlySet<number>,
-): LinkSuffixScan {
-  let parenthesisDepth = 0;
-  let cursor = start;
-  while (cursor < source.length) {
-    if (candidateStarts.has(cursor)) {
-      return { valid: false };
-    }
-    const character = source[cursor] ?? "";
-    if (
-      character === "\\" &&
-      cursor + 1 < source.length &&
-      isAsciiPunctuation(source[cursor + 1] ?? "")
-    ) {
-      cursor += 2;
-      continue;
-    }
-    if (isLinkWhitespace(character)) {
-      return parenthesisDepth === 0
-        ? scanAfterLinkDestination(source, cursor, candidateStarts)
-        : { valid: false };
-    }
-    if (isAsciiControl(character)) {
-      return { valid: false };
-    }
-    if (character === "(") {
-      parenthesisDepth += 1;
-    } else if (character === ")") {
-      if (parenthesisDepth === 0) {
-        return { end: cursor + 1, valid: true };
-      }
-      parenthesisDepth -= 1;
-    }
-    cursor += 1;
+  end: number,
+): void {
+  if (start === end) {
+    return;
   }
-  return { valid: false };
-}
-
-function scanAfterLinkDestination(
-  source: string,
-  start: number,
-  candidateStarts: ReadonlySet<number>,
-): LinkSuffixScan {
-  if (source[start] === ")") {
-    return { end: start + 1, valid: true };
-  }
-  const whitespace = scanLinkWhitespace(source, start);
-  if (!whitespace.valid || !whitespace.consumed) {
-    return { valid: false };
-  }
-  const cursor = whitespace.end;
-  if (source[cursor] === ")") {
-    return { end: cursor + 1, valid: true };
-  }
-  return isLinkTitleOpener(source[cursor])
-    ? scanLinkTitle(source, cursor, candidateStarts)
-    : { valid: false };
-}
-
-function scanLinkTitle(
-  source: string,
-  start: number,
-  candidateStarts: ReadonlySet<number>,
-): LinkSuffixScan {
-  const opener = source[start];
-  const closer = opener === "(" ? ")" : opener;
-  let afterLineEndingOnlyWhitespace = false;
-  let parenthesisDepth = 0;
-  let cursor = start + 1;
-  while (cursor < source.length) {
-    if (candidateStarts.has(cursor)) {
-      return { valid: false };
-    }
-    const character = source[cursor] ?? "";
-    if (
-      character === "\\" &&
-      cursor + 1 < source.length &&
-      isAsciiPunctuation(source[cursor + 1] ?? "")
-    ) {
-      afterLineEndingOnlyWhitespace = false;
-      cursor += 2;
-      continue;
-    }
-    if (opener === "(" && character === "(") {
-      parenthesisDepth += 1;
-      afterLineEndingOnlyWhitespace = false;
-      cursor += 1;
-      continue;
-    }
-    if (opener === "(" && character === ")" && parenthesisDepth > 0) {
-      parenthesisDepth -= 1;
-      afterLineEndingOnlyWhitespace = false;
-      cursor += 1;
-      continue;
-    }
-    if (character === closer) {
-      const trailing = scanLinkWhitespace(source, cursor + 1);
-      return trailing.valid && source[trailing.end] === ")"
-        ? { end: trailing.end + 1, valid: true }
-        : { valid: false };
-    }
-    if (character === "\r" || character === "\n") {
-      if (afterLineEndingOnlyWhitespace) {
-        return { valid: false };
-      }
-      afterLineEndingOnlyWhitespace = true;
-      cursor += character === "\r" && source[cursor + 1] === "\n" ? 2 : 1;
-      continue;
-    }
-    if (afterLineEndingOnlyWhitespace && (character === " " || character === "\t")) {
-      cursor += 1;
-      continue;
-    }
-    afterLineEndingOnlyWhitespace = false;
-    cursor += 1;
-  }
-  return { valid: false };
-}
-
-function scanLinkWhitespace(source: string, start: number): LinkWhitespaceScan {
-  let consumed = false;
-  let lineEndings = 0;
-  let cursor = start;
-  while (cursor < source.length) {
-    const character = source[cursor] ?? "";
-    if (character === " " || character === "\t") {
-      consumed = true;
-      cursor += 1;
-      continue;
-    }
-    if (character === "\r" || character === "\n") {
-      consumed = true;
-      lineEndings += 1;
-      if (lineEndings > 1) {
-        return { consumed, end: cursor, valid: false };
-      }
-      cursor += character === "\r" && source[cursor + 1] === "\n" ? 2 : 1;
-      continue;
-    }
-    break;
-  }
-  return { consumed, end: cursor, valid: true };
-}
-
-function isLinkTitleOpener(character: string | undefined): boolean {
-  return character === '"' || character === "'" || character === "(";
-}
-
-function isLinkWhitespace(character: string): boolean {
-  return character === " " || character === "\t" || character === "\r" || character === "\n";
-}
-
-function isAsciiControl(character: string): boolean {
-  const code = character.charCodeAt(0);
-  return code < 32 || code === 127;
-}
-
-function isAsciiPunctuation(character: string): boolean {
-  const code = character.charCodeAt(0);
-  return (
-    (code >= 33 && code <= 47) ||
-    (code >= 58 && code <= 64) ||
-    (code >= 91 && code <= 96) ||
-    (code >= 123 && code <= 126)
-  );
-}
-
-function scanBalancedParentheses(source: string, start: number): BalancedScan {
-  let depth = 1;
-  let cursor = start + 1;
-  while (cursor < source.length) {
-    const character = source[cursor] ?? "";
-    if (character === "\\" && cursor + 1 < source.length) {
-      cursor += 2;
-      continue;
-    }
-    if (character === "\r" || character === "\n") {
-      return { closed: false, end: cursor };
-    }
-    if (character === "(") {
-      depth += 1;
-    } else if (character === ")") {
-      depth -= 1;
-      if (depth === 0) {
-        return { closed: true, end: cursor + 1 };
-      }
-    }
-    cursor += 1;
-  }
-  return { closed: false, end: cursor };
-}
-
-function isMarkdownEscapable(character: string): boolean {
-  return "\\`*_{}[]()#+-.!>~|".includes(character);
+  const startsAtLineStart = start === 0 || source[start - 1] === "\n" || source[start - 1] === "\r";
+  parts.push(projectNormalMarkdown(source.slice(start, end), startsAtLineStart));
 }
 
 function fencedCodeProjection(
@@ -635,15 +412,10 @@ function inlineCodeProjection(
   };
 }
 
-/**
- * Index the next equal-length backtick run once. Escapes only disqualify an
- * opener; once a code span starts, backslashes do not escape its closing fence.
- * Looking ahead from every malformed opener would be quadratic on
- * attacker-controlled Markdown.
- */
-function indexInlineCodeClosers(source: string): ReadonlyMap<number, number> {
+function indexInlineCodeRuns(source: string): CodeRunIndex {
   const starts: number[] = [];
   const lengths: number[] = [];
+  const escapedStarts = new Set<number>();
   let cursor = 0;
   while (cursor < source.length) {
     if (source[cursor] !== "`") {
@@ -653,6 +425,9 @@ function indexInlineCodeClosers(source: string): ReadonlyMap<number, number> {
     const length = repeatedCharacterLength(source, cursor, "`");
     starts.push(cursor);
     lengths.push(length);
+    if (isBackslashEscaped(source, cursor)) {
+      escapedStarts.add(cursor);
+    }
     cursor += length;
   }
 
@@ -670,7 +445,7 @@ function indexInlineCodeClosers(source: string): ReadonlyMap<number, number> {
     }
     nextByLength.set(length, start);
   }
-  return closers;
+  return { closers, escapedStarts };
 }
 
 function isBackslashEscaped(source: string, start: number): boolean {

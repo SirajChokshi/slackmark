@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import { describe, expect, it } from "vitest";
 
 import { convert, DeterministicPlainTextRenderer } from "../../src/index.js";
@@ -166,7 +168,11 @@ describe("notification markdown projection", () => {
     ["escaped quote in a title", String.raw`[label](https://e.test/a "a \" title")`, "label"],
     ["single-quoted title", `[label](${LINK_URL}/a 'title')`, "label"],
     ["parenthesized title", `[label](${LINK_URL}/a (title))`, "label"],
-    ["balanced parenthesized title", `[label](${LINK_URL}/a (outer (inner)))`, "label"],
+    [
+      "nested parentheses ending a parenthesized title",
+      `[label](${LINK_URL}/a (outer (inner)))`,
+      "label)",
+    ],
     ["multiline title separator", `[label](${LINK_URL}/a\n"title")`, "label"],
     ["multiline quoted title", `[label](${LINK_URL}/a "line one\nline two")`, "label"],
     ["angle destination containing spaces", `[label](<${LINK_URL}/a b>)`, "label"],
@@ -179,6 +185,63 @@ describe("notification markdown projection", () => {
     ],
     ["relative serializer destination", "[docs](/docs)", "docs"],
   ])("projects %s inline", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it.each([
+    ["link-shaped text in a destination", `[outer](${LINK_URL}/[inner](x))`, "outer"],
+    ["link-shaped text in an angle destination", `[outer](<${LINK_URL}/[inner](x)>)`, "outer"],
+    [
+      "link-shaped text in a double-quoted title",
+      `[outer](${LINK_URL} "title [inner](x)")`,
+      "outer",
+    ],
+    [
+      "link-shaped text in a single-quoted title",
+      `[outer](${LINK_URL} 'title [inner](x)')`,
+      "outer",
+    ],
+  ])("accepts %s", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it("projects a reference-resolved destination containing link-shaped text", async () => {
+    const source = [
+      "- [ ] [outer][ref]",
+      "",
+      `[ref]: <${LINK_URL}/[inner](x)> "title [shape](z)"`,
+    ].join("\n");
+    const result = await convert(source);
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: `- [ ] [outer](${LINK_URL}/[inner](x))`,
+      },
+    ]);
+    expect(result.text).toBe("- [ ] outer");
+  });
+
+  it.each([
+    ["nested image alt text", "![outer ![inner](x)](y)", "outer inner"],
+    ["link syntax in image alt text", "![outer [inner](x)](y)", "outer inner"],
+    ["a nested link deactivating its outer opener", "[outer [inner](x)](y)", "[outer inner](y)"],
+    ["a nested image inside a valid link", "[outer ![inner](x)](y)", "outer inner"],
+  ])("follows CommonMark for %s", (_name, source, expected) => {
+    expect(RENDERER.render(source)).toBe(expected);
+  });
+
+  it.each([
+    ["resolved reference", "[label][ref]\n\n[ref]: https://e.test", "label"],
+    ["angle autolink", "<https://e.test/path_(x)>", "https://e.test/path_(x)"],
+    ["literal URL autolink", "https://e.test/path", "https://e.test/path"],
+    ["escaped nested opener", String.raw`[outer \[literal\]](https://e.test)`, "outer [literal]"],
+    [
+      "code containing link syntax next to a link",
+      "`[literal](x)` [label](https://e.test)",
+      "[literal](x) label",
+    ],
+  ])("audits %s around canonical link parsing", (_name, source, expected) => {
     expect(RENDERER.render(source)).toBe(expected);
   });
 
@@ -242,6 +305,24 @@ describe("notification markdown projection", () => {
     const source = "[".repeat(30_000);
 
     expect(RENDERER.render(source)).toBe(source);
+  });
+
+  it("keeps malformed nested-link growth bounded", () => {
+    const measureMedian = (nesting: number): number => {
+      const source = "[".repeat(nesting) + "x" + "](a".repeat(nesting);
+      expect(RENDERER.render(source)).toBe(source);
+      const samples = Array.from({ length: 3 }, () => {
+        const started = performance.now();
+        RENDERER.render(source);
+        return performance.now() - started;
+      }).sort((left, right) => left - right);
+      return samples[1] ?? Number.POSITIVE_INFINITY;
+    };
+
+    const smaller = measureMedian(2_000);
+    const doubled = measureMedian(4_000);
+
+    expect(doubled).toBeLessThan(smaller * 3.25 + 25);
   });
 
   it("recovers links throughout a long malformed sequence", () => {
