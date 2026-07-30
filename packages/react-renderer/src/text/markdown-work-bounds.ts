@@ -7,7 +7,7 @@ import { resolveAll } from "micromark-util-resolve-all";
 // expansion; the ceiling also bounds very large aggregate documents.
 const ATTENTION_RESOLVER_WORK_MAX = 1_999_000;
 const ATTENTION_RESOLVER_BASE_WORK = 1_024;
-const ATTENTION_RESOLVER_WORK_PER_CODE_UNIT = 16;
+const ATTENTION_RESOLVER_WORK_PER_CODE_UNIT = 4;
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4096;
 
