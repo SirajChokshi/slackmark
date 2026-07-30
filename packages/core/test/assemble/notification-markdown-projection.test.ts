@@ -13,7 +13,6 @@ import {
   richTextLinks,
 } from "../support/notification-fakes.js";
 
-const IMAGE_URL = "https://example.com/diagram.png";
 const USER_ENTITY = "<@U012AB3CD>";
 const LINK_URL = "https://e.test";
 
