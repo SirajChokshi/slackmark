@@ -22,7 +22,11 @@ describe("notification operation precedence", () => {
     const converter = createConverter({ parser, plainText: renderer });
 
     await expect(
-      converter.convertWithContext("- [ ] task", undefined, deadlineContext(() => deadlineMs)),
+      converter.convertWithContext(
+        "- [ ] task",
+        undefined,
+        deadlineContext(() => deadlineMs),
+      ),
     ).rejects.toMatchObject({
       name: "OperationDeadlineExceededError",
       stage: "parse",
@@ -41,7 +45,11 @@ describe("notification operation precedence", () => {
     const converter = createConverter({ parser, plainText: renderer });
 
     await expect(
-      converter.convertWithContext("unsafe table", undefined, deadlineContext(() => deadlineMs)),
+      converter.convertWithContext(
+        "unsafe table",
+        undefined,
+        deadlineContext(() => deadlineMs),
+      ),
     ).rejects.toMatchObject({
       name: "OperationDeadlineExceededError",
       stage: "parse",
@@ -85,7 +93,11 @@ describe("notification operation precedence", () => {
     });
 
     await expect(
-      converter.convertWithContext("source", undefined, deadlineContext(() => deadlineMs)),
+      converter.convertWithContext(
+        "source",
+        undefined,
+        deadlineContext(() => deadlineMs),
+      ),
     ).rejects.toMatchObject({
       name: "OperationDeadlineExceededError",
       stage: "conversion",
@@ -98,46 +110,52 @@ describe("notification operation precedence", () => {
     ["normal", undefined],
     ["split", { overflow: "split" as const }],
     ["markdown", { strategy: "markdown-block" as const }],
-  ])("gives expiry precedence after successful %s notification rendering", async (_name, options) => {
-    let deadlineMs = Number.POSITIVE_INFINITY;
-    const renderer = new DeadlineExpiringPlainTextRenderer(() => {
-      deadlineMs = 0;
-    });
-    const converter = createConverter({ plainText: renderer });
-    const operation = deadlineContext(() => deadlineMs);
+  ])(
+    "gives expiry precedence after successful %s notification rendering",
+    async (_name, options) => {
+      let deadlineMs = Number.POSITIVE_INFINITY;
+      const renderer = new DeadlineExpiringPlainTextRenderer(() => {
+        deadlineMs = 0;
+      });
+      const converter = createConverter({ plainText: renderer });
+      const operation = deadlineContext(() => deadlineMs);
 
-    await expect(
-      options !== undefined && "overflow" in options
-        ? converter.convertToMessagesWithContext("- [ ] task", options, operation)
-        : converter.convertWithContext("- [ ] task", options, operation),
-    ).rejects.toMatchObject({
-      name: "OperationDeadlineExceededError",
-      stage: "notification",
-    });
-    expect(renderer.renderFromBlocksCalls).toBe(1);
-  });
+      await expect(
+        options !== undefined && "overflow" in options
+          ? converter.convertToMessagesWithContext("- [ ] task", options, operation)
+          : converter.convertWithContext("- [ ] task", options, operation),
+      ).rejects.toMatchObject({
+        name: "OperationDeadlineExceededError",
+        stage: "notification",
+      });
+      expect(renderer.renderFromBlocksCalls).toBe(1);
+    },
+  );
 
   it.each([
     ["normal", undefined],
     ["split", { overflow: "split" as const }],
     ["markdown", { strategy: "markdown-block" as const }],
-  ])("gives expiry precedence over %s notification configuration failure", async (_name, options) => {
-    let deadlineMs = Number.POSITIVE_INFINITY;
-    const renderer = new DeadlineConfigurationPlainTextRenderer(() => {
-      deadlineMs = 0;
-    });
-    const converter = createConverter({ plainText: renderer });
-    const operation = deadlineContext(() => deadlineMs);
+  ])(
+    "gives expiry precedence over %s notification configuration failure",
+    async (_name, options) => {
+      let deadlineMs = Number.POSITIVE_INFINITY;
+      const renderer = new DeadlineConfigurationPlainTextRenderer(() => {
+        deadlineMs = 0;
+      });
+      const converter = createConverter({ plainText: renderer });
+      const operation = deadlineContext(() => deadlineMs);
 
-    await expect(
-      options !== undefined && "overflow" in options
-        ? converter.convertToMessagesWithContext("- [ ] task", options, operation)
-        : converter.convertWithContext("- [ ] task", options, operation),
-    ).rejects.toMatchObject({
-      name: "OperationDeadlineExceededError",
-      stage: "notification",
-    });
-  });
+      await expect(
+        options !== undefined && "overflow" in options
+          ? converter.convertToMessagesWithContext("- [ ] task", options, operation)
+          : converter.convertWithContext("- [ ] task", options, operation),
+      ).rejects.toMatchObject({
+        name: "OperationDeadlineExceededError",
+        stage: "notification",
+      });
+    },
+  );
 
   it("gives expiry precedence over canRender configuration failure", async () => {
     let deadlineMs = Number.POSITIVE_INFINITY;

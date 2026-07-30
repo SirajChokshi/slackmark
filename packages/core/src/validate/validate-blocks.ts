@@ -357,11 +357,7 @@ const HTTP_OR_MAILTO_URL_RE = /^(https?:|mailto:)/i;
 const WHITESPACE_CHARACTER_RE = /\s/u;
 
 function isValidRichTextLinkUrl(url: string): boolean {
-  if (
-    url.length === 0 ||
-    url.length > IMAGE_URL_MAX_CHARS ||
-    !HTTP_OR_MAILTO_URL_RE.test(url)
-  ) {
+  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS || !HTTP_OR_MAILTO_URL_RE.test(url)) {
     return false;
   }
   for (const character of url) {

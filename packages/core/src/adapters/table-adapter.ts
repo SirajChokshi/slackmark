@@ -31,10 +31,7 @@ import {
   preformattedRichText,
 } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
-import {
-  serializeTableToMarkdown,
-  type TableMarkdownSerialization,
-} from "./table-to-markdown.js";
+import { serializeTableToMarkdown, type TableMarkdownSerialization } from "./table-to-markdown.js";
 
 /**
  * GFM tables → table / data_table / markdown / ASCII fallbacks.
@@ -46,11 +43,7 @@ export class TableAdapter implements NodeAdapter {
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const table = normalizeTableRows(node as Table, ctx);
-    const serialization = serializeTableToMarkdown(
-      table,
-      ctx.definitions,
-      ctx.footnoteNumbers,
-    );
+    const serialization = serializeTableToMarkdown(table, ctx.definitions, ctx.footnoteNumbers);
     const rowCount = table.children.length;
     const colCount = table.children[0]?.children.length ?? 0;
 

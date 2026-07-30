@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  convert,
-  createConverter,
-} from "../../src/index.js";
+import { convert, createConverter } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import {
   FutureTaskNodeParser,

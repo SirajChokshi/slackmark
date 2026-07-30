@@ -2,10 +2,7 @@ import type { Nodes, PhrasingContent, RootContent } from "mdast";
 
 import { unknownNodeToPlainText } from "../adapters/block-to-plain-text.js";
 import { slackEntityRichTextInlines } from "../adapters/inline.js";
-import {
-  createPhrasingCursor,
-  nextPhrasingCursorItem,
-} from "../adapters/slack-labeled-link.js";
+import { createPhrasingCursor, nextPhrasingCursorItem } from "../adapters/slack-labeled-link.js";
 import type { Block, MarkdownBlock, RichTextElement, RichTextInline } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import type { PlainTextRenderer } from "../types.js";
