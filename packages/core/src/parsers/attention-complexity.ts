@@ -37,7 +37,7 @@ class AttentionParseBudgetError extends Error {
   }
 }
 
-const budgetedAttention = {
+const budgetedAttention: typeof attention = {
   ...attention,
   name: "slackmarkAttentionBudget",
   resolveAll: resolveAllAttentionWithBudget,
