@@ -30,6 +30,7 @@ import {
 } from "../types.js";
 
 import { clampImageText } from "./inline.js";
+import { isValidLinkUrl } from "./slack-labeled-link.js";
 
 const SAFE_METADATA_RE = /^[a-z0-9][a-z0-9._-]*$/u;
 const SAFE_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -370,11 +371,11 @@ function observeThenableRejection(value: unknown): void {
 }
 
 function validateRendererUrl(imageUrl: string): string | undefined {
-  if (imageUrl !== imageUrl.trim() || hasControlCharacter(imageUrl)) {
-    return "Renderer URL must not contain surrounding or control whitespace";
-  }
   if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
     return "Renderer URL is empty or exceeds Slack's 3000-character limit";
+  }
+  if (!isValidLinkUrl(imageUrl)) {
+    return "Renderer URL contains invalid Slack link characters, whitespace, or controls";
   }
   try {
     const url = new URL(imageUrl);
@@ -388,16 +389,6 @@ function validateRendererUrl(imageUrl: string): string | undefined {
   } catch {
     return "Renderer URL must be absolute";
   }
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 0;
-    if (code <= 31 || code === 127) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function validateBytes(

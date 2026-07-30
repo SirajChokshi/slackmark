@@ -1,5 +1,6 @@
 const DEFAULT_MAX_AST_DEPTH = 256;
 const DEFAULT_MAX_AST_NODES = 4_096;
+const AST_READS_PER_NODE = 8;
 
 type SafePropertyRead = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
@@ -8,6 +9,8 @@ export interface SafeAstVisit {
   readonly type: string | undefined;
   readonly value: string | undefined;
   readonly alt: string | undefined;
+  readonly url: string | undefined;
+  readonly identifier: string | undefined;
   readonly parentType: string | undefined;
   readonly index: number;
   readonly depth: number;
@@ -19,7 +22,9 @@ export type SafeAstWalkControl = "continue" | "skip";
 
 export interface SafeAstWalkResult {
   readonly visited: number;
+  readonly work: number;
   readonly limited: boolean;
+  readonly limit: "depth" | "nodes" | "work" | undefined;
 }
 
 interface VisitFrame {
@@ -35,7 +40,16 @@ interface LeaveFrame {
   readonly node: object;
 }
 
-type WalkFrame = VisitFrame | LeaveFrame;
+interface ChildrenFrame {
+  readonly kind: "children";
+  readonly value: ReadonlyArray<unknown>;
+  readonly length: number;
+  readonly parentType: string | undefined;
+  readonly index: number;
+  readonly depth: number;
+}
+
+type WalkFrame = VisitFrame | LeaveFrame | ChildrenFrame;
 
 interface ChildArray {
   readonly kind: "array";
@@ -57,16 +71,28 @@ export function walkSafeAst(
   options: {
     readonly maxDepth?: number;
     readonly maxNodes?: number;
+    readonly maxWork?: number;
   } = {},
 ): SafeAstWalkResult {
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_AST_DEPTH;
   const maxNodes = options.maxNodes ?? DEFAULT_MAX_AST_NODES;
+  const maxWork = options.maxWork ?? defaultMaxWork(maxNodes);
   const ancestors = new WeakSet<object>();
   const pending: WalkFrame[] = [
     { kind: "visit", node: root, parentType: undefined, index: 0, depth: 0 },
   ];
   let visited = 0;
-  let limited = false;
+  let work = 0;
+  let limit: SafeAstWalkResult["limit"];
+
+  const readProperty = (value: unknown, property: string): SafePropertyRead | undefined => {
+    if (work >= maxWork) {
+      limit = "work";
+      return undefined;
+    }
+    work += 1;
+    return readSafeProperty(value, property);
+  };
 
   while (pending.length > 0) {
     const frame = pending.pop();
@@ -77,8 +103,39 @@ export function walkSafeAst(
       ancestors.delete(frame.node);
       continue;
     }
+    if (frame.kind === "children") {
+      if (frame.index >= frame.length) {
+        continue;
+      }
+      if (visited >= maxNodes) {
+        limit = "nodes";
+        break;
+      }
+      const child = readProperty(frame.value, String(frame.index));
+      if (child === undefined) {
+        break;
+      }
+      pending.push({
+        kind: "children",
+        value: frame.value,
+        length: frame.length,
+        parentType: frame.parentType,
+        index: frame.index + 1,
+        depth: frame.depth,
+      });
+      if (child.ok) {
+        pending.push({
+          kind: "visit",
+          node: child.value,
+          parentType: frame.parentType,
+          index: frame.index,
+          depth: frame.depth,
+        });
+      }
+      continue;
+    }
     if (visited >= maxNodes) {
-      limited = true;
+      limit = "nodes";
       break;
     }
 
@@ -88,13 +145,30 @@ export function walkSafeAst(
     }
 
     visited += 1;
-    const type = readSafeString(frame.node, "type");
-    const children = readChildren(frame.node);
+    const typeRead = readProperty(frame.node, "type");
+    const valueRead = readProperty(frame.node, "value");
+    const altRead = readProperty(frame.node, "alt");
+    const urlRead = readProperty(frame.node, "url");
+    const identifierRead = readProperty(frame.node, "identifier");
+    const children = readChildren(frame.node, readProperty);
+    if (
+      typeRead === undefined ||
+      valueRead === undefined ||
+      altRead === undefined ||
+      urlRead === undefined ||
+      identifierRead === undefined ||
+      children === undefined
+    ) {
+      break;
+    }
+    const type = stringValue(typeRead);
     const control = visit({
       node: frame.node,
       type,
-      value: readSafeString(frame.node, "value"),
-      alt: readSafeString(frame.node, "alt"),
+      value: stringValue(valueRead),
+      alt: stringValue(altRead),
+      url: stringValue(urlRead),
+      identifier: stringValue(identifierRead),
       parentType: frame.parentType,
       index: frame.index,
       depth: frame.depth,
@@ -105,7 +179,7 @@ export function walkSafeAst(
       continue;
     }
     if (frame.depth >= maxDepth) {
-      limited = true;
+      limit ??= "depth";
       continue;
     }
 
@@ -113,21 +187,17 @@ export function walkSafeAst(
       ancestors.add(objectNode);
       pending.push({ kind: "leave", node: objectNode });
     }
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      const child = readSafeArrayItem(children.value, index);
-      if (child.ok) {
-        pending.push({
-          kind: "visit",
-          node: child.value,
-          parentType: type,
-          index,
-          depth: frame.depth + 1,
-        });
-      }
-    }
+    pending.push({
+      kind: "children",
+      value: children.value,
+      length: children.length,
+      parentType: type,
+      index: 0,
+      depth: frame.depth + 1,
+    });
   }
 
-  return { visited, limited };
+  return { visited, work, limited: limit !== undefined, limit };
 }
 
 function readSafeProperty(value: unknown, property: string): SafePropertyRead {
@@ -142,9 +212,13 @@ function readSafeProperty(value: unknown, property: string): SafePropertyRead {
   }
 }
 
+function stringValue(read: SafePropertyRead): string | undefined {
+  return read.ok && typeof read.value === "string" ? read.value : undefined;
+}
+
 export function readSafeString(value: unknown, property: string): string | undefined {
   const read = readSafeProperty(value, property);
-  return read.ok && typeof read.value === "string" ? read.value : undefined;
+  return stringValue(read);
 }
 
 function asObject(value: unknown): object | undefined {
@@ -154,8 +228,14 @@ function asObject(value: unknown): object | undefined {
   return undefined;
 }
 
-function readChildren(value: unknown): ChildRead {
-  const read = readSafeProperty(value, "children");
+function readChildren(
+  value: unknown,
+  readProperty: (value: unknown, property: string) => SafePropertyRead | undefined,
+): ChildRead | undefined {
+  const read = readProperty(value, "children");
+  if (read === undefined) {
+    return undefined;
+  }
   if (!read.ok) {
     return { kind: "unreadable" };
   }
@@ -168,8 +248,9 @@ function readChildren(value: unknown): ChildRead {
   if (!isArray) {
     return { kind: "none" };
   }
-  const lengthRead = readSafeProperty(read.value, "length");
+  const lengthRead = readProperty(read.value, "length");
   if (
+    lengthRead === undefined ||
     !lengthRead.ok ||
     typeof lengthRead.value !== "number" ||
     !Number.isSafeInteger(lengthRead.value) ||
@@ -184,6 +265,9 @@ function readChildren(value: unknown): ChildRead {
   };
 }
 
-function readSafeArrayItem(value: ReadonlyArray<unknown>, index: number): SafePropertyRead {
-  return readSafeProperty(value, String(index));
+function defaultMaxWork(maxNodes: number): number {
+  if (maxNodes <= 0) {
+    return 0;
+  }
+  return Math.min(Number.MAX_SAFE_INTEGER, maxNodes * AST_READS_PER_NODE + AST_READS_PER_NODE);
 }

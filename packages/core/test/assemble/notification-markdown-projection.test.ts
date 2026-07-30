@@ -101,7 +101,7 @@ describe("notification markdown projection", () => {
     expect(result.text).toBe("- [ ] known cycle safe");
   });
 
-  it("caps future-node depth without document fallback", async () => {
+  it("uses source fallback when a future-node tree exceeds semantic depth", async () => {
     let future: unknown = { type: "text", value: "unreachable" };
     for (let depth = 0; depth < 20_000; depth += 1) {
       future = { type: "futureBlock", children: [future] };
@@ -110,30 +110,30 @@ describe("notification markdown projection", () => {
       parser: new FutureTaskNodeParser(future),
     }).convert("ignored");
 
-    expect(result.blocks).toEqual([
-      {
-        type: "markdown",
-        text: "- [ ] known\n\n  \\[truncated\\]",
-      },
-    ]);
-    expect(result.text).toBe("- [ ] known [truncated]");
-    expect(result.degradations).not.toContainEqual(
-      expect.objectContaining({ nodeType: "document", to: "section" }),
+    expect(result.blocks).toEqual([{ type: "markdown", text: "ignored" }]);
+    expect(result.text).toBe("ignored");
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "document",
+        to: "markdown",
+        details: expect.objectContaining({ code: "semantic_ast_budget_exceeded" }),
+      }),
     );
   });
 
-  it("caps total future-node work deterministically", async () => {
+  it("uses source fallback when future-node breadth exceeds semantic work", async () => {
     const children = Array.from({ length: 5_000 }, () => ({ type: "text", value: "x" }));
     const result = await createConverter({
       parser: new FutureTaskNodeParser({ type: "futureBlock", children }),
     }).convert("ignored");
-    const projectedItems = result.text.split(" ").filter((part) => part === "x").length;
-
-    expect(projectedItems).toBeGreaterThan(1_000);
-    expect(projectedItems).toBeLessThan(5_000);
-    expect(result.text).toContain("[truncated]");
-    expect(result.degradations).not.toContainEqual(
-      expect.objectContaining({ nodeType: "document", to: "section" }),
+    expect(result.blocks).toEqual([{ type: "markdown", text: "ignored" }]);
+    expect(result.text).toBe("ignored");
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "document",
+        to: "markdown",
+        details: expect.objectContaining({ code: "semantic_ast_budget_exceeded" }),
+      }),
     );
   });
 

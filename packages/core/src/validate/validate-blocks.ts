@@ -256,7 +256,7 @@ function validateBlock(
 }
 
 function isAbsoluteHttpUrl(value: string, maxChars: number): boolean {
-  if (value.length === 0 || value.length > maxChars) {
+  if (value.length === 0 || value.length > maxChars || !hasValidSlackUrlCharacters(value)) {
     return false;
   }
   try {
@@ -360,6 +360,10 @@ function isValidRichTextLinkUrl(url: string): boolean {
   if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS || !HTTP_OR_MAILTO_URL_RE.test(url)) {
     return false;
   }
+  return hasValidSlackUrlCharacters(url);
+}
+
+function hasValidSlackUrlCharacters(url: string): boolean {
   for (const character of url) {
     const codePoint = character.codePointAt(0) ?? 0;
     if (

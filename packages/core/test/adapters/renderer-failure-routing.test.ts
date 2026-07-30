@@ -75,6 +75,9 @@ describe("renderer failure truthfulness", () => {
       "../image.png",
       " https://example.test/image.png ",
       "https://example.test/image.png\n",
+      "https://example.test/image.png?x=|bad",
+      "https://example.test/image.png?x=<bad>",
+      "https://example.test/image.png?x=>bad",
       `https://example.test/${"x".repeat(3_000)}`,
     ];
     const result = await convert("```dot\ndigraph {}\n```", {

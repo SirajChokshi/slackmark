@@ -7,7 +7,7 @@ import {
   type FlattenedUrl,
 } from "../adapters/block-to-plain-text.js";
 import { escapeSlackMrkdwnControlText } from "../adapters/phrasing-to-markdown.js";
-import { readSafeString, walkSafeAst } from "../adapters/safe-ast.js";
+import { walkSafeAst } from "../adapters/safe-ast.js";
 import type { Block, MarkdownBlock } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
@@ -21,6 +21,7 @@ import {
 } from "../assemble/message-assembler.js";
 import type { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
+  MARKDOWN_CUMULATIVE_MAX_CHARS,
   MAX_BLOCKS_PER_MESSAGE,
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
@@ -216,9 +217,32 @@ export class SlackMarkConverter {
 
       throwIfOperationEnded(operation, "parse");
 
-      const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
+      const refs = collectRefs(tree, markdown.length, degradations);
+      if (!refs.complete) {
+        const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
+        degradations.add({
+          nodeType: "document",
+          from: "parsed AST",
+          to: fallback,
+          reason: `Semantic discovery exceeded its source-derived ${refs.limit ?? "traversal"} budget of ${String(refs.nodeBudget)} nodes; emitted source fallback`,
+          path: "root",
+          details: {
+            code: "semantic_ast_budget_exceeded",
+            stage: "discovery",
+            retryable: false,
+          },
+        });
+        return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
+      }
+      const { definitions, footnotes, footnoteOrder, footnoteAliases } = refs;
       const footnoteNumbers = new Map<string, number>();
       footnoteOrder.forEach((id, index) => footnoteNumbers.set(id, index + 1));
+      for (const [alias, normalized] of footnoteAliases) {
+        const number = footnoteNumbers.get(normalized);
+        if (number !== undefined) {
+          footnoteNumbers.set(alias, number);
+        }
+      }
       const markdownSourceNodes = new Map<MarkdownBlock, RootContent>();
       let precedingHeading: string | undefined;
       const emitted: Block[] = [];
@@ -496,91 +520,184 @@ function clampSectionFallback(text: string, degradations: DegradationCollector):
   return truncated;
 }
 
+const SEMANTIC_AST_BASE_NODES = 64;
+const SEMANTIC_AST_NODES_PER_SOURCE_CHAR = 4;
+const IDENTIFIER_WHITESPACE_RE = /[\t\n\r ]+/g;
+
+interface CompleteRefs {
+  readonly complete: true;
+  readonly definitions: Map<string, Definition>;
+  readonly footnotes: Map<string, FootnoteDefinition>;
+  readonly footnoteOrder: string[];
+  readonly footnoteAliases: Map<string, string>;
+}
+
+interface LimitedRefs {
+  readonly complete: false;
+  readonly nodeBudget: number;
+  readonly limit: "depth" | "nodes" | "work" | undefined;
+}
+
+type CollectedRefs = CompleteRefs | LimitedRefs;
+
 function collectRefs(
   tree: Root,
+  sourceLength: number,
   degradations: DegradationCollector,
-): {
-  definitions: Map<string, Definition>;
-  footnotes: Map<string, FootnoteDefinition>;
-  footnoteOrder: string[];
-} {
+): CollectedRefs {
+  const nodeBudget =
+    SEMANTIC_AST_BASE_NODES +
+    Math.min(sourceLength, MARKDOWN_CUMULATIVE_MAX_CHARS) * SEMANTIC_AST_NODES_PER_SOURCE_CHAR;
   const definitions = new Map<string, Definition>();
   const footnotes = new Map<string, FootnoteDefinition>();
+  const footnoteDefinitions: Array<{
+    readonly identifier: string;
+    readonly node: FootnoteDefinition;
+    readonly active: boolean;
+  }> = [];
+  const bodyReferences: string[] = [];
+  const footnoteAliases = new Map<string, string>();
   // CommonMark: when identifiers collide, the first definition takes
   // precedence (spec §Link reference definitions); mdast-util-to-hast applies
   // the same rule to footnote definitions. Ignored duplicates are flagged.
-  for (const node of tree.children) {
-    if (node.type === "definition") {
-      const key = node.identifier.toLowerCase();
-      if (definitions.has(key)) {
-        degradations.add({
-          nodeType: "definition",
-          from: node.identifier,
-          to: "ignored",
-          reason: "Duplicate link reference definition; first definition wins",
-          path: "root",
-        });
-      } else {
-        definitions.set(key, node);
+  const mainReferences: string[] = [];
+  const mainWalk = walkSafeAst(
+    tree,
+    (item) => {
+      const identifier = item.identifier;
+      if (
+        item.depth === 1 &&
+        item.parentType === "root" &&
+        item.type === "definition" &&
+        identifier !== undefined
+      ) {
+        const key = identifier.toLowerCase();
+        if (definitions.has(key)) {
+          degradations.add({
+            nodeType: "definition",
+            from: identifier,
+            to: "ignored",
+            reason: "Duplicate link reference definition; first definition wins",
+            path: "root",
+          });
+        } else {
+          definitions.set(key, item.node as Definition);
+        }
       }
+      if (item.type === "footnoteDefinition") {
+        if (item.depth === 1 && item.parentType === "root" && identifier !== undefined) {
+          const normalized = normalizeFootnoteIdentifier(identifier);
+          const active = !footnotes.has(normalized);
+          if (!active) {
+            degradations.add({
+              nodeType: "footnoteDefinition",
+              from: identifier,
+              to: "ignored",
+              reason: "Duplicate footnote definition; first definition wins",
+              path: "root",
+            });
+          } else {
+            footnotes.set(normalized, item.node as FootnoteDefinition);
+          }
+          footnoteDefinitions.push({
+            identifier: normalized,
+            node: item.node as FootnoteDefinition,
+            active,
+          });
+        }
+        // Definitions do not contribute to body reading order. Their bodies
+        // are traversed separately so nested references retain breadth-first order.
+        return "skip";
+      }
+      if (item.type === "footnoteReference" && identifier !== undefined) {
+        recordFootnoteReference(identifier, mainReferences, footnoteAliases);
+        return "skip";
+      }
+      return "continue";
+    },
+    { maxDepth: nodeBudget, maxNodes: nodeBudget },
+  );
+  if (mainWalk.limited) {
+    return { complete: false, nodeBudget, limit: mainWalk.limit };
+  }
+
+  let remainingNodes = nodeBudget - mainWalk.visited;
+  const referencesByDefinition = new Map<string, ReadonlyArray<string>>();
+  for (const definition of footnoteDefinitions) {
+    bodyReferences.length = 0;
+    let definitionRoot = true;
+    const bodyWalk = walkSafeAst(
+      definition.node,
+      (item) => {
+        if (definitionRoot) {
+          definitionRoot = false;
+          return "continue";
+        }
+        if (item.type === "footnoteDefinition") {
+          return "skip";
+        }
+        if (item.type === "footnoteReference" && item.identifier !== undefined) {
+          recordFootnoteReference(item.identifier, bodyReferences, footnoteAliases);
+          return "skip";
+        }
+        return "continue";
+      },
+      { maxDepth: nodeBudget, maxNodes: remainingNodes },
+    );
+    if (bodyWalk.limited) {
+      return { complete: false, nodeBudget, limit: bodyWalk.limit };
     }
-    if (node.type === "footnoteDefinition") {
-      if (footnotes.has(node.identifier)) {
-        degradations.add({
-          nodeType: "footnoteDefinition",
-          from: node.identifier,
-          to: "ignored",
-          reason: "Duplicate footnote definition; first definition wins",
-          path: "root",
-        });
-      } else {
-        footnotes.set(node.identifier, node);
-      }
+    remainingNodes -= bodyWalk.visited;
+    if (definition.active) {
+      referencesByDefinition.set(definition.identifier, [...bodyReferences]);
     }
   }
+
   // Number footnotes by first reference in document order (not definition order).
   const footnoteOrder: string[] = [];
   const seen = new Set<string>();
-  walkFootnoteReferences(tree, (id) => {
-    if (footnotes.has(id) && !seen.has(id)) {
-      seen.add(id);
-      footnoteOrder.push(id);
+  for (const identifier of mainReferences) {
+    if (footnotes.has(identifier) && !seen.has(identifier)) {
+      seen.add(identifier);
+      footnoteOrder.push(identifier);
     }
-  });
+  }
   // Footnotes referenced only from other footnote bodies are rendered too
   // (GitHub lists them after body-referenced ones); breadth-first over the
   // bodies of already-ordered footnotes, cycle-safe via `seen`.
-  for (let i = 0; i < footnoteOrder.length; i += 1) {
-    const def = footnotes.get(footnoteOrder[i] ?? "");
-    if (def === undefined) {
+  for (let index = 0; index < footnoteOrder.length; index += 1) {
+    const identifier = footnoteOrder[index];
+    if (identifier === undefined) {
       continue;
     }
-    for (const child of def.children) {
-      walkFootnoteReferences(child, (id) => {
-        if (footnotes.has(id) && !seen.has(id)) {
-          seen.add(id);
-          footnoteOrder.push(id);
-        }
-      });
+    for (const referenced of referencesByDefinition.get(identifier) ?? []) {
+      if (footnotes.has(referenced) && !seen.has(referenced)) {
+        seen.add(referenced);
+        footnoteOrder.push(referenced);
+      }
     }
   }
-  return { definitions, footnotes, footnoteOrder };
+  return {
+    complete: true,
+    definitions,
+    footnotes,
+    footnoteOrder,
+    footnoteAliases,
+  };
 }
 
-function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {
-  walkSafeAst(node, (item) => {
-    const type = item.type;
-    // Definitions are not part of reading-order numbering.
-    if (type === "footnoteDefinition") {
-      return "skip";
-    }
-    const identifier = readSafeString(item.node, "identifier");
-    if (type === "footnoteReference" && identifier !== undefined) {
-      onRef(identifier);
-      return "skip";
-    }
-    return "continue";
-  });
+function recordFootnoteReference(
+  identifier: string,
+  into: string[],
+  aliases: Map<string, string>,
+): void {
+  const normalized = normalizeFootnoteIdentifier(identifier);
+  aliases.set(identifier, normalized);
+  into.push(normalized);
+}
+
+function normalizeFootnoteIdentifier(identifier: string): string {
+  return identifier.replace(IDENTIFIER_WHITESPACE_RE, " ").trim().toLowerCase();
 }
 
 function chunkMarkdown(text: string, max: number): string[] {

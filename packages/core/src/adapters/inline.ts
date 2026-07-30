@@ -11,12 +11,7 @@ import type {
   RichTextText,
 } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
-import {
-  ELLIPSIS,
-  IMAGE_ALT_MAX_CHARS,
-  IMAGE_URL_MAX_CHARS,
-  SECTION_TEXT_MAX_CHARS,
-} from "../constants.js";
+import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, SECTION_TEXT_MAX_CHARS } from "../constants.js";
 import { sliceGraphemeSafe, sliceRequiredGraphemeSafe } from "../utf16.js";
 
 import {
@@ -26,7 +21,7 @@ import {
   parseSlackLabeledLink,
 } from "./slack-labeled-link.js";
 
-const HTTP_URL_RE = /^(https?:|mailto:)/i;
+const PUBLIC_IMAGE_URL_RE = /^https?:/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
 
 export type HoistedImage = {
@@ -214,14 +209,7 @@ export function emitPhrasing(
           // Slack link elements require absolute http(s)/mailto URLs; anything
           // else (relative, ftp:, data:, empty) must degrade to text or the
           // whole message is rejected with invalid_blocks.
-          const linkable = isValidLinkUrl(url);
-          ctx.degradations.add({
-            nodeType: "image",
-            from: "image",
-            to: linkable ? "link" : "text",
-            reason: "Image URL is not a public http(s) png/jpg/gif ≤3000 chars",
-            path: ctx.path,
-          });
+          const linkable = recordImageUrlFallback(url, ctx);
           const label = node.alt && node.alt.length > 0 ? node.alt : url.length > 0 ? url : "image";
           if (linkable) {
             elements.push({
@@ -314,10 +302,7 @@ export function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
 }
 
 export function isPublicImageUrl(url: string): boolean {
-  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS) {
-    return false;
-  }
-  if (!HTTP_URL_RE.test(url)) {
+  if (!isValidLinkUrl(url) || !PUBLIC_IMAGE_URL_RE.test(url)) {
     return false;
   }
   if (
@@ -328,6 +313,31 @@ export function isPublicImageUrl(url: string): boolean {
     return false;
   }
   return IMAGE_EXT_RE.test(url);
+}
+
+/**
+ * Record why an image cannot become an image block and return whether its URL
+ * can still become a Slack rich-text link.
+ */
+export function recordImageUrlFallback(url: string, ctx: ConversionContext): boolean {
+  const linkable = isValidLinkUrl(url);
+  ctx.degradations.add({
+    nodeType: "image",
+    from: url.length > 0 ? url : "image",
+    to: linkable ? "link" : "text",
+    reason: linkable
+      ? "Image URL is not a public http(s) png/jpg/gif ≤3000 chars"
+      : "Image URL failed Slack rich-link validation; emitted inert text",
+    path: ctx.path,
+    details: linkable
+      ? undefined
+      : {
+          code: "invalid_image_url",
+          stage: "validation",
+          retryable: false,
+        },
+  });
+  return linkable;
 }
 
 /**

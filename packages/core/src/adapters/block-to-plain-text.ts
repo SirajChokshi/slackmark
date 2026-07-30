@@ -14,7 +14,7 @@ import { readSafeString, walkSafeAst } from "./safe-ast.js";
  */
 export function blockToPlainText(
   node: unknown,
-  referenceText?: (identifier: string) => string,
+  referenceText?: (identifier: string, label: string | undefined) => string,
 ): string {
   const type = readSafeString(node, "type");
   if (type === undefined || !isKnownNodeType(type)) {
@@ -67,11 +67,11 @@ export function unknownNodeToPlainText(node: unknown): string {
 
 function projectPlainText(
   node: Nodes,
-  referenceText: ((identifier: string) => string) | undefined,
+  referenceText: ((identifier: string, label: string | undefined) => string) | undefined,
   includeListMarkers: boolean,
 ): string {
   if (node.type === "footnoteReference" && referenceText !== undefined) {
-    return referenceText(node.identifier);
+    return referenceText(node.identifier, node.label ?? undefined);
   }
   // Parent nodes not named here concatenate children; only descend through them
   // when footnote references need substitution.
@@ -126,11 +126,11 @@ export function collectFlattenedUrls(
 ): void {
   walkSafeAst(node, (item) => {
     const type = item.type;
-    const url = readSafeString(item.node, "url");
+    const url = item.url;
     if ((type === "link" || type === "image") && url !== undefined) {
       into.push({ nodeType: type, url });
     }
-    const identifier = readSafeString(item.node, "identifier");
+    const identifier = item.identifier;
     if (
       definitions !== undefined &&
       identifier !== undefined &&

@@ -124,7 +124,9 @@ function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
         sawItemBlock = true;
         continue;
       }
-      const text = blockToPlainText(child);
+      const text = blockToPlainText(child, (identifier, label) =>
+        renderTaskFootnoteReference(identifier, label, ctx),
+      );
       ctx.degradations.add({
         nodeType: "listItem",
         from: type ?? "unknown",
@@ -410,10 +412,9 @@ function emitTaskItemContent(
       segment = inline.elements;
       hoistedImages.push(...inline.hoistedImages);
     } else {
-      const text = blockToPlainText(child, (identifier) => {
-        const number = ctx.footnoteNumbers.get(identifier);
-        return number === undefined ? `[^${identifier}]` : `[${String(number)}]`;
-      });
+      const text = blockToPlainText(child, (identifier, label) =>
+        renderTaskFootnoteReference(identifier, label, ctx),
+      );
       segment = text.length > 0 ? [{ type: "text", text, style: undefined }] : [];
     }
     if (segment.length === 0) {
@@ -431,6 +432,15 @@ function emitTaskItemContent(
     }
   }
   return { elements, hoistedImages };
+}
+
+function renderTaskFootnoteReference(
+  identifier: string,
+  label: string | undefined,
+  ctx: ConversionContext,
+): string {
+  const number = ctx.footnoteNumbers.get(identifier);
+  return number === undefined ? `[^${label ?? identifier}]` : `[${String(number)}]`;
 }
 
 function appendTaskInline(elements: RichTextInline[], inline: RichTextInline): void {
