@@ -73,4 +73,32 @@ describe("Markdown hydration", () => {
     expect(recoverableErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  it("hydrates an exact accessible parser fallback without recovery", async () => {
+    const text = `&lt;@ENC> \\<@ESC> ${"*x* ".repeat(513)}`;
+    const element = <BlockKit data={[{ type: "markdown", text }]} />;
+    const container = document.createElement("div");
+    const recoverableErrors: unknown[] = [];
+    container.innerHTML = renderToString(element);
+
+    expect(container.querySelector('[role="article"]')?.getAttribute("aria-label")).toBe(
+      "Slack Block Kit preview",
+    );
+    expect(container.querySelector('[data-block-type="markdown"]')?.textContent).toBe(text);
+
+    const root = hydrateRoot(container, element, {
+      onRecoverableError(error) {
+        recoverableErrors.push(error);
+      },
+    });
+    await act(async () => {});
+
+    expect(recoverableErrors).toEqual([]);
+    expect(container.querySelector('[data-block-type="markdown"]')?.textContent).toBe(text);
+    expect(container.querySelector("strong")).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });

@@ -288,6 +288,43 @@ describe("<BlockKit />", () => {
     expect(screen.getByRole("img", { name: ":wave:" })).toBeTruthy();
   });
 
+  it.each([
+    ["encoded syntax before CRLF", "&lt;@ENC>\r\n<@LIVE>", "<@ENC>\r\n@LIVE"],
+    ["escaped syntax before CRLF", "\\<@ESC>\r\n<@LIVE>", "<@ESC>\r\n@LIVE"],
+    ["encoded syntax before CR", "&lt;@ENC>\r<@LIVE>", "<@ENC>\r@LIVE"],
+    ["escaped syntax before LF", "\\<@ESC>\n<@LIVE>", "<@ESC>\n@LIVE"],
+  ])("activates later eligible Slack syntax after %s", (_name, text, expected) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const mentions = block?.querySelectorAll("span");
+
+    expect(block?.textContent).toBe(expected);
+    expect(mentions).toHaveLength(1);
+    expect(mentions?.[0]?.textContent).toBe("@LIVE");
+  });
+
+  it("keeps CRLF source protection exact in nested strong and linked text", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: [
+              "**&lt;@ENC>\r\n<@BOLD>**",
+              "[\\<@ESC>\r\n<@LINKED>](https://example.com)",
+            ].join("\n\n"),
+          },
+        ]}
+      />,
+    );
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const link = block?.querySelector("a");
+
+    expect(block?.querySelector("strong")?.textContent).toBe("<@ENC>\r\n@BOLD");
+    expect(link?.textContent).toBe("<@ESC>\r\n@LINKED");
+    expect(block?.querySelectorAll("span")).toHaveLength(2);
+  });
+
   it("does not activate encoded or NUL-adjacent escaped Slack syntax", () => {
     const { container } = render(
       <BlockKit
