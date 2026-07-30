@@ -107,6 +107,7 @@ function projectMarkdown(source: string, mode: ProjectionMode): string {
   const parts: string[] = [];
   const inlineCodeClosers = indexInlineCodeClosers(source);
   let cursor = 0;
+  let linkScanBlockedUntil = 0;
   let normalStart = 0;
   let lineHasOnlyIndent = mode === "document";
 
@@ -122,14 +123,20 @@ function projectMarkdown(source: string, mode: ProjectionMode): string {
         continue;
       }
       match = image;
-    } else if (mode === "document" && character === "[" && !isBackslashEscaped(source, cursor)) {
+    } else if (
+      mode === "document" &&
+      character === "[" &&
+      cursor >= linkScanBlockedUntil &&
+      !isBackslashEscaped(source, cursor)
+    ) {
       const link = labelledLinkProjection(source, cursor, inlineCodeClosers);
       if (typeof link === "number") {
-        lineHasOnlyIndent = lineIndentStateAfter(source, cursor, link, lineHasOnlyIndent);
-        cursor = link;
-        continue;
+        // Keep scanning other syntax in the failed range, but do not retry
+        // nested link candidates that this linear pass already inspected.
+        linkScanBlockedUntil = link;
+      } else {
+        match = link;
       }
-      match = link;
     } else if (
       mode === "document" &&
       (character === "`" || character === "~") &&

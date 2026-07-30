@@ -141,6 +141,11 @@ describe("notification markdown projection", () => {
     ["escaped opener", String.raw`\[label](https://e.test)`, "[label](https://e.test)"],
     ["destination whitespace", "[label](not valid)", "[label](not valid)"],
     ["unclosed destination", "[label](https://e.test", "[label](https://e.test"],
+    [
+      "unclosed label before a valid image",
+      "[broken ![alt](https://image.test/i.png)",
+      "[broken alt",
+    ],
   ])("keeps a link with %s literal", (_name, source, expected) => {
     expect(RENDERER.render(source)).toBe(expected);
   });
