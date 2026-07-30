@@ -520,6 +520,9 @@ function clampSectionFallback(text: string, degradations: DegradationCollector):
   return truncated;
 }
 
+// Canonical mdast consumes source for every leaf and delimiter-bearing container.
+// Four nodes per source code unit plus fixed root/container slack is deliberately
+// above that structural ratio while still bounding ASTs returned by custom parsers.
 const SEMANTIC_AST_BASE_NODES = 64;
 const SEMANTIC_AST_NODES_PER_SOURCE_CHAR = 4;
 const IDENTIFIER_WHITESPACE_RE = /[\t\n\r ]+/g;
@@ -550,12 +553,11 @@ function collectRefs(
     Math.min(sourceLength, MARKDOWN_CUMULATIVE_MAX_CHARS) * SEMANTIC_AST_NODES_PER_SOURCE_CHAR;
   const definitions = new Map<string, Definition>();
   const footnotes = new Map<string, FootnoteDefinition>();
-  const footnoteDefinitions: Array<{
-    readonly identifier: string;
-    readonly node: FootnoteDefinition;
-    readonly active: boolean;
+  const referencesByDefinition = new Map<string, ReadonlyArray<string>>();
+  const definitionScopes: Array<{
+    readonly depth: number;
+    readonly references: string[] | undefined;
   }> = [];
-  const bodyReferences: string[] = [];
   const footnoteAliases = new Map<string, string>();
   // CommonMark: when identifiers collide, the first definition takes
   // precedence (spec §Link reference definitions); mdast-util-to-hast applies
@@ -564,6 +566,9 @@ function collectRefs(
   const mainWalk = walkSafeAst(
     tree,
     (item) => {
+      while ((definitionScopes.at(-1)?.depth ?? -1) >= item.depth) {
+        definitionScopes.pop();
+      }
       const identifier = item.identifier;
       if (
         item.depth === 1 &&
@@ -585,10 +590,10 @@ function collectRefs(
         }
       }
       if (item.type === "footnoteDefinition") {
+        let references: string[] | undefined;
         if (item.depth === 1 && item.parentType === "root" && identifier !== undefined) {
           const normalized = normalizeFootnoteIdentifier(identifier);
-          const active = !footnotes.has(normalized);
-          if (!active) {
+          if (footnotes.has(normalized)) {
             degradations.add({
               nodeType: "footnoteDefinition",
               from: identifier,
@@ -598,19 +603,20 @@ function collectRefs(
             });
           } else {
             footnotes.set(normalized, item.node as FootnoteDefinition);
+            references = [];
+            referencesByDefinition.set(normalized, references);
           }
-          footnoteDefinitions.push({
-            identifier: normalized,
-            node: item.node as FootnoteDefinition,
-            active,
-          });
         }
-        // Definitions do not contribute to body reading order. Their bodies
-        // are traversed separately so nested references retain breadth-first order.
-        return "skip";
+        definitionScopes.push({ depth: item.depth, references });
+        return "continue";
       }
       if (item.type === "footnoteReference" && identifier !== undefined) {
-        recordFootnoteReference(identifier, mainReferences, footnoteAliases);
+        const definition = definitionScopes.at(-1);
+        if (definition === undefined) {
+          recordFootnoteReference(identifier, mainReferences, footnoteAliases);
+        } else if (definition.references !== undefined) {
+          recordFootnoteReference(identifier, definition.references, footnoteAliases);
+        }
         return "skip";
       }
       return "continue";
@@ -619,38 +625,6 @@ function collectRefs(
   );
   if (mainWalk.limited) {
     return { complete: false, nodeBudget, limit: mainWalk.limit };
-  }
-
-  let remainingNodes = nodeBudget - mainWalk.visited;
-  const referencesByDefinition = new Map<string, ReadonlyArray<string>>();
-  for (const definition of footnoteDefinitions) {
-    bodyReferences.length = 0;
-    let definitionRoot = true;
-    const bodyWalk = walkSafeAst(
-      definition.node,
-      (item) => {
-        if (definitionRoot) {
-          definitionRoot = false;
-          return "continue";
-        }
-        if (item.type === "footnoteDefinition") {
-          return "skip";
-        }
-        if (item.type === "footnoteReference" && item.identifier !== undefined) {
-          recordFootnoteReference(item.identifier, bodyReferences, footnoteAliases);
-          return "skip";
-        }
-        return "continue";
-      },
-      { maxDepth: nodeBudget, maxNodes: remainingNodes },
-    );
-    if (bodyWalk.limited) {
-      return { complete: false, nodeBudget, limit: bodyWalk.limit };
-    }
-    remainingNodes -= bodyWalk.visited;
-    if (definition.active) {
-      referencesByDefinition.set(definition.identifier, [...bodyReferences]);
-    }
   }
 
   // Number footnotes by first reference in document order (not definition order).
