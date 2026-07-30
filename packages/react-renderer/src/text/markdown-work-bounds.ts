@@ -16,10 +16,22 @@ type GfmExtension = ReturnType<typeof gfm>;
 type MarkdownEvents = Parameters<AttentionResolver>[0];
 type MarkdownEvent = MarkdownEvents[number];
 type MarkdownToken = MarkdownEvent[1];
+type AttentionTokenizer = NonNullable<(typeof attention)["tokenize"]>;
+type AttentionTokenizerContext = ThisParameterType<AttentionTokenizer>;
 
 interface ResolverWorkLedger {
   remainingBackwardSteps: number;
+  remainingPreflightSteps: number;
 }
+
+interface DelimiterSequence {
+  readonly canClose: boolean;
+  readonly canOpen: boolean;
+  readonly marker: number;
+  readonly size: number;
+}
+
+type DelimiterFamily = "attention" | "strikethrough";
 
 interface TableWorkLedger {
   remainingCells: number;
@@ -42,21 +54,27 @@ class MarkdownWorkBudgetError extends Error {
 export function createBoundedMarkdownExtensions(
   markdown: string,
 ): readonly [GfmExtension, GfmExtension] {
+  const allowance = Math.min(
+    ATTENTION_RESOLVER_WORK_MAX,
+    ATTENTION_RESOLVER_BASE_WORK + markdown.length * ATTENTION_RESOLVER_WORK_PER_CODE_UNIT,
+  );
   const ledger: ResolverWorkLedger = {
-    remainingBackwardSteps: Math.min(
-      ATTENTION_RESOLVER_WORK_MAX,
-      ATTENTION_RESOLVER_BASE_WORK + markdown.length * ATTENTION_RESOLVER_WORK_PER_CODE_UNIT,
-    ),
+    remainingBackwardSteps: allowance,
+    remainingPreflightSteps: allowance,
   };
   return [createAttentionBudgetExtension(ledger), createBoundedGfmExtension(markdown, ledger)];
 }
 
 function createAttentionBudgetExtension(ledger: ResolverWorkLedger): GfmExtension {
-  const budgetedAttention: typeof attention = {
-    ...attention,
-    name: "reactBlockKitAttentionBudget",
-    resolveAll: createBudgetedAttentionResolver(ledger),
-  };
+  const budgetedAttention = createBudgetedDelimiterConstruct(
+    {
+      ...attention,
+      name: "reactBlockKitAttentionBudget",
+      resolveAll: createBudgetedAttentionResolver(ledger),
+    },
+    ledger,
+    "attention",
+  );
   return {
     insideSpan: { null: [budgetedAttention] },
     text: {
@@ -135,11 +153,15 @@ function createBoundedGfmExtension(
       return tokenizeTable.call(this, trackingEffects, ok, nok);
     },
   };
-  const boundedStrikethrough: typeof strikeConstruct = {
-    ...strikeConstruct,
-    name: "reactBlockKitStrikethroughBudget",
-    resolveAll: createBudgetedStrikethroughResolver(resolverLedger),
-  };
+  const boundedStrikethrough = createBudgetedDelimiterConstruct(
+    {
+      ...strikeConstruct,
+      name: "reactBlockKitStrikethroughBudget",
+      resolveAll: createBudgetedStrikethroughResolver(resolverLedger),
+    },
+    resolverLedger,
+    "strikethrough",
+  );
   const boundedStrikeEntry = Array.isArray(strikeEntry)
     ? strikeEntry.map((construct) =>
         construct === strikeConstruct ? boundedStrikethrough : construct,
@@ -168,6 +190,118 @@ function createBoundedGfmExtension(
 
 export function isMarkdownWorkBudgetError(value: unknown): value is MarkdownWorkBudgetError {
   return value instanceof MarkdownWorkBudgetError;
+}
+
+/**
+ * Simulate canonical delimiter matching as eligible sequences are tokenized.
+ * Literal, code, escaped, link, and table syntax keeps micromark's own
+ * classification because this wrapper only sees tokens the canonical
+ * construct accepted. The bounded simulation aborts before an expensive
+ * resolver receives a pathological event array.
+ */
+function createBudgetedDelimiterConstruct(
+  construct: typeof attention,
+  ledger: ResolverWorkLedger,
+  family: DelimiterFamily,
+): typeof attention {
+  const tokenize = construct.tokenize;
+  if (tokenize === undefined) {
+    throw new Error("The canonical delimiter tokenizer is unavailable");
+  }
+  const activeByContext = new WeakMap<AttentionTokenizerContext, DelimiterSequence[]>();
+  return {
+    ...construct,
+    tokenize(effects, ok, nok) {
+      let sequenceToken: MarkdownToken | undefined;
+      const trackingEffects: typeof effects = {
+        ...effects,
+        exit(type) {
+          const token = effects.exit(type);
+          if (type === "attentionSequence" || type === "strikethroughSequenceTemporary") {
+            sequenceToken = token;
+          }
+          return token;
+        },
+      };
+      return tokenize.call(
+        this,
+        trackingEffects,
+        (code) => {
+          const token = sequenceToken;
+          if (token !== undefined) {
+            const active = activeByContext.get(this) ?? [];
+            trackDelimiterSequence(token, this, active, ledger, family);
+            activeByContext.set(this, active);
+          }
+          return ok(code);
+        },
+        nok,
+      );
+    },
+  };
+}
+
+function trackDelimiterSequence(
+  token: MarkdownToken,
+  context: AttentionTokenizerContext,
+  active: DelimiterSequence[],
+  ledger: ResolverWorkLedger,
+  family: DelimiterFamily,
+): void {
+  const current: DelimiterSequence = {
+    canClose: tokenCanClose(token),
+    canOpen: tokenCanOpen(token),
+    marker: context.sliceSerialize(token).charCodeAt(0),
+    size: tokenSize(token),
+  };
+  let openerIndex = -1;
+  if (current.canClose) {
+    for (let index = active.length - 1; index >= 0; index -= 1) {
+      chargePreflightStep(ledger);
+      const candidate = active[index];
+      if (candidate !== undefined && delimiterSequencesMatch(candidate, current, family)) {
+        openerIndex = index;
+        break;
+      }
+    }
+  }
+  if (openerIndex < 0) {
+    active.push(current);
+    return;
+  }
+
+  const opener = active[openerIndex];
+  if (opener === undefined) {
+    active.push(current);
+    return;
+  }
+  const use =
+    family === "strikethrough" ? current.size : opener.size > 1 && current.size > 1 ? 2 : 1;
+  active.splice(openerIndex);
+  if (opener.size > use) {
+    active.push({ ...opener, size: opener.size - use });
+  }
+  if (current.size > use) {
+    active.push({ ...current, size: current.size - use });
+  }
+}
+
+function delimiterSequencesMatch(
+  opener: DelimiterSequence,
+  closer: DelimiterSequence,
+  family: DelimiterFamily,
+): boolean {
+  if (!opener.canOpen || opener.marker !== closer.marker) {
+    return false;
+  }
+  if (family === "strikethrough") {
+    return opener.size === closer.size;
+  }
+  return !(
+    (opener.canClose || closer.canOpen) &&
+    closer.size % 3 !== 0 &&
+    (opener.size + closer.size) % 3 === 0
+  );
 }
 
 /*
@@ -397,6 +531,13 @@ function chargeResolverStep(ledger: ResolverWorkLedger): void {
     throw new MarkdownWorkBudgetError();
   }
   ledger.remainingBackwardSteps -= 1;
+}
+
+function chargePreflightStep(ledger: ResolverWorkLedger): void {
+  if (ledger.remainingPreflightSteps === 0) {
+    throw new MarkdownWorkBudgetError();
+  }
+  ledger.remainingPreflightSteps -= 1;
 }
 
 function tokenSize(token: MarkdownToken): number {
