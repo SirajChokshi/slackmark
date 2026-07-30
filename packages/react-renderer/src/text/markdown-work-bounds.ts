@@ -61,8 +61,11 @@ function createBoundedGfmExtension(markdown: string, charge: () => void): GfmExt
   }
 
   const strikeEntry = extension.text?.[126];
-  const strikeConstruct =
-    Array.isArray(strikeEntry) && strikeEntry.length === 1 ? strikeEntry[0] : strikeEntry;
+  const strikeConstruct = Array.isArray(strikeEntry)
+    ? strikeEntry.length === 1
+      ? strikeEntry[0]
+      : undefined
+    : strikeEntry;
   const insideSpanConstructs = extension.insideSpan?.["null"];
   if (
     strikeConstruct?.tokenize === undefined ||
@@ -122,10 +125,7 @@ function withSequenceBound(
   };
 }
 
-function withTableBound(
-  construct: NonNullable<NonNullable<GfmExtension["flow"]>["null"]>[number],
-  markdown: string,
-): NonNullable<NonNullable<GfmExtension["flow"]>["null"]>[number] {
+function withTableBound(construct: typeof attention, markdown: string): typeof attention {
   let remainingCells = GFM_TABLE_PARSE_MAX_CELLS;
   const tokenize = construct.tokenize;
   if (tokenize === undefined) {
@@ -140,25 +140,27 @@ function withTableBound(
         ...effects,
         enter(type, fields) {
           const token = effects.enter(type, fields);
-          if (type === "tableHead") {
+          const tokenType: string = type;
+          if (tokenType === "tableHead") {
             inHeader = true;
           }
           return token;
         },
         exit(type) {
           const token = effects.exit(type);
-          if (type === "tableRow") {
+          const tokenType: string = type;
+          if (tokenType === "tableRow") {
             const cells = rowCellCount(markdown, token.start.offset, token.end.offset);
             if (inHeader) {
               headerCells = cells;
             } else {
               chargeTableWork(cells, cells);
             }
-          } else if (type === "tableDelimiterRow") {
+          } else if (tokenType === "tableDelimiterRow") {
             const delimiterCells = rowCellCount(markdown, token.start.offset, token.end.offset);
             const columns = Math.max(headerCells, delimiterCells);
             chargeTableWork(columns, columns * 2);
-          } else if (type === "tableHead") {
+          } else if (tokenType === "tableHead") {
             inHeader = false;
           }
           return token;
