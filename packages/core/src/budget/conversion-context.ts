@@ -1,6 +1,6 @@
 import type { Definition, FootnoteDefinition, RootContent } from "mdast";
 
-import type { Block } from "../blocks/types.js";
+import type { MarkdownBlock } from "../blocks/types.js";
 import type { CapabilityFlags } from "../capabilities/capabilities.js";
 import type {
   BudgetLedger,
@@ -40,7 +40,7 @@ export interface ConversionContextDeps {
   readonly footnoteOrder: ReadonlyArray<string>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
-  readonly markdownSourceNodes?: WeakMap<Block, RootContent>;
+  readonly markdownSourceNodes?: Map<MarkdownBlock, RootContent>;
 }
 
 /**
@@ -56,7 +56,7 @@ export class ConversionContext {
   readonly footnoteOrder: ReadonlyArray<string>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
-  readonly markdownSourceNodes: WeakMap<Block, RootContent>;
+  readonly markdownSourceNodes: Map<MarkdownBlock, RootContent>;
 
   constructor(deps: ConversionContextDeps) {
     this.config = deps.config;
@@ -68,7 +68,7 @@ export class ConversionContext {
     this.footnoteOrder = deps.footnoteOrder;
     this.precedingHeading = deps.precedingHeading;
     this.path = deps.path;
-    this.markdownSourceNodes = deps.markdownSourceNodes ?? new WeakMap<Block, RootContent>();
+    this.markdownSourceNodes = deps.markdownSourceNodes ?? new Map<MarkdownBlock, RootContent>();
   }
 
   withDegradations(degradations: DegradationCollector): ConversionContext {

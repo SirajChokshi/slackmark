@@ -15,32 +15,24 @@ import {
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
-import type {
-  BudgetClaim,
-  ConversionMessage,
-  DegradationCollector,
-  PlainTextRenderer,
-} from "../types.js";
+import type { BudgetClaim, ConversionMessage, DegradationCollector } from "../types.js";
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
-import { renderBlocksWithSourceNodes } from "./text-fallback.js";
+import type { BlockNotificationRenderer } from "./text-fallback.js";
 
 export interface MessageAssemblerDeps {
-  readonly plainText: PlainTextRenderer;
-  readonly useSourceNodeProjections?: boolean;
+  readonly notificationText: BlockNotificationRenderer;
 }
 
 /**
  * Packs blocks into messages, coalesces adjacent rich_text, attaches footnotes.
  */
 export class MessageAssembler {
-  private readonly plainText: PlainTextRenderer;
-  private readonly useSourceNodeProjections: boolean;
+  private readonly notificationText: BlockNotificationRenderer;
 
   constructor(deps: MessageAssemblerDeps) {
-    this.plainText = deps.plainText;
-    this.useSourceNodeProjections = deps.useSourceNodeProjections ?? false;
+    this.notificationText = deps.notificationText;
   }
 
   assemble(
@@ -138,9 +130,7 @@ export class MessageAssembler {
   }
 
   private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
-    const raw = this.useSourceNodeProjections
-      ? renderBlocksWithSourceNodes(blocks, ctx.markdownSourceNodes)
-      : this.plainText.renderFromBlocks(blocks);
+    const raw = this.notificationText.render(blocks, ctx.markdownSourceNodes);
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };
     }

@@ -12,7 +12,11 @@ import { TableAdapter } from "../adapters/table-adapter.js";
 import { TaskListAdapter } from "../adapters/task-list-adapter.js";
 import { ThematicBreakAdapter } from "../adapters/thematic-break-adapter.js";
 import { MessageAssembler } from "../assemble/message-assembler.js";
-import { DeterministicPlainTextRenderer } from "../assemble/text-fallback.js";
+import {
+  DelegatingBlockNotificationRenderer,
+  DeterministicPlainTextRenderer,
+  ProjectedBlockNotificationRenderer,
+} from "../assemble/text-fallback.js";
 import { MermaidPieParser } from "../mermaid/mermaid-pie-parser.js";
 import { MermaidXyChartParser } from "../mermaid/mermaid-xychart-parser.js";
 import { RemarkMarkdownParser } from "../parsers/remark-markdown-parser.js";
@@ -73,10 +77,14 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
         ? new RemarkMarkdownParser()
         : new GuardedMarkdownParser(options.parser);
     const configuredPlainText = options.plainText;
-    const useSourceNodeProjections = configuredPlainText === undefined;
-    const plainText = useSourceNodeProjections
-      ? new DeterministicPlainTextRenderer()
-      : new GuardedPlainTextRenderer(configuredPlainText);
+    const plainText =
+      configuredPlainText === undefined
+        ? new DeterministicPlainTextRenderer()
+        : new GuardedPlainTextRenderer(configuredPlainText);
+    const notificationText =
+      configuredPlainText === undefined
+        ? new ProjectedBlockNotificationRenderer()
+        : new DelegatingBlockNotificationRenderer(plainText);
     const pieParser = new MermaidPieParser();
     const xyParser = new MermaidXyChartParser();
 
@@ -97,7 +105,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
 
     const adapters = validateAdapters(options.adapters);
     const registry = new AdapterRegistry([...adapters, ...builtIns]);
-    const assembler = new MessageAssembler({ plainText, useSourceNodeProjections });
+    const assembler = new MessageAssembler({ notificationText });
 
     const configuredDefaults: ConvertOptions = {
       capabilities: options.capabilities,

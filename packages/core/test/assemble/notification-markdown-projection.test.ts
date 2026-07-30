@@ -19,6 +19,11 @@ const USER_ENTITY = "<@U012AB3CD>";
 const CHANNEL_ENTITY = "<#C123ABC456>";
 const RENDERER = new DeterministicPlainTextRenderer();
 const LINK_URL = "https://e.test";
+const IMAGE_ESCAPE_CASES: ReadonlyArray<readonly [source: string, expected: string]> = [
+  [String.raw`\![alt](https://e.test/image.png)`, "!alt"],
+  [String.raw`\\![alt](https://e.test/image.png)`, String.raw`\alt`],
+  [String.raw`\\\![alt](https://e.test/image.png)`, String.raw`\!alt`],
+];
 
 describe("notification markdown projection", () => {
   it.each([
@@ -36,13 +41,120 @@ describe("notification markdown projection", () => {
     expect(result.text).toBe(expected);
   });
 
-  it("projects an escaped image opener using canonical CommonMark nodes", async () => {
-    const source = String.raw`- [ ] \![alt](${LINK_URL}/image.png)`;
+  it.each(IMAGE_ESCAPE_CASES)(
+    "projects image opener escape parity from canonical CommonMark nodes: %s",
+    async (content, expected) => {
+      const source = `- [ ] ${content}`;
+      const result = await convert(source);
+
+      expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+      expect(result.text).toBe(`- [ ] ${expected}`);
+    },
+  );
+
+  it("keeps unknown task-item nodes readable without replacing successful blocks", async () => {
+    const converter = createConverter({ parser: new FutureTaskNodeParser() });
+
+    const result = await converter.convert("ignored");
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: "- [ ] known\n\n  future readable",
+      },
+    ]);
+    expect(result.text).toBe("- [ ] known future readable");
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "listItem",
+        from: "futureBlock",
+        to: "text",
+      }),
+    );
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "document", to: "section" }),
+    );
+  });
+
+  it("does not activate a Slack entity assembled across formatting boundaries", async () => {
+    const source = "- [ ] <@**U012AB3CD**>";
     const result = await convert(source);
 
     expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
-    expect(result.text).toBe("- [ ] !alt");
+    expect(result.text).toBe("- [ ] <@U012AB3CD>");
   });
+
+  it("preserves a complete entity inside formatting and keeps code literal", async () => {
+    const source = `- [ ] **${USER_ENTITY}** and \`${USER_ENTITY}\``;
+    const result = await convert(source);
+
+    expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+    expect(result.text).toBe(`- [ ] @U012AB3CD and ${USER_ENTITY}`);
+  });
+
+  it("keeps formatting-boundary entities literal in source projection fallbacks", async () => {
+    const source = "- [ ] <@**U012AB3CD**>";
+    const markdownStrategy = await createConverter({ strategy: "markdown-block" }).convert(source);
+    const parserFallbackSource = parserSafetyFallbackSource(source, "\r\n");
+    const parserFallback = await convert(parserFallbackSource);
+
+    expect(RENDERER.render(source)).toBe("- [ ] <@U012AB3CD>");
+    expect(markdownStrategy.blocks).toEqual([{ type: "markdown", text: source }]);
+    expect(markdownStrategy.text).toBe("- [ ] <@U012AB3CD>");
+    expect(parserFallback.blocks).toEqual([{ type: "markdown", text: parserFallbackSource }]);
+    expect(parserFallback.text).toContain("- [ ] <@U012AB3CD>");
+    expect(parserFallback.text).not.toContain("- [ ] @U012AB3CD");
+  });
+
+  it.each(IMAGE_ESCAPE_CASES)(
+    "projects image opener escape parity in the public renderer: %s",
+    (source, expected) => {
+      expect(RENDERER.render(source)).toBe(expected);
+    },
+  );
+
+  it.each(IMAGE_ESCAPE_CASES)(
+    "projects image opener escape parity in markdown-block strategy: %s",
+    async (content, expected) => {
+      const source = `- [ ] ${content}`;
+      const result = await createConverter({ strategy: "markdown-block" }).convert(source);
+
+      expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+      expect(result.text).toBe(`- [ ] ${expected}`);
+    },
+  );
+
+  it.each(IMAGE_ESCAPE_CASES)(
+    "projects image opener escape parity after parser-safety fallback: %s",
+    async (content, expected) => {
+      const prefix = `- [ ] ${content}`;
+      const source = parserSafetyFallbackSource(prefix, "\r\n");
+      const result = await convert(source);
+
+      expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
+      expect(result.text.startsWith(`- [ ] ${expected} `)).toBe(true);
+      expect(result.degradations).toContainEqual(
+        expect.objectContaining({
+          nodeType: "table",
+          to: "markdown",
+          details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+        }),
+      );
+    },
+  );
+
+  it.each([32, 33, 2_048, 2_049])(
+    "handles CRLF before a run of %i backslashes without changing image parity",
+    (backslashCount) => {
+      const backslashes = "\\".repeat(backslashCount);
+      const literalBackslashes = "\\".repeat(Math.floor(backslashCount / 2));
+      const bang = backslashCount % 2 === 0 ? "" : "!";
+
+      expect(RENDERER.render(`before\r\n${backslashes}![alt](${IMAGE_URL})`)).toBe(
+        `before ${literalBackslashes}${bang}alt`,
+      );
+    },
+  );
 
   it("uses decoded link labels rather than raw source slices", async () => {
     const result = await convert(`- [ ] [AT&amp;T](${LINK_URL})`);
@@ -284,12 +396,22 @@ describe("notification markdown projection", () => {
     expect(doubled).toBeLessThan(smaller * 3.25 + 10);
   });
 
-  it("observes timeout immediately after the inherited synchronous parser work", async () => {
-    const parser = new BlockingParser(20);
+  it("observes an operation deadline immediately after synchronous parser work", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const parser = new DeadlineExpiringParser(() => {
+      deadlineMs = 0;
+    });
     const renderer = new RecordingPlainTextRenderer();
     const converter = createConverter({ parser, plainText: renderer });
 
-    await expect(converter.convert("- [ ] task", { timeoutMs: 1 })).rejects.toMatchObject({
+    await expect(
+      converter.convertWithContext("- [ ] task", undefined, {
+        signal: undefined,
+        get deadlineMs() {
+          return deadlineMs;
+        },
+      }),
+    ).rejects.toMatchObject({
       name: "OperationDeadlineExceededError",
       stage: "parse",
     });
@@ -341,23 +463,52 @@ class CountingParser implements MarkdownParser {
   }
 }
 
-class BlockingParser implements MarkdownParser {
+class DeadlineExpiringParser implements MarkdownParser {
   calls = 0;
-  private readonly delayMs: number;
+  private readonly expire: () => void;
   private readonly parser = new RemarkMarkdownParser();
 
-  constructor(delayMs: number) {
-    this.delayMs = delayMs;
+  constructor(expire: () => void) {
+    this.expire = expire;
   }
 
   parse(markdown: string, options: ParserOptions): Promise<Root> {
     this.calls += 1;
-    const deadline = performance.now() + this.delayMs;
-    while (performance.now() < deadline) {
-      // The default remark parser is synchronous too; a timeout can only be
-      // observed once that inherited work returns to the converter.
-    }
+    this.expire();
     return this.parser.parse(markdown, options);
+  }
+}
+
+class FutureTaskNodeParser implements MarkdownParser {
+  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
+    return Promise.resolve({
+      type: "root",
+      children: [
+        {
+          type: "list",
+          ordered: false,
+          start: null,
+          spread: true,
+          children: [
+            {
+              type: "listItem",
+              checked: false,
+              spread: true,
+              children: [
+                {
+                  type: "paragraph",
+                  children: [{ type: "text", value: "known" }],
+                },
+                {
+                  type: "futureBlock",
+                  value: "future readable",
+                } as never,
+              ],
+            },
+          ],
+        },
+      ],
+    });
   }
 }
 
@@ -376,4 +527,10 @@ class RecordingPlainTextRenderer implements PlainTextRenderer {
     this.blocks.push(blocks);
     return "custom block projection";
   }
+}
+
+function parserSafetyFallbackSource(prefix: string, newline: "\n" | "\r\n"): string {
+  const header = `| ${Array.from({ length: 257 }, () => "h").join(" | ")} |`;
+  const delimiter = `| ${Array.from({ length: 257 }, () => "---").join(" | ")} |`;
+  return [prefix, "", header, delimiter].join(newline);
 }

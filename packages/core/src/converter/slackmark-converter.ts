@@ -6,7 +6,7 @@ import {
   collectFlattenedUrls,
   type FlattenedUrl,
 } from "../adapters/block-to-plain-text.js";
-import type { Block } from "../blocks/types.js";
+import type { Block, MarkdownBlock } from "../blocks/types.js";
 import { ConversionContext, type ResolvedConfig } from "../budget/conversion-context.js";
 import { RecordingDegradationCollector } from "../budget/recording-degradation-collector.js";
 import { RecordingReceiptCollector } from "../budget/recording-receipt-collector.js";
@@ -212,7 +212,7 @@ export class SlackMarkConverter {
       throwIfOperationEnded(operation, "parse");
 
       const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
-      const markdownSourceNodes = new WeakMap<Block, RootContent>();
+      const markdownSourceNodes = new Map<MarkdownBlock, RootContent>();
       let precedingHeading: string | undefined;
       const emitted: Block[] = [];
 
