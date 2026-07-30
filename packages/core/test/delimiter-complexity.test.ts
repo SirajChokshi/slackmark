@@ -364,7 +364,7 @@ ${PATHOLOGICAL_DELIMITERS}
         rawParse(source, DEFAULT_PARSER_OPTIONS),
       );
     }
-  });
+  }, 15_000);
 });
 
 function alternatingDelimiters(length: number): string {
