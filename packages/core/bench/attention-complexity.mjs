@@ -4,17 +4,22 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { convertToMessages } from "../dist/index.js";
+import { convertToMessages, RemarkMarkdownParser } from "../dist/index.js";
 
 const requestedSizes = process.argv.slice(2).map(Number);
-const selectedSizes = requestedSizes.length > 0 ? requestedSizes : [1_000, 2_000, 4_000, 8_000];
-const attentionSequencesAtWorkLimit = 2_000;
-const resolverWorkLimit = candidateComparisonUpperBound(attentionSequencesAtWorkLimit);
+const selectedSizes = requestedSizes.length > 0 ? requestedSizes : [250, 500, 1_000, 2_000];
 const warmups = 2;
 const samples = 5;
 const shapes = {
   alternating: alternatingDelimiters,
   closeOnly: closeOnlyAttention,
+  eventHeavy: eventHeavyAttention,
+};
+const parser = new RemarkMarkdownParser();
+const parserOptions = {
+  enableMath: false,
+  enableInlineMath: false,
+  enableFrontmatter: false,
 };
 
 for (const size of selectedSizes) {
@@ -26,17 +31,10 @@ for (const size of selectedSizes) {
 for (const [shape, sourceForSequenceCount] of Object.entries(shapes)) {
   for (const size of selectedSizes) {
     const markdown = sourceForSequenceCount(size);
-    const resolverWorkUpperBound = candidateComparisonUpperBound(size);
-    const shouldBeBounded = resolverWorkUpperBound > resolverWorkLimit;
     const result = await convertWithSlackmark(markdown);
     const bounded = result.degradations.some(
       (degradation) => degradation.details?.code === "attention_resolver_work_budget_exceeded",
     );
-    if (bounded !== shouldBeBounded) {
-      throw new Error(
-        `${shape} size ${String(size)} bounded=${String(bounded)}, expected ${String(shouldBeBounded)} for ${String(resolverWorkUpperBound)} candidate comparisons`,
-      );
-    }
     if (bounded && emittedMarkdown(result) !== markdown) {
       throw new Error(`${shape} size ${String(size)} did not preserve source across split output`);
     }
@@ -48,13 +46,45 @@ for (const [shape, sourceForSequenceCount] of Object.entries(shapes)) {
         shape,
         attentionSequences: size,
         bytes: Buffer.byteLength(markdown),
-        resolverWorkUpperBound,
         bounded,
         upstreamParseMs: Number(upstreamParseMs.toFixed(3)),
         convertMs: Number(convertMs.toFixed(3)),
       })}\n`,
     );
   }
+}
+
+for (const [shape, markdown] of [
+  ["adjacentPairs", pairedAttention(2_400)],
+  ["segmentedPairs", Array.from({ length: 40 }, () => pairedAttention(225)).join("\n\n")],
+  [
+    "commonMarkdown",
+    Array.from(
+      { length: 200 },
+      (_value, index) =>
+        `Paragraph ${String(index)} has *emphasis*, **strong**, [a link](https://example.com), and \`code\`.`,
+    ).join("\n\n"),
+  ],
+]) {
+  const result = await convertWithSlackmark(markdown);
+  const bounded = result.degradations.some(
+    (degradation) => degradation.details?.code === "attention_resolver_work_budget_exceeded",
+  );
+  if (bounded) {
+    throw new Error(`${shape} unexpectedly exhausted the resolver operation budget`);
+  }
+  const upstreamParseMs = await measure(parseWithRemarkGfm, markdown);
+  const guardedParseMs = await measure(parseWithSlackmark, markdown);
+  process.stdout.write(
+    `${JSON.stringify({
+      shape,
+      bytes: Buffer.byteLength(markdown),
+      bounded,
+      upstreamParseMs: Number(upstreamParseMs.toFixed(3)),
+      guardedParseMs: Number(guardedParseMs.toFixed(3)),
+      overheadRatio: Number((guardedParseMs / upstreamParseMs).toFixed(3)),
+    })}\n`,
+  );
 }
 
 function alternatingDelimiters(length) {
@@ -65,12 +95,20 @@ function closeOnlyAttention(sequenceCount) {
   return "a* ".repeat(sequenceCount);
 }
 
-function candidateComparisonUpperBound(attentionSequenceCount) {
-  return (attentionSequenceCount * (attentionSequenceCount - 1)) / 2;
+function eventHeavyAttention(sequenceCount) {
+  return "[x](u)a* ".repeat(sequenceCount);
+}
+
+function pairedAttention(pairCount) {
+  return "*word* ".repeat(pairCount);
 }
 
 function parseWithRemarkGfm(markdown) {
   unified().use(remarkParse).use(remarkGfm).parse(markdown);
+}
+
+function parseWithSlackmark(markdown) {
+  return parser.parse(markdown, parserOptions);
 }
 
 function convertWithSlackmark(markdown) {

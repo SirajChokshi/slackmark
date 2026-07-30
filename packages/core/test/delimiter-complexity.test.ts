@@ -15,6 +15,7 @@ import {
 import { MARKDOWN_CUMULATIVE_MAX_CHARS } from "../src/constants.js";
 import {
   ATTENTION_RESOLVER_WORK_MAX,
+  createAttentionBudgetExtension,
   isAttentionParseBudgetError,
 } from "../src/parsers/attention-complexity.js";
 
@@ -36,32 +37,43 @@ const ALL_EXTENSION_PARSER_OPTIONS = {
   enableInlineMath: true,
   enableFrontmatter: true,
 } as const satisfies ParserOptions;
-const ATTENTION_SEQUENCES_AT_WORK_LIMIT = 2_000;
 const FIRST_WORK_OVER_BUDGET = ATTENTION_RESOLVER_WORK_MAX + 1;
 const PATHOLOGICAL_DELIMITERS = alternatingDelimiters(4_000);
+const EXACT_FIXTURE_WORK = 1_616;
 
 describe("micromark attention resolver work budget", () => {
+  it("enforces the exact deterministic work boundary", () => {
+    const source = "a* a* a* ";
+    expect(rawParseWithWorkLimit(source, EXACT_FIXTURE_WORK)).toEqual(
+      rawParse(source, DEFAULT_PARSER_OPTIONS),
+    );
+
+    const error = captureThrow(() => rawParseWithWorkLimit(source, EXACT_FIXTURE_WORK - 1));
+    expect(isAttentionParseBudgetError(error)).toBe(true);
+    if (!isAttentionParseBudgetError(error)) {
+      throw new Error("Expected private attention parse-budget sentinel");
+    }
+    expect(error).toMatchObject({
+      name: "AttentionParseBudgetError",
+      code: "attention_resolver_work_budget_exceeded",
+      stage: "parse",
+      retryable: false,
+      line: 1,
+      observedResolverWork: EXACT_FIXTURE_WORK,
+      resolverWorkLimit: EXACT_FIXTURE_WORK - 1,
+    });
+  });
+
   it.each([
     ["alternating", alternatingDelimiters],
     ["close-only", closeOnlyAttention],
+    ["event-heavy links", eventHeavyAttention],
   ] as const)(
-    "accepts the exact candidate-comparison limit and rejects the next %s sequence",
+    "bounds actual event-array operations for the %s family",
     async (_name, sourceForSequenceCount) => {
-      const parser = new RemarkMarkdownParser();
-      const atLimit = sourceForSequenceCount(ATTENTION_SEQUENCES_AT_WORK_LIMIT);
-      const aboveLimit = sourceForSequenceCount(ATTENTION_SEQUENCES_AT_WORK_LIMIT + 1);
-
-      expect(candidateComparisonUpperBound(ATTENTION_SEQUENCES_AT_WORK_LIMIT)).toBe(
-        ATTENTION_RESOLVER_WORK_MAX,
+      const error = await captureError(
+        new RemarkMarkdownParser().parse(sourceForSequenceCount(4_000), DEFAULT_PARSER_OPTIONS),
       );
-      expect(candidateComparisonUpperBound(ATTENTION_SEQUENCES_AT_WORK_LIMIT + 1)).toBeGreaterThan(
-        ATTENTION_RESOLVER_WORK_MAX,
-      );
-      await expect(parser.parse(atLimit, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
-        type: "root",
-      });
-
-      const error = await captureError(parser.parse(aboveLimit, DEFAULT_PARSER_OPTIONS));
       expect(isAttentionParseBudgetError(error)).toBe(true);
       if (!isAttentionParseBudgetError(error)) {
         throw new Error("Expected private attention parse-budget sentinel");
@@ -72,43 +84,35 @@ describe("micromark attention resolver work budget", () => {
         stage: "parse",
         retryable: false,
         line: 1,
-        observedCandidateComparisons: FIRST_WORK_OVER_BUDGET,
-        candidateComparisonLimit: ATTENTION_RESOLVER_WORK_MAX,
+        observedResolverWork: FIRST_WORK_OVER_BUDGET,
+        resolverWorkLimit: ATTENTION_RESOLVER_WORK_MAX,
       });
     },
   );
 
-  it("aggregates resolver work across every inline flow in one parse", async () => {
-    const attentionSequencesPerParagraph = 320;
-    const paragraph = alternatingDelimiters(attentionSequencesPerParagraph);
-    const workPerParagraph = candidateComparisonUpperBound(attentionSequencesPerParagraph);
-    const belowParagraphs = 39;
-    const aboveParagraphs = 40;
-    const below = Array.from({ length: belowParagraphs }, () => paragraph).join("\n\n");
-    const above = Array.from({ length: aboveParagraphs }, () => paragraph).join("\n\n");
+  it.each([
+    ["alternating", alternatingDelimiters(400), 40],
+    ["close-only", closeOnlyAttention(200), 40],
+    ["event-heavy links", eventHeavyAttention(100), 20],
+  ])(
+    "aggregates %s event operations across segmented paragraphs",
+    async (_name, paragraph, count) => {
+      const source = Array.from({ length: count }, () => paragraph).join("\n\n");
+      const error = await captureError(
+        new RemarkMarkdownParser().parse(source, DEFAULT_PARSER_OPTIONS),
+      );
+
+      expect(isAttentionParseBudgetError(error)).toBe(true);
+    },
+  );
+
+  it("creates an independent ledger for every sequential and concurrent parse", async () => {
+    const source = pairedAttention(2_400);
     const parser = new RemarkMarkdownParser();
 
-    expect(workPerParagraph).toBeLessThan(ATTENTION_RESOLVER_WORK_MAX);
-    expect(workPerParagraph * belowParagraphs).toBeLessThanOrEqual(ATTENTION_RESOLVER_WORK_MAX);
-    expect(workPerParagraph * aboveParagraphs).toBeGreaterThan(ATTENTION_RESOLVER_WORK_MAX);
-    await expect(parser.parse(below, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
-      type: "root",
-    });
-    expect(
-      isAttentionParseBudgetError(await captureError(parser.parse(above, DEFAULT_PARSER_OPTIONS))),
-    ).toBe(true);
-  });
-
-  it("creates an independent work ledger for every sequential and concurrent parse", async () => {
-    const source = alternatingDelimiters(ATTENTION_SEQUENCES_AT_WORK_LIMIT);
-    const parser = new RemarkMarkdownParser();
-
-    await expect(parser.parse(source, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
-      type: "root",
-    });
-    await expect(parser.parse(source, DEFAULT_PARSER_OPTIONS)).resolves.toMatchObject({
-      type: "root",
-    });
+    const expected = rawParse(source, DEFAULT_PARSER_OPTIONS);
+    await expect(parser.parse(source, DEFAULT_PARSER_OPTIONS)).resolves.toEqual(expected);
+    await expect(parser.parse(source, DEFAULT_PARSER_OPTIONS)).resolves.toEqual(expected);
     await expect(
       Promise.all([
         parser.parse(source, DEFAULT_PARSER_OPTIONS),
@@ -135,8 +139,8 @@ describe("micromark attention resolver work budget", () => {
     expect(error).toMatchObject({
       name: "AttentionParseBudgetError",
       line,
-      observedCandidateComparisons: FIRST_WORK_OVER_BUDGET,
-      candidateComparisonLimit: ATTENTION_RESOLVER_WORK_MAX,
+      observedResolverWork: FIRST_WORK_OVER_BUDGET,
+      resolverWorkLimit: ATTENTION_RESOLVER_WORK_MAX,
     });
   });
 
@@ -221,12 +225,13 @@ ${PATHOLOGICAL_DELIMITERS}
     ).toBe(true);
   });
 
-  it("keeps large realistic paired-emphasis documents below the conservative bound", async () => {
+  it("keeps large realistic paired-emphasis documents below the operation bound", async () => {
     const manyParagraphs = Array.from(
       { length: 800 },
       (_value, index) => `Paragraph ${String(index)} has *alpha* and _beta_.`,
     ).join("\n\n");
-    const oneParagraph = `${"*word* ".repeat(1_200)}done`;
+    const oneParagraph = `${pairedAttention(2_400)}done`;
+    const segmentedPairs = Array.from({ length: 40 }, () => pairedAttention(225)).join("\n\n");
     const parser = new RemarkMarkdownParser();
 
     expect(await parser.parse(manyParagraphs, DEFAULT_PARSER_OPTIONS)).toEqual(
@@ -234,6 +239,9 @@ ${PATHOLOGICAL_DELIMITERS}
     );
     expect(await parser.parse(oneParagraph, DEFAULT_PARSER_OPTIONS)).toEqual(
       rawParse(oneParagraph, DEFAULT_PARSER_OPTIONS),
+    );
+    expect(await parser.parse(segmentedPairs, DEFAULT_PARSER_OPTIONS)).toEqual(
+      rawParse(segmentedPairs, DEFAULT_PARSER_OPTIONS),
     );
   });
 
@@ -244,11 +252,11 @@ ${PATHOLOGICAL_DELIMITERS}
     expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
     expect(result.degradations).toContainEqual({
       nodeType: "document",
-      from: `${String(FIRST_WORK_OVER_BUDGET)} candidate comparisons`,
+      from: `${String(FIRST_WORK_OVER_BUDGET)} weighted resolver event operations`,
       to: "markdown",
       reason: `Markdown attention resolver exceeds safety budget of ${String(
         ATTENTION_RESOLVER_WORK_MAX,
-      )} candidate comparisons; applying source fallback`,
+      )} weighted event operations; applying source fallback`,
       path: "line[1]",
       details: {
         code: "attention_resolver_work_budget_exceeded",
@@ -275,7 +283,7 @@ ${PATHOLOGICAL_DELIMITERS}
       expect.arrayContaining([
         expect.objectContaining({
           nodeType: "document",
-          from: `${String(FIRST_WORK_OVER_BUDGET)} candidate comparisons`,
+          from: `${String(FIRST_WORK_OVER_BUDGET)} weighted resolver event operations`,
           to: "section",
         }),
         {
@@ -329,7 +337,7 @@ ${PATHOLOGICAL_DELIMITERS}
     expect(result.degradations).not.toContainEqual(expect.objectContaining({ to: "truncated" }));
   });
 
-  it("matches raw remark for a deterministic randomized ordinary corpus", async () => {
+  it("matches raw remark for 5,000 deterministic randomized ordinary documents", async () => {
     const parser = new RemarkMarkdownParser();
     const random = mulberry32(0x5a17c0de);
     const fragments = [
@@ -345,7 +353,7 @@ ${PATHOLOGICAL_DELIMITERS}
       ":wave:",
     ] as const;
 
-    for (let document = 0; document < 200; document += 1) {
+    for (let document = 0; document < 5_000; document += 1) {
       const parts: string[] = [];
       const count = 1 + Math.floor(random() * 20);
       for (let index = 0; index < count; index += 1) {
@@ -367,8 +375,12 @@ function closeOnlyAttention(sequenceCount: number): string {
   return "a* ".repeat(sequenceCount);
 }
 
-function candidateComparisonUpperBound(attentionSequenceCount: number): number {
-  return (attentionSequenceCount * (attentionSequenceCount - 1)) / 2;
+function eventHeavyAttention(sequenceCount: number): string {
+  return "[x](u)a* ".repeat(sequenceCount);
+}
+
+function pairedAttention(pairCount: number): string {
+  return "*word* ".repeat(pairCount);
 }
 
 function rawParse(markdown: string, options: ParserOptions): Root {
@@ -379,6 +391,12 @@ function rawParse(markdown: string, options: ParserOptions): Root {
   if (options.enableMath) {
     processor.use(remarkMath, { singleDollarTextMath: options.enableInlineMath });
   }
+  return processor.parse(markdown) as Root;
+}
+
+function rawParseWithWorkLimit(markdown: string, workLimit: number): Root {
+  const processor = unified().use(remarkParse).use(remarkGfm);
+  processor.data("micromarkExtensions", [createAttentionBudgetExtension(workLimit)]);
   return processor.parse(markdown) as Root;
 }
 
@@ -400,4 +418,13 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("Expected promise to reject");
+}
+
+function captureThrow(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected function to throw");
 }
