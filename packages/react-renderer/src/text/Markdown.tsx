@@ -266,16 +266,14 @@ function markdownDelimiterAt(text: string, start: number): MarkdownDelimiter | u
   if (pair === "~~") {
     return { kind: "strike", marker: pair };
   }
-  switch (text[start]) {
-    case "*":
-      return { kind: "bold", marker: "*" };
-    case "_":
-      return { kind: "italic", marker: "_" };
-    case "~":
-      return { kind: "strike", marker: "~" };
-    default:
-      return undefined;
+  const marker = text[start];
+  if (marker === "*") {
+    return { kind: "bold", marker };
   }
+  if (marker === "_") {
+    return { kind: "italic", marker };
+  }
+  return marker === "~" ? { kind: "strike", marker } : undefined;
 }
 
 function findClosingDelimiter(text: string, from: number, marker: string): number {

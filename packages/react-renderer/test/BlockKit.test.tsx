@@ -98,16 +98,13 @@ describe("<BlockKit />", () => {
     ["double asterisk", String.raw`**bold \** still bold**`, "strong", "bold ** still bold"],
     ["double underscore", String.raw`__bold \__ still bold__`, "strong", "bold __ still bold"],
     ["double tilde", String.raw`~~strike \~~ still strike~~`, "s", "strike ~~ still strike"],
-  ])(
-    "skips an odd-backslash %s closer",
-    (_name, text, selector, expected) => {
-      const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
-      const block = container.querySelector('[data-block-type="markdown"]');
+  ])("skips an odd-backslash %s closer", (_name, text, selector, expected) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
 
-      expect(block?.textContent).toBe(expected);
-      expect(block?.querySelector(selector)?.textContent).toBe(expected);
-    },
-  );
+    expect(block?.textContent).toBe(expected);
+    expect(block?.querySelector(selector)?.textContent).toBe(expected);
+  });
 
   it.each([
     ["asterisk", String.raw`*bold \\* tail`, "strong"],
@@ -166,9 +163,7 @@ describe("<BlockKit />", () => {
   it("preserves Markdown escape context around Slack entities and emoji", () => {
     const { container } = render(
       <BlockKit
-        data={[
-          { type: "markdown", text: String.raw`<@U123\> \<@U456> \:wave: <@U789> :wave:` },
-        ]}
+        data={[{ type: "markdown", text: String.raw`<@U123\> \<@U456> \:wave: <@U789> :wave:` }]}
       />,
     );
     const block = container.querySelector('[data-block-type="markdown"]');
