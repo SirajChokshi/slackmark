@@ -3,9 +3,8 @@ import type { List, ListItem, Nodes } from "mdast";
 import { assertNever } from "../assert-never.js";
 import { isValidLinkUrl, slackEntityRichTextInlines } from "../adapters/inline.js";
 import type { Block, RichTextElement, RichTextInline } from "../blocks/types.js";
-import { findGfmTableComplexityRisk } from "../parsers/gfm-table-complexity.js";
-import { parseMarkdownAst } from "../parsers/remark-markdown-parser.js";
-import type { ParserOptions, PlainTextRenderer } from "../types.js";
+import { parseCommonMarkAst } from "../parsers/remark-markdown-parser.js";
+import type { PlainTextRenderer } from "../types.js";
 
 const SLACK_ENTITY_RE = /(?<!<)<([^<>]{1,3000})>(?!>)/g;
 // Match escapes before style markers so escaped punctuation remains literal.
@@ -16,12 +15,6 @@ const LINE_ENDING_RE = /\r\n?|\n/g;
 const WHITESPACE_RE = /\s+/g;
 const NON_SPACE_RE = /[^ ]/;
 const LINK_PARSE_MAX_NESTING = 256;
-
-const NOTIFICATION_PARSER_OPTIONS = {
-  enableMath: false,
-  enableInlineMath: false,
-  enableFrontmatter: false,
-} as const satisfies ParserOptions;
 
 interface ProjectionMatch {
   readonly end: number;
@@ -101,15 +94,13 @@ export class DeterministicPlainTextRenderer implements PlainTextRenderer {
 
 function projectNotificationMarkdown(source: string): string {
   const codeRuns = indexInlineCodeRuns(source);
-  const parserWorkExceeded =
-    findGfmTableComplexityRisk(source) !== undefined ||
-    exceedsLinkParseNesting(source, codeRuns);
+  const parserWorkExceeded = exceedsLinkParseNesting(source, codeRuns);
   let raw: string;
   if (parserWorkExceeded) {
     raw = projectCodeAwareLiteral(source, codeRuns);
   } else {
     try {
-      raw = projectAstNode(parseMarkdownAst(source, NOTIFICATION_PARSER_OPTIONS), source);
+      raw = projectAstNode(parseCommonMarkAst(source), source);
     } catch {
       // Notification rendering is the final total-function fallback. A parser
       // defect must retain user content instead of failing the conversion.
@@ -140,8 +131,8 @@ function stripLinePrefixes(text: string, startsAtLineStart: boolean, prefix: Reg
 }
 
 /**
- * Project remark's canonical CommonMark/GFM interpretation instead of
- * duplicating link, image, title, and destination grammars here.
+ * Project remark's canonical CommonMark interpretation instead of duplicating
+ * link, image, title, and destination grammars here.
  */
 function projectAstNode(node: Nodes, source: string): string {
   switch (node.type) {
@@ -198,7 +189,22 @@ function projectAstChildren(
   source: string,
   separator: string,
 ): string {
-  return children.map((child) => projectAstNode(child, source)).join(separator);
+  return children
+    .map((child) => {
+      if (
+        (child.type === "link" || child.type === "linkReference") &&
+        isEscapedImageLink(child, source)
+      ) {
+        return projectInlineMarkdownText(sourceFragment(child, source) ?? "");
+      }
+      return projectAstNode(child, source);
+    })
+    .join(separator);
+}
+
+function isEscapedImageLink(node: Nodes, source: string): boolean {
+  const start = node.position?.start.offset;
+  return start !== undefined && source[start - 1] === "!" && isBackslashEscaped(source, start - 1);
 }
 
 function projectAstList(list: List, source: string): string {
@@ -207,19 +213,13 @@ function projectAstList(list: List, source: string): string {
     .map((item, index) => {
       const marker = sourceListMarker(item, list, orderedStart + index, source);
       const markerPrefix = marker.length > 0 ? `${marker} ` : "";
-      const checkbox =
-        item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
+      const checkbox = item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
       return `${markerPrefix}${checkbox}${projectAstNode(item, source)}`;
     })
     .join("\n");
 }
 
-function sourceListMarker(
-  item: ListItem,
-  list: List,
-  ordinal: number,
-  source: string,
-): string {
+function sourceListMarker(item: ListItem, list: List, ordinal: number, source: string): string {
   const offset = item.position?.start.offset;
   if (offset !== undefined) {
     if (list.ordered !== true) {
@@ -265,11 +265,7 @@ function exceedsLinkParseNesting(source: string, codeRuns: CodeRunIndex): boolea
       cursor = fence.end;
       continue;
     }
-    if (
-      character === "`" &&
-      !codeRuns.escapedStarts.has(cursor) &&
-      codeRuns.closers.has(cursor)
-    ) {
+    if (character === "`" && !codeRuns.escapedStarts.has(cursor) && codeRuns.closers.has(cursor)) {
       const closingStart = codeRuns.closers.get(cursor) ?? cursor;
       const end = closingStart + repeatedCharacterLength(source, cursor, "`");
       lineHasOnlyIndent = lineIndentStateAfter(source, cursor, end, lineHasOnlyIndent);
@@ -279,10 +275,7 @@ function exceedsLinkParseNesting(source: string, codeRuns: CodeRunIndex): boolea
     if (character === "\\") {
       const runLength = repeatedCharacterLength(source, cursor, "\\");
       const next = cursor + runLength;
-      if (
-        runLength % 2 === 1 &&
-        (source[next] === "[" || source[next] === "]")
-      ) {
+      if (runLength % 2 === 1 && (source[next] === "[" || source[next] === "]")) {
         cursor = next + 1;
         lineHasOnlyIndent = false;
         continue;
@@ -297,7 +290,10 @@ function exceedsLinkParseNesting(source: string, codeRuns: CodeRunIndex): boolea
         return true;
       }
     } else if (character === "]") {
-      nesting = Math.max(0, nesting - 1);
+      // A resource suffix closes or rejects the active candidate set. Resetting
+      // avoids treating shallow recoverable links as one deeply nested label,
+      // while the reported family exceeds the cap before its first close.
+      nesting = source[cursor + 1] === "(" ? 0 : Math.max(0, nesting - 1);
     }
     lineHasOnlyIndent = nextLineIndentState(lineHasOnlyIndent, character);
     cursor += 1;
@@ -320,11 +316,7 @@ function projectCodeAwareLiteral(source: string, codeRuns: CodeRunIndex): string
       lineHasOnlyIndent && (character === "`" || character === "~")
         ? fencedCodeProjection(source, cursor, character)
         : undefined;
-    if (
-      match === undefined &&
-      character === "`" &&
-      !codeRuns.escapedStarts.has(cursor)
-    ) {
+    if (match === undefined && character === "`" && !codeRuns.escapedStarts.has(cursor)) {
       const closingStart = codeRuns.closers.get(cursor);
       if (closingStart !== undefined) {
         match = inlineCodeProjection(source, cursor, closingStart);

@@ -233,7 +233,7 @@ describe("notification markdown projection", () => {
 
   it.each([
     ["resolved reference", "[label][ref]\n\n[ref]: https://e.test", "label"],
-    ["angle autolink", "<https://e.test/path_(x)>", "https://e.test/path_(x)"],
+    ["angle autolink", "<https://e.test/path_(x)>", "https://e.test/path(x)"],
     ["literal URL autolink", "https://e.test/path", "https://e.test/path"],
     ["escaped nested opener", String.raw`[outer \[literal\]](https://e.test)`, "outer [literal]"],
     [

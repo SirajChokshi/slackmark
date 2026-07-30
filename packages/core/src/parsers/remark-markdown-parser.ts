@@ -10,6 +10,11 @@ import type { MarkdownParser, ParserOptions } from "../types.js";
 
 import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
 
+/** Parse canonical CommonMark without repository extensions. */
+export function parseCommonMarkAst(markdown: string): Root {
+  return unified().use(remarkParse).parse(markdown) as Root;
+}
+
 /**
  * Parse Markdown with the same remark configuration as the public parser.
  *
