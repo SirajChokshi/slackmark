@@ -80,11 +80,10 @@ describe("notification markdown projection", () => {
 
   it("keeps successful task blocks when a future node contains a cycle", async () => {
     const cyclic: FutureNode = { type: "futureBlock", children: [] };
-    cyclic.children?.push(
-      { type: "text", value: "cycle" },
-      cyclic,
-      { type: "text", value: "safe" },
-    );
+    cyclic.children?.push({ type: "text", value: "cycle" }, cyclic, {
+      type: "text",
+      value: "safe",
+    });
     const converter = createConverter({ parser: new FutureTaskNodeParser(cyclic) });
 
     const result = await converter.convert("ignored");
@@ -174,7 +173,11 @@ describe("notification markdown projection", () => {
     ["trailing label whitespace", "word "],
   ])("keeps %s-spanning or malformed labeled links literal", async (_name, whitespace) => {
     const label =
-      whitespace === " " ? `${whitespace}two words` : whitespace === "word " ? whitespace : `two${whitespace}words`;
+      whitespace === " "
+        ? `${whitespace}two words`
+        : whitespace === "word "
+          ? whitespace
+          : `two${whitespace}words`;
     const source = `<https://e.test|${label}>`;
     const task = await convert(`- [ ] ${source}`);
     const markdown = await createConverter({ strategy: "markdown-block" }).convert(source);

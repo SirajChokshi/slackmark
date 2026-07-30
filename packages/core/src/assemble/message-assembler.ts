@@ -131,11 +131,7 @@ export class MessageAssembler {
   }
 
   private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
-    const raw = this.notificationText.render(
-      blocks,
-      ctx.markdownSourceNodes,
-      ctx.footnoteNumbers,
-    );
+    const raw = this.notificationText.render(blocks, ctx.markdownSourceNodes, ctx.footnoteNumbers);
     throwIfOperationEnded(ctx.config.operation, "notification");
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };

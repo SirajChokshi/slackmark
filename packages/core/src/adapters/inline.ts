@@ -636,12 +636,7 @@ function parseSlackLabeledLink(
 }
 
 function isValidSlackLinkLabel(label: string): boolean {
-  if (
-    label.length === 0 ||
-    label.length > 300 ||
-    label.startsWith(" ") ||
-    label.endsWith(" ")
-  ) {
+  if (label.length === 0 || label.length > 300 || label.startsWith(" ") || label.endsWith(" ")) {
     return false;
   }
   for (const character of label) {
@@ -840,11 +835,7 @@ export function nextPhrasingCursorItem(
 
     const linkIndex = cursor.index + (fromRemainder ? 0 : 1);
     const tailIndex = linkIndex + 1;
-    const parts = slackLabeledLinkParts(
-      node,
-      cursor.nodes[linkIndex],
-      cursor.nodes[tailIndex],
-    );
+    const parts = slackLabeledLinkParts(node, cursor.nodes[linkIndex], cursor.nodes[tailIndex]);
     if (parts !== undefined) {
       const tail = cursor.nodes[tailIndex];
       cursor.index = tailIndex + 1;

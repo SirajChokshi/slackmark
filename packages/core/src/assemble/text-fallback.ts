@@ -200,9 +200,7 @@ function projectSourceNode(
       return " ";
     case "footnoteReference": {
       const number = footnoteNumbers?.get(node.identifier);
-      return number === undefined
-        ? `[^${node.label ?? node.identifier}]`
-        : `[${String(number)}]`;
+      return number === undefined ? `[^${node.label ?? node.identifier}]` : `[${String(number)}]`;
     }
     case "thematicBreak":
       return "---";

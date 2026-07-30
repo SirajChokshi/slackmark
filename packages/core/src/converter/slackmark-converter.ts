@@ -353,12 +353,7 @@ export class SlackMarkConverter {
         reason: "markdownBlock capability off; emitting section fallback",
         path: "root",
       });
-      const text = safeNotificationText(
-        this.plainText,
-        markdown,
-        degradations,
-        config.operation,
-      );
+      const text = safeNotificationText(this.plainText, markdown, degradations, config.operation);
       blocks = [sectionFallbackBlock(text, degradations)];
     } else {
       for (const chunk of chunks) {
