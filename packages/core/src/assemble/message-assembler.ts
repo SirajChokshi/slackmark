@@ -9,6 +9,7 @@ import type {
 import { tableCellCharCount } from "../blocks/table-cell.js";
 import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
+import { throwIfOperationEnded } from "../budget/operation-scope.js";
 import {
   CONTEXT_ELEMENTS_MAX,
   MAX_BLOCKS_PER_MESSAGE,
@@ -130,7 +131,12 @@ export class MessageAssembler {
   }
 
   private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
-    const raw = this.notificationText.render(blocks, ctx.markdownSourceNodes);
+    const raw = this.notificationText.render(
+      blocks,
+      ctx.markdownSourceNodes,
+      ctx.footnoteNumbers,
+    );
+    throwIfOperationEnded(ctx.config.operation, "notification");
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };
     }

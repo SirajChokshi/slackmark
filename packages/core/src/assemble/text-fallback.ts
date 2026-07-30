@@ -1,10 +1,12 @@
 import type { Nodes, PhrasingContent, RootContent } from "mdast";
 
 import {
+  createPhrasingCursor,
   isValidLinkUrl,
+  nextPhrasingCursorItem,
   slackEntityRichTextInlines,
-  slackLabeledLinkParts,
 } from "../adapters/inline.js";
+import { unknownNodeToPlainText } from "../adapters/block-to-plain-text.js";
 import type { Block, MarkdownBlock, RichTextElement, RichTextInline } from "../blocks/types.js";
 import type { PlainTextRenderer } from "../types.js";
 
@@ -45,6 +47,7 @@ export interface BlockNotificationRenderer {
   render(
     blocks: ReadonlyArray<Block>,
     markdownSourceNodes: ReadonlyMap<MarkdownBlock, RootContent>,
+    footnoteNumbers: ReadonlyMap<string, number>,
   ): string;
 }
 
@@ -52,8 +55,9 @@ export class ProjectedBlockNotificationRenderer implements BlockNotificationRend
   render(
     blocks: ReadonlyArray<Block>,
     markdownSourceNodes: ReadonlyMap<MarkdownBlock, RootContent>,
+    footnoteNumbers: ReadonlyMap<string, number>,
   ): string {
-    return renderDeterministicBlocks(blocks, markdownSourceNodes);
+    return renderDeterministicBlocks(blocks, markdownSourceNodes, footnoteNumbers);
   }
 }
 
@@ -67,6 +71,7 @@ export class DelegatingBlockNotificationRenderer implements BlockNotificationRen
   render(
     blocks: ReadonlyArray<Block>,
     _markdownSourceNodes: ReadonlyMap<MarkdownBlock, RootContent>,
+    _footnoteNumbers: ReadonlyMap<string, number>,
   ): string {
     return this.renderer.renderFromBlocks(blocks);
   }
@@ -75,6 +80,7 @@ export class DelegatingBlockNotificationRenderer implements BlockNotificationRen
 function renderDeterministicBlocks(
   blocks: ReadonlyArray<Block>,
   markdownSourceNodes?: ReadonlyMap<MarkdownBlock, RootContent>,
+  footnoteNumbers?: ReadonlyMap<string, number>,
 ): string {
   const parts: string[] = [];
   for (const block of blocks) {
@@ -95,7 +101,7 @@ function renderDeterministicBlocks(
         parts.push(
           sourceNode === undefined
             ? normalizedNotificationMarkdown(block.text)
-            : sourceNodeToNotificationText(sourceNode),
+            : sourceNodeToNotificationText(sourceNode, footnoteNumbers),
         );
         break;
       }
@@ -123,7 +129,9 @@ function renderDeterministicBlocks(
         if (block.title !== undefined) {
           parts.push(block.title.text);
         }
-        parts.push(renderDeterministicBlocks(block.child_blocks, markdownSourceNodes));
+        parts.push(
+          renderDeterministicBlocks(block.child_blocks, markdownSourceNodes, footnoteNumbers),
+        );
         break;
       default:
         break;
@@ -137,31 +145,37 @@ function renderDeterministicBlocks(
   return text.length > 0 ? text : " ";
 }
 
-function sourceNodeToNotificationText(node: RootContent): string {
-  return projectSourceNode(node).replace(WHITESPACE_RE, " ").trim();
+function sourceNodeToNotificationText(
+  node: RootContent,
+  footnoteNumbers: ReadonlyMap<string, number> | undefined,
+): string {
+  return projectSourceNode(node, footnoteNumbers).replace(WHITESPACE_RE, " ").trim();
 }
 
-function projectSourceNode(node: Nodes): string {
+function projectSourceNode(
+  node: Nodes,
+  footnoteNumbers: ReadonlyMap<string, number> | undefined,
+): string {
   switch (node.type) {
     case "root":
     case "blockquote":
-      return projectSourceChildren(node.children, "\n");
+      return projectSourceChildren(node.children, "\n", footnoteNumbers);
     case "list": {
       const start = node.start ?? 1;
       return node.children
         .map((item, index) => {
           const marker = node.ordered === true ? `${String(start + index)}. ` : "- ";
           const checkbox = item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
-          return `${marker}${checkbox}${projectSourceNode(item)}`;
+          return `${marker}${checkbox}${projectSourceNode(item, footnoteNumbers)}`;
         })
         .join("\n");
     }
     case "listItem":
-      return projectSourceChildren(node.children, " ");
+      return projectSourceChildren(node.children, " ", footnoteNumbers);
     case "table":
-      return projectSourceChildren(node.children, "\n");
+      return projectSourceChildren(node.children, "\n", footnoteNumbers);
     case "tableRow":
-      return projectSourceChildren(node.children, " | ");
+      return projectSourceChildren(node.children, " | ", footnoteNumbers);
     case "paragraph":
     case "heading":
     case "tableCell":
@@ -170,7 +184,7 @@ function projectSourceNode(node: Nodes): string {
     case "strong":
     case "link":
     case "linkReference":
-      return projectPhrasingChildren(node.children);
+      return projectPhrasingChildren(node.children, footnoteNumbers);
     case "image":
     case "imageReference":
       return slackEntitiesToPlain(node.alt ?? "");
@@ -184,8 +198,12 @@ function projectSourceNode(node: Nodes): string {
       return slackEntitiesToPlain(node.value);
     case "break":
       return " ";
-    case "footnoteReference":
-      return `[^${node.label ?? node.identifier}]`;
+    case "footnoteReference": {
+      const number = footnoteNumbers?.get(node.identifier);
+      return number === undefined
+        ? `[^${node.label ?? node.identifier}]`
+        : `[${String(number)}]`;
+    }
     case "thematicBreak":
       return "---";
     case "definition":
@@ -200,63 +218,36 @@ function projectSourceNode(node: Nodes): string {
       const untrustedNode: unknown = node;
       const knownNode: never = node;
       void knownNode;
-      return projectUnknownSourceNode(untrustedNode);
+      return unknownNodeToPlainText(untrustedNode);
     }
   }
 }
 
-function projectSourceChildren(children: ReadonlyArray<Nodes>, separator: string): string {
-  return children.map((child) => projectSourceNode(child)).join(separator);
+function projectSourceChildren(
+  children: ReadonlyArray<Nodes>,
+  separator: string,
+  footnoteNumbers: ReadonlyMap<string, number> | undefined,
+): string {
+  return children.map((child) => projectSourceNode(child, footnoteNumbers)).join(separator);
 }
 
-function projectUnknownSourceNode(node: unknown): string {
-  if (typeof node !== "object" || node === null) {
-    return "";
-  }
-  const record = node as {
-    readonly type?: unknown;
-    readonly value?: unknown;
-    readonly alt?: unknown;
-    readonly children?: unknown;
-  };
-  if (typeof record.value === "string") {
-    return record.value;
-  }
-  if (typeof record.alt === "string") {
-    return record.alt;
-  }
-  if (Array.isArray(record.children)) {
-    return record.children.map((child: unknown) => projectUnknownSourceChild(child)).join("");
-  }
-  return typeof record.type === "string" ? `[${record.type}]` : "";
-}
-
-function projectUnknownSourceChild(child: unknown): string {
-  if (
-    typeof child !== "object" ||
-    child === null ||
-    typeof Reflect.get(child, "type") !== "string"
-  ) {
-    return typeof child === "string" ? child : "";
-  }
-  return projectSourceNode(child as Nodes);
-}
-
-function projectPhrasingChildren(children: ReadonlyArray<PhrasingContent>): string {
+function projectPhrasingChildren(
+  children: ReadonlyArray<PhrasingContent>,
+  footnoteNumbers: ReadonlyMap<string, number> | undefined,
+): string {
   const parts: string[] = [];
-  for (let index = 0; index < children.length; index += 1) {
-    const labeledLink = slackLabeledLinkParts(children, index);
-    if (labeledLink !== undefined) {
-      parts.push(slackEntitiesToPlain(labeledLink.leadingText));
-      parts.push(labeledLink.label);
-      parts.push(slackEntitiesToPlain(labeledLink.trailingText));
-      index += 2;
+  const cursor = createPhrasingCursor(children);
+  for (
+    let item = nextPhrasingCursorItem(cursor);
+    item !== undefined;
+    item = nextPhrasingCursorItem(cursor)
+  ) {
+    if (item.kind === "slackLabeledLink") {
+      parts.push(slackEntitiesToPlain(item.parts.leadingText));
+      parts.push(item.parts.label);
       continue;
     }
-    const child = children[index];
-    if (child !== undefined) {
-      parts.push(projectSourceNode(child));
-    }
+    parts.push(projectSourceNode(item.node, footnoteNumbers));
   }
   return parts.join("");
 }

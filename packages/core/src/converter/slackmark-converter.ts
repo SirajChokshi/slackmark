@@ -212,6 +212,8 @@ export class SlackMarkConverter {
       throwIfOperationEnded(operation, "parse");
 
       const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
+      const footnoteNumbers = new Map<string, number>();
+      footnoteOrder.forEach((id, index) => footnoteNumbers.set(id, index + 1));
       const markdownSourceNodes = new Map<MarkdownBlock, RootContent>();
       let precedingHeading: string | undefined;
       const emitted: Block[] = [];
@@ -233,6 +235,7 @@ export class SlackMarkConverter {
           definitions,
           footnotes,
           footnoteOrder,
+          footnoteNumbers,
           precedingHeading,
           path: `root[${String(index)}]`,
           markdownSourceNodes,
@@ -244,13 +247,12 @@ export class SlackMarkConverter {
 
         const reservedBefore = budget.snapshot().blocks;
         const blocks = await this.registry.emit(node as RootContent, ctx);
+        throwIfOperationEnded(operation, "conversion");
         refundCoalescedBlocks(budget, reservedBefore, emitted.at(-1), blocks);
         emitted.push(...blocks);
         index += 1;
       }
 
-      const footnoteNumbers = new Map<string, number>();
-      footnoteOrder.forEach((id, i) => footnoteNumbers.set(id, i + 1));
       const renderFootnoteReference = (identifier: string): string => {
         const n = footnoteNumbers.get(identifier);
         return n !== undefined ? `[${String(n)}]` : `[^${identifier}]`;
@@ -285,11 +287,13 @@ export class SlackMarkConverter {
         definitions,
         footnotes,
         footnoteOrder,
+        footnoteNumbers,
         precedingHeading,
         path: "assemble",
         markdownSourceNodes,
       });
       const messages = this.assembler.assemble(emitted, assembleCtx, footnoteBlocks);
+      throwIfOperationEnded(operation, "assembly");
 
       return {
         messages,
@@ -318,7 +322,7 @@ export class SlackMarkConverter {
           retryable: false,
         },
       });
-      const text = safeNotificationText(this.plainText, markdown, degradations);
+      const text = safeNotificationText(this.plainText, markdown, degradations, operation);
       return {
         messages: [
           {
@@ -349,7 +353,12 @@ export class SlackMarkConverter {
         reason: "markdownBlock capability off; emitting section fallback",
         path: "root",
       });
-      const text = safeNotificationText(this.plainText, markdown, degradations);
+      const text = safeNotificationText(
+        this.plainText,
+        markdown,
+        degradations,
+        config.operation,
+      );
       blocks = [sectionFallbackBlock(text, degradations)];
     } else {
       for (const chunk of chunks) {
@@ -383,6 +392,7 @@ export class SlackMarkConverter {
     });
     // Markdown strategy has no GFM footnote pass; assembler still applies overflow split/degrade.
     const messages = this.assembler.assemble(blocks, assembleCtx, []);
+    throwIfOperationEnded(config.operation, "assembly");
     return {
       messages,
       degradations: degradations.all(),
@@ -443,8 +453,10 @@ function safeNotificationText(
   plainText: PlainTextRenderer,
   markdown: string,
   degradations: DegradationCollector,
+  operation: OperationContext,
 ): string {
   const raw = plainText.render(markdown);
+  throwIfOperationEnded(operation, "notification");
   if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
     return raw;
   }
@@ -546,25 +558,31 @@ function collectRefs(
 }
 
 function walkFootnoteReferences(node: unknown, onRef: (id: string) => void): void {
-  if (node === null || typeof node !== "object") {
-    return;
-  }
-  const record = node as {
-    readonly type?: string;
-    readonly identifier?: string;
-    readonly children?: ReadonlyArray<unknown>;
-  };
-  // Definitions are not part of reading-order numbering.
-  if (record.type === "footnoteDefinition") {
-    return;
-  }
-  if (record.type === "footnoteReference" && typeof record.identifier === "string") {
-    onRef(record.identifier);
-    return;
-  }
-  if (record.children !== undefined) {
-    for (const child of record.children) {
-      walkFootnoteReferences(child, onRef);
+  const pending: unknown[] = [node];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== "object" || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const record = current as {
+      readonly type?: string;
+      readonly identifier?: string;
+      readonly children?: ReadonlyArray<unknown>;
+    };
+    // Definitions are not part of reading-order numbering.
+    if (record.type === "footnoteDefinition") {
+      continue;
+    }
+    if (record.type === "footnoteReference" && typeof record.identifier === "string") {
+      onRef(record.identifier);
+      continue;
+    }
+    if (Array.isArray(record.children)) {
+      for (let index = record.children.length - 1; index >= 0; index -= 1) {
+        pending.push(record.children[index]);
+      }
     }
   }
 }

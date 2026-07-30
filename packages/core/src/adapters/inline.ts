@@ -43,9 +43,7 @@ export function emitPhrasing(
 ): InlineEmitResult {
   const elements: RichTextInline[] = [];
   const hoistedImages: HoistedImage[] = [];
-  // Mutable working copy: Slack labeled links with spaces (<https://u|two words>)
-  // parse as text("…<") + autolink + text("words>…") and are reassembled in place.
-  const work: PhrasingContent[] = [...nodes];
+  const cursor = createPhrasingCursor(nodes);
   // remark splits <a href>label</a> into html/text/html siblings — track across nodes.
   let pendingAnchor: OpenAnchor | undefined;
   // remark also splits <b>bold</b> into html/text/html siblings, so formatting
@@ -62,28 +60,30 @@ export function emitPhrasing(
     pendingAnchor = undefined;
   };
 
-  for (let i = 0; i < work.length; i += 1) {
-    const node = work[i] as PhrasingContent;
-    if (pendingAnchor === undefined) {
-      const reassembled = reassembleSlackLabeledLink(work, i, activeStyle());
-      if (reassembled !== undefined) {
-        if (reassembled.leadingText.value.length > 0) {
-          elements.push(
-            ...emitTextWithMentionsAndEmoji(reassembled.leadingText, activeStyle(), ctx),
-          );
-        }
-        elements.push(reassembled.link);
-        // Drop the lead+autolink+tail trio so the fractured autolink cannot be
-        // emitLink'd again; keep only a non-empty trailing remnant for the next pass.
-        if (reassembled.trailingText.value.length > 0) {
-          work.splice(i, 3, reassembled.trailingText);
-        } else {
-          work.splice(i, 3);
-        }
-        i -= 1;
-        continue;
+  for (
+    let item = nextPhrasingCursorItem(cursor, pendingAnchor === undefined);
+    item !== undefined;
+    item = nextPhrasingCursorItem(cursor, pendingAnchor === undefined)
+  ) {
+    if (item.kind === "slackLabeledLink") {
+      if (item.parts.leadingText.length > 0) {
+        elements.push(
+          ...emitTextWithMentionsAndEmoji(
+            { type: "text", value: item.parts.leadingText },
+            activeStyle(),
+            ctx,
+          ),
+        );
       }
+      elements.push({
+        type: "link",
+        url: item.parts.url,
+        text: item.parts.label,
+        style: styleOrUndefined(activeStyle()),
+      });
+      continue;
     }
+    const node = item.node;
     if (pendingAnchor !== undefined) {
       if (node.type === "html" && /^<\/a\s*>$/i.test(node.value.trim())) {
         flushPendingAnchor();
@@ -544,7 +544,8 @@ const SLACK_USERGROUP_RE = /^!subteam\^(S[A-Z0-9]{1,60})(?:\|[^>]{0,300})?$/;
 const SLACK_BROADCAST_RE = /^!(here|channel|everyone)(?:\|[^>]{0,300})?$/;
 const SLACK_DATE_RE =
   /^!date\^(\d{1,13})\^([^^|]{1,300})(?:\^([^^|]{1,3000}))?(?:\|([^]{0,300}))?$/;
-const SLACK_LINK_RE = /^((?:https?:|mailto:)[^|]{1,3000})\|([^]{1,300})$/i;
+const SLACK_LINK_URL_RE = /^(?:https?:|mailto:)[^\s<>|]+$/i;
+const WHITESPACE_CHARACTER_RE = /\s/u;
 
 // Require a non-identifier boundary so emails like user@example.com are not
 // mentions. Handles may contain dots ("john.doe") but never start or end with
@@ -563,15 +564,12 @@ const EMOJI_AT_RE = /(?<![A-Za-z0-9]):([a-z0-9_+-]{1,64}):(?![A-Za-z0-9])/y;
 
 /** Parse the inside of one `<…>` token into a rich text element, or undefined if not Slack syntax. */
 function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline | undefined {
-  const labeledLink = SLACK_LINK_RE.exec(inner);
-  if (labeledLink?.[1] !== undefined && labeledLink[2] !== undefined) {
-    if (!isValidLinkUrl(labeledLink[1])) {
-      return undefined;
-    }
+  const labeledLink = parseSlackLabeledLink(inner, false);
+  if (labeledLink !== undefined) {
     return {
       type: "link",
-      url: labeledLink[1],
-      text: labeledLink[2],
+      url: labeledLink.url,
+      text: labeledLink.label,
       style: styleOrUndefined(style),
     };
   }
@@ -609,6 +607,65 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
     }
   }
   return undefined;
+}
+
+interface ParsedSlackLabeledLink {
+  readonly url: string;
+  readonly label: string;
+}
+
+function parseSlackLabeledLink(
+  inner: string,
+  allowMarkdownPunctuation: boolean,
+): ParsedSlackLabeledLink | undefined {
+  const pipeIndex = inner.indexOf("|");
+  if (pipeIndex <= 0) {
+    return undefined;
+  }
+  const url = inner.slice(0, pipeIndex);
+  const label = inner.slice(pipeIndex + 1);
+  if (
+    !isValidLinkUrl(url) ||
+    !SLACK_LINK_URL_RE.test(url) ||
+    !isValidSlackLinkLabel(label) ||
+    (!allowMarkdownPunctuation && hasMarkdownFormattingPunctuation(label))
+  ) {
+    return undefined;
+  }
+  return { url, label };
+}
+
+function isValidSlackLinkLabel(label: string): boolean {
+  if (
+    label.length === 0 ||
+    label.length > 300 ||
+    label.startsWith(" ") ||
+    label.endsWith(" ")
+  ) {
+    return false;
+  }
+  for (const character of label) {
+    if (
+      character === "<" ||
+      character === ">" ||
+      character === "|" ||
+      (character !== " " && WHITESPACE_CHARACTER_RE.test(character))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasMarkdownFormattingPunctuation(label: string): boolean {
+  return (
+    label.includes("*") ||
+    label.includes("_") ||
+    label.includes("~") ||
+    label.includes("`") ||
+    label.includes("[") ||
+    label.includes("]")
+  );
 }
 
 /**
@@ -735,12 +792,6 @@ function emitTextWithMentionsAndEmoji(
   return scanTextRun(node.value, style, resolvers?.resolveUser, resolvers?.resolveChannel).elements;
 }
 
-interface ReassembledSlackLink {
-  readonly leadingText: Text;
-  readonly link: RichTextLink;
-  readonly trailingText: Text;
-}
-
 export interface SlackLabeledLinkParts {
   readonly leadingText: string;
   readonly url: string;
@@ -748,30 +799,68 @@ export interface SlackLabeledLinkParts {
   readonly trailingText: string;
 }
 
+export interface PhrasingCursor {
+  readonly nodes: ReadonlyArray<PhrasingContent>;
+  index: number;
+  remainder: Text | undefined;
+}
+
+export type PhrasingCursorItem =
+  | { readonly kind: "node"; readonly node: PhrasingContent }
+  | { readonly kind: "slackLabeledLink"; readonly parts: SlackLabeledLinkParts };
+
+export function createPhrasingCursor(nodes: ReadonlyArray<PhrasingContent>): PhrasingCursor {
+  return { nodes, index: 0, remainder: undefined };
+}
+
 /**
- * Slack labeled links whose label contains spaces (`<https://u|two words>`)
- * parse as text ending in "<", an autolink whose url swallowed "|firstWord",
- * then text carrying the rest of the label up to ">". Reassemble the trio.
+ * Advance through phrasing once while repairing only canonical GFM fractures.
+ * A tail remnant is revisited before the following AST node, so adjacent Slack
+ * entities are recognized without recursion or destructive array rewrites.
  */
-function reassembleSlackLabeledLink(
-  work: ReadonlyArray<PhrasingContent>,
-  i: number,
-  style: RichTextStyle,
-): ReassembledSlackLink | undefined {
-  const parts = slackLabeledLinkParts(work, i);
-  if (parts === undefined) {
+export function nextPhrasingCursorItem(
+  cursor: PhrasingCursor,
+  repairSlackLinks = true,
+): PhrasingCursorItem | undefined {
+  const fromRemainder = cursor.remainder !== undefined;
+  const node = cursor.remainder ?? cursor.nodes[cursor.index];
+  if (node === undefined) {
     return undefined;
   }
-  return {
-    leadingText: { type: "text", value: parts.leadingText },
-    link: {
-      type: "link",
-      url: parts.url,
-      text: parts.label,
-      style: styleOrUndefined(style),
-    },
-    trailingText: { type: "text", value: parts.trailingText },
-  };
+
+  if (repairSlackLinks) {
+    const compact = compactSlackLabeledLink(node);
+    if (compact !== undefined) {
+      cursor.remainder = undefined;
+      if (!fromRemainder) {
+        cursor.index += 1;
+      }
+      return { kind: "slackLabeledLink", parts: compact };
+    }
+
+    const linkIndex = cursor.index + (fromRemainder ? 0 : 1);
+    const tailIndex = linkIndex + 1;
+    const parts = slackLabeledLinkParts(
+      node,
+      cursor.nodes[linkIndex],
+      cursor.nodes[tailIndex],
+    );
+    if (parts !== undefined) {
+      const tail = cursor.nodes[tailIndex];
+      cursor.index = tailIndex + 1;
+      cursor.remainder =
+        parts.trailingText.length > 0 && tail?.type === "text"
+          ? { ...tail, value: parts.trailingText }
+          : undefined;
+      return { kind: "slackLabeledLink", parts };
+    }
+  }
+
+  cursor.remainder = undefined;
+  if (!fromRemainder) {
+    cursor.index += 1;
+  }
+  return { kind: "node", node };
 }
 
 /**
@@ -779,62 +868,104 @@ function reassembleSlackLabeledLink(
  * repairs a parser artifact without allowing entity recognition to cross
  * formatting or arbitrary mdast boundaries.
  */
-export function slackLabeledLinkParts(
-  work: ReadonlyArray<PhrasingContent>,
-  i: number,
+function slackLabeledLinkParts(
+  lead: PhrasingContent,
+  linkNode: PhrasingContent | undefined,
+  tail: PhrasingContent | undefined,
 ): SlackLabeledLinkParts | undefined {
-  const lead = work[i];
-  const linkNode = work[i + 1];
-  const tail = work[i + 2];
-  if (lead?.type !== "text" || !lead.value.endsWith("<")) {
+  if (lead.type !== "text" || !lead.value.endsWith("<")) {
     return undefined;
   }
   if (linkNode?.type !== "link" || tail?.type !== "text") {
     return undefined;
   }
-  const url = linkNode.url;
-  const pipeIndex = url.indexOf("|");
-  if (pipeIndex <= 0 || !HTTP_URL_RE.test(url)) {
+  if (
+    !areSourceAdjacent(lead, linkNode) ||
+    !areSourceAdjacent(linkNode, tail) ||
+    !isCanonicalGfmAutolink(linkNode, false)
+  ) {
     return undefined;
   }
-  // Only GFM literal autolinks qualify (label text equals the raw url).
-  if (phrasingToPlain(linkNode.children) !== url) {
+  const url = linkNode.url;
+  const pipeIndex = url.indexOf("|");
+  const firstLabelWord = url.slice(pipeIndex + 1);
+  if (pipeIndex <= 0 || firstLabelWord.length === 0) {
     return undefined;
   }
   const closeIndex = tail.value.indexOf(">");
-  if (closeIndex === -1) {
+  const labelRemainder = tail.value.slice(0, closeIndex);
+  if (closeIndex === -1 || !labelRemainder.startsWith(" ")) {
     return undefined;
   }
-  const realUrl = url.slice(0, pipeIndex);
-  if (!isValidLinkUrl(realUrl)) {
-    return undefined;
-  }
-  const label = `${url.slice(pipeIndex + 1)}${tail.value.slice(0, closeIndex)}`;
-  if (label.length === 0) {
+  const parsed = parseSlackLabeledLink(`${url}${labelRemainder}`, true);
+  if (parsed === undefined) {
     return undefined;
   }
   return {
     leadingText: lead.value.slice(0, -1),
-    url: realUrl,
-    label,
+    url: parsed.url,
+    label: parsed.label,
     trailingText: tail.value.slice(closeIndex + 1),
   };
+}
+
+function compactSlackLabeledLink(node: PhrasingContent): SlackLabeledLinkParts | undefined {
+  if (node.type !== "link" || !isCanonicalGfmAutolink(node, true)) {
+    return undefined;
+  }
+  const parsed = parseSlackLabeledLink(node.url, true);
+  if (parsed === undefined) {
+    return undefined;
+  }
+  return {
+    leadingText: "",
+    url: parsed.url,
+    label: parsed.label,
+    trailingText: "",
+  };
+}
+
+function isCanonicalGfmAutolink(node: Link, enclosed: boolean): boolean {
+  const child = node.children[0];
+  if (
+    node.children.length !== 1 ||
+    child?.type !== "text" ||
+    child.value !== node.url ||
+    node.title !== null
+  ) {
+    return false;
+  }
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  const childStart = child.position?.start.offset;
+  const childEnd = child.position?.end.offset;
+  if (
+    start === undefined ||
+    end === undefined ||
+    childStart === undefined ||
+    childEnd === undefined
+  ) {
+    return false;
+  }
+  const enclosureChars = enclosed ? 2 : 0;
+  return (
+    end - start === node.url.length + enclosureChars &&
+    childEnd - childStart === node.url.length &&
+    childStart === start + (enclosed ? 1 : 0) &&
+    childEnd === end - (enclosed ? 1 : 0)
+  );
+}
+
+function areSourceAdjacent(left: PhrasingContent, right: PhrasingContent): boolean {
+  const leftEnd = left.position?.end.offset;
+  const rightStart = right.position?.start.offset;
+  return leftEnd !== undefined && rightStart !== undefined && leftEnd === rightStart;
 }
 
 function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
   const url = node.url;
   const text = phrasingToPlain(node.children);
   flagImagesLostInLabel(node.children, ctx);
-  // Slack-style labeled autolink <https://url|label>: remark folds the pipe and
-  // label into the URL of an autolink. Split them back apart.
-  const pipeIndex = url.indexOf("|");
-  if (pipeIndex > 0 && HTTP_URL_RE.test(url) && text === url) {
-    const realUrl = url.slice(0, pipeIndex);
-    const label = url.slice(pipeIndex + 1);
-    if (label.length > 0 && isValidLinkUrl(realUrl)) {
-      return [{ type: "link", url: realUrl, text: label, style: styleOrUndefined(style) }];
-    }
-  }
   if (!isValidLinkUrl(url)) {
     ctx.degradations.add({
       nodeType: "link",

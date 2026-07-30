@@ -23,6 +23,7 @@ import {
   blockToPlainText,
   collectFlattenedUrls,
   type FlattenedUrl,
+  unknownNodeToPlainText,
 } from "./block-to-plain-text.js";
 import {
   countHoistableImages,
@@ -261,26 +262,34 @@ function collectRenderedImageUrls(
   definitions: ReadonlyMap<string, Definition>,
   into: string[],
 ): void {
-  if (node === null || typeof node !== "object") {
-    return;
-  }
-  const record = node as {
-    readonly type?: string;
-    readonly url?: string;
-    readonly identifier?: string;
-    readonly children?: ReadonlyArray<unknown>;
-  };
-  if (record.type === "image" && typeof record.url === "string") {
-    into.push(record.url);
-  }
-  if (record.type === "imageReference" && typeof record.identifier === "string") {
-    const resolved = definitions.get(record.identifier)?.url;
-    if (resolved !== undefined) {
-      into.push(resolved);
+  const pending: unknown[] = [node];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== "object" || seen.has(current)) {
+      continue;
     }
-  }
-  for (const child of record.children ?? []) {
-    collectRenderedImageUrls(child, definitions, into);
+    seen.add(current);
+    const record = current as {
+      readonly type?: string;
+      readonly url?: string;
+      readonly identifier?: string;
+      readonly children?: ReadonlyArray<unknown>;
+    };
+    if (record.type === "image" && typeof record.url === "string") {
+      into.push(record.url);
+    }
+    if (record.type === "imageReference" && typeof record.identifier === "string") {
+      const resolved = definitions.get(record.identifier)?.url;
+      if (resolved !== undefined) {
+        into.push(resolved);
+      }
+    }
+    if (Array.isArray(record.children)) {
+      for (let index = record.children.length - 1; index >= 0; index -= 1) {
+        pending.push(record.children[index]);
+      }
+    }
   }
 }
 
@@ -381,7 +390,7 @@ function taskBlockToMarkdown(
     const value = "value" in node && typeof node.value === "string" ? node.value : "";
     return fencedCodeToMarkdown(value, "latex");
   }
-  return blockToPlainText(node);
+  return unknownNodeToPlainText(node);
 }
 
 function indentMarkdownBlock(block: string, pad: string): string {

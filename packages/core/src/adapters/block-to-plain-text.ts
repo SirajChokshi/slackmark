@@ -14,8 +14,70 @@ export function blockToPlainText(
   node: Nodes,
   referenceText?: (identifier: string) => string,
 ): string {
+  if (!isKnownNodeType(node.type)) {
+    return unknownNodeToPlainText(node);
+  }
   const includeListMarkers = referenceText === undefined || node.type !== "footnoteDefinition";
   return projectPlainText(node, referenceText, includeListMarkers);
+}
+
+/**
+ * Flatten a parser extension without trusting its shape or recursion depth.
+ * Future nodes have no separator semantics yet, so readable sibling values are
+ * separated instead of silently concatenated. Revisited objects are skipped.
+ */
+export function unknownNodeToPlainText(node: unknown): string {
+  const readable: string[] = [];
+  const pending: unknown[] = [node];
+  const seen = new WeakSet<object>();
+
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      readable.push(current);
+      continue;
+    }
+    if (typeof current !== "object" || current === null || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+
+    let type: unknown;
+    let value: unknown;
+    let alt: unknown;
+    let children: unknown;
+    try {
+      type = Reflect.get(current, "type");
+      value = Reflect.get(current, "value");
+      alt = Reflect.get(current, "alt");
+      children = Reflect.get(current, "children");
+    } catch {
+      continue;
+    }
+
+    if (typeof value === "string") {
+      readable.push(value);
+      continue;
+    }
+    if (typeof alt === "string") {
+      readable.push(alt);
+      continue;
+    }
+    if (Array.isArray(children)) {
+      for (let index = children.length - 1; index >= 0; index -= 1) {
+        pending.push(children[index]);
+      }
+      continue;
+    }
+    if (typeof type === "string") {
+      readable.push(`[${type}]`);
+    }
+  }
+
+  return readable
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0)
+    .join(" ");
 }
 
 function projectPlainText(
@@ -73,20 +135,62 @@ export interface FlattenedUrl {
  * surrounding flattening is itself already flagged.
  */
 export function collectFlattenedUrls(node: unknown, into: FlattenedUrl[]): void {
-  if (node === null || typeof node !== "object") {
-    return;
-  }
-  const record = node as {
-    readonly type?: string;
-    readonly url?: string;
-    readonly children?: ReadonlyArray<unknown>;
-  };
-  if ((record.type === "link" || record.type === "image") && typeof record.url === "string") {
-    into.push({ nodeType: record.type, url: record.url });
-  }
-  if (record.children !== undefined) {
-    for (const child of record.children) {
-      collectFlattenedUrls(child, into);
+  const pending: unknown[] = [node];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== "object" || seen.has(current)) {
+      continue;
     }
+    seen.add(current);
+    const record = current as {
+      readonly type?: string;
+      readonly url?: string;
+      readonly children?: ReadonlyArray<unknown>;
+    };
+    if ((record.type === "link" || record.type === "image") && typeof record.url === "string") {
+      into.push({ nodeType: record.type, url: record.url });
+    }
+    if (Array.isArray(record.children)) {
+      for (let index = record.children.length - 1; index >= 0; index -= 1) {
+        pending.push(record.children[index]);
+      }
+    }
+  }
+}
+
+function isKnownNodeType(type: string): boolean {
+  switch (type) {
+    case "root":
+    case "blockquote":
+    case "break":
+    case "code":
+    case "definition":
+    case "delete":
+    case "emphasis":
+    case "footnoteDefinition":
+    case "footnoteReference":
+    case "heading":
+    case "html":
+    case "image":
+    case "imageReference":
+    case "inlineCode":
+    case "inlineMath":
+    case "link":
+    case "linkReference":
+    case "list":
+    case "listItem":
+    case "math":
+    case "paragraph":
+    case "strong":
+    case "table":
+    case "tableCell":
+    case "tableRow":
+    case "text":
+    case "thematicBreak":
+    case "yaml":
+      return true;
+    default:
+      return false;
   }
 }
