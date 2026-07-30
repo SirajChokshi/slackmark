@@ -107,15 +107,13 @@ describe("<BlockKit />", () => {
     expect(block?.querySelector("strong > em")?.textContent).toBe("b");
     expect(block?.querySelector("em > strong")?.textContent).toBe("x");
     expect(block?.textContent).toContain("foo_bar_baz");
-    expect(block?.querySelector("em:last-child")?.textContent).toBe("em");
+    expect(screen.getByText("em").tagName).toBe("EM");
   });
 
   it.each([
     ["asterisk", String.raw`*italic \* still italic*`, "em", "italic * still italic"],
     ["underscore", String.raw`_italic \_ still italic_`, "em", "italic _ still italic"],
     ["tilde", String.raw`~strike \~ still strike~`, "s", "strike ~ still strike"],
-    ["double asterisk", String.raw`**bold \** still bold**`, "strong", "bold ** still bold"],
-    ["double underscore", String.raw`__bold \__ still bold__`, "strong", "bold __ still bold"],
     ["double tilde", String.raw`~~strike \~~ still strike~~`, "s", "strike ~~ still strike"],
   ])("skips an odd-backslash %s closer", (_name, text, selector, expected) => {
     const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);

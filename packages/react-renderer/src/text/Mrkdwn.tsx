@@ -104,26 +104,6 @@ function nextSlackTextControl(
   return text.length;
 }
 
-function findUnprotectedCharacter(
-  text: string,
-  from: number,
-  character: string,
-  protectedIndexes: ReadonlySet<number>,
-): number {
-  let cursor = from;
-  while (cursor < text.length) {
-    const candidate = text.indexOf(character, cursor);
-    if (candidate < 0) {
-      return -1;
-    }
-    if (!protectedIndexes.has(candidate)) {
-      return candidate;
-    }
-    cursor = candidate + 1;
-  }
-  return -1;
-}
-
 function appendSlackTextToken(tokens: MrkdwnToken[], token: MrkdwnToken): void {
   const previous = tokens.at(-1);
   if (previous?.kind === "text" && token.kind === "text") {
@@ -147,8 +127,8 @@ export function tokenizeSlackText(
   while (cursor < text.length) {
     const character = text[cursor] ?? "";
     if (character === "<" && !protectedIndexes.has(cursor)) {
-      const end = findUnprotectedCharacter(text, cursor + 1, ">", protectedIndexes);
-      if (end >= 0) {
+      const end = text.indexOf(">", cursor + 1);
+      if (end >= 0 && !protectedIndexes.has(end)) {
         const token = specialToken(text.slice(cursor + 1, end));
         if (token !== undefined) {
           appendSlackTextToken(tokens, token);
@@ -159,12 +139,18 @@ export function tokenizeSlackText(
     }
 
     if (character === ":" && !protectedIndexes.has(cursor)) {
-      const end = findUnprotectedCharacter(text, cursor + 1, ":", protectedIndexes);
+      const end = text.indexOf(":", cursor + 1);
       const name = end < 0 ? "" : text.slice(cursor + 1, end);
       const openBoundaryOk = cursor === 0 || !WORD_CHAR_RE.test(text[cursor - 1] ?? "");
       const closeBoundaryOk =
         end < 0 || end + 1 >= text.length || !WORD_CHAR_RE.test(text[end + 1] ?? "");
-      if (end > cursor + 1 && openBoundaryOk && closeBoundaryOk && EMOJI_NAME_RE.test(name)) {
+      if (
+        end > cursor + 1 &&
+        !protectedIndexes.has(end) &&
+        openBoundaryOk &&
+        closeBoundaryOk &&
+        EMOJI_NAME_RE.test(name)
+      ) {
         appendSlackTextToken(tokens, { kind: "emoji", name });
         cursor = end + 1;
         continue;
