@@ -330,6 +330,93 @@ describe("renderer failure truthfulness", () => {
     await slow.settled;
   });
 
+  it("checks operation expiry immediately after a rejected renderer and keeps receipts", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const expiringRenderer = new FakeImageRenderer({
+      id: "expiring",
+      lang: "dot",
+      error: new Error("renderer failed concurrently"),
+      onRender: () => {
+        deadlineMs = 0;
+      },
+    });
+    const converter = createConverter({
+      renderers: [bytesRenderer("receipt"), expiringRenderer],
+      uploader: receiptFailingUploader(),
+    });
+    const error = await captureError(
+      converter.convertWithContext("```dot\nx\n```", undefined, {
+        signal: undefined,
+        get deadlineMs() {
+          return deadlineMs;
+        },
+      }),
+    );
+
+    expect(error).toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "render",
+      receipts: [expect.objectContaining({ fileId: "FRECEIPT1" })],
+    });
+    await expect(
+      (error as OperationError).settledReceipts,
+    ).resolves.toEqual([expect.objectContaining({ fileId: "FRECEIPT1" })]);
+  });
+
+  it("gives operation expiry precedence over a concurrent renderer configuration error", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const converter = createConverter({
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          error: new ConfigurationError("renderer configuration failed"),
+          onRender: () => {
+            deadlineMs = 0;
+          },
+        }),
+      ],
+    });
+
+    await expect(
+      converter.convertWithContext("```dot\nx\n```", undefined, {
+        signal: undefined,
+        get deadlineMs() {
+          return deadlineMs;
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "render",
+    });
+  });
+
+  it("checks operation expiry immediately after a fulfilled renderer", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const converter = createConverter({
+      renderers: [
+        new FakeImageRenderer({
+          lang: "dot",
+          result: urlResult(VALID_IMAGE_URL),
+          onRender: () => {
+            deadlineMs = 0;
+          },
+        }),
+      ],
+    });
+
+    await expect(
+      converter.convertWithContext("```dot\nx\n```", undefined, {
+        signal: undefined,
+        get deadlineMs() {
+          return deadlineMs;
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "render",
+    });
+  });
+
   it("rejects malformed uploader descriptors and throwing result getters", async () => {
     await expect(
       convert("```dot\nx\n```", {

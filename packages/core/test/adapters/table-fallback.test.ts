@@ -117,6 +117,34 @@ describe("table fallbacks", () => {
     expect(dataCell?.type).toBe("rich_text");
   });
 
+  it("records each URL lost from a data_table raw-text header", async () => {
+    const linkUrl = "https://example.test/header";
+    const imageUrl = "https://example.test/header.png";
+    const header = `| [Owner](${linkUrl}) ![Avatar](${imageUrl}) | x |`;
+    const separator = "| --- | --- |";
+    const body = Array.from({ length: 55 }, (_, index) => `| row ${String(index)} | ok |`).join(
+      "\n",
+    );
+
+    const result = await convert(`${header}\n${separator}\n${body}`);
+
+    expect(result.blocks.some((block) => block.type === "data_table")).toBe(true);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+      }),
+    );
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "image",
+        from: imageUrl,
+        to: "label_only",
+      }),
+    );
+  });
+
   it("budgets data_table headers as raw_text, not rich_text JSON", async () => {
     // Emoji-heavy headers inflate rich_text JSON well past raw_text length. Body is sized so
     // the real emission fits the 20k data_table budget, but counting headers via cellToSlack
@@ -203,6 +231,50 @@ describe("table fallbacks", () => {
     const lines = md.text.split("\n");
     expect(lines.every((line) => line.split("|").length === lines[0]?.split("|").length)).toBe(
       true,
+    );
+  });
+
+  it("preserves link and image destinations in the Markdown fallback", async () => {
+    const linkUrl = "https://example.test/details";
+    const imageUrl = "https://example.test/image.png";
+    const result = await convert(
+      `| Resource |\n| --- |\n| [details](${linkUrl}) ![diagram](${imageUrl}) |`,
+      { capabilities: "2025-02" },
+    );
+    const markdown = result.blocks.find((block) => block.type === "markdown");
+
+    expect(markdown).toMatchObject({
+      type: "markdown",
+      text: `| Resource |\n| --- |\n| [details](${linkUrl}) ![diagram](${imageUrl}) |`,
+    });
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "link", to: "label_only" }),
+    );
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "image", to: "label_only" }),
+    );
+  });
+
+  it("keeps destinations readable in the preformatted table fallback", async () => {
+    const linkUrl = "https://example.test/details";
+    const imageUrl = "https://example.test/image.png";
+    const result = await convert(
+      `| Resource |\n| --- |\n| [details](${linkUrl}) ![diagram](${imageUrl}) |`,
+      {
+        capabilities: "2025-02",
+        capabilityOverrides: { markdownBlock: false },
+      },
+    );
+    const serialized = JSON.stringify(result.blocks);
+
+    expect(serialized).toContain(linkUrl);
+    expect(serialized).toContain(imageUrl);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "table",
+        from: "markdown",
+        to: "ascii_preformatted",
+      }),
     );
   });
 });

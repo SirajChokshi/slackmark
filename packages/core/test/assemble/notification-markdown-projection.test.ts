@@ -7,6 +7,7 @@ import {
   convert,
   createConverter,
   DeterministicPlainTextRenderer,
+  GfmTableParseComplexityError,
   RemarkMarkdownParser,
   type Block,
   type Candidate,
@@ -137,10 +138,93 @@ describe("notification markdown projection", () => {
     expect(result.blocks).toEqual([
       {
         type: "markdown",
-        text: `- [ ] known\n\n  hello ${USER_ENTITY} world`,
+        text: "- [ ] known\n\n  hello &lt;@U012AB3CD&gt; world",
       },
     ]);
     expect(result.text).toBe(`- [ ] known hello ${USER_ENTITY} world`);
+  });
+
+  it("does not let an empty future-node value hide readable children", async () => {
+    const converter = createConverter({
+      parser: new FutureTaskNodeParser({
+        type: "futureBlock",
+        value: "",
+        children: [{ type: "text", value: "child readable" }],
+      }),
+    });
+
+    const result = await converter.convert("ignored");
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: "- [ ] known\n\n  child readable",
+      },
+    ]);
+    expect(result.text).toBe("- [ ] known child readable");
+  });
+
+  it.each([
+    [
+      "value",
+      {
+        type: "futureBlock",
+        get value(): never {
+          throw new Error("value getter");
+        },
+        children: [{ type: "text", value: "safe child" }],
+      },
+      "safe child",
+    ],
+    [
+      "children",
+      {
+        type: "futureBlock",
+        value: "safe value",
+        get children(): never {
+          throw new Error("children getter");
+        },
+      },
+      "safe value",
+    ],
+    [
+      "unreadable children",
+      {
+        type: "futureBlock",
+        get children(): never {
+          throw new Error("children getter");
+        },
+      },
+      "[futureBlock]",
+    ],
+  ])("keeps future nodes with throwing %s accessors local and readable", async (_name, node, text) => {
+    const converter = createConverter({ parser: new FutureTaskNodeParser(node) });
+
+    const result = await converter.convert("ignored");
+
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: `- [ ] known\n\n  ${text}`,
+      },
+    ]);
+    expect(result.text).toBe(`- [ ] known ${text}`);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "document", to: "section" }),
+    );
+  });
+
+  it("keeps future-node Slack syntax inert when markdown blocks are unavailable", async () => {
+    const converter = createConverter({
+      parser: new FutureTaskNodeParser({ type: "futureBlock", value: USER_ENTITY }),
+    });
+
+    const result = await converter.convert("ignored", { capabilities: "2025-02" });
+    const serializedBlocks = JSON.stringify(result.blocks);
+
+    expect(serializedBlocks).toContain(USER_ENTITY);
+    expect(serializedBlocks).not.toContain('"type":"user"');
+    expect(result.text).toContain(USER_ENTITY);
   });
 
   it("projects adjacent labeled Slack links in tasks and normal rich text", async () => {
@@ -153,6 +237,47 @@ describe("notification markdown projection", () => {
       { url: "https://e.test", text: "two words" },
       { url: "https://f.test", text: "three words" },
     ]);
+  });
+
+  it("accepts canonical mdast Slack links whose title is omitted", async () => {
+    const converter = createConverter({ parser: new OmittedTitleSlackLinkParser() });
+
+    const result = await converter.convert("ignored");
+
+    expect(richTextLinks(result.blocks)).toEqual([
+      { url: "https://e.test", text: "two words" },
+    ]);
+  });
+
+  it("projects a 2,995-character Slack URL with a label in markdown strategy", async () => {
+    const url = urlOfLength(2_995);
+    const result = await createConverter({ strategy: "markdown-block" }).convert(
+      `<${url}|readable label>`,
+    );
+
+    expect(result.text).toBe("readable label");
+  });
+
+  it.each([
+    ["3,000-character URL", urlOfLength(3_000), "label", "label"],
+    ["3,001-character URL", urlOfLength(3_001), "label", undefined],
+    ["300-character label", LINK_URL, "l".repeat(300), "l".repeat(300)],
+    ["301-character label", LINK_URL, "l".repeat(301), undefined],
+  ])(
+    "enforces labeled-link component boundary: %s",
+    async (_name, url, label, expected) => {
+      const source = `<${url}|${label}>`;
+      const result = await createConverter({ strategy: "markdown-block" }).convert(source);
+
+      expect(result.text).toBe(expected ?? source);
+    },
+  );
+
+  it("projects long standard Markdown labels in one bounded pass", () => {
+    const label = "label ".repeat(100).trim();
+
+    expect(RENDERER.render(`[${label}](${LINK_URL})`)).toBe(label);
+    expect(RENDERER.render(`[${label}](${LINK_URL}`)).toContain(LINK_URL);
   });
 
   it("does not repair labeled links across formatting boundaries", async () => {
@@ -530,6 +655,29 @@ describe("notification markdown projection", () => {
     expect(renderer.renderFromBlocksCalls).toBe(0);
   });
 
+  it("checks operation expiry before rendering the parser-safety fallback", async () => {
+    let deadlineMs = Number.POSITIVE_INFINITY;
+    const parser = new DeadlineExpiringComplexityParser(() => {
+      deadlineMs = 0;
+    });
+    const renderer = new RecordingPlainTextRenderer();
+    const converter = createConverter({ parser, plainText: renderer });
+
+    await expect(
+      converter.convertWithContext("unsafe table", undefined, {
+        signal: undefined,
+        get deadlineMs() {
+          return deadlineMs;
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      stage: "parse",
+    });
+    expect(renderer.renderCalls).toBe(0);
+    expect(renderer.renderFromBlocksCalls).toBe(0);
+  });
+
   it("observes an operation deadline after the final adapter emits", async () => {
     let deadlineMs = Number.POSITIVE_INFINITY;
     const converter = createConverter({
@@ -640,6 +788,19 @@ class DeadlineExpiringParser implements MarkdownParser {
   }
 }
 
+class DeadlineExpiringComplexityParser implements MarkdownParser {
+  private readonly expire: () => void;
+
+  constructor(expire: () => void) {
+    this.expire = expire;
+  }
+
+  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
+    this.expire();
+    return Promise.reject(new GfmTableParseComplexityError("cells", 1, 10_001, 10_000));
+  }
+}
+
 interface FutureNode {
   readonly type: string;
   readonly value?: string;
@@ -685,6 +846,60 @@ class FutureTaskNodeParser implements MarkdownParser {
       ],
     });
   }
+}
+
+class OmittedTitleSlackLinkParser implements MarkdownParser {
+  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
+    const urlAndFirstWord = "https://e.test|two";
+    const linkStart = 1;
+    const linkEnd = linkStart + urlAndFirstWord.length;
+    return Promise.resolve({
+      type: "root",
+      children: [
+        {
+          type: "paragraph",
+          children: [
+            {
+              type: "text",
+              value: "<",
+              position: position(0, linkStart),
+            },
+            {
+              type: "link",
+              url: urlAndFirstWord,
+              children: [
+                {
+                  type: "text",
+                  value: urlAndFirstWord,
+                  position: position(linkStart, linkEnd),
+                },
+              ],
+              position: position(linkStart, linkEnd),
+            },
+            {
+              type: "text",
+              value: " words>",
+              position: position(linkEnd, linkEnd + 7),
+            },
+          ],
+        },
+      ],
+    });
+  }
+}
+
+function position(start: number, end: number): {
+  readonly start: { readonly line: number; readonly column: number; readonly offset: number };
+  readonly end: { readonly line: number; readonly column: number; readonly offset: number };
+} {
+  return {
+    start: { line: 1, column: start + 1, offset: start },
+    end: { line: 1, column: end + 1, offset: end },
+  };
+}
+
+function urlOfLength(length: number): string {
+  return "https://e.test/".padEnd(length, "a");
 }
 
 class DeadlineExpiringAdapter implements NodeAdapter {

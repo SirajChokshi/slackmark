@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ConfigurationError,
+  OperationDeadlineExceededError,
   convert,
   createConverter,
   type MarkdownParser,
@@ -103,6 +104,23 @@ describe("converter runtime boundaries", () => {
     });
   });
 
+  it.each([
+    ["block notification", undefined],
+    ["emergency source fallback", new ThrowingAdapter()],
+  ])("preserves typed operation errors from custom plain-text %s", async (_name, adapter) => {
+    const operationError = new OperationDeadlineExceededError("notification");
+    const converter = createConverter({
+      ...(adapter === undefined ? {} : { adapters: [adapter] }),
+      plainText: new OperationThrowingPlainTextRenderer(operationError),
+    });
+
+    await expect(converter.convert("- [ ] task")).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      code: "operation_deadline_exceeded",
+      stage: "notification",
+    });
+  });
+
   it("validates injected collaborator shapes at construction", () => {
     expect(() =>
       createConverter({
@@ -144,6 +162,26 @@ describe("converter runtime boundaries", () => {
       result,
     );
   });
+
+  it("escapes Slack control syntax in markdown-disabled section fallback", async () => {
+    const converter = createConverter({
+      adapters: [new ThrowingAdapter()],
+      plainText: new EchoPlainTextRenderer(),
+    });
+
+    const result = await converter.convert("<@U012AB3CD> & <#C123ABC456>");
+
+    expect(result.text).toBe("<@U012AB3CD> & <#C123ABC456>");
+    expect(result.blocks).toEqual([
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: "&lt;@U012AB3CD&gt; &amp; &lt;#C123ABC456&gt;",
+        },
+      },
+    ]);
+  });
 });
 
 class ThrowingParser implements MarkdownParser {
@@ -159,6 +197,32 @@ class ThrowingPlainTextRenderer implements PlainTextRenderer {
 
   renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
     throw new Error("raw plain-text failure");
+  }
+}
+
+class OperationThrowingPlainTextRenderer implements PlainTextRenderer {
+  private readonly error: OperationDeadlineExceededError;
+
+  constructor(error: OperationDeadlineExceededError) {
+    this.error = error;
+  }
+
+  render(_markdown: string): string {
+    throw this.error;
+  }
+
+  renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
+    throw this.error;
+  }
+}
+
+class EchoPlainTextRenderer implements PlainTextRenderer {
+  render(markdown: string): string {
+    return markdown;
+  }
+
+  renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
+    return "unused";
   }
 }
 

@@ -20,9 +20,37 @@ function contextNotes(blocks: Awaited<ReturnType<typeof convert>>["blocks"]): st
 describe("footnote references inside footnote definitions", () => {
   it("uses resolved footnote numbers in task notification text", async () => {
     const result = await convert("- [ ] task[^alpha]\n\n[^alpha]: note");
+    const task = result.blocks.find((block) => block.type === "markdown");
 
+    expect(task).toMatchObject({ type: "markdown", text: "- [ ] task[1]" });
     expect(result.text).toContain("- [ ] task[1]");
     expect(result.text).not.toContain("[^alpha]");
+  });
+
+  it("uses the shared resolved number in table Markdown fallback", async () => {
+    const result = await convert(
+      "| Item |\n| --- |\n| value[^alpha] |\n\n[^alpha]: note",
+      { capabilities: "2025-02" },
+    );
+    const table = result.blocks.find((block) => block.type === "markdown");
+
+    expect(table).toMatchObject({
+      type: "markdown",
+      text: "| Item |\n| --- |\n| value[1] |",
+    });
+    expect(result.text).toContain("value[1]");
+    expect(result.text).not.toContain("[^alpha]");
+  });
+
+  it("keeps unresolved footnote-reference syntax in generated Markdown", async () => {
+    const result = await convert("- [ ] unresolved[^missing]");
+    const task = result.blocks.find((block) => block.type === "markdown");
+
+    expect(task).toMatchObject({
+      type: "markdown",
+      text: "- [ ] unresolved[^missing]",
+    });
+    expect(result.text).toContain("[^missing]");
   });
 
   it("renders a footnote referenced only from another footnote body", async () => {
