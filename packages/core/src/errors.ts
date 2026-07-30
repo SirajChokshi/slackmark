@@ -12,7 +12,6 @@ import type { UploadReceipt } from "./receipts.js";
 const RECEIPT_SNAPSHOT_LOCK = Symbol.for("slackmark.receiptSnapshotLock");
 const OPERATION_ERROR_CARRIER = Symbol.for("slackmark.operationErrorCarrier");
 const CONFIGURATION_ERROR_BRAND = Symbol.for("slackmark.error.configuration");
-const DELIMITER_COMPLEXITY_ERROR_BRAND = Symbol.for("slackmark.error.delimiterParseComplexity");
 const GFM_TABLE_COMPLEXITY_ERROR_BRAND = Symbol.for("slackmark.error.gfmTableParseComplexity");
 const OPERATION_ERROR_BRAND = Symbol.for("slackmark.error.operation");
 
@@ -78,37 +77,6 @@ export class ConfigurationError extends Error {
 }
 
 export type GfmTableComplexityKind = "columns" | "cells";
-
-/**
- * Explicit refusal to parse the measured alternating-delimiter family that
- * triggers superlinear work upstream. `convert()` emits unchanged source.
- */
-export class DelimiterParseComplexityError extends Error {
-  static {
-    brandErrorPrototype(this.prototype, DELIMITER_COMPLEXITY_ERROR_BRAND);
-  }
-
-  override readonly name: string;
-  readonly code: "delimiter_parse_budget_exceeded";
-  readonly stage: "parse";
-  readonly retryable: false;
-  readonly line: number;
-  readonly observed: number;
-  readonly limit: number;
-
-  constructor(line: number, observed: number, limit: number) {
-    super(
-      `Alternating emphasis delimiter run exceeds parser safety limit of ${String(limit)} characters at line ${String(line)} (observed ${String(observed)})`,
-    );
-    this.name = "DelimiterParseComplexityError";
-    this.code = "delimiter_parse_budget_exceeded";
-    this.stage = "parse";
-    this.retryable = false;
-    this.line = line;
-    this.observed = observed;
-    this.limit = limit;
-  }
-}
 
 /**
  * Explicit refusal to parse a GFM table shape that would trigger superlinear
@@ -226,15 +194,6 @@ export class OperationShutdownError extends OperationError {
  */
 export function isConfigurationError(value: unknown): value is ConfigurationError {
   return hasErrorBrand(value, CONFIGURATION_ERROR_BRAND);
-}
-
-/**
- * Identifies a {@link DelimiterParseComplexityError} from any package entry.
- */
-export function isDelimiterParseComplexityError(
-  value: unknown,
-): value is DelimiterParseComplexityError {
-  return hasErrorBrand(value, DELIMITER_COMPLEXITY_ERROR_BRAND);
 }
 
 /**

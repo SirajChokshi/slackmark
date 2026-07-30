@@ -15,12 +15,12 @@ import { MessageAssembler } from "../assemble/message-assembler.js";
 import { DeterministicPlainTextRenderer } from "../assemble/text-fallback.js";
 import { MermaidPieParser } from "../mermaid/mermaid-pie-parser.js";
 import { MermaidXyChartParser } from "../mermaid/mermaid-xychart-parser.js";
+import { isAttentionParseBudgetError } from "../parsers/attention-complexity.js";
 import { RemarkMarkdownParser } from "../parsers/remark-markdown-parser.js";
 import { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
   ConfigurationError,
   isConfigurationError,
-  isDelimiterParseComplexityError,
   isGfmTableParseComplexityError,
   isOperationError,
 } from "../errors.js";
@@ -160,7 +160,7 @@ class GuardedMarkdownParser implements MarkdownParser {
     } catch (cause) {
       if (
         isConfigurationError(cause) ||
-        isDelimiterParseComplexityError(cause) ||
+        isAttentionParseBudgetError(cause) ||
         isGfmTableParseComplexityError(cause) ||
         isOperationError(cause)
       ) {

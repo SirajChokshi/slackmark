@@ -44,6 +44,7 @@
     "access": "public"
   },
   "scripts": {
+    "benchmark:attention": "pnpm run build && node bench/attention-complexity.mjs",
     "benchmark:gfm-table": "pnpm run build && node bench/gfm-table-complexity.mjs",
     "build": "tsdown && tsc -p tsconfig.build.json",
     "test": "vitest run",
@@ -52,6 +53,7 @@
   },
   "dependencies": {
     "mdast-util-to-string": "^4.0.0",
+    "micromark-core-commonmark": "^2.0.3",
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",

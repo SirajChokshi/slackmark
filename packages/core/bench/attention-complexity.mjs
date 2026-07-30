@@ -1,0 +1,54 @@
+import { performance } from "node:perf_hooks";
+
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+
+import { convert } from "../dist/index.js";
+
+const requestedSizes = process.argv.slice(2).map(Number);
+const selectedSizes = requestedSizes.length > 0 ? requestedSizes : [1_000, 2_000, 4_000, 8_000];
+const warmups = 2;
+const samples = 5;
+
+for (const size of selectedSizes) {
+  if (!Number.isSafeInteger(size) || size < 2) {
+    throw new Error(`size must be an integer of at least 2, got ${String(size)}`);
+  }
+}
+
+for (const size of selectedSizes) {
+  const markdown = alternatingDelimiters(size);
+  const upstreamParseMs = await measure(parseWithRemarkGfm, markdown);
+  const convertMs = await measure(convert, markdown);
+  process.stdout.write(
+    `${JSON.stringify({
+      size,
+      bytes: Buffer.byteLength(markdown),
+      upstreamParseMs: Number(upstreamParseMs.toFixed(3)),
+      convertMs: Number(convertMs.toFixed(3)),
+    })}\n`,
+  );
+}
+
+function alternatingDelimiters(length) {
+  return Array.from({ length }, (_value, index) => (index % 2 === 0 ? "*" : "_")).join("");
+}
+
+function parseWithRemarkGfm(markdown) {
+  unified().use(remarkParse).use(remarkGfm).parse(markdown);
+}
+
+async function measure(run, markdown) {
+  for (let index = 0; index < warmups; index += 1) {
+    await run(markdown);
+  }
+  const timings = [];
+  for (let index = 0; index < samples; index += 1) {
+    const start = performance.now();
+    await run(markdown);
+    timings.push(performance.now() - start);
+  }
+  timings.sort((a, b) => a - b);
+  return timings[Math.floor(timings.length / 2)];
+}

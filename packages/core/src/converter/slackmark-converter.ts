@@ -29,12 +29,12 @@ import {
   cloneConfigurationError,
   cloneOperationError,
   isConfigurationError,
-  isDelimiterParseComplexityError,
   isGfmTableParseComplexityError,
   isOperationError,
   isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "../errors.js";
+import { isAttentionParseBudgetError } from "../parsers/attention-complexity.js";
 import { sliceRequiredGraphemeSafe, splitGraphemeSafe } from "../utf16.js";
 import type {
   ConversionMessagesResult,
@@ -191,13 +191,13 @@ export class SlackMarkConverter {
           enableFrontmatter: config.enableFrontmatter,
         });
       } catch (error) {
-        if (isDelimiterParseComplexityError(error)) {
+        if (isAttentionParseBudgetError(error)) {
           const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
           degradations.add({
-            nodeType: "emphasis",
-            from: `${String(error.observed)} alternating delimiters`,
+            nodeType: "document",
+            from: `${String(error.observed)} ambiguous attention runs`,
             to: fallback,
-            reason: `Alternating emphasis delimiter run exceeds parser safety limit of ${String(error.limit)} characters; emitted source fallback`,
+            reason: `Markdown attention exceeds parser safety limit of ${String(error.limit)} ambiguous runs; applying source fallback`,
             path: `line[${String(error.line)}]`,
             details: {
               code: error.code,

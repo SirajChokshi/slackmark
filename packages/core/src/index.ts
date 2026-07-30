@@ -51,7 +51,6 @@ export type { CreateConverterOptions } from "./converter/create-converter.js";
 
 export {
   ConfigurationError,
-  DelimiterParseComplexityError,
   GfmTableParseComplexityError,
   OperationAbortedError,
   OperationDeadlineExceededError,
@@ -62,7 +61,6 @@ export {
   cloneConfigurationError,
   cloneOperationError,
   isConfigurationError,
-  isDelimiterParseComplexityError,
   isGfmTableParseComplexityError,
   isOperationError,
   isOperationErrorCarrier,
