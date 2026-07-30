@@ -1,4 +1,4 @@
-import type { Root, RootContent } from "mdast";
+import type { BlockContent, Root, RootContent } from "mdast";
 import { performance } from "node:perf_hooks";
 
 import { describe, expect, it } from "vitest";
@@ -568,7 +568,7 @@ describe("notification markdown projection", () => {
     };
 
     await expect(
-      options?.overflow === "split"
+      options !== undefined && "overflow" in options
         ? converter.convertToMessagesWithContext("- [ ] task", options, operation)
         : converter.convertWithContext("- [ ] task", options, operation),
     ).rejects.toMatchObject({
@@ -644,7 +644,7 @@ interface FutureNode {
 }
 
 class FutureTaskNodeParser implements MarkdownParser {
-  private readonly futureNode: RootContent;
+  private readonly futureNode: BlockContent;
 
   constructor(
     futureNode: FutureNode = {
@@ -652,7 +652,7 @@ class FutureTaskNodeParser implements MarkdownParser {
       value: "future readable",
     },
   ) {
-    this.futureNode = futureNode as RootContent;
+    this.futureNode = futureNode as BlockContent;
   }
 
   parse(_markdown: string, _options: ParserOptions): Promise<Root> {
