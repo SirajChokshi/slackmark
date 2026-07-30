@@ -112,25 +112,27 @@ export function createBoundedGfmExtension(markdown: string): GfmExtension {
         ...effects,
         enter(type, fields) {
           const token = effects.enter(type, fields);
-          if (String(type) === "tableHead") {
+          const tokenType: string = type;
+          if (tokenType === "tableHead") {
             inHeader = true;
           }
           return token;
         },
         exit(type) {
           const token = effects.exit(type);
-          if (String(type) === "tableRow") {
+          const tokenType: string = type;
+          if (tokenType === "tableRow") {
             const cells = rowCellCount(markdown, token.start.offset, token.end.offset);
             if (inHeader) {
               headerCells = cells;
             } else {
               chargeTableWork(cells, cells, ledger);
             }
-          } else if (String(type) === "tableDelimiterRow") {
+          } else if (tokenType === "tableDelimiterRow") {
             const delimiterCells = rowCellCount(markdown, token.start.offset, token.end.offset);
             const columns = Math.max(headerCells, delimiterCells);
             chargeTableWork(columns, columns * 2, ledger);
-          } else if (String(type) === "tableHead") {
+          } else if (tokenType === "tableHead") {
             inHeader = false;
           }
           return token;

@@ -3,7 +3,6 @@ import { decodeString } from "micromark-util-decode-string";
 
 const SOURCE_TRANSFORM_RE = /\\([!-/:-@[-`{-~])|&(#(?:\d{1,7}|x[\da-f]{1,6})|[\da-z]{1,31});/gi;
 const LINE_ENDING_RE = /\r\n?|\n/g;
-const NUL_RE = /\0/g;
 
 const EMPTY_SOURCE_PROTECTION = new Uint32Array(0);
 
@@ -71,5 +70,5 @@ function fullyProtected(length: number): Uint32Array {
 }
 
 function normalizeSource(value: string): string {
-  return value.replace(NUL_RE, "\uFFFD").replace(LINE_ENDING_RE, "\n");
+  return value.replaceAll("\0", "\uFFFD").replace(LINE_ENDING_RE, "\n");
 }
