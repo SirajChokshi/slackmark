@@ -24,8 +24,11 @@ import type {
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
+import { renderBlocksWithSourceNodes } from "./text-fallback.js";
+
 export interface MessageAssemblerDeps {
   readonly plainText: PlainTextRenderer;
+  readonly useSourceNodeProjections?: boolean;
 }
 
 /**
@@ -33,9 +36,11 @@ export interface MessageAssemblerDeps {
  */
 export class MessageAssembler {
   private readonly plainText: PlainTextRenderer;
+  private readonly useSourceNodeProjections: boolean;
 
   constructor(deps: MessageAssemblerDeps) {
     this.plainText = deps.plainText;
+    this.useSourceNodeProjections = deps.useSourceNodeProjections ?? false;
   }
 
   assemble(
@@ -133,7 +138,9 @@ export class MessageAssembler {
   }
 
   private toMessage(blocks: ReadonlyArray<Block>, ctx: ConversionContext): ConversionMessage {
-    const raw = this.plainText.renderFromBlocks(blocks);
+    const raw = this.useSourceNodeProjections
+      ? renderBlocksWithSourceNodes(blocks, ctx.markdownSourceNodes)
+      : this.plainText.renderFromBlocks(blocks);
     if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
       return { blocks, text: raw };
     }

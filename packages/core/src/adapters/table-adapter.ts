@@ -172,6 +172,7 @@ function markdownThenAscii(table: Table, cellChars: number, reason: string): Can
           path: ctx.path,
         });
         const block: MarkdownBlock = { type: "markdown", text: md };
+        ctx.markdownSourceNodes.set(block, table);
         return [block];
       },
     },

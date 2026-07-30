@@ -62,6 +62,7 @@ export class TaskListAdapter implements NodeAdapter {
           flagMarkdownTaskFallbacks(list, emitCtx);
           flagImagesRenderedAsLinks(list, emitCtx);
           const block: MarkdownBlock = { type: "markdown", text: md };
+          emitCtx.markdownSourceNodes.set(block, list);
           return [block];
         },
       },

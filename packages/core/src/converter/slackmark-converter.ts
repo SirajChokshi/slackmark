@@ -212,6 +212,7 @@ export class SlackMarkConverter {
       throwIfOperationEnded(operation, "parse");
 
       const { definitions, footnotes, footnoteOrder } = collectRefs(tree, degradations);
+      const markdownSourceNodes = new WeakMap<Block, RootContent>();
       let precedingHeading: string | undefined;
       const emitted: Block[] = [];
 
@@ -234,6 +235,7 @@ export class SlackMarkConverter {
           footnoteOrder,
           precedingHeading,
           path: `root[${String(index)}]`,
+          markdownSourceNodes,
         });
 
         if (node.type === "heading") {
@@ -285,6 +287,7 @@ export class SlackMarkConverter {
         footnoteOrder,
         precedingHeading,
         path: "assemble",
+        markdownSourceNodes,
       });
       const messages = this.assembler.assemble(emitted, assembleCtx, footnoteBlocks);
 

@@ -72,10 +72,12 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       options.parser === undefined
         ? new RemarkMarkdownParser()
         : new GuardedMarkdownParser(options.parser);
+    const configuredPlainText = options.plainText;
+    const useSourceNodeProjections = configuredPlainText === undefined;
     const plainText =
-      options.plainText === undefined
+      useSourceNodeProjections
         ? new DeterministicPlainTextRenderer()
-        : new GuardedPlainTextRenderer(options.plainText);
+        : new GuardedPlainTextRenderer(configuredPlainText);
     const pieParser = new MermaidPieParser();
     const xyParser = new MermaidXyChartParser();
 
@@ -96,7 +98,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
 
     const adapters = validateAdapters(options.adapters);
     const registry = new AdapterRegistry([...adapters, ...builtIns]);
-    const assembler = new MessageAssembler({ plainText });
+    const assembler = new MessageAssembler({ plainText, useSourceNodeProjections });
 
     const configuredDefaults: ConvertOptions = {
       capabilities: options.capabilities,
