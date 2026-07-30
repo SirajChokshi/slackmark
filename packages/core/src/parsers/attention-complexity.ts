@@ -13,10 +13,9 @@ import { brandErrorPrototype, hasErrorBrand } from "../errors.js";
  */
 export const ATTENTION_RESOLVER_WORK_MAX: number = 1_999_000;
 
-type AttentionResolveAll = NonNullable<(typeof attention)["resolveAll"]>;
-type AttentionEvents = Parameters<AttentionResolveAll>[0];
-type AttentionContext = Parameters<AttentionResolveAll>[1];
-const resolveAttention = attention.resolveAll as AttentionResolveAll;
+type AttentionTokenizer = (typeof attention)["tokenize"];
+type AttentionTokenizeContext = ThisParameterType<AttentionTokenizer>;
+const tokenizeAttention = attention.tokenize;
 const ATTENTION_PARSE_BUDGET_SENTINEL_BRAND = Symbol.for("slackmark.private.attentionParseBudget");
 
 interface AttentionResolverWorkLedger {
@@ -60,8 +59,9 @@ class AttentionParseBudgetError extends Error {
 /**
  * Replace micromark's attention construct through its extension API. The
  * canonical tokenizer still classifies containers and literal regions; this
- * wrapper charges a parse-local work ledger before delegating to the upstream
- * resolver. `RemarkMarkdownParser` creates a fresh extension for every parse.
+ * wrapper charges a parse-local work ledger after canonical classification and
+ * before the eventual upstream resolver. `RemarkMarkdownParser` creates a
+ * fresh extension for every parse.
  */
 export function createAttentionBudgetExtension(): {
   readonly text: {
@@ -72,11 +72,39 @@ export function createAttentionBudgetExtension(): {
   const ledger: AttentionResolverWorkLedger = {
     remainingCandidateComparisons: ATTENTION_RESOLVER_WORK_MAX,
   };
+  const priorAttentionSequences = new WeakMap<AttentionTokenizeContext, number>();
   const budgetedAttention: typeof attention = {
     ...attention,
     name: "slackmarkAttentionBudget",
-    resolveAll(events, context) {
-      return resolveAllAttentionWithBudget(events, context, ledger);
+    tokenize(effects, ok, nok) {
+      const context = this;
+      let attentionToken: ReturnType<typeof effects.exit> | undefined;
+      const trackingEffects: typeof effects = {
+        ...effects,
+        exit(type) {
+          const token = effects.exit(type);
+          if (type === "attentionSequence") {
+            attentionToken = token;
+          }
+          return token;
+        },
+      };
+      return tokenizeAttention.call(
+        context,
+        trackingEffects,
+        function afterCanonicalClassification(code) {
+          const token = attentionToken;
+          if (token !== undefined) {
+            const prior = priorAttentionSequences.get(context) ?? 0;
+            if (Reflect.get(token, "_close") === true) {
+              chargeCandidateComparisons(token, prior, ledger);
+            }
+            priorAttentionSequences.set(context, prior + 1);
+          }
+          return ok(code);
+        },
+        nok,
+      );
     },
   };
   return {
@@ -91,31 +119,21 @@ export function isAttentionParseBudgetError(value: unknown): value is AttentionP
   return hasErrorBrand(value, ATTENTION_PARSE_BUDGET_SENTINEL_BRAND);
 }
 
-function resolveAllAttentionWithBudget(
-  events: AttentionEvents,
-  context: AttentionContext,
+function chargeCandidateComparisons(
+  token: NonNullable<ReturnType<Parameters<AttentionTokenizer>[0]["exit"]>>,
+  priorAttentionSequences: number,
   ledger: AttentionResolverWorkLedger,
-): AttentionEvents {
-  // A close-capable token can inspect at most every prior attention sequence.
-  // Charge that conservative upper bound before upstream resolution. Candidate
-  // count is local to this invocation; the remaining ledger is parse-wide.
-  let priorAttentionSequences = 0;
-  for (const event of events) {
-    const token = event[1];
-    if (event[0] === "enter" && token.type === "attentionSequence") {
-      if (Reflect.get(token, "_close") === true) {
-        if (priorAttentionSequences > ledger.remainingCandidateComparisons) {
-          throw new AttentionParseBudgetError(
-            token.start.line,
-            token.start.offset,
-            ATTENTION_RESOLVER_WORK_MAX + 1,
-            ATTENTION_RESOLVER_WORK_MAX,
-          );
-        }
-        ledger.remainingCandidateComparisons -= priorAttentionSequences;
-      }
-      priorAttentionSequences += 1;
-    }
+): void {
+  // One tokenizer context produces one attention resolver invocation. A
+  // close-capable token can inspect at most every prior attention sequence in
+  // that context, while the remaining ledger spans the complete parse.
+  if (priorAttentionSequences > ledger.remainingCandidateComparisons) {
+    throw new AttentionParseBudgetError(
+      token.start.line,
+      token.start.offset,
+      ATTENTION_RESOLVER_WORK_MAX + 1,
+      ATTENTION_RESOLVER_WORK_MAX,
+    );
   }
-  return resolveAttention(events, context);
+  ledger.remainingCandidateComparisons -= priorAttentionSequences;
 }
