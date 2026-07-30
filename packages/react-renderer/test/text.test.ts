@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tokenizeMarkdown, tokenizeMrkdwn } from "../src/index.js";
+import type { MrkdwnProps } from "../src/index.js";
 import { formatSlackDate } from "../src/text/date.js";
 
 describe("mrkdwn tokenizer", () => {
@@ -41,6 +42,26 @@ describe("mrkdwn tokenizer", () => {
       { kind: "broadcast", range: "here" },
       { kind: "text", value: " and " },
       { kind: "broadcast", range: "everyone" },
+    ]);
+  });
+
+  it("keeps the private Markdown parser out of public Mrkdwn props", () => {
+    const props: MrkdwnProps = { text: "**ordinary mrkdwn**" };
+    const invalidProps: MrkdwnProps = {
+      // @ts-expect-error Markdown blocks use their private parser.
+      source: "markdown",
+      text: "**not a public mode**",
+    };
+
+    expect(props).toEqual({ text: "**ordinary mrkdwn**" });
+    expect(invalidProps).toHaveProperty("source", "markdown");
+  });
+
+  it("stays deep-equal to the main-branch token contract", () => {
+    expect(tokenizeMrkdwn("a**b")).toEqual([
+      { kind: "text", value: "a" },
+      { kind: "text", value: "*" },
+      { kind: "text", value: "*b" },
     ]);
   });
 });
@@ -89,5 +110,15 @@ describe("standard Markdown tokenizer", () => {
     );
 
     expect(tokens.map((token) => token.kind)).toEqual(["heading", "list", "table", "code"]);
+  });
+
+  it("stays deep-equal to the main-branch block-token contract", () => {
+    expect(tokenizeMarkdown("| a \\| b | c |\n| --- | --- |\n| d | e |")).toEqual([
+      {
+        headers: ["a \\", "b", "c"],
+        kind: "table",
+        rows: [["d", "e"]],
+      },
+    ]);
   });
 });

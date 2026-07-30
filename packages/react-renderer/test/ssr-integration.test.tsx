@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { convert } from "slackmark";
-import { renderToString } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BlockKit } from "../src/index.js";
 
@@ -23,7 +23,100 @@ const HOSTILE_MARKDOWN = [
   }).join("\n"),
 ] as const;
 
+function visibleText(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
 describe("core to renderer integration", () => {
+  it("server-renders Markdown escapes as literal delimiters", () => {
+    const html = renderToString(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: String.raw`\*literal\* \_under\_ **bold** _italic_`,
+          },
+        ]}
+      />,
+    );
+
+    expect(html.replaceAll("<!-- -->", "")).toContain(">*literal* _under_ ");
+    expect(html).toMatch(/<strong[^>]*>bold<\/strong>/);
+    expect(html).toMatch(/<em[^>]*>italic<\/em>/);
+    expect(html).not.toContain("\\");
+  });
+
+  it.each([
+    {
+      name: "escape-aware closers",
+      source: String.raw`**bold \* still bold** _italic \_ still italic_ ~strike \~ still strike~`,
+      text: "bold * still bold italic _ still italic strike ~ still strike",
+      tags: ["<strong", "<em", "<s"],
+    },
+    {
+      name: "links and escaped link openers",
+      source: String.raw`[\*literal\*](https://example.com) \[open](https://example.com)`,
+      text: "*literal* [open](https://example.com)",
+      tags: ['href="https://example.com"'],
+    },
+    {
+      name: "code spans",
+      source: "`code\\` and ``code`\\``",
+      text: "code\\ and code`\\",
+      tags: ["<code"],
+    },
+    {
+      name: "Slack entities and emoji",
+      source: String.raw`<@U123\> <@U789> :wave:`,
+      text: "<@U123> @U789 👋",
+      tags: ['aria-label=":wave:"', "<span"],
+    },
+    {
+      name: "table pipes",
+      source: String.raw`| a \| b | c |
+| --- | --- |
+| d | e |`,
+      text: "a | bcde",
+      tags: ["<table", "<th", "<td"],
+    },
+  ])("server-renders $name without escape loss", ({ source, tags, text }) => {
+    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+
+    expect(visibleText(html)).toContain(text);
+    for (const tag of tags) {
+      expect(html).toContain(tag);
+    }
+    expect(html).not.toContain("<!-- -->");
+  });
+
+  it("server-renders encoded Slack syntax literally across NUL normalization", () => {
+    const source = "&lt;@U123&gt; &#58;wave&#58; \u0000\\<@U456> \\:wave:";
+    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+
+    expect(visibleText(html)).toContain("<@U123> :wave: �<@U456> :wave:");
+    expect(html).not.toContain('aria-label=":wave:"');
+  });
+
+  it("server-renders normalized table widths and alignment", () => {
+    const source = [
+      "| none | left | center | right |",
+      "| --- | :--- | :---: | ---: |",
+      "| short |",
+      "| one | two | three | four | discarded |",
+    ].join("\n");
+    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+
+    expect(html).toContain('style="text-align:left"');
+    expect(html).toContain('style="text-align:center"');
+    expect(html).toContain('style="text-align:right"');
+    expect(html.match(/<td/g)).toHaveLength(8);
+    expect(html).not.toContain("discarded");
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);

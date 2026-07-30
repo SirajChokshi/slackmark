@@ -16,7 +16,14 @@ export const IMAGE_TITLE_MAX_CHARS = 2000;
 export const CONTEXT_ELEMENTS_MAX = 10;
 export const ACTION_ELEMENTS_MAX = 25;
 export const CONTEXT_ACTION_ELEMENTS_MAX = 5;
+/** https://docs.slack.dev/reference/block-kit/blocks/markdown-block */
 export const MARKDOWN_CUMULATIVE_MAX_CHARS = 12_000;
+/**
+ * Caps canonical attention/strikethrough sequences before micromark resolves
+ * them. At Slack's 12k aggregate text limit, more than 1,024 sequences means
+ * delimiter syntax occupies at least 8.5% of the payload.
+ */
+export const MARKDOWN_DELIMITER_SEQUENCE_MAX = 1_024;
 
 export const BUTTON_TEXT_MAX_CHARS = 75;
 export const BUTTON_URL_MAX_CHARS = 3000;
