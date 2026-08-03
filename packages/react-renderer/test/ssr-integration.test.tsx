@@ -101,6 +101,15 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain('aria-label=":wave:"');
   });
 
+  it("server-renders malformed empty Slack entities literally", () => {
+    const source = "<@> <#> <!subteam^> <!date^^|fallback>";
+    const html = renderToStaticMarkup(
+      <BlockKit data={[{ text: { text: source, type: "mrkdwn" }, type: "section" }]} />,
+    );
+
+    expect(visibleText(html)).toContain(source);
+  });
+
   it("server-renders normalized table widths and alignment", () => {
     const source = [
       "| none | left | center | right |",

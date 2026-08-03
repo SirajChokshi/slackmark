@@ -45,6 +45,13 @@ describe("mrkdwn tokenizer", () => {
     ]);
   });
 
+  it.each(["<@>", "<#>", "<!subteam^>", "<!date^^|fallback>"])(
+    "keeps malformed empty entity candidate %s literal",
+    (candidate) => {
+      expect(tokenizeMrkdwn(candidate)).toEqual([{ kind: "text", value: candidate }]);
+    },
+  );
+
   it("keeps the private Markdown parser out of public Mrkdwn props", () => {
     const props: MrkdwnProps = { text: "**ordinary mrkdwn**" };
     const invalidProps: MrkdwnProps = {

@@ -40,19 +40,31 @@ function specialToken(contents: string): MrkdwnToken | undefined {
   if (decoded.startsWith("@")) {
     // <@U123|label> carries a legacy fallback label after the pipe.
     const [id = "", fallback] = decoded.slice(1).split("|", 2);
+    if (id.length === 0) {
+      return undefined;
+    }
     return { id, kind: "user", ...(fallback === undefined ? {} : { fallback }) };
   }
   if (decoded.startsWith("#")) {
     const [id = "", fallback] = decoded.slice(1).split("|", 2);
+    if (id.length === 0) {
+      return undefined;
+    }
     return { id, kind: "channel", ...(fallback === undefined ? {} : { fallback }) };
   }
   if (decoded.startsWith("!subteam^")) {
     const [id = "", fallback] = decoded.slice(9).split("|", 2);
+    if (id.length === 0) {
+      return undefined;
+    }
     return { id, kind: "usergroup", ...(fallback === undefined ? {} : { fallback }) };
   }
   if (decoded.startsWith("!date^")) {
     const [descriptor = "", fallback] = decoded.slice(6).split("|", 2);
     const [timestamp = "", format = "", href] = descriptor.split("^", 3);
+    if (timestamp.length === 0 || format.length === 0) {
+      return undefined;
+    }
     return {
       id: timestamp,
       kind: "date",
