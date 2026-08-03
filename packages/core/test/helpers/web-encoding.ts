@@ -1,11 +1,7 @@
+import { inflate } from "pako/browser";
+
 export async function inflateBase64Url(encoded: string): Promise<string> {
-  const stream = new DecompressionStream("deflate");
-  const output = readAll(stream.readable);
-  const writer = stream.writable.getWriter();
-  await writer.write(decodeBase64Url(encoded));
-  await writer.close();
-  writer.releaseLock();
-  return new TextDecoder().decode(await output);
+  return new TextDecoder().decode(inflate(decodeBase64Url(encoded)));
 }
 
 export function noisySource(length = 12_000): string {
@@ -17,31 +13,6 @@ export function noisySource(length = 12_000): string {
     characters.push(alphabet[state % alphabet.length] ?? "A");
   }
   return characters.join("");
-}
-
-async function readAll(stream: GfmReadableStream<Uint8Array>): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  while (true) {
-    const result = await reader.read();
-    if (result.done) {
-      break;
-    }
-    if (result.value !== undefined) {
-      chunks.push(result.value);
-      length += result.value.byteLength;
-    }
-  }
-  reader.releaseLock();
-
-  const output = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return output;
 }
 
 function decodeBase64Url(encoded: string): Uint8Array {

@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import { build } from "esbuild";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
+const requireFromNodeRenderers = createRequire(
+  path.join(ROOT, "packages/node-renderers/package.json"),
+);
+const puppeteer = requireFromNodeRenderers("puppeteer");
 const FIXTURES = path.join(ROOT, "packages/core/test/conformance");
 const RUNNER = path.join(FIXTURES, "run-runtime.mjs");
 const WORKERD_PORT = 18_787;
@@ -32,6 +37,7 @@ try {
     platform: "browser",
     target: ["es2023"],
   });
+  results.set("browser", parseResult("browser", await runBrowser(browserBundle)));
 
   const workerdBundle = path.join(temporary, "workerd-worker.mjs");
   await build({
@@ -74,8 +80,7 @@ assertRuntimesAgree(results);
 
 const digest = results.get("node").digest;
 process.stdout.write(
-  `built-conformance: ok (${[...results.keys()].join(", ")} agree on ${digest}` +
-    `; browser bundle builds clean)\n`,
+  `built-conformance: ok (${[...results.keys()].join(", ")} agree on ${digest})\n`,
 );
 
 function localBinary(name) {
@@ -101,11 +106,36 @@ function parseResult(name, stdout) {
   if (
     typeof parsed.digest !== "string" ||
     typeof parsed.graphemeProbe !== "string" ||
-    !Array.isArray(parsed.cases)
+    !Array.isArray(parsed.cases) ||
+    !Array.isArray(parsed.compressionCases) ||
+    !Array.isArray(parsed.errorCases)
   ) {
     throw new Error(`${name} conformance result carries no digest: ${line}`);
   }
   return parsed;
+}
+
+async function runBrowser(bundlePath) {
+  const browser = await puppeteer.launch({
+    args: ["--no-sandbox"],
+    headless: true,
+    timeout: 30_000,
+  });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(30_000);
+    await page.addScriptTag({ path: bundlePath });
+    const result = await page.evaluate(async () => {
+      const pending = Reflect.get(globalThis, "__slackmarkConformance");
+      if (pending === undefined) {
+        throw new Error("Browser bundle did not publish a conformance result");
+      }
+      return await pending;
+    });
+    return JSON.stringify(result);
+  } finally {
+    await browser.close();
+  }
 }
 
 /**
@@ -124,22 +154,29 @@ function assertRuntimesAgree(byRuntime) {
 
 /** Name the first corpus case the runtimes disagree about, with its seed. */
 function divergenceDetail(byRuntime) {
-  const [reference, ...others] = [...byRuntime];
-  const caseCount = reference[1].cases.length;
-  for (let index = 0; index < caseCount; index += 1) {
-    const disagreeing = others.filter(
-      ([, result]) => result.cases[index] !== reference[1].cases[index],
+  const corpus = firstArrayDivergence(byRuntime, "cases");
+  if (corpus !== undefined) {
+    const seed = corpus.reference[1].seedBase + corpus.index;
+    return (
+      `first divergence at corpus case ${String(corpus.index)} (seed 0x${seed.toString(16)}): ` +
+      formatArrayDivergence(corpus, "cases") +
+      "\nreproduce with: node -e \"import('./packages/core/test/conformance/corpus.mjs')" +
+      `.then((m) => console.log(m.corpusCase(${String(seed)})))"`
     );
-    if (disagreeing.length > 0) {
-      const seed = reference[1].seedBase + index;
-      return (
-        `first divergence at corpus case ${String(index)} (seed 0x${seed.toString(16)}): ` +
-        `${reference[0]}=${reference[1].cases[index]} vs ` +
-        `${disagreeing.map(([name, r]) => `${name}=${r.cases[index]}`).join(" ")}\n` +
-        "reproduce with: node -e \"import('./packages/core/test/conformance/corpus.mjs')" +
-        `.then((m) => console.log(m.corpusCase(${String(seed)})))"`
-      );
-    }
+  }
+  const compression = firstArrayDivergence(byRuntime, "compressionCases");
+  if (compression !== undefined) {
+    return (
+      `first compressed-renderer divergence at case ${String(compression.index)}: ` +
+      formatArrayDivergence(compression, "compressionCases")
+    );
+  }
+  const errors = firstArrayDivergence(byRuntime, "errorCases");
+  if (errors !== undefined) {
+    return (
+      `first error-shape divergence at case ${String(errors.index)}: ` +
+      formatArrayDivergence(errors, "errorCases")
+    );
   }
   const graphemeDigests = new Map(
     [...byRuntime].map(([name, result]) => [name, result.graphemeProbe]),
@@ -148,7 +185,34 @@ function divergenceDetail(byRuntime) {
     const summary = [...graphemeDigests].map(([name, value]) => `${name}=${value}`).join(" ");
     return `fixed grapheme-boundary probe diverged: ${summary}`;
   }
-  return "case digests all match, so the divergence is in the corpus length itself";
+  return "case digests all match, so runtime result metadata diverged";
+}
+
+function firstArrayDivergence(byRuntime, field) {
+  const [reference, ...others] = [...byRuntime];
+  const caseCount = Math.max(
+    reference[1][field].length,
+    ...others.map(([, result]) => result[field].length),
+  );
+  for (let index = 0; index < caseCount; index += 1) {
+    const disagreeing = others.filter(
+      ([, result]) => result[field][index] !== reference[1][field][index],
+    );
+    if (disagreeing.length > 0) {
+      return { reference, disagreeing, index };
+    }
+  }
+  return undefined;
+}
+
+function formatArrayDivergence(divergence, field) {
+  const referenceValue = divergence.reference[1][field][divergence.index];
+  return (
+    `${divergence.reference[0]}=${String(referenceValue)} vs ` +
+    divergence.disagreeing
+      .map(([name, result]) => `${name}=${String(result[field][divergence.index])}`)
+      .join(" ")
+  );
 }
 
 async function runWorkerd(configPath) {
