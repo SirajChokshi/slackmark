@@ -14,9 +14,9 @@ export function isValidSlackLinkUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol === "http:" || url.protocol === "https:") {
-      return ABSOLUTE_HTTP_URL_RE.test(value) && url.hostname.length > 0;
+      return ABSOLUTE_HTTP_URL_RE.test(value) && url.origin !== "null";
     }
-    return url.protocol === "mailto:" && url.pathname.length > 0 && url.hostname.length === 0;
+    return url.protocol === "mailto:" && url.pathname.length > 0 && url.origin === "null";
   } catch {
     return false;
   }
@@ -35,7 +35,7 @@ export function isValidSlackHttpUrl(value: string): boolean {
     return (
       (url.protocol === "http:" || url.protocol === "https:") &&
       ABSOLUTE_HTTP_URL_RE.test(value) &&
-      url.hostname.length > 0
+      url.origin !== "null"
     );
   } catch {
     return false;

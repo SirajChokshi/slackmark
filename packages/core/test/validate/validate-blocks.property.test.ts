@@ -45,6 +45,7 @@ type JsonValue =
 
 describe("validateBlocks properties", () => {
   it("is total over seeded arbitrary JSON-like values", () => {
+    expect.hasAssertions();
     for (let seed = 1; seed <= JSON_CASES; seed += 1) {
       assertControlledOutcome(arbitraryJson(mulberry32(seed), 4), seed);
       assertControlledOutcome([arbitraryJson(mulberry32(seed ^ 0x51ac), 4)], seed);

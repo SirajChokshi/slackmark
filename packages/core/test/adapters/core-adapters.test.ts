@@ -783,9 +783,10 @@ describe("raw Slack entity syntax", () => {
     "keeps a date token with invalid URL %j inert",
     async (url) => {
       const token = `<!date^1700000000^{date}^${url}|fallback>`;
-      const { elements } = await firstSectionElements(token);
-      expect(elements.some((element) => element.type === "date")).toBe(false);
-      expect(elements).toContainEqual(expect.objectContaining({ type: "text", text: token }));
+      const result = await convert(token);
+      validateBlocks(result.blocks);
+      expect(JSON.stringify(result.blocks)).not.toContain('"type":"date"');
+      expect(result.text).toContain(token);
     },
   );
 
