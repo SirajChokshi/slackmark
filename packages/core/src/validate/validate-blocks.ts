@@ -895,7 +895,7 @@ function validateBlock(
       validateRichTextBlock(block, path, issues);
       break;
     case "header":
-      validateRequiredText(block.text.text, path, "header", HEADER_TEXT_MAX_CHARS, issues);
+      validateRequiredText(block.text.text, path, "header text", HEADER_TEXT_MAX_CHARS, issues);
       break;
     case "divider":
       break;
