@@ -1,0 +1,236 @@
+import { render } from "@testing-library/react";
+import { act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { BlockKit } from "../src/index.js";
+
+const SAFE_URL = "https://example.test/path?q=%22quoted%22&x=1";
+const UNSAFE_URLS = [
+  "javascript:alert(1)",
+  "JaVaScRiPt:alert(1)",
+  "data:image/svg+xml,<svg onload=alert(1)>",
+  "vbscript:msgbox(1)",
+  "file:///etc/passwd",
+  "//example.test/protocol-relative",
+  "\nhttps://example.test/leading-control",
+  "https://example.test/\u0000embedded-control",
+  "https://example.test/\u001fembedded-control",
+  "java&#x73;cript:alert(1)",
+] as const;
+
+function urlSurfaceData(url: string): readonly unknown[] {
+  return [
+    {
+      type: "actions",
+      elements: [
+        {
+          type: "button",
+          text: { type: "plain_text", text: "Button link" },
+          url,
+        },
+      ],
+    },
+    {
+      type: "section",
+      text: { type: "mrkdwn", text: `<${url}|Mrkdwn link>` },
+    },
+    {
+      type: "markdown",
+      text: `[Markdown link](${url}) ![Markdown image](${url})`,
+    },
+    {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [
+            { type: "link", text: "Rich link", url },
+            {
+              type: "date",
+              timestamp: 1_700_000_000,
+              format: "{date_num}",
+              url,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "video",
+      alt_text: "Video thumbnail",
+      thumbnail_url: url,
+      title: { type: "plain_text", text: "Video link" },
+      title_url: url,
+      video_url: url,
+    },
+    {
+      type: "image",
+      alt_text: "Image block",
+      image_url: url,
+    },
+    {
+      type: "task_card",
+      task_id: "source",
+      title: "Task",
+      status: "complete",
+      sources: [{ type: "url", text: "Task source", url }],
+    },
+  ];
+}
+
+describe("rendered URL safety", () => {
+  it("keeps every safe link and image source constrained to inert attributes", () => {
+    const { container } = render(<BlockKit data={urlSurfaceData(SAFE_URL)} />);
+    const links = [...container.querySelectorAll("a")];
+    const images = [...container.querySelectorAll("img")];
+
+    expect(links).toHaveLength(8);
+    for (const link of links) {
+      expect(link.getAttribute("href")).toBe(SAFE_URL);
+      expect(link.getAttribute("rel")).toBe("noreferrer");
+      expect(link.getAttribute("target")).toBeNull();
+    }
+    expect(images).toHaveLength(2);
+    expect(images.map((image) => image.getAttribute("src"))).toEqual([SAFE_URL, SAFE_URL]);
+    expect(images.map((image) => image.getAttribute("alt"))).toEqual([
+      "Video thumbnail",
+      "Image block",
+    ]);
+  });
+
+  it.each(UNSAFE_URLS)("drops unsafe or control-bearing URL %j from every attribute", (url) => {
+    const { container } = render(<BlockKit data={urlSurfaceData(url)} />);
+
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[href]")).toBeNull();
+    expect(container.querySelector("[src]")).toBeNull();
+    expect(container.querySelector("button")).toBeTruthy();
+    expect(container.querySelector('[role="img"][aria-label="Image block"]')).toBeTruthy();
+    expect(container.textContent).toContain("Task source");
+  });
+
+  it("allows mail links but never treats them as image sources", () => {
+    const mailto = "mailto:security@example.test";
+    const { container } = render(<BlockKit data={urlSurfaceData(mailto)} />);
+
+    expect(container.querySelectorAll(`a[href="${mailto}"]`)).toHaveLength(8);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[src]")).toBeNull();
+    expect(container.querySelector('[role="img"][aria-label="Image block"]')).toBeTruthy();
+  });
+
+  it("keeps malformed entities and escaped Slack syntax out of link parsing", () => {
+    const markdown = [
+      "[encoded scheme](java&#x73;cript:alert(1))",
+      "&lt;https://encoded.example|encoded&gt;",
+      String.raw`\<https://escaped.example|escaped>`,
+      "<https://unterminated.example|unterminated",
+      "[<https://inner.example|inner>](https://outer.example)",
+    ].join(" ");
+    const { container } = render(
+      <BlockKit
+        data={[
+          { type: "markdown", text: markdown },
+          {
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: "&lt;https://encoded.example|encoded&gt; <java&#x73;cript:alert(1)|bad>",
+            },
+          },
+        ]}
+      />,
+    );
+    const links = [...container.querySelectorAll("a")];
+
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("https://outer.example");
+    expect(links[0]?.textContent).toBe("inner");
+    expect(links[0]?.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("<https://encoded.example|encoded>");
+    expect(container.textContent).toContain("<https://escaped.example|escaped>");
+  });
+
+  it("server-escapes URL delimiters and omits unsafe image sources", () => {
+    const delimiterUrl = `https://example.test/"<tag>|\\path?x=1&y=2`;
+    const html = renderToStaticMarkup(
+      <BlockKit
+        data={[
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "link", text: "Delimited", url: delimiterUrl }],
+              },
+            ],
+          },
+          {
+            type: "image",
+            alt_text: 'Unsafe "image" <source>',
+            image_url: "data:image/svg+xml,<svg onload=alert(1)>",
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain('href="https://example.test/&quot;&lt;tag&gt;|\\path?x=1&amp;y=2"');
+    expect(html).toContain('aria-label="Unsafe &quot;image&quot; &lt;source&gt;"');
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("data:image");
+  });
+
+  it("hydrates hostile links and image sources without nested anchors or recovery", async () => {
+    const element = (
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: "[<https://inner.example|inner>](https://outer.example)",
+          },
+          {
+            type: "image",
+            alt_text: "Unsafe hydrated image",
+            image_url: "javascript:alert(1)",
+          },
+          {
+            type: "video",
+            alt_text: "Unsafe hydrated thumbnail",
+            thumbnail_url: "data:image/svg+xml,<svg onload=alert(1)>",
+            title: { type: "plain_text", text: "Unsafe hydrated video" },
+            video_url: "vbscript:msgbox(1)",
+          },
+        ]}
+      />
+    );
+    const container = document.createElement("div");
+    const recoverableErrors: unknown[] = [];
+    const serverHtml = renderToString(element);
+    container.innerHTML = serverHtml;
+
+    const root = hydrateRoot(container, element, {
+      onRecoverableError(error) {
+        recoverableErrors.push(error);
+      },
+    });
+    await act(async () => {});
+
+    const links = container.querySelectorAll("a");
+    expect(serverHtml.match(/<a\b/g)).toHaveLength(1);
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("https://outer.example");
+    expect(links[0]?.querySelector("a")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(
+      container.querySelector('[role="img"][aria-label="Unsafe hydrated image"]'),
+    ).toBeTruthy();
+    expect(recoverableErrors).toEqual([]);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});
