@@ -15,6 +15,8 @@ import type {
 } from "../types.js";
 import { RichText } from "../text/RichText.js";
 
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 const INTERACTIVE_ELEMENT_TYPES = {
   button: true,
   channels_select: true,
@@ -693,25 +695,19 @@ function padDateTimePart(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function localDateValue(date: Date): string {
-  return `${String(date.getFullYear())}-${padDateTimePart(
-    date.getMonth() + 1,
-  )}-${padDateTimePart(date.getDate())}`;
-}
-
 function datePickerLabel(value: string | undefined): string {
   if (value === undefined) {
     return "Select a date";
   }
-  if (value === localDateValue(new Date())) {
-    return "Today";
+  const match = ISO_DATE_RE.exec(value);
+  if (match === null) {
+    return value;
   }
-  const [year = "", month = "", day = ""] = value.split("-");
-  return `${month}/${day}/${year}`;
+  return `${match[2]}/${match[3]}/${match[1]}`;
 }
 
-function localDateTimeValue(timestamp: number | undefined): string | undefined {
-  if (timestamp === undefined) {
+function localDateTimeValue(timestamp: unknown): string | undefined {
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) {
     return undefined;
   }
   const date = new Date(timestamp * 1000);
@@ -828,7 +824,7 @@ export function InputElement({
       return (
         <button
           {...pickerSx}
-          aria-label="Date"
+          aria-label="Select a date"
           className={joinClassNames(pickerSx.className, className)}
           onClick={() => {
             emit(element.initial_date ?? "");
@@ -850,6 +846,7 @@ export function InputElement({
       return (
         <input
           {...sx}
+          aria-label="Select a date and time"
           className={joinClassNames(sx.className, className)}
           defaultValue={localDateTimeValue(element.initial_date_time)}
           onChange={onChange}
@@ -860,6 +857,7 @@ export function InputElement({
       return (
         <input
           {...sx}
+          aria-label="Select a time"
           className={joinClassNames(sx.className, className)}
           defaultValue={element.initial_time}
           onChange={onChange}

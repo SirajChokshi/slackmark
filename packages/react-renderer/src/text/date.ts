@@ -61,6 +61,12 @@ function ordinal(value: number): string {
   }
 }
 
+function utcNumericDate(date: Date): string {
+  return `${String(date.getUTCFullYear())}-${pad(date.getUTCMonth() + 1)}-${pad(
+    date.getUTCDate(),
+  )}`;
+}
+
 function dateToken(token: string, date: Date): string | undefined {
   const day = date.getUTCDate();
   const month = MONTHS[date.getUTCMonth()] ?? "";
@@ -70,7 +76,7 @@ function dateToken(token: string, date: Date): string | undefined {
 
   switch (token) {
     case "date_num":
-      return `${String(year)}-${pad(date.getUTCMonth() + 1)}-${pad(day)}`;
+      return utcNumericDate(date);
     // Slack renders {date_slash} month-first: 02/18/2014 (docs example for
     // timestamp 1392734382), matching this renderer's en-US date frame.
     case "date_slash":
@@ -118,7 +124,7 @@ export function formatSlackDate(timestamp: number, format: string, fallback?: st
   });
 
   if (format.length === 0 || unsupported) {
-    return fallback ?? date.toISOString().slice(0, 10);
+    return fallback ?? utcNumericDate(date);
   }
   return formatted;
 }
