@@ -40,9 +40,7 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
       const fenceLine = lineInFenceContainer(rawLine, activeFence);
       if (fenceLine !== undefined) {
         const fence =
-          fenceLine.indent < CODE_INDENT_COLUMNS
-            ? fenceAtStart(fenceLine.content)
-            : undefined;
+          fenceLine.indent < CODE_INDENT_COLUMNS ? fenceAtStart(fenceLine.content) : undefined;
         if (
           fence !== undefined &&
           fence.marker === activeFence.marker &&
@@ -68,10 +66,7 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
       blockquoteDepth = blockquote.depth;
       containerContentIndents.length = 0;
     }
-    const containerLine = stripIndentContainerPrefix(
-      blockquote.content,
-      containerContentIndents,
-    );
+    const containerLine = stripIndentContainerPrefix(blockquote.content, containerContentIndents);
     if (blockquoteChanged || containerLine.boundaryChanged) {
       activeTable = false;
       previousColumns = 0;
@@ -233,10 +228,7 @@ function lineInFenceContainer(line: string, fence: ActiveFence): ContainerLine |
   };
 }
 
-function stripBlockquotePrefix(
-  line: string,
-  maxDepth = Number.POSITIVE_INFINITY,
-): BlockquoteLine {
+function stripBlockquotePrefix(line: string, maxDepth = Number.POSITIVE_INFINITY): BlockquoteLine {
   let index = 0;
   let depth = 0;
   while (index < line.length && depth < maxDepth) {
@@ -262,10 +254,7 @@ function stripBlockquotePrefix(
   return { content: line.slice(index), depth };
 }
 
-function stripIndentContainerPrefix(
-  line: string,
-  contentIndents: number[],
-): ContainerLine {
+function stripIndentContainerPrefix(line: string, contentIndents: number[]): ContainerLine {
   const firstContent = firstContentIndex(line);
   if (firstContent === line.length) {
     return { content: "", indent: 0, boundaryChanged: false };
