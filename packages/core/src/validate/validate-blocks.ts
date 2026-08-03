@@ -901,7 +901,7 @@ function validateBlock(
       break;
     case "section":
       if (block.text !== undefined) {
-        validateRequiredText(block.text.text, path, "section", SECTION_TEXT_MAX_CHARS, issues);
+        validateRequiredText(block.text.text, path, "section text", SECTION_TEXT_MAX_CHARS, issues);
       }
       for (const [index, field] of (block.fields ?? []).entries()) {
         validateRequiredText(

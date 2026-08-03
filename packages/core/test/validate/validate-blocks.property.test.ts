@@ -159,7 +159,7 @@ describe("validateBlocks structural contract", () => {
 
   it("stops before traversing oversized collections and illegal container children", () => {
     let oversizedReads = 0;
-    const elements = new Array<unknown>(11);
+    const elements: unknown[] = Array.from({ length: 11 });
     Object.defineProperty(elements, "0", {
       enumerable: true,
       get: () => {
