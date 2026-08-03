@@ -1,19 +1,29 @@
 // Invariant fuzzing over the seeded grammar generator in
 // test/helpers/markdown-generator.ts.
 //
-// Bounded and seeded so it can sit in the default suite: 60 documents x 4 option
-// sets, each converted twice, ~1.4s. Nothing reads a clock, so a failure always
-// reproduces from the seed in the message. `pnpm fuzz` runs these same
-// invariants over a much wider seed space.
+// Bounded and seeded so it can sit in the default suite. Nothing reads a clock,
+// so a failure always reproduces from the seed in the message. `pnpm fuzz`
+// runs these same invariants over a much wider seed space.
 //
 // Each invariant collects every violation and asserts the collection is empty,
 // rather than failing on the first one: when a fuzz run breaks, the set of
 // failing seeds is the useful output.
 import { describe, expect, it } from "vitest";
 
-import { MAX_BLOCKS_PER_MESSAGE, MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../src/constants.js";
-import { convert, createConverter } from "../src/index.js";
+import { StandardBudgetLedger } from "../src/budget/standard-budget-ledger.js";
+import {
+  DATA_TABLE_CELL_CHARS_MAX,
+  DATA_VISUALIZATION_MAX_PER_MESSAGE,
+  MARKDOWN_CUMULATIVE_MAX_CHARS,
+  MAX_BLOCKS_PER_MESSAGE,
+  MESSAGE_TEXT_SAFETY_MAX_CHARS,
+  TABLE_CELL_CHARS_MAX,
+} from "../src/constants.js";
+import { convert, convertToMessages, createConverter } from "../src/index.js";
 import type {
+  BudgetClaim,
+  BudgetSnapshot,
+  ConversionMessage,
   ConvertOptions,
   ImageRenderer,
   OperationContext,
@@ -21,7 +31,11 @@ import type {
   RenderRequest,
 } from "../src/types.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
-import { generateMarkdown, mulberry32 } from "./helpers/markdown-generator.js";
+import {
+  generateBudgetMarkdown,
+  generateMarkdown,
+  mulberry32,
+} from "./helpers/markdown-generator.js";
 import { FutureTaskNodeParser } from "./support/notification-fakes.js";
 
 /**
@@ -31,6 +45,7 @@ import { FutureTaskNodeParser } from "./support/notification-fakes.js";
  */
 const SEED = envInt("SLACKMARK_FUZZ_SEED", 0xc0ffee);
 const DOCUMENTS = envInt("SLACKMARK_FUZZ_DOCUMENTS", 60);
+const BUDGET_DOCUMENTS = Math.max(1, Math.ceil(DOCUMENTS / 3));
 
 /** Enough failures to see the pattern, few enough to stay readable. */
 const MAX_REPORTED = 10;
@@ -49,7 +64,6 @@ const OPTION_SETS: ReadonlyArray<{ readonly name: string; readonly options: Conv
     },
   },
   { name: "conservative", options: { capabilities: "conservative" } },
-  { name: "split overflow", options: { capabilities: "latest", overflow: "split" } },
 ];
 
 describe("fuzz invariants", () => {
@@ -82,6 +96,89 @@ describe("fuzz invariants", () => {
       }
     }
     expect(failures.reported).toEqual([]);
+  });
+
+  it("keeps random mixed boundary documents valid in degrade and split modes", async () => {
+    const failures = new FailureLog();
+    for (let index = 0; index < BUDGET_DOCUMENTS && !failures.full; index += 1) {
+      const markdown = generateBudgetMarkdown(mulberry32(SEED + index));
+      try {
+        const degraded = await convert(markdown, {
+          capabilities: "latest",
+          overflow: "degrade",
+        });
+        recordMessageFailures(index, "mixed degrade", markdown, [degraded], failures);
+
+        const split = await convertToMessages(markdown, {
+          capabilities: "latest",
+          overflow: "split",
+        });
+        recordMessageFailures(index, "mixed split", markdown, split.messages, failures);
+      } catch (err) {
+        failures.add(index, "mixed budgets", markdown, `convert threw: ${String(err)}`);
+      }
+    }
+    expect(failures.reported).toEqual([]);
+  });
+
+  it("keeps random ledger reservations atomic across restore and reset", () => {
+    const failures: string[] = [];
+    for (let index = 0; index < DOCUMENTS && failures.length < MAX_REPORTED; index += 1) {
+      const rng = mulberry32(SEED + index);
+      const enforceChartCap = rng() < 0.5;
+      const ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE, { enforceChartCap });
+      const checkpoints: BudgetSnapshot[] = [];
+
+      for (let step = 0; step < 100; step += 1) {
+        const action = rng();
+        if (action < 0.08) {
+          ledger.resetForNewMessage();
+          const afterReset = ledger.snapshot();
+          if (!budgetSnapshotsEqual(afterReset, emptyBudgetSnapshot())) {
+            failures.push(
+              `seed ${String(SEED + index)}, step ${String(step)}: reset left ` +
+                JSON.stringify(afterReset),
+            );
+            break;
+          }
+          continue;
+        }
+        if (action < 0.16) {
+          checkpoints.push(ledger.snapshot());
+          continue;
+        }
+        if (action < 0.24 && checkpoints.length > 0) {
+          const checkpoint = checkpoints[randomInt(rng, 0, checkpoints.length - 1)];
+          if (checkpoint !== undefined) {
+            ledger.restore(checkpoint);
+            const afterRestore = ledger.snapshot();
+            if (!budgetSnapshotsEqual(afterRestore, checkpoint)) {
+              failures.push(
+                `seed ${String(SEED + index)}, step ${String(step)}: restored ` +
+                  `${JSON.stringify(afterRestore)} instead of ${JSON.stringify(checkpoint)}`,
+              );
+              break;
+            }
+          }
+          continue;
+        }
+
+        const claim = randomBudgetClaim(rng);
+        const before = ledger.snapshot();
+        const expected = canReserveBudgetClaim(before, claim, enforceChartCap);
+        const accepted = ledger.tryReserveClaim(claim);
+        const after = ledger.snapshot();
+        if (accepted !== expected || (!accepted && !budgetSnapshotsEqual(after, before))) {
+          failures.push(
+            `seed ${String(SEED + index)}, step ${String(step)}: claim ${JSON.stringify(claim)} ` +
+              `expected ${String(expected)}, accepted ${String(accepted)}, ` +
+              `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`,
+          );
+          break;
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 
   it("is deterministic: the same input and options convert identically twice", async () => {
@@ -356,6 +453,118 @@ function customParserAstCase(seed: number): CustomParserAstCase {
     node: { type: "future", children },
     indexedReads: () => indexedReads,
   };
+}
+
+function recordMessageFailures(
+  index: number,
+  optionSet: string,
+  markdown: string,
+  messages: ReadonlyArray<ConversionMessage>,
+  failures: FailureLog,
+): void {
+  if (messages.length === 0) {
+    failures.add(index, optionSet, markdown, "emitted no messages");
+    return;
+  }
+  for (const [messageIndex, message] of messages.entries()) {
+    if (message.blocks.length > MAX_BLOCKS_PER_MESSAGE) {
+      failures.add(
+        index,
+        optionSet,
+        markdown,
+        `message ${String(messageIndex)} emitted ${String(message.blocks.length)} blocks`,
+      );
+    }
+    try {
+      validateBlocks(message.blocks);
+    } catch (err) {
+      failures.add(
+        index,
+        optionSet,
+        markdown,
+        `message ${String(messageIndex)} invalid: ${String(err)}`,
+      );
+    }
+    if (message.text.length === 0) {
+      failures.add(index, optionSet, markdown, `message ${String(messageIndex)} text was empty`);
+    }
+    if (message.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+      failures.add(
+        index,
+        optionSet,
+        markdown,
+        `message ${String(messageIndex)} text was ${String(message.text.length)} chars`,
+      );
+    }
+    const next = messages[messageIndex + 1];
+    if (message.blocks.at(-1)?.type === "divider" && next?.blocks[0]?.type === "context") {
+      failures.add(
+        index,
+        optionSet,
+        markdown,
+        `message ${String(messageIndex)} orphaned a footnote divider`,
+      );
+    }
+  }
+}
+
+function randomBudgetClaim(rng: () => number): BudgetClaim | undefined {
+  if (rng() < 0.05) {
+    return undefined;
+  }
+  return {
+    blocks: randomInt(rng, 0, 12),
+    tableChars: randomInt(rng, 0, 4_000),
+    dataTableChars: randomInt(rng, 0, 6_000),
+    markdownChars: randomInt(rng, 0, 4_000),
+    chart: rng() < 0.25,
+    totalChars: randomInt(rng, 0, 15_000),
+  };
+}
+
+function canReserveBudgetClaim(
+  snapshot: BudgetSnapshot,
+  claim: BudgetClaim | undefined,
+  enforceChartCap: boolean,
+): boolean {
+  if (claim === undefined) {
+    return true;
+  }
+  const charts = snapshot.charts + (claim.chart === true ? 1 : 0);
+  return (
+    snapshot.blocks + (claim.blocks ?? 0) <= MAX_BLOCKS_PER_MESSAGE &&
+    snapshot.tableChars + (claim.tableChars ?? 0) <= TABLE_CELL_CHARS_MAX &&
+    snapshot.dataTableChars + (claim.dataTableChars ?? 0) <= DATA_TABLE_CELL_CHARS_MAX &&
+    snapshot.markdownChars + (claim.markdownChars ?? 0) <= MARKDOWN_CUMULATIVE_MAX_CHARS &&
+    (!enforceChartCap || charts <= DATA_VISUALIZATION_MAX_PER_MESSAGE) &&
+    snapshot.totalChars + (claim.totalChars ?? 0) <= MESSAGE_TEXT_SAFETY_MAX_CHARS
+  );
+}
+
+function emptyBudgetSnapshot(): BudgetSnapshot {
+  return {
+    blocks: 0,
+    tableChars: 0,
+    dataTableChars: 0,
+    markdownChars: 0,
+    charts: 0,
+    totalChars: 0,
+  };
+}
+
+function budgetSnapshotsEqual(left: BudgetSnapshot, right: BudgetSnapshot): boolean {
+  return (
+    left.blocks === right.blocks &&
+    left.tableChars === right.tableChars &&
+    left.dataTableChars === right.dataTableChars &&
+    left.markdownChars === right.markdownChars &&
+    left.charts === right.charts &&
+    left.totalChars === right.totalChars
+  );
+}
+
+function randomInt(rng: () => number, lo: number, hi: number): number {
+  return lo + Math.floor(rng() * (hi - lo + 1));
 }
 
 /** Violations found so far, each carrying the command that reproduces it. */

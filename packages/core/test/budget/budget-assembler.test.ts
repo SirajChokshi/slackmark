@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { StandardBudgetLedger } from "../../src/budget/standard-budget-ledger.js";
+import { MAX_BLOCKS_PER_MESSAGE } from "../../src/constants.js";
 import { convert, convertToMessages } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
@@ -103,6 +104,23 @@ pie title ${n}
         (d) => d.reason.includes("footnote") || d.reason.includes("truncated body"),
       ),
     ).toBe(true);
+  });
+
+  it("keeps a split footnote divider with its context when one body slot remains", async () => {
+    const headers = Array.from(
+      { length: MAX_BLOCKS_PER_MESSAGE - 2 },
+      (_, i) => `## H${String(i)}`,
+    ).join("\n\n");
+    const result = await convertToMessages(`${headers}\n\nSee note[^a].\n\n[^a]: Footnote body`, {
+      overflow: "split",
+    });
+
+    expect(result.messages).toHaveLength(2);
+    expect(result.messages[0]?.blocks).toHaveLength(MAX_BLOCKS_PER_MESSAGE - 1);
+    expect(result.messages[1]?.blocks.map((block) => block.type)).toEqual(["divider", "context"]);
+    for (const message of result.messages) {
+      validateBlocks(message.blocks);
+    }
   });
 
   it("markdown-block strategy still goes through assembler for overflow", async () => {
