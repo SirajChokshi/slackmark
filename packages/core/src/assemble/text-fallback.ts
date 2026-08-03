@@ -109,7 +109,7 @@ function sourceNodeToNotificationText(
   node: RootContent,
   footnoteNumbers: ReadonlyMap<string, number> | undefined,
 ): string {
-  return projectSourceNode(node, footnoteNumbers).replace(WHITESPACE_RE, " ").trim();
+  return projectSourceNode(node, footnoteNumbers).trim();
 }
 
 function projectSourceNode(
