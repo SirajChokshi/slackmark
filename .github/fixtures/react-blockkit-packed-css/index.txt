@@ -5,14 +5,14 @@ import {
   tokens,
   type BlockKitData,
   type BlockKitProps,
-  type SectionBlock,
+  type SectionBlockData,
 } from "react-blockkit";
 import type { ReactElement } from "react";
 
 const section = {
   type: "section",
   text: { type: "plain_text", text: "Packed consumer" },
-} as const satisfies SectionBlock;
+} as const satisfies SectionBlockData;
 const data = { blocks: [section] } satisfies BlockKitData;
 const component: (props: BlockKitProps) => ReactElement = BlockKit;
 
