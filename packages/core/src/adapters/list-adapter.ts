@@ -214,7 +214,7 @@ function emitListItem(
         path: ctx.path,
       });
       const dropped: FlattenedUrl[] = [];
-      collectFlattenedUrls(child, dropped);
+      collectFlattenedUrls(child, dropped, ctx.definitions);
       for (const { nodeType, url } of dropped) {
         ctx.degradations.add({
           nodeType,

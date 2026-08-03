@@ -38,4 +38,64 @@ describe("flattening never drops a URL silently", () => {
     expect(result.degradations).toEqual([]);
     expect(JSON.stringify(result.blocks)).toContain("https://example.com/kept");
   });
+
+  it("accounts for reference URLs in a table flattened into a list item", async () => {
+    const linkUrl = "https://example.com/reference-link";
+    const imageUrl = "https://example.com/reference-image.png";
+    const result = await convert(
+      [
+        "- item",
+        "",
+        "  | h |",
+        "  | --- |",
+        "  | [label][link] ![alt][image] |",
+        "",
+        `[link]: ${linkUrl}`,
+        `[image]: ${imageUrl}`,
+      ].join("\n"),
+    );
+
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_list",
+            style: "bullet",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: "item\nh\nlabel alt" }],
+              },
+            ],
+            indent: 0,
+            offset: undefined,
+          },
+        ],
+      },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "listItem",
+        from: "table",
+        to: "text",
+        reason: "Block child of list item flattened into text",
+        path: "root[0]",
+      },
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Block flattened into list item text; URL dropped",
+        path: "root[0]",
+      },
+      {
+        nodeType: "image",
+        from: imageUrl,
+        to: "label_only",
+        reason: "Block flattened into list item text; URL dropped",
+        path: "root[0]",
+      },
+    ]);
+  });
 });

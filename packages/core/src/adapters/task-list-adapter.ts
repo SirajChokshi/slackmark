@@ -159,7 +159,7 @@ function flagBlockChildUrlLoss(list: List, ctx: ConversionContext): void {
         continue;
       }
       const urls: FlattenedUrl[] = [];
-      collectFlattenedUrls(child, urls);
+      collectFlattenedUrls(child, urls, ctx.definitions);
       for (const { nodeType, url } of urls) {
         ctx.degradations.add({
           nodeType,
