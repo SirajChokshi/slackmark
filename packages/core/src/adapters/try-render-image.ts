@@ -220,8 +220,9 @@ async function uploadImage(
   try {
     rawUpload = await uploader.upload(image, ctx.config.operation);
   } catch (error) {
-    const receipt = receiptFromUploadError(error, renderer.id, image.filename);
-    ctx.receipts.add(receipt);
+    for (const receipt of receiptsFromUploadError(error, renderer.id, image.filename)) {
+      ctx.receipts.add(receipt);
+    }
     throwIfOperationEnded(ctx.config.operation, "upload");
     rethrowNonDegradationError(error, ctx);
     const metadata = uploadFailureMetadata(error, renderer.id);
@@ -538,30 +539,34 @@ function normalizeReceipt(
   }
 }
 
-function receiptFromUploadError(
+function receiptsFromUploadError(
   error: unknown,
   rendererId: string,
   filename: string,
-): UploadReceipt {
+): ReadonlyArray<UploadReceipt> {
   if (isSlackUploadError(error)) {
-    return (
-      normalizeReceipt(error.receipt, rendererId, filename) ?? unknownReceipt(rendererId, filename)
-    );
+    return [
+      normalizeReceipt(error.receipt, rendererId, filename) ?? unknownReceipt(rendererId, filename),
+    ];
   }
   try {
     const receipts = Reflect.get(error as object, "receipts");
     if (Array.isArray(receipts)) {
+      const normalizedReceipts: UploadReceipt[] = [];
       for (const receipt of receipts) {
         const normalized = normalizeReceipt(receipt, rendererId, filename);
         if (normalized !== undefined) {
-          return normalized;
+          normalizedReceipts.push(normalized);
         }
+      }
+      if (normalizedReceipts.length > 0) {
+        return normalizedReceipts;
       }
     }
   } catch {
     // Unknown uploader errors receive a conservative receipt below.
   }
-  return unknownReceipt(rendererId, filename);
+  return [unknownReceipt(rendererId, filename)];
 }
 
 function unknownReceipt(rendererId: string, filename: string): UploadReceipt {

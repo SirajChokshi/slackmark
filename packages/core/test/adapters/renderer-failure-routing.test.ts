@@ -254,6 +254,18 @@ describe("renderer failure truthfulness", () => {
     expect(Object.isFrozen(result.receipts[0])).toBe(true);
   });
 
+  it("preserves every receipt exposed by an ordinary uploader failure", async () => {
+    const error = Object.assign(new Error("multi-attempt upload failed"), {
+      receipts: [uploadReceipt("FATTEMPT1"), uploadReceipt("FATTEMPT2")],
+    });
+    const result = await convert("```dot\nx\n```", {
+      renderers: [new FakeImageRenderer({ id: "bytes", lang: "dot", result: bytesResult() })],
+      uploader: new FakeUploader({ error }),
+    });
+
+    expect(result.receipts.map((receipt) => receipt.fileId)).toEqual(["FATTEMPT1", "FATTEMPT2"]);
+  });
+
   it("preserves receipts on source fallback and terminal configuration errors", async () => {
     const uploader = receiptFailingUploader();
     const fallback = await convert("```dot\nx\n```", {

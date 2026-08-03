@@ -12,13 +12,25 @@
 import { describe, expect, it } from "vitest";
 
 import { MAX_BLOCKS_PER_MESSAGE, MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../src/constants.js";
-import { convert } from "../src/index.js";
+import {
+  OperationShutdownError,
+  RetrySafety,
+  UploadPhase,
+  UploadProcessing,
+  convert,
+  createConverter,
+  isOperationError,
+} from "../src/index.js";
 import type {
+  BytesImage,
   ConvertOptions,
   ImageRenderer,
   OperationContext,
   RenderedImage,
   RenderRequest,
+  SlackMarkConverter,
+  SlackUploader,
+  UploadReceipt,
 } from "../src/types.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 import { generateMarkdown, mulberry32 } from "./helpers/markdown-generator.js";
@@ -33,6 +45,10 @@ const DOCUMENTS = envInt("SLACKMARK_FUZZ_DOCUMENTS", 60);
 
 /** Enough failures to see the pattern, few enough to stay readable. */
 const MAX_REPORTED = 10;
+const OPERATION_FUZZ_MARKDOWN = [
+  "```dot\ndigraph { a -> b }\n```",
+  ...Array.from({ length: 55 }, (_value, index) => `# heading ${String(index)}`),
+].join("\n\n");
 
 const OPTION_SETS: ReadonlyArray<{ readonly name: string; readonly options: ConvertOptions }> = [
   { name: "defaults", options: {} },
@@ -159,6 +175,16 @@ describe("fuzz invariants", () => {
     }
     expect(failures.reported).toEqual([]);
   });
+
+  it("keeps concurrent operation boundaries, receipts, fallbacks, and splits isolated", async () => {
+    const converter = createConverter();
+    const cases = operationBoundaryCases();
+    const outcomes = await Promise.all(
+      cases.map((testCase, index) => runOperationBoundaryCase(converter, testCase, index)),
+    );
+
+    expect(outcomes.filter((outcome): outcome is string => outcome !== undefined)).toEqual([]);
+  });
 });
 
 /**
@@ -220,4 +246,213 @@ class ThrowingRenderer implements ImageRenderer {
   render(_req: RenderRequest, _context: OperationContext): Promise<RenderedImage | null> {
     return Promise.reject(new Error("hostile renderer failure"));
   }
+}
+
+type FuzzBoundary = "render" | "upload";
+type FuzzControl = "none" | "abort" | "deadline" | "shutdown";
+type FuzzSettlement = "fulfill" | "reject";
+type FuzzOverflow = "degrade" | "split";
+
+interface OperationBoundaryCase {
+  readonly boundary: FuzzBoundary;
+  readonly control: FuzzControl;
+  readonly settlement: FuzzSettlement;
+  readonly overflow: FuzzOverflow;
+}
+
+function operationBoundaryCases(): OperationBoundaryCase[] {
+  const cases: OperationBoundaryCase[] = [];
+  for (const boundary of ["render", "upload"] as const) {
+    for (const control of ["none", "abort", "deadline", "shutdown"] as const) {
+      for (const settlement of ["fulfill", "reject"] as const) {
+        for (const overflow of ["degrade", "split"] as const) {
+          cases.push({ boundary, control, settlement, overflow });
+        }
+      }
+    }
+  }
+  return cases;
+}
+
+async function runOperationBoundaryCase(
+  converter: SlackMarkConverter,
+  testCase: OperationBoundaryCase,
+  index: number,
+): Promise<string | undefined> {
+  const controller = new AbortController();
+  let deadlineMs = Number.POSITIVE_INFINITY;
+  const context: OperationContext = {
+    signal: controller.signal,
+    get deadlineMs() {
+      return deadlineMs;
+    },
+  };
+  const endOperation = (): void => {
+    if (testCase.control === "abort") {
+      controller.abort();
+    } else if (testCase.control === "deadline") {
+      deadlineMs = 0;
+    } else if (testCase.control === "shutdown") {
+      controller.abort(new OperationShutdownError("fuzz_shutdown"));
+    }
+  };
+  const receiptIds = receiptIdsFor(testCase, index);
+  const renderer = new BoundaryRenderer(testCase, endOperation);
+  const uploader = new BoundaryUploader(testCase, endOperation, receiptIds);
+  const label = [testCase.boundary, testCase.control, testCase.settlement, testCase.overflow].join(
+    "/",
+  );
+
+  try {
+    const result = await converter.convertToMessagesWithContext(
+      OPERATION_FUZZ_MARKDOWN,
+      {
+        overflow: testCase.overflow,
+        renderers: [renderer],
+        uploader: testCase.boundary === "upload" ? uploader : undefined,
+      },
+      context,
+    );
+    if (testCase.control !== "none") {
+      return `${label}: unexpectedly fulfilled`;
+    }
+    const actualReceiptIds = result.receipts.map((receipt) => receipt.fileId);
+    if (JSON.stringify(actualReceiptIds) !== JSON.stringify(receiptIds)) {
+      return `${label}: receipts ${JSON.stringify(actualReceiptIds)}`;
+    }
+    if (
+      (testCase.overflow === "split" && result.messages.length < 2) ||
+      (testCase.overflow === "degrade" && result.messages.length !== 1)
+    ) {
+      return `${label}: emitted ${String(result.messages.length)} messages`;
+    }
+    for (const message of result.messages) {
+      validateBlocks(message.blocks);
+    }
+    if (testCase.settlement === "reject") {
+      const expectedCode = testCase.boundary === "render" ? "renderer_failed" : "upload_failed";
+      if (!result.degradations.some((item) => item.details?.code === expectedCode)) {
+        return `${label}: missing ${expectedCode} fallback`;
+      }
+    }
+    return undefined;
+  } catch (error) {
+    if (testCase.control === "none") {
+      return `${label}: unexpectedly rejected with ${String(error)}`;
+    }
+    if (!isOperationError(error)) {
+      return `${label}: rejected with non-operation error ${String(error)}`;
+    }
+    const expectedCode = operationCodeFor(testCase.control);
+    if (error.code !== expectedCode) {
+      return `${label}: rejected with ${error.code}, expected ${expectedCode}`;
+    }
+    const settledReceiptIds = (await error.settledReceipts).map((receipt) => receipt.fileId);
+    if (JSON.stringify(settledReceiptIds) !== JSON.stringify(receiptIds)) {
+      return `${label}: settled receipts ${JSON.stringify(settledReceiptIds)}`;
+    }
+    return undefined;
+  }
+}
+
+class BoundaryRenderer implements ImageRenderer {
+  readonly id: string;
+  readonly output: "both";
+  private readonly testCase: OperationBoundaryCase;
+  private readonly endOperation: () => void;
+
+  constructor(testCase: OperationBoundaryCase, endOperation: () => void) {
+    this.id = "boundary";
+    this.output = "both";
+    this.testCase = testCase;
+    this.endOperation = endOperation;
+  }
+
+  canRender(request: RenderRequest): boolean {
+    return request.lang === "dot";
+  }
+
+  async render(_request: RenderRequest, _context: OperationContext): Promise<RenderedImage | null> {
+    await Promise.resolve();
+    if (this.testCase.boundary === "render") {
+      this.endOperation();
+      if (this.testCase.settlement === "reject") {
+        throw new Error("renderer boundary failure");
+      }
+      return { kind: "url", imageUrl: "https://example.test/rendered.png" };
+    }
+    return imageBytes();
+  }
+}
+
+class BoundaryUploader implements SlackUploader {
+  private readonly testCase: OperationBoundaryCase;
+  private readonly endOperation: () => void;
+  private readonly receiptIds: ReadonlyArray<string>;
+
+  constructor(
+    testCase: OperationBoundaryCase,
+    endOperation: () => void,
+    receiptIds: ReadonlyArray<string>,
+  ) {
+    this.testCase = testCase;
+    this.endOperation = endOperation;
+    this.receiptIds = receiptIds;
+  }
+
+  async upload(
+    _image: BytesImage,
+    _context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
+    await Promise.resolve();
+    this.endOperation();
+    const receipts = this.receiptIds.map(uploadReceipt);
+    const first = receipts[0];
+    if (first === undefined) {
+      throw new Error("Upload fuzz case has no receipt");
+    }
+    if (this.testCase.settlement === "reject") {
+      throw Object.assign(new Error("uploader boundary failure"), { receipts });
+    }
+    return { fileId: first.fileId ?? "", receipt: first };
+  }
+}
+
+function receiptIdsFor(testCase: OperationBoundaryCase, index: number): ReadonlyArray<string> {
+  if (testCase.boundary !== "upload") {
+    return [];
+  }
+  const suffix = String(index + 1).padStart(3, "0");
+  return testCase.settlement === "reject" ? [`FA${suffix}`, `FB${suffix}`] : [`F${suffix}`];
+}
+
+function uploadReceipt(fileId: string): UploadReceipt {
+  return {
+    kind: "upload",
+    provider: "fuzz",
+    phase: UploadPhase.Completed,
+    fileId,
+    shared: false,
+    processing: UploadProcessing.NotRequested,
+    retrySafety: RetrySafety.Never,
+  };
+}
+
+function imageBytes(): BytesImage {
+  return {
+    kind: "bytes",
+    data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    mimeType: "image/png",
+    filename: "fuzz.png",
+  };
+}
+
+function operationCodeFor(control: Exclude<FuzzControl, "none">): string {
+  if (control === "abort") {
+    return "operation_aborted";
+  }
+  if (control === "deadline") {
+    return "operation_deadline_exceeded";
+  }
+  return "operation_shutdown";
 }
