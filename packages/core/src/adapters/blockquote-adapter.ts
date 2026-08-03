@@ -121,7 +121,7 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
 /** Flattening keeps labels and alt text only; every dropped URL gets a record. */
 function flagFlattenedUrls(node: RootContent, ctx: ConversionContext): void {
   const dropped: FlattenedUrl[] = [];
-  collectFlattenedUrls(node, dropped);
+  collectFlattenedUrls(node, dropped, ctx.definitions);
   for (const { nodeType, url } of dropped) {
     ctx.degradations.add({
       nodeType,

@@ -2,4 +2,4 @@
 "slackmark": patch
 ---
 
-Report reference-style link and image URLs when nested table content is flattened by list and task-list fallbacks.
+Report reference-style link and image URL losses across list, task-list, blockquote, and footnote flattening fallbacks.

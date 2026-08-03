@@ -122,7 +122,7 @@ export interface FlattenedUrl {
 export function collectFlattenedUrls(
   node: unknown,
   into: FlattenedUrl[],
-  definitions?: ReadonlyMap<string, Definition>,
+  definitions: ReadonlyMap<string, Definition>,
 ): void {
   walkSafeAst(node, (item) => {
     const type = item.type;
@@ -131,11 +131,7 @@ export function collectFlattenedUrls(
       into.push({ nodeType: type, url });
     }
     const identifier = item.identifier;
-    if (
-      definitions !== undefined &&
-      identifier !== undefined &&
-      (type === "linkReference" || type === "imageReference")
-    ) {
+    if (identifier !== undefined && (type === "linkReference" || type === "imageReference")) {
       const definition = definitions.get(identifier.toLowerCase());
       if (definition !== undefined) {
         into.push({

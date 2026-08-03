@@ -291,7 +291,7 @@ export class SlackMarkConverter {
         const def = footnotes.get(id);
         if (def !== undefined) {
           const dropped: FlattenedUrl[] = [];
-          collectFlattenedUrls(def, dropped);
+          collectFlattenedUrls(def, dropped, definitions);
           for (const { nodeType, url } of dropped) {
             degradations.add({
               nodeType,

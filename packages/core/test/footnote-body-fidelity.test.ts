@@ -37,6 +37,63 @@ describe("footnote bodies", () => {
     expect(reached || flagged).toBe(true);
   });
 
+  it("keeps table reference-loss order, duplicates, and unresolved literals", async () => {
+    const linkUrl = "https://example.com/reference-link";
+    const imageUrl = "https://example.com/reference-image.png";
+    const result = await convert(
+      [
+        "see[^a]",
+        "",
+        "[^a]: | h |",
+        "    | --- |",
+        "    | [one][ref] ![img][image] [two][ref] [missing][nope] |",
+        "",
+        `[ref]: ${linkUrl}`,
+        `[image]: ${imageUrl}`,
+      ].join("\n"),
+    );
+
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_section",
+            elements: [{ type: "text", text: "see[1]", style: undefined }],
+          },
+        ],
+      },
+      { type: "divider" },
+      {
+        type: "context",
+        elements: [{ type: "mrkdwn", text: "[1] h\none img two [missing][nope]" }],
+      },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Footnote body renders as plain context text; URL dropped",
+        path: "footnote[1]",
+      },
+      {
+        nodeType: "image",
+        from: imageUrl,
+        to: "label_only",
+        reason: "Footnote body renders as plain context text; URL dropped",
+        path: "footnote[1]",
+      },
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Footnote body renders as plain context text; URL dropped",
+        path: "footnote[1]",
+      },
+    ]);
+  });
+
   it("does not flag anything for a footnote with no links", async () => {
     const result = await convert("see[^a]\n\n[^a]: plain note");
 
