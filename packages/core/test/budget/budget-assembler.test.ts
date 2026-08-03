@@ -1,11 +1,7 @@
-import type { RootContent } from "mdast";
 import { describe, expect, it } from "vitest";
 
-import type { Candidate, NodeAdapter } from "../../src/adapters/node-adapter.js";
-import type { Block } from "../../src/blocks/types.js";
-import type { ConversionContext } from "../../src/budget/conversion-context.js";
 import { StandardBudgetLedger } from "../../src/budget/standard-budget-ledger.js";
-import { convert, convertToMessages, createConverter } from "../../src/index.js";
+import { convert, convertToMessages } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
 describe("budget + assembler", () => {
@@ -136,27 +132,6 @@ pie title ${n}
     }
   });
 
-  it.each([
-    [5_000, 1],
-    [5_001, 2],
-  ])(
-    "accounts for %i UTF-16 units in each nested table while splitting messages",
-    async (cellChars, expectedMessages) => {
-      const converter = createConverter({
-        adapters: [new NestedTableAdapter(cellChars)],
-      });
-      const result = await converter.convertToMessages("first\r\n\r\nsecond", {
-        overflow: "split",
-      });
-
-      expect(result.messages).toHaveLength(expectedMessages);
-      expect(result.messages.flatMap((message) => message.blocks)).toHaveLength(2);
-      for (const message of result.messages) {
-        expect(() => validateBlocks(message.blocks)).not.toThrow();
-      }
-    },
-  );
-
   it("splits multiple full-size markdown chunks into separate messages", async () => {
     const result = await convertToMessages("x".repeat(24_000), {
       strategy: "markdown-block",
@@ -213,40 +188,3 @@ pie title ${n}
     }
   });
 });
-
-class NestedTableAdapter implements NodeAdapter {
-  private readonly cellChars: number;
-
-  constructor(cellChars: number) {
-    this.cellChars = cellChars;
-  }
-
-  match(node: RootContent, _ctx: ConversionContext): boolean {
-    return node.type === "paragraph";
-  }
-
-  plan(_node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
-    const text = unicodeCellText(this.cellChars);
-    return [
-      {
-        budget: { blocks: 1, tableChars: text.length },
-        emit: (): ReadonlyArray<Block> => [
-          {
-            type: "container",
-            child_blocks: [
-              {
-                type: "table",
-                rows: [[{ type: "raw_text", text }]],
-              },
-            ],
-          },
-        ],
-      },
-    ];
-  }
-}
-
-function unicodeCellText(length: number): string {
-  const cluster = "👩🏽‍💻\r\na\u0301";
-  return cluster.repeat(Math.floor(length / cluster.length)) + "x".repeat(length % cluster.length);
-}

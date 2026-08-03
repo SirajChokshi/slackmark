@@ -49,7 +49,8 @@ export class StandardBudgetLedger implements BudgetLedger {
     const nextTable = this.tableChars + (claim.tableChars ?? 0);
     const nextData = this.dataTableChars + (claim.dataTableChars ?? 0);
     const nextMd = this.markdownChars + (claim.markdownChars ?? 0);
-    const nextCharts = this.charts + (claim.chart === true ? 1 : 0);
+    const claimedCharts = claim.charts ?? (claim.chart === true ? 1 : 0);
+    const nextCharts = this.charts + claimedCharts;
     const nextTotal = this.totalChars + (claim.totalChars ?? 0);
 
     if (nextBlocks > this.maxBlocks) return false;
