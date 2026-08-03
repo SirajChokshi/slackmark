@@ -619,12 +619,13 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
   const date = SLACK_DATE_RE.exec(inner);
   if (date?.[1] !== undefined && date[2] !== undefined) {
     const timestamp = Number(date[1]);
-    if (Number.isSafeInteger(timestamp)) {
+    const dateUrl = date[3];
+    if (Number.isSafeInteger(timestamp) && (dateUrl === undefined || isValidLinkUrl(dateUrl))) {
       return {
         type: "date",
         timestamp,
         format: date[2],
-        url: date[3],
+        url: dateUrl,
         fallback: date[4],
         style: styleOrUndefined(style),
       };

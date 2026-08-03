@@ -1,9 +1,7 @@
 import type { Link, PhrasingContent, Text } from "mdast";
 
-import { IMAGE_URL_MAX_CHARS } from "../constants.js";
+import { isValidSlackLinkUrl } from "../blocks/slack-url.js";
 
-const HTTP_URL_RE = /^(https?:|mailto:)/i;
-const SLACK_LINK_URL_RE = /^(?:https?:|mailto:)[^\s<>|]+$/i;
 const WHITESPACE_CHARACTER_RE = /\s/u;
 
 export interface ParsedSlackLabeledLink {
@@ -40,7 +38,6 @@ export function parseSlackLabeledLink(
   const label = inner.slice(pipeIndex + 1);
   if (
     !isValidLinkUrl(url) ||
-    !SLACK_LINK_URL_RE.test(url) ||
     !isValidSlackLinkLabel(label) ||
     (!allowMarkdownPunctuation && hasMarkdownFormattingPunctuation(label))
   ) {
@@ -54,23 +51,7 @@ export function parseSlackLabeledLink(
  * Validate before a parser-provided URL reaches emitted Block Kit JSON.
  */
 export function isValidLinkUrl(url: string): boolean {
-  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS || !HTTP_URL_RE.test(url)) {
-    return false;
-  }
-  for (const character of url) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (
-      character === "|" ||
-      character === "<" ||
-      character === ">" ||
-      WHITESPACE_CHARACTER_RE.test(character) ||
-      codePoint <= 31 ||
-      codePoint === 127
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return isValidSlackLinkUrl(url);
 }
 
 export function createPhrasingCursor(nodes: ReadonlyArray<PhrasingContent>): PhrasingCursor {

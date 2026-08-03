@@ -27,6 +27,18 @@ function linkSection(url: string, text = "link"): RichTextBlock {
   };
 }
 
+function dateSection(url: string): RichTextBlock {
+  return {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "date", timestamp: 1_700_000_000, format: "{date}", url }],
+      },
+    ],
+  };
+}
+
 function pieChart(title: string): DataVisualizationBlock {
   return {
     type: "data_visualization",
@@ -51,6 +63,17 @@ describe("validateBlocks — rich text link URL schemes", () => {
     expect(() => validateBlocks([linkSection("https://example.com/x")])).not.toThrow();
     expect(() => validateBlocks([linkSection("http://example.com/x")])).not.toThrow();
     expect(() => validateBlocks([linkSection("mailto:a@example.com")])).not.toThrow();
+  });
+
+  it("rejects scheme-prefixed non-absolute links and malformed date URLs", () => {
+    expect(() => validateBlocks([linkSection("https:relative")])).toThrow(
+      /invalid rich text link URL/u,
+    );
+    expect(() => validateBlocks([linkSection("mailto:")])).toThrow(/invalid rich text link URL/u);
+    expect(() => validateBlocks([dateSection("javascript:alert(1)")])).toThrow(
+      /invalid rich text date URL/u,
+    );
+    expect(() => validateBlocks([dateSection("https://example.com/calendar")])).not.toThrow();
   });
 
   it("walks quote, list, and preformatted trees for invalid links", () => {
@@ -100,6 +123,9 @@ describe("validateBlocks — Slack file image boundaries", () => {
     ).toThrow(/image_url invalid/u);
     expect(() =>
       validateBlocks([{ type: "image", alt_text: "x", image_url: "data:image/png;base64,AA" }]),
+    ).toThrow(/image_url invalid/u);
+    expect(() =>
+      validateBlocks([{ type: "image", alt_text: "x", image_url: "https:relative" }]),
     ).toThrow(/image_url invalid/u);
   });
 
@@ -279,9 +305,7 @@ describe("validateBlocks — container child recursion", () => {
     expect(() => validateBlocks(blocks)).toThrow(/header text > 150/);
   });
 
-  it("counts nested charts toward the per-message cap", () => {
-    // Typed ContainerChildBlock excludes data_visualization; hand-crafted
-    // payloads can still smuggle charts past the type system.
+  it("rejects charts smuggled into container children", () => {
     const two: Block[] = [
       {
         type: "container",
@@ -289,19 +313,10 @@ describe("validateBlocks — container child recursion", () => {
         child_blocks: [pieChart("one"), pieChart("two")],
       } as unknown as Block,
     ];
-    expect(() => validateBlocks(two)).not.toThrow();
-
-    const three: Block[] = [
-      {
-        type: "container",
-        title: { type: "plain_text", text: "Three" },
-        child_blocks: [pieChart("one"), pieChart("two"), pieChart("three")],
-      } as unknown as Block,
-    ];
-    expect(() => validateBlocks(three)).toThrow(/charts 3 > 2/);
+    expect(() => validateBlocks(two)).toThrow(/unsupported container child/u);
   });
 
-  it("recurses nested containers safely and validates deep children", () => {
+  it("rejects nested containers safely", () => {
     const nested: Block[] = [
       {
         type: "container",
@@ -320,7 +335,7 @@ describe("validateBlocks — container child recursion", () => {
         ],
       } as unknown as Block,
     ];
-    expect(() => validateBlocks(nested)).toThrow(/header text > 150/);
+    expect(() => validateBlocks(nested)).toThrow(/unsupported container child/u);
   });
 
   it("includes nested table chars in the cumulative budget", () => {

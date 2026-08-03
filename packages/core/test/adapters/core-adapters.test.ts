@@ -779,6 +779,16 @@ describe("raw Slack entity syntax", () => {
     });
   });
 
+  it.each(["javascript:alert(1)", "https:relative", "https://example.test/a b"])(
+    "keeps a date token with invalid URL %j inert",
+    async (url) => {
+      const token = `<!date^1700000000^{date}^${url}|fallback>`;
+      const { elements } = await firstSectionElements(token);
+      expect(elements.some((element) => element.type === "date")).toBe(false);
+      expect(elements).toContainEqual(expect.objectContaining({ type: "text", text: token }));
+    },
+  );
+
   it("splits Slack labeled autolinks <https://url|label>", async () => {
     const { elements } = await firstSectionElements("docs: <https://example.com/a|the docs>");
     expect(elements).toContainEqual({
