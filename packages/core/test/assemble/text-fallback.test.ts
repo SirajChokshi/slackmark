@@ -82,6 +82,28 @@ describe("list notification text", () => {
 • beta`);
   });
 
+  it("indents loose ordered-list continuations beneath the marker", async () => {
+    const result = await convert(`5. first
+
+   6\\. literal continuation
+6. last`);
+
+    expect(result.text).toBe(`5. first
+   6. literal continuation
+6. last`);
+  });
+
+  it("indents loose bullet-list continuations beneath the marker", async () => {
+    const result = await convert(`- first
+
+  1\\. literal continuation
+- last`);
+
+    expect(result.text).toBe(`• first
+  1. literal continuation
+• last`);
+  });
+
   it("preserves ordered numbering in the unicode task fallback", async () => {
     const result = await convert(
       `3. [ ] alpha

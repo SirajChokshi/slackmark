@@ -278,7 +278,12 @@ function richTextListToPlain(list: RichTextList): string {
   return list.elements
     .map((item, index) => {
       const marker = list.style === "ordered" ? `${String(offset + index + 1)}.` : "•";
-      return `${indentation}${marker} ${inlinesToPlain(item.elements)}`;
+      const continuationIndentation = `${indentation}${" ".repeat(marker.length + 1)}`;
+      const content = inlinesToPlain(item.elements).replaceAll(
+        "\n",
+        `\n${continuationIndentation}`,
+      );
+      return `${indentation}${marker} ${content}`;
     })
     .join("\n");
 }
