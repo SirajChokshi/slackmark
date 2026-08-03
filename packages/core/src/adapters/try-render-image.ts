@@ -15,6 +15,7 @@ import {
   isConfigurationError,
   isOperationError,
 } from "../errors.js";
+import { isValidSlackHttpUrl } from "../slack-url.js";
 import { isSlackUploadError } from "../slack/slack-upload-error.js";
 import {
   RetrySafety,
@@ -30,7 +31,6 @@ import {
 } from "../types.js";
 
 import { clampImageText } from "./inline.js";
-import { isValidLinkUrl } from "./slack-labeled-link.js";
 
 const SAFE_METADATA_RE = /^[a-z0-9][a-z0-9._-]*$/u;
 const SAFE_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -374,7 +374,7 @@ function validateRendererUrl(imageUrl: string): string | undefined {
   if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
     return "Renderer URL is empty or exceeds Slack's 3000-character limit";
   }
-  if (!isValidLinkUrl(imageUrl)) {
+  if (!isValidSlackHttpUrl(imageUrl)) {
     return "Renderer URL contains invalid Slack link characters, whitespace, or controls";
   }
   try {

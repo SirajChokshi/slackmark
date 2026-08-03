@@ -24,6 +24,7 @@ import {
   TABLE_MAX_COLS,
   TABLE_MAX_ROWS,
 } from "../constants.js";
+import { isValidSlackHttpUrl, isValidSlackLinkUrl } from "../slack-url.js";
 
 export interface ValidationIssue {
   readonly path: string;
@@ -151,7 +152,7 @@ function validateBlock(
       }
       if (
         block.image_url !== undefined &&
-        !isAbsoluteHttpUrl(block.image_url, IMAGE_URL_MAX_CHARS)
+        !isValidSlackHttpUrl(block.image_url, IMAGE_URL_MAX_CHARS)
       ) {
         issues.push({ path, message: "image_url invalid" });
       }
@@ -161,7 +162,7 @@ function validateBlock(
         }
         if (
           "url" in block.slack_file &&
-          !isAbsoluteHttpUrl(block.slack_file.url, IMAGE_URL_MAX_CHARS)
+          !isValidSlackHttpUrl(block.slack_file.url, IMAGE_URL_MAX_CHARS)
         ) {
           issues.push({ path, message: "slack_file.url invalid" });
         }
@@ -255,18 +256,6 @@ function validateBlock(
   }
 }
 
-function isAbsoluteHttpUrl(value: string, maxChars: number): boolean {
-  if (value.length === 0 || value.length > maxChars || !hasValidSlackUrlCharacters(value)) {
-    return false;
-  }
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 function validateRichTextBlock(
   block: RichTextBlock,
   path: string,
@@ -295,7 +284,7 @@ function validateRichTextElement(
         return;
       }
       for (const [i, inline] of element.elements.entries()) {
-        if (inline.type === "link" && !isValidRichTextLinkUrl(inline.url)) {
+        if (inline.type === "link" && !isValidSlackLinkUrl(inline.url)) {
           issues.push({
             path: `${path}.elements[${String(i)}]`,
             message: "invalid rich text link URL",
@@ -343,41 +332,6 @@ function validateTableCells(
     }
   }
   return chars;
-}
-
-/**
- * Slack rich text `link` elements require absolute http(s)/mailto URLs; relative
- * URLs (`/path`, `#fragment`) or other schemes are rejected with invalid_blocks.
- * https://docs.slack.dev/reference/block-kit/block-elements/rich-text-elements
- *
- * Honest local duplicate of `isValidLinkUrl` in adapters/slack-labeled-link.ts — validate must
- * not import adapters (layering: adapters → … → validate).
- */
-const HTTP_OR_MAILTO_URL_RE = /^(https?:|mailto:)/i;
-const WHITESPACE_CHARACTER_RE = /\s/u;
-
-function isValidRichTextLinkUrl(url: string): boolean {
-  if (url.length === 0 || url.length > IMAGE_URL_MAX_CHARS || !HTTP_OR_MAILTO_URL_RE.test(url)) {
-    return false;
-  }
-  return hasValidSlackUrlCharacters(url);
-}
-
-function hasValidSlackUrlCharacters(url: string): boolean {
-  for (const character of url) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (
-      character === "|" ||
-      character === "<" ||
-      character === ">" ||
-      WHITESPACE_CHARACTER_RE.test(character) ||
-      codePoint <= 31 ||
-      codePoint === 127
-    ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function validateChart(
