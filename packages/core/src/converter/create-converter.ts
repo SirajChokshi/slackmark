@@ -82,7 +82,7 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     const xyParser = new MermaidXyChartParser();
 
     const builtIns: NodeAdapter[] = [
-      new MermaidFenceAdapter({ pieParser, xyParser }),
+      new MermaidFenceAdapter(pieParser, xyParser),
       new MathBlockAdapter(),
       new TaskListAdapter(),
       new ListAdapter(),

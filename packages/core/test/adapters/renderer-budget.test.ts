@@ -55,10 +55,7 @@ describe("renderer candidate budget gates", () => {
     const renderer = new FakeImageRenderer({ lang: "mermaid" });
     const emitted = await emitWithFirstClaimDenied(
       "```mermaid\nflowchart LR\nA-->B\n```",
-      new MermaidFenceAdapter({
-        pieParser: new MermaidPieParser(),
-        xyParser: new MermaidXyChartParser(),
-      }),
+      new MermaidFenceAdapter(new MermaidPieParser(), new MermaidXyChartParser()),
       renderer,
       false,
     );
