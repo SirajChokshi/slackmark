@@ -1,4 +1,3 @@
-import { env } from "node:process";
 import { act } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -116,16 +115,29 @@ function generatedPayload(seed: number): { readonly blocks: readonly unknown[] }
   };
 }
 
+function environmentVariables(): object {
+  const processValue: unknown = Reflect.get(globalThis, "process");
+  if (typeof processValue !== "object" || processValue === null) {
+    throw new Error("Expected a process object in the Vitest runtime");
+  }
+  const environment: unknown = Reflect.get(processValue, "env");
+  if (typeof environment !== "object" || environment === null) {
+    throw new Error("Expected process.env in the Vitest runtime");
+  }
+  return environment;
+}
+
 function renderInTimeZone(data: BlockKitInput, timeZone: string): string {
-  const previousTimeZone = env["TZ"];
-  env["TZ"] = timeZone;
+  const environment = environmentVariables();
+  const previousTimeZone: unknown = Reflect.get(environment, "TZ");
+  Reflect.set(environment, "TZ", timeZone);
   try {
     return renderToString(<BlockKit data={data} />);
   } finally {
     if (previousTimeZone === undefined) {
-      Reflect.deleteProperty(env, "TZ");
+      Reflect.deleteProperty(environment, "TZ");
     } else {
-      env["TZ"] = previousTimeZone;
+      Reflect.set(environment, "TZ", previousTimeZone);
     }
   }
 }
