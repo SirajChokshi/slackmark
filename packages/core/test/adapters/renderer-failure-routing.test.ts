@@ -311,6 +311,65 @@ describe("renderer failure truthfulness", () => {
     });
   });
 
+  it.each(["operation", "configuration"] as const)(
+    "merges prompt and eventual receipts from a typed uploader %s error",
+    async (kind) => {
+      const settled = createDeferred<ReadonlyArray<UploadReceipt>>();
+      const immediate = [uploadReceipt("FSETTLEA"), uploadReceipt("FSETTLEB")];
+      const eventual = [
+        uploadReceipt("FSETTLEA"),
+        uploadReceipt("FSETTLEB"),
+        uploadReceipt("FSETTLEB"),
+        uploadReceipt("FSETTLEC"),
+      ];
+      const options = { receipts: immediate, settledReceipts: settled.promise };
+      const sourceError =
+        kind === "operation"
+          ? new OperationAbortedError("upload", options)
+          : new ConfigurationError("upload configuration failed", options);
+      const thrown = await captureError(
+        convert("```dot\nx\n```", {
+          renderers: [bytesRenderer("settled-receipts")],
+          uploader: new FakeUploader({ error: sourceError }),
+        }),
+      );
+      if (!(thrown instanceof OperationError || thrown instanceof ConfigurationError)) {
+        throw new Error("Expected typed conversion error");
+      }
+
+      expect(thrown).not.toBe(sourceError);
+      expect(thrown.receipts.map((receipt) => receipt.fileId)).toEqual(["FSETTLEA", "FSETTLEB"]);
+      expect(Object.isFrozen(thrown.receipts)).toBe(true);
+      expect(thrown.receipts.every(Object.isFrozen)).toBe(true);
+
+      let hasSettled = false;
+      void thrown.settledReceipts.then(() => {
+        hasSettled = true;
+        return undefined;
+      });
+      await Promise.resolve();
+      expect(hasSettled).toBe(false);
+
+      settled.resolve(eventual);
+      const finalReceipts = await thrown.settledReceipts;
+      expect(finalReceipts.map((receipt) => receipt.fileId)).toEqual([
+        "FSETTLEA",
+        "FSETTLEB",
+        "FSETTLEB",
+        "FSETTLEC",
+      ]);
+      expect(Object.isFrozen(finalReceipts)).toBe(true);
+      expect(finalReceipts.every(Object.isFrozen)).toBe(true);
+
+      expect(sourceError.settledReceipts).toBe(settled.promise);
+      expect(await sourceError.settledReceipts).toBe(eventual);
+      expect(sourceError.receipts.map((receipt) => receipt.fileId)).toEqual([
+        "FSETTLEA",
+        "FSETTLEB",
+      ]);
+    },
+  );
+
   it("normalizes uploaded file IDs and rejects unsafe values", async () => {
     const normalized = await convert("```dot\nx\n```", {
       renderers: [new FakeImageRenderer({ lang: "dot", output: "bytes", result: bytesResult() })],

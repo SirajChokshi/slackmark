@@ -284,6 +284,15 @@ export function attachReceipts(
   } catch {
     existing = [];
   }
+  let existingSettled: Promise<unknown> | undefined;
+  try {
+    const candidate = Reflect.get(error, "settledReceipts");
+    if (isPromise(candidate)) {
+      existingSettled = candidate;
+    }
+  } catch {
+    existingSettled = undefined;
+  }
   Reflect.defineProperty(error, "receipts", {
     configurable: true,
     enumerable: true,
@@ -291,7 +300,12 @@ export function attachReceipts(
     writable: false,
   });
   if (settledReceipts !== undefined) {
-    const finalReceipts = freezeSettledReceipts(settledReceipts, receipts);
+    const finalReceipts = freezeMergedSettledReceipts(
+      existingSettled,
+      settledReceipts,
+      existing,
+      receipts,
+    );
     Reflect.defineProperty(error, "settledReceipts", {
       configurable: true,
       enumerable: true,
@@ -314,12 +328,30 @@ export function lockReceiptSnapshot(error: unknown): unknown {
   return error;
 }
 
+async function freezeMergedSettledReceipts(
+  existingSettled: Promise<unknown> | undefined,
+  incomingSettled: Promise<unknown>,
+  existingFallback: ReadonlyArray<UploadReceipt>,
+  incomingFallback: ReadonlyArray<UploadReceipt>,
+): Promise<ReadonlyArray<UploadReceipt>> {
+  const [existing, incoming] = await Promise.all([
+    existingSettled === undefined
+      ? Promise.resolve(freezeReceipts(existingFallback))
+      : freezeSettledReceipts(existingSettled, existingFallback),
+    freezeSettledReceipts(incomingSettled, incomingFallback),
+  ]);
+  return freezeReceipts(mergeReceipts(existing, incoming));
+}
+
 async function freezeSettledReceipts(
-  settledReceipts: Promise<ReadonlyArray<UploadReceipt>>,
+  settledReceipts: Promise<unknown>,
   fallback: ReadonlyArray<UploadReceipt>,
 ): Promise<ReadonlyArray<UploadReceipt>> {
   try {
-    return freezeReceipts(await settledReceipts);
+    const receipts = await settledReceipts;
+    return Array.isArray(receipts)
+      ? freezeReceipts(receipts.filter(isUploadReceipt))
+      : freezeReceipts(fallback);
   } catch {
     return freezeReceipts(fallback);
   }
@@ -377,4 +409,8 @@ function freezeReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<U
 
 function isUploadReceipt(value: unknown): value is UploadReceipt {
   return typeof value === "object" && value !== null && Reflect.get(value, "kind") === "upload";
+}
+
+function isPromise(value: unknown): value is Promise<unknown> {
+  return value instanceof Promise;
 }
