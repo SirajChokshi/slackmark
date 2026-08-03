@@ -20,6 +20,7 @@ import {
   convert,
   createConverter,
   isOperationError,
+  type SlackMarkConverter,
 } from "../src/index.js";
 import type {
   BytesImage,
@@ -28,7 +29,6 @@ import type {
   OperationContext,
   RenderedImage,
   RenderRequest,
-  SlackMarkConverter,
   SlackUploader,
   UploadReceipt,
 } from "../src/types.js";
