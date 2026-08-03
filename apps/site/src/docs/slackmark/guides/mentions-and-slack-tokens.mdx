@@ -9,11 +9,11 @@ import { ConvertExample } from "../../../components/convert-example.js";
 # Mentions and Slack tokens
 
 Markdown that already contains Slack's raw mrkdwn tokens converts to native
-rich text elements: mentions that actually notify people, channel links that
-navigate, emoji that render. No configuration or lookup is required, because
-the tokens carry Slack IDs directly. That makes them the natural fit for agents.
-Give your model the IDs from the incoming Slack event and let it write the
-tokens inline.
+rich text elements: user and broadcast mentions, channel links, dates, links,
+and emoji. No lookup is required because the tokens carry Slack IDs directly.
+Slack applies target existence, workspace policy, and notification settings
+only when your app posts the message. For agents, provide only IDs they are
+allowed to use and validate broadcast tokens before posting.
 
 ## Supported tokens
 
@@ -21,7 +21,7 @@ tokens inline.
 | ------------------------------------ | -------------------- | ------------------------------------------------------ |
 | `<@U0123456789>`                     | User mention (pings) | `U…` or `W…` user IDs                                  |
 | `<#C0123456789>`                     | Channel link         | `C…`, `D…`, or `G…` channel IDs                        |
-| `<!here>` `<!channel>` `<!everyone>` | Broadcast mention    |                                                        |
+| `<!here>` `<!channel>` `<!everyone>` | Broadcast mention    | Workspace/channel policy can restrict delivery         |
 | `<!subteam^S0123456789>`             | User group mention   |                                                        |
 | `<!date^1719000000^{date_short}>`    | Localized date       | Optional `^url` and `\|fallback` parts supported       |
 | `<https://example.com\|label>`       | Labeled link         | Labels may contain spaces                              |
@@ -41,11 +41,13 @@ are not misparsed; a shortcode needs word boundaries on both sides.
 
 ## Mentions notify real people
 
-These tokens are live. A model-generated `<!channel>` pings everyone in the
-channel, `<!everyone>` the whole workspace, and any `<@U…>` it invents or
-copies pings that user. slackmark converts them faithfully; it cannot know
-which pings you intended. Treat mention tokens as a capability you grant rather
-than a formatting detail:
+These tokens are live when Slack accepts them. A model-generated `<!channel>`
+can notify a channel, `<!everyone>` applies to a workspace's general channel,
+and a valid `<@U…>` can notify that user. Delivery still follows Slack's
+permissions and notification settings. slackmark converts the syntax
+faithfully; it cannot know which notifications you intended or validate that an
+ID exists. Treat mention tokens as a capability you grant rather than a
+formatting detail:
 
 - **Allowlist what the model may emit.** Put only the user/channel IDs it is
   authorized to mention into its context, and decide which broadcast tokens
@@ -86,8 +88,11 @@ guesses IDs. If your app has a directory, supply resolvers and matching handles
 become real mentions. Anything a resolver declines (returns `undefined`) stays
 text:
 
-```ts snippet=fragment note="resolver options shape"
+```ts snippet=compile
 import { createConverter } from "slackmark";
+
+const userIdByHandle = new Map([["sarah", "U0123456789"]]);
+const channelIdByName = new Map([["deploys", "C0123456789"]]);
 
 const converter = createConverter({
   mentionResolvers: {

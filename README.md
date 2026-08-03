@@ -1,14 +1,14 @@
 # Slackmark
 
 Slackmark turns Markdown into Slack Block Kit JSON. It supports CommonMark and
-GFM, plus extensions for Mermaid diagrams, math, admonitions, task lists, and
-mentions. It is especially useful for agent and LLM output: models can write
-natural Markdown while Slackmark handles Slack’s structure, capabilities, and
-limits.
+GFM, including task lists and tables, plus footnotes, Mermaid diagrams, math,
+GitHub-style admonitions, and Slack entity tokens. It is especially useful for
+agent and LLM output: models can write natural Markdown while Slackmark handles
+Slack’s structure, capabilities, and limits.
 
 This repo also includes `react-blockkit`, React components that render Slack
-Block Kit JSON exactly as Slack does for faithful testing of bot and agent UIs,
-message templates, and generative content.
+Block Kit JSON for previews and tests of bot and agent UIs, message templates,
+and generative content.
 
 ## Packages
 
@@ -58,13 +58,8 @@ non-zero exit, so CI and scripts can trust the process status. Use
 `pnpm smoke --post --dry-run` to exercise the post code path without calling
 `chat.postMessage` (no token required).
 
-The live run also sends two exploratory probes whose outcomes are reported but
-never affect the exit status: a **chart-cap probe** (one message with three
-small `data_visualization` pie blocks, checking whether Slack accepts a third
-chart per message beyond the library's two-chart budget) and an
-**emoji-fallback probe** (a rich text `emoji` element with an unknown name,
-confirming Slack renders the literal `:name:` fallback that liberal shortcode
-conversion relies on).
+The live run also reports exploratory compatibility probes separately from
+fixture failures; probe outcomes do not affect the exit status.
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion;
 [`slackmark-node`](./packages/node-renderers) or the

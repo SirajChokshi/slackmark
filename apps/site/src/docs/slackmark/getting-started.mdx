@@ -9,10 +9,10 @@ import { Callout } from "../../components/callout.js";
 
 # Getting started
 
-Your agent writes markdown. slackmark converts it into Slack Block Kit JSON
-that renders natively: mentions, tables, code blocks, charts. Pass the result
-to `chat.postMessage`. Anything that fell back or was truncated shows up in
-`degradations`.
+Your agent writes markdown. slackmark maps it to Slack Block Kit JSON: mentions,
+tables, code blocks, and supported charts use native block forms, with readable
+fallbacks when a capability or limit gets in the way. Pass the result to
+`chat.postMessage` and inspect `degradations` for recorded changes.
 
 ## Install
 
@@ -38,16 +38,17 @@ const { blocks, text, degradations, receipts } = await convert(
 );
 ```
 
-Markdown never makes this call throw. Anything Slack cannot render falls back to the
-closest supported form and is recorded in `degradations`. Bad options, a cancelled call,
-or a timeout reject instead. The result has four parts:
+With the built-in converter and valid options, unsupported Markdown falls back to the
+closest supported form instead of throwing and is recorded in `degradations`. Bad options,
+a cancelled call, or a timeout reject instead. A bytes-producing image renderer also needs
+an uploader. The result has four parts:
 
-| Field          | Type              | What it is                                                         |
-| -------------- | ----------------- | ------------------------------------------------------------------ |
-| `blocks`       | `Block[]`         | Block Kit JSON, ready for the `blocks` field of `chat.postMessage` |
-| `text`         | `string`          | Plain-text fallback for notifications and screen readers           |
-| `degradations` | `Degradation[]`   | Records of anything that fell back or was truncated                |
-| `receipts`     | `UploadReceipt[]` | Files uploaded to Slack; empty until you add image rendering       |
+| Field          | Type              | What it is                                                           |
+| -------------- | ----------------- | -------------------------------------------------------------------- |
+| `blocks`       | `Block[]`         | Block Kit JSON, ready for the `blocks` field of `chat.postMessage`   |
+| `text`         | `string`          | Plain-text fallback for notifications and screen readers             |
+| `degradations` | `Degradation[]`   | Records of anything that fell back or was truncated                  |
+| `receipts`     | `UploadReceipt[]` | Effects from byte-image upload attempts; empty when no uploader runs |
 
 <ConvertExample
   previewHeight={158}
