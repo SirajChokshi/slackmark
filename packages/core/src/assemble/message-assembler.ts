@@ -206,17 +206,28 @@ function claimForBlock(block: Block): BudgetClaim {
       return { blocks: 1, tableChars: countEmittedTableChars(block) };
     case "data_table":
       return { blocks: 1, dataTableChars: countEmittedTableChars(block) };
+    case "container":
+      return { blocks: 1, tableChars: countContainerTableChars(block) };
     case "rich_text":
     case "header":
     case "divider":
     case "section":
     case "image":
     case "context":
-    case "container":
       return { blocks: 1 };
     default:
       return assertNever(block);
   }
+}
+
+function countContainerTableChars(block: Extract<Block, { type: "container" }>): number {
+  let total = 0;
+  for (const child of block.child_blocks) {
+    if (child.type === "table") {
+      total += countEmittedTableChars(child);
+    }
+  }
+  return total;
 }
 
 function countEmittedTableChars(block: TableBlock | DataTableBlock): number {
