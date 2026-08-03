@@ -302,6 +302,7 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
 }
 
 interface ActionElementProps {
+  readonly "aria-labelledby"?: string | undefined;
   readonly blockId?: string | undefined;
   readonly className?: string | undefined;
 }
@@ -416,7 +417,12 @@ interface ChoiceGroupProps extends ActionElementProps {
   >;
 }
 
-export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): ReactElement {
+export function ChoiceGroup({
+  "aria-labelledby": ariaLabelledBy,
+  blockId,
+  className,
+  element,
+}: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
   // Radio exclusivity is DOM-scoped by `name`. action_id is optional and only
   // unique within one block, so a per-instance id is the only value that both
@@ -437,6 +443,7 @@ export function ChoiceGroup({ blockId, className, element }: ChoiceGroupProps): 
   return (
     <fieldset
       {...sx}
+      aria-labelledby={ariaLabelledBy}
       className={joinClassNames(sx.className, className)}
       data-element-type={element.type}
     >
@@ -622,7 +629,12 @@ export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
 }
 
-export function SelectElement({ blockId, className, element }: SelectElementProps): ReactElement {
+export function SelectElement({
+  "aria-labelledby": ariaLabelledBy,
+  blockId,
+  className,
+  element,
+}: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -665,6 +677,7 @@ export function SelectElement({ blockId, className, element }: SelectElementProp
       <select
         {...sx}
         aria-label={selectLabel(element)}
+        aria-labelledby={ariaLabelledBy}
         className={joinClassNames(sx.className, className)}
         defaultValue={initialValues}
         multiple
@@ -682,6 +695,7 @@ export function SelectElement({ blockId, className, element }: SelectElementProp
       <select
         {...stylex.props(styles.select, styles.selectWithChevron)}
         aria-label={selectLabel(element)}
+        aria-labelledby={ariaLabelledBy}
         defaultValue={initialValues[0] ?? ""}
         onChange={onChange}
       >
@@ -742,12 +756,18 @@ function localDateTimeValue(timestamp: unknown): string | undefined {
 }
 
 interface DateTimeInputProps {
+  readonly "aria-labelledby"?: string | undefined;
   readonly className: string | undefined;
   readonly initialDateTime: unknown;
   readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }
 
-function DateTimeInput({ className, initialDateTime, onChange }: DateTimeInputProps): ReactElement {
+function DateTimeInput({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  initialDateTime,
+  onChange,
+}: DateTimeInputProps): ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
   const defaultValue = localDateTimeValue(initialDateTime);
 
@@ -766,6 +786,7 @@ function DateTimeInput({ className, initialDateTime, onChange }: DateTimeInputPr
     <input
       {...sx}
       aria-label="Select a date and time"
+      aria-labelledby={ariaLabelledBy}
       className={joinClassNames(sx.className, className)}
       defaultValue={defaultValue}
       onChange={onChange}
@@ -777,6 +798,7 @@ function DateTimeInput({ className, initialDateTime, onChange }: DateTimeInputPr
 }
 
 export function InputElement({
+  "aria-labelledby": ariaLabelledBy,
   blockId,
   className,
   element,
@@ -814,6 +836,7 @@ export function InputElement({
       return element.multiline === true ? (
         <textarea
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           maxLength={maxLength}
@@ -825,6 +848,7 @@ export function InputElement({
       ) : (
         <input
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           maxLength={maxLength}
@@ -839,6 +863,7 @@ export function InputElement({
       return (
         <input
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           onChange={onChange}
@@ -850,6 +875,7 @@ export function InputElement({
       return (
         <input
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           onChange={onChange}
@@ -861,6 +887,7 @@ export function InputElement({
       return (
         <input
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           max={numberInputBound(element.max_value)}
@@ -877,6 +904,7 @@ export function InputElement({
         <button
           {...pickerSx}
           aria-label="Select a date"
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(pickerSx.className, className)}
           onClick={() => {
             emit(element.initial_date ?? "");
@@ -897,6 +925,7 @@ export function InputElement({
     case "datetimepicker":
       return (
         <DateTimeInput
+          aria-labelledby={ariaLabelledBy}
           className={className}
           initialDateTime={element.initial_date_time}
           onChange={onChange}
@@ -907,6 +936,7 @@ export function InputElement({
         <input
           {...sx}
           aria-label="Select a time"
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           defaultValue={element.initial_time}
           onChange={onChange}
@@ -917,6 +947,7 @@ export function InputElement({
       return (
         <input
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           accept={element.filetypes?.map((type) => `.${type}`).join(",")}
           className={joinClassNames(sx.className, className)}
           multiple={(element.max_files ?? 10) > 1}
@@ -930,6 +961,7 @@ export function InputElement({
       return (
         <div
           {...sx}
+          aria-labelledby={ariaLabelledBy}
           className={joinClassNames(sx.className, className)}
           contentEditable
           onInput={(event) => {
@@ -953,6 +985,7 @@ export interface InteractiveElementProps extends ActionElementProps {
 }
 
 export function InteractiveElement({
+  "aria-labelledby": ariaLabelledBy,
   blockId,
   className,
   element,
@@ -969,7 +1002,14 @@ export function InteractiveElement({
       return <ButtonElement blockId={blockId} className={className} element={element} />;
     case "checkboxes":
     case "radio_buttons":
-      return <ChoiceGroup blockId={blockId} className={className} element={element} />;
+      return (
+        <ChoiceGroup
+          aria-labelledby={ariaLabelledBy}
+          blockId={blockId}
+          className={className}
+          element={element}
+        />
+      );
     case "overflow":
       return <OverflowElement blockId={blockId} className={className} element={element} />;
     case "channels_select":
@@ -982,7 +1022,14 @@ export function InteractiveElement({
     case "multi_users_select":
     case "static_select":
     case "users_select":
-      return <SelectElement blockId={blockId} className={className} element={element} />;
+      return (
+        <SelectElement
+          aria-labelledby={ariaLabelledBy}
+          blockId={blockId}
+          className={className}
+          element={element}
+        />
+      );
     case "datepicker":
     case "datetimepicker":
     case "email_text_input":
@@ -992,7 +1039,15 @@ export function InteractiveElement({
     case "rich_text_input":
     case "timepicker":
     case "url_text_input":
-      return <InputElement blockId={blockId} className={className} element={element} path={path} />;
+      return (
+        <InputElement
+          aria-labelledby={ariaLabelledBy}
+          blockId={blockId}
+          className={className}
+          element={element}
+          path={path}
+        />
+      );
     case "workflow_button": {
       if (!hasRenderableButtonText(element)) {
         return <UnhandledElement className={className} element={element} />;

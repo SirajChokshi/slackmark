@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
 import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
@@ -105,6 +105,7 @@ export function InputBlock({
   className,
   path = "block",
 }: BlockComponentProps<InputBlockData>): ReactElement {
+  const labelId = useId();
   const sx = stylex.props(styles.block, styles.inputBlock);
   const label: unknown = block.label;
   return (
@@ -114,7 +115,7 @@ export function InputBlock({
       data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
-      <div {...stylex.props(styles.inputLabel)}>
+      <div {...stylex.props(styles.inputLabel)} id={labelId}>
         {textObjectText(label) ?? fallbackLabel(label, "input label")}
         {block.optional === true ? null : (
           <span {...stylex.props(styles.required)} aria-hidden="true">
@@ -123,6 +124,7 @@ export function InputBlock({
         )}
       </div>
       <InteractiveElement
+        aria-labelledby={labelId}
         blockId={blockIdentifier(block)}
         element={block.element}
         path={`${path}.element`}
