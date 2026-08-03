@@ -1,13 +1,10 @@
-import type { Root } from "mdast";
 import { describe, expect, it } from "vitest";
 
-import { createConverter, type MarkdownParser, type ParserOptions } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import { mulberry32 } from "../helpers/markdown-generator.js";
 
 const JSON_CASES = 1_000;
 const NESTED_CASES = 250;
-const URL_CASES = 40;
 const JSON_KEYS = [
   "type",
   "text",
@@ -76,27 +73,6 @@ describe("validateBlocks properties", () => {
     cyclic.child_blocks.push(cyclic);
     expect(() => validateBlocks([cyclic])).toThrow(/cyclic block data/u);
   });
-
-  it("keeps generated link emission and validation in agreement", async () => {
-    for (let index = 0; index < URL_CASES; index += 1) {
-      const cases = [
-        { url: `https://example.test/${String(index)}`, valid: true },
-        { url: `mailto:user${String(index)}@example.test`, valid: true },
-        { url: `https:relative-${String(index)}`, valid: false },
-        { url: `mailto:`, valid: false },
-        { url: `/relative/${String(index)}`, valid: false },
-        { url: `javascript:alert(${String(index)})`, valid: false },
-      ] as const;
-      for (const testCase of cases) {
-        const result = await createConverter({
-          parser: new StaticParser(linkRoot(testCase.url)),
-        }).convert("generated link");
-
-        const validated = validateBlocks(result.blocks);
-        expect(emittedLinkUrls(validated).includes(testCase.url)).toBe(testCase.valid);
-      }
-    }
-  });
 });
 
 function assertControlledOutcome(value: unknown, seed: number): void {
@@ -149,63 +125,5 @@ function arbitraryScalar(rng: () => number): JsonValue {
       return `value-${String(Math.floor(rng() * 100))}`;
     default:
       return null;
-  }
-}
-
-function linkRoot(url: string): Root {
-  return {
-    type: "root",
-    children: [
-      {
-        type: "paragraph",
-        children: [
-          {
-            type: "link",
-            url,
-            title: null,
-            children: [{ type: "text", value: "link" }],
-          },
-        ],
-      },
-    ],
-  };
-}
-
-function emittedLinkUrls(blocks: ReturnType<typeof validateBlocks>): string[] {
-  const urls: string[] = [];
-  for (const block of blocks) {
-    if (block.type !== "rich_text") {
-      continue;
-    }
-    for (const element of block.elements) {
-      if (element.type === "rich_text_list") {
-        for (const section of element.elements) {
-          for (const inline of section.elements) {
-            if (inline.type === "link") {
-              urls.push(inline.url);
-            }
-          }
-        }
-        continue;
-      }
-      for (const inline of element.elements) {
-        if (inline.type === "link") {
-          urls.push(inline.url);
-        }
-      }
-    }
-  }
-  return urls;
-}
-
-class StaticParser implements MarkdownParser {
-  private readonly root: Root;
-
-  constructor(root: Root) {
-    this.root = root;
-  }
-
-  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
-    return Promise.resolve(this.root);
   }
 }

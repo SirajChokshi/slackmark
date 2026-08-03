@@ -2,5 +2,6 @@
 "slackmark": patch
 ---
 
-Reject malformed and future Block Kit shapes deterministically, and keep emitted
-rich-text URLs aligned with `validateBlocks`.
+Reject malformed and future Block Kit shapes deterministically, and keep link,
+date, context-image, and renderer URL emission aligned with `validateBlocks` so
+invalid destinations cannot reach Slack.

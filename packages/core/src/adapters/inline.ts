@@ -10,18 +10,17 @@ import type {
   RichTextStyle,
   RichTextText,
 } from "../blocks/types.js";
+import { isValidSlackHttpUrl, isValidSlackLinkUrl } from "../blocks/slack-url.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, SECTION_TEXT_MAX_CHARS } from "../constants.js";
 import { sliceGraphemeSafe, sliceRequiredGraphemeSafe } from "../utf16.js";
 
 import {
   createPhrasingCursor,
-  isValidLinkUrl,
   nextPhrasingCursorItem,
   parseSlackLabeledLink,
 } from "./slack-labeled-link.js";
 
-const PUBLIC_IMAGE_URL_RE = /^https?:/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif)(?:\?|#|$)/i;
 
 export type HoistedImage = {
@@ -123,7 +122,7 @@ export function emitPhrasing(
             href,
             style: activeStyle(),
             textParts: [],
-            valid: isValidLinkUrl(href),
+            valid: isValidSlackLinkUrl(href),
           };
           continue;
         }
@@ -302,7 +301,7 @@ export function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
 }
 
 export function isPublicImageUrl(url: string): boolean {
-  if (!isValidLinkUrl(url) || !PUBLIC_IMAGE_URL_RE.test(url)) {
+  if (!isValidSlackHttpUrl(url)) {
     return false;
   }
   if (
@@ -320,7 +319,7 @@ export function isPublicImageUrl(url: string): boolean {
  * can still become a Slack rich-text link.
  */
 export function recordImageUrlFallback(url: string, ctx: ConversionContext): boolean {
-  const linkable = isValidLinkUrl(url);
+  const linkable = isValidSlackLinkUrl(url);
   ctx.degradations.add({
     nodeType: "image",
     from: url.length > 0 ? url : "image",
@@ -589,7 +588,7 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
       style: styleOrUndefined(style),
     };
   }
-  if (isValidLinkUrl(inner)) {
+  if (isValidSlackLinkUrl(inner)) {
     return {
       type: "link",
       url: inner,
@@ -620,7 +619,10 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
   if (date?.[1] !== undefined && date[2] !== undefined) {
     const timestamp = Number(date[1]);
     const dateUrl = date[3];
-    if (Number.isSafeInteger(timestamp) && (dateUrl === undefined || isValidLinkUrl(dateUrl))) {
+    if (
+      Number.isSafeInteger(timestamp) &&
+      (dateUrl === undefined || isValidSlackLinkUrl(dateUrl))
+    ) {
       return {
         type: "date",
         timestamp,
@@ -763,7 +765,7 @@ function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): Ric
   const url = node.url;
   const text = phrasingToPlain(node.children);
   flagImagesLostInLabel(node.children, ctx);
-  if (!isValidLinkUrl(url)) {
+  if (!isValidSlackLinkUrl(url)) {
     ctx.degradations.add({
       nodeType: "link",
       from: "link",
@@ -915,7 +917,7 @@ function emitInlineHtml(
           if (openAnchor !== undefined) {
             out.push(anchorInline(openAnchor, ctx));
           }
-          openAnchor = { href, style: current, textParts: [], valid: isValidLinkUrl(href) };
+          openAnchor = { href, style: current, textParts: [], valid: isValidSlackLinkUrl(href) };
         }
       } else {
         const next = { ...current };

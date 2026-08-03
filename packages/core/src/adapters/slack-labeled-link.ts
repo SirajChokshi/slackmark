@@ -37,21 +37,13 @@ export function parseSlackLabeledLink(
   const url = inner.slice(0, pipeIndex);
   const label = inner.slice(pipeIndex + 1);
   if (
-    !isValidLinkUrl(url) ||
+    !isValidSlackLinkUrl(url) ||
     !isValidSlackLinkLabel(label) ||
     (!allowMarkdownPunctuation && hasMarkdownFormattingPunctuation(label))
   ) {
     return undefined;
   }
   return { url, label };
-}
-
-/**
- * Slack rich-text links reject active mrkdwn delimiters and control characters.
- * Validate before a parser-provided URL reaches emitted Block Kit JSON.
- */
-export function isValidLinkUrl(url: string): boolean {
-  return isValidSlackLinkUrl(url);
 }
 
 export function createPhrasingCursor(nodes: ReadonlyArray<PhrasingContent>): PhrasingCursor {
