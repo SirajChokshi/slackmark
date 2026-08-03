@@ -54,7 +54,7 @@ function fuzzSource(seed: number): string {
   const parts: string[] = [];
   for (let index = 0; index < count; index += 1) {
     const fragment = FRAGMENTS[Math.floor(random() * FRAGMENTS.length)] ?? "";
-    parts.push(random() < 0.5 ? fragment : [...fragment].reverse().join(""));
+    parts.push(random() < 0.5 ? fragment : Array.from(fragment).toReversed().join(""));
   }
   return parts.join(random() < 0.5 ? " " : "\n");
 }
