@@ -36,6 +36,21 @@ pack_package() {
 }
 
 for package in slackmark react-blockkit slackmark-node; do pack_package "$package"; done
+echo "::group::Typecheck and bundle packed slackmark consumer"
+mkdir "$TEMP/core-consumer"
+cd "$TEMP/core-consumer"
+run npm init -y
+run npm install --ignore-scripts "$slackmark_tarball" typescript@7.0.2 esbuild@0.28.1
+run cp "$ROOT/.github/fixtures/slackmark-packed/index.txt" index.mts
+run npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+  --noPropertyAccessFromIndexSignature --verbatimModuleSyntax \
+  --module NodeNext --moduleResolution NodeNext --target ES2023 --lib ES2023,DOM index.mts
+run npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+  --noPropertyAccessFromIndexSignature --verbatimModuleSyntax \
+  --module ESNext --moduleResolution Bundler --target ES2023 --lib ES2023,DOM index.mts
+run npx esbuild index.mts --bundle --platform=browser --target=es2023 --outfile=dist/index.js
+echo "::endgroup::"
+
 echo "::group::Typecheck and bundle packed react-blockkit CSS consumer"
 mkdir "$TEMP/react-consumer"
 cd "$TEMP/react-consumer"
