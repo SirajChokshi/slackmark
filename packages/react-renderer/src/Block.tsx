@@ -27,7 +27,7 @@ import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/Interact
 import { BLOCK_TYPES, CONTAINER_CHILD_TYPES } from "./constants.js";
 import { ImageElement } from "./elements/Elements.js";
 import { ChevronRightIcon } from "./icons.js";
-import { blockIdentifier, blockKey, discriminator, fallbackLabel, isRecord } from "./runtime.js";
+import { blockKey, discriminator, fallbackLabel, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { RichText } from "./text/RichText.js";
 import type { BlockComponentProps, ContainerBlockData, RenderableBlock } from "./types.js";
