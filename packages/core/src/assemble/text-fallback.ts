@@ -119,7 +119,7 @@ function projectSourceNode(
   try {
     return projectKnownSourceNode(node, footnoteNumbers);
   } catch {
-    return unknownNodeToPlainText(node);
+    return projectUnknownSourceNode(node);
   }
 }
 
@@ -130,7 +130,7 @@ function projectKnownSourceNode(
   switch (node.type) {
     case "root":
     case "blockquote":
-      return projectSourceChildren(node.children, "\n", footnoteNumbers);
+      return projectSourceChildren(node.children, " ", footnoteNumbers);
     case "list": {
       const start = node.start ?? 1;
       return node.children
@@ -139,12 +139,12 @@ function projectKnownSourceNode(
           const checkbox = item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
           return `${marker}${checkbox}${projectSourceNode(item, footnoteNumbers)}`;
         })
-        .join("\n");
+        .join(" ");
     }
     case "listItem":
       return projectSourceChildren(node.children, " ", footnoteNumbers);
     case "table":
-      return projectSourceChildren(node.children, "\n", footnoteNumbers);
+      return projectSourceChildren(node.children, " ", footnoteNumbers);
     case "tableRow":
       return projectSourceChildren(node.children, " | ", footnoteNumbers);
     case "paragraph":
@@ -184,9 +184,13 @@ function projectKnownSourceNode(
       const untrustedNode: unknown = node;
       const knownNode: never = node;
       void knownNode;
-      return unknownNodeToPlainText(untrustedNode);
+      return projectUnknownSourceNode(untrustedNode);
     }
   }
+}
+
+function projectUnknownSourceNode(node: unknown): string {
+  return unknownNodeToPlainText(node).replace(WHITESPACE_RE, " ");
 }
 
 function projectSourceChildren(
