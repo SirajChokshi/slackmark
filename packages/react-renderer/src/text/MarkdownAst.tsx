@@ -105,6 +105,15 @@ function fallbackText(node: RootContent): string {
   return parts.join("");
 }
 
+function taskAccessibleName(node: ListItem): string {
+  const labelNode = node.children[0];
+  const label = labelNode === undefined ? "" : fallbackText(labelNode).trim();
+  if (label !== "") {
+    return label;
+  }
+  return node.checked === true ? "Completed task" : "Incomplete task";
+}
+
 function headingStyle(level: number): stylex.StyleXStyles {
   if (level <= 1) {
     return styles.heading1;
@@ -378,7 +387,7 @@ function renderListItem(
       {task ? (
         <span {...stylex.props(styles.listTaskCheckbox)}>
           <input
-            aria-label={node.checked === true ? "Completed task" : "Incomplete task"}
+            aria-label={taskAccessibleName(node)}
             checked={node.checked === true}
             disabled
             readOnly

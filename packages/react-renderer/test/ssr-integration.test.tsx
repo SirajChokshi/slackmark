@@ -126,6 +126,45 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain("discarded");
   });
 
+  it("server-renders named task state and malformed rich-list fallbacks deterministically", () => {
+    const data: { readonly blocks: readonly unknown[] } = {
+      blocks: [
+        {
+          type: "markdown",
+          text: [
+            "7. [x] Fix <escape>",
+            "8. Follow-up",
+            "",
+            "| left | right |",
+            "| :--- | ---: |",
+            "| short |",
+          ].join("\n"),
+        },
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_list",
+              style: "ordered",
+              elements: [{ type: "rich_text_section", elements: null }],
+            },
+          ],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<BlockKit data={data} />);
+
+    expect(html).toBe(renderToStaticMarkup(<BlockKit data={data} />));
+    expect(html).toContain('start="7"');
+    expect(html).toContain('aria-label="Fix &lt;escape&gt;"');
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*disabled=""[^>]*type="checkbox"/);
+    expect(html).toContain('style="text-align:left"');
+    expect(html).toContain('style="text-align:right"');
+    expect(html.match(/<td/g)).toHaveLength(2);
+    expect(html).toContain('data-unhandled-rich-text-container="rich_text_list"');
+    expect(html).not.toContain("[object Object]");
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);

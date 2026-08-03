@@ -97,8 +97,22 @@ describe("<BlockKit />", () => {
     expect((tasks[3] as HTMLInputElement).checked).toBe(false);
     expect(tasks[2]?.closest("ol > li ul > li")).toBeTruthy();
     expect(tasks[3]?.closest("li")?.textContent).toContain("Multiline task\ncontinuation");
-    expect(screen.getAllByRole("checkbox", { name: "Completed task" })).toHaveLength(2);
-    expect(screen.getAllByRole("checkbox", { name: "Incomplete task" })).toHaveLength(2);
+    expect(
+      (screen.getByRole("checkbox", { name: "Ordered done" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("checkbox", { name: "Ordered pending" }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(
+      (screen.getByRole("checkbox", { name: "Nested done" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("checkbox", {
+          name: "Multiline task continuation",
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
   });
 
   it("renders loose list paragraphs as spaced blocks", () => {
