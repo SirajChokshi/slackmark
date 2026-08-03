@@ -14,12 +14,7 @@ const SPRING_FORWARD_BEFORE = Date.UTC(2024, 2, 10, 9, 59) / 1000;
 const SPRING_FORWARD_AFTER = Date.UTC(2024, 2, 10, 10, 0) / 1000;
 const FALL_BACK_FIRST = Date.UTC(2024, 10, 3, 8, 30) / 1000;
 const FALL_BACK_SECOND = Date.UTC(2024, 10, 3, 9, 30) / 1000;
-const TIME_ZONES = [
-  "UTC",
-  "America/Los_Angeles",
-  "Asia/Kathmandu",
-  "Pacific/Kiritimati",
-] as const;
+const TIME_ZONES = ["UTC", "America/Los_Angeles", "Asia/Kathmandu", "Pacific/Kiritimati"] as const;
 const DATE_FORMATS = [
   "{date_num} {time_secs}",
   "{date_slash}",
@@ -123,7 +118,7 @@ describe("date and time rendering", () => {
       return renderRichDates(timestamps);
     });
 
-    expect(new Set(renders)).toHaveSize(1);
+    expect(new Set(renders).size).toBe(1);
     expect(renders[0]).toContain("2024-03-10 09:59:00");
     expect(renders[0]).toContain("Unavailable");
   });
