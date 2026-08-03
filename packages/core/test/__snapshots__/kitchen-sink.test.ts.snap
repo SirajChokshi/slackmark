@@ -411,9 +411,9 @@ Intro with bold, italic, strike, code, link, and :tada:.
 Tasks
 - [ ] open - [x] closed
 List
-• first
-• second
-• nested
+1. first
+2. second
+  • nested
 Quote
 ⚠️Warning
 
