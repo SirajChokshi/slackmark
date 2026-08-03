@@ -188,6 +188,28 @@ describe("GFM table parser complexity guard", () => {
     expect(root.children[0]?.type).toBe("code");
   });
 
+  it.each([
+    { name: "entering a blockquote", tableDepth: 0, followingDepth: 1 },
+    { name: "leaving a blockquote", tableDepth: 1, followingDepth: 0 },
+    { name: "entering a nested blockquote", tableDepth: 1, followingDepth: 2 },
+    { name: "leaving a nested blockquote", tableDepth: 2, followingDepth: 1 },
+  ])("ends table tracking when $name", async ({ tableDepth, followingDepth }) => {
+    const parser = new RemarkMarkdownParser();
+    const markdown = [
+      prefixLines(makeTable(2, 0), "> ".repeat(tableDepth)),
+      prefixLines(makeRow(257, "text"), "> ".repeat(followingDepth)),
+    ].join("\n");
+
+    await expect(parser.parse(markdown, PARSER_OPTIONS)).resolves.toBeDefined();
+
+    const result = await createConverter().convert(markdown);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
   it("preserves over-limit indented table-like text as preformatted code", async () => {
     const source = makeTable(257, 1);
     const markdown = prefixLines(source, "    ");

@@ -40,6 +40,8 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
     if (blockquote.depth !== blockquoteDepth) {
       blockquoteDepth = blockquote.depth;
       containerContentIndents.length = 0;
+      activeTable = false;
+      previousColumns = 0;
     }
     const containerLine = stripIndentContainerPrefix(
       blockquote.content,
