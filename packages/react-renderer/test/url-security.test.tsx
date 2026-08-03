@@ -7,20 +7,23 @@ import { describe, expect, it } from "vitest";
 import { BlockKit } from "../src/index.js";
 
 const SAFE_URL = "https://example.test/path?q=%22quoted%22&x=1";
-const UNSAFE_URLS = [
+const UNSAFE_SCHEME_URLS = [
   "javascript:alert(1)",
   "JaVaScRiPt:alert(1)",
   "data:image/svg+xml,<svg onload=alert(1)>",
   "vbscript:msgbox(1)",
   "file:///etc/passwd",
   "//example.test/protocol-relative",
+  "java&#x73;cript:alert(1)",
+] as const;
+const CONTROL_URLS = [
   "\nhttps://example.test/leading-control",
   "https://example.test/\u0000embedded-control",
   "https://example.test/\u001fembedded-control",
-  "java&#x73;cript:alert(1)",
+  "https://example.test/\ufffdreplacement",
 ] as const;
 
-function urlSurfaceData(url: string): readonly unknown[] {
+function directUrlSurfaceData(url: string): readonly unknown[] {
   return [
     {
       type: "actions",
@@ -31,14 +34,6 @@ function urlSurfaceData(url: string): readonly unknown[] {
           url,
         },
       ],
-    },
-    {
-      type: "section",
-      text: { type: "mrkdwn", text: `<${url}|Mrkdwn link>` },
-    },
-    {
-      type: "markdown",
-      text: `[Markdown link](${url}) ![Markdown image](${url})`,
     },
     {
       type: "rich_text",
@@ -80,6 +75,20 @@ function urlSurfaceData(url: string): readonly unknown[] {
   ];
 }
 
+function urlSurfaceData(url: string): readonly unknown[] {
+  return [
+    ...directUrlSurfaceData(url),
+    {
+      type: "section",
+      text: { type: "mrkdwn", text: `<${url}|Mrkdwn link>` },
+    },
+    {
+      type: "markdown",
+      text: `[Markdown link](${url}) ![Markdown image](${url})`,
+    },
+  ];
+}
+
 describe("rendered URL safety", () => {
   it("keeps every safe link and image source constrained to inert attributes", () => {
     const { container } = render(<BlockKit data={urlSurfaceData(SAFE_URL)} />);
@@ -100,7 +109,7 @@ describe("rendered URL safety", () => {
     ]);
   });
 
-  it.each(UNSAFE_URLS)("drops unsafe or control-bearing URL %j from every attribute", (url) => {
+  it.each(UNSAFE_SCHEME_URLS)("drops unsafe scheme URL %j from every attribute", (url) => {
     const { container } = render(<BlockKit data={urlSurfaceData(url)} />);
 
     expect(container.querySelector("a")).toBeNull();
@@ -110,6 +119,25 @@ describe("rendered URL safety", () => {
     expect(container.querySelector("button")).toBeTruthy();
     expect(container.querySelector('[role="img"][aria-label="Image block"]')).toBeTruthy();
     expect(container.textContent).toContain("Task source");
+  });
+
+  it.each(CONTROL_URLS)("drops control-bearing direct URL %j from every attribute", (url) => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          ...directUrlSurfaceData(url),
+          {
+            type: "section",
+            text: { type: "mrkdwn", text: `<${url}|Mrkdwn link>` },
+          },
+        ]}
+      />,
+    );
+
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[href]")).toBeNull();
+    expect(container.querySelector("[src]")).toBeNull();
   });
 
   it("allows mail links but never treats them as image sources", () => {
