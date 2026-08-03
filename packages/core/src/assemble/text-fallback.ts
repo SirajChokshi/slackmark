@@ -137,7 +137,7 @@ function projectKnownSourceNode(
         .map((item, index) => {
           const marker = node.ordered === true ? `${String(start + index)}. ` : "- ";
           const checkbox = item.checked === true ? "[x] " : item.checked === false ? "[ ] " : "";
-          return `${marker}${checkbox}${projectSourceNode(item, footnoteNumbers)}`;
+          return `${marker}${checkbox}${projectSourceNode(item, footnoteNumbers).trim()}`;
         })
         .join(" ");
     }
@@ -198,7 +198,7 @@ function projectSourceChildren(
   separator: string,
   footnoteNumbers: ReadonlyMap<string, number> | undefined,
 ): string {
-  return children.map((child) => projectSourceNode(child, footnoteNumbers)).join(separator);
+  return children.map((child) => projectSourceNode(child, footnoteNumbers).trim()).join(separator);
 }
 
 function projectPhrasingChildren(
