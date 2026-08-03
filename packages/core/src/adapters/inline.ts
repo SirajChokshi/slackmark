@@ -106,9 +106,10 @@ export function emitPhrasing(
       const trimmed = node.value.trim();
       // remark parses <!here>, <!date^…>, <!subteam^…> as inline html — convert
       // them to their rich text elements instead of stripping (silent mangling).
-      const entityInlines = slackEntityRichTextInlines(trimmed, activeStyle());
-      if (entityInlines !== undefined) {
-        elements.push(...entityInlines);
+      const entityScan = scanSlackEntityRichText(trimmed, activeStyle());
+      if (entityScan !== undefined) {
+        recordSlackEntityDegradations(entityScan, ctx);
+        elements.push(...entityScan.elements);
         continue;
       }
       const openOnly = /^<a\b([^>]{0,500})>\s*$/i.exec(trimmed);
@@ -578,7 +579,11 @@ const MENTION_AT_RE = new RegExp(MENTION_PATTERN, "y");
 const EMOJI_AT_RE = /(?<![A-Za-z0-9]):([a-z0-9_+-]{1,64}):(?![A-Za-z0-9])/y;
 
 /** Parse the inside of one `<…>` token into a rich text element, or undefined if not Slack syntax. */
-function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline | undefined {
+function slackEntityElement(
+  inner: string,
+  style: RichTextStyle,
+  invalidDateUrls: string[],
+): RichTextInline | undefined {
   const labeledLink = parseSlackLabeledLink(inner, false);
   if (labeledLink !== undefined) {
     return {
@@ -632,6 +637,9 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
         style: styleOrUndefined(style),
       };
     }
+    if (dateUrl !== undefined) {
+      invalidDateUrls.push(dateUrl);
+    }
     return { type: "text", text: `<${inner}>`, style: styleOrUndefined(style) };
   }
   return undefined;
@@ -648,10 +656,11 @@ function scanTextRun(
   style: RichTextStyle,
   resolveUser?: (handle: string) => string | undefined,
   resolveChannel?: (name: string) => string | undefined,
-): { elements: RichTextInline[]; sawEntity: boolean } {
+): { elements: RichTextInline[]; sawEntity: boolean; invalidDateUrls: string[] } {
   const scanMentions = resolveUser !== undefined || resolveChannel !== undefined;
   const styleOpt = styleOrUndefined(style);
   const out: RichTextInline[] = [];
+  const invalidDateUrls: string[] = [];
   let sawEntity = false;
   let i = 0;
   let textStart = 0;
@@ -667,7 +676,7 @@ function scanTextRun(
       const match = SLACK_ENTITY_AT_RE.exec(value);
       if (match !== null && value.charCodeAt(SLACK_ENTITY_AT_RE.lastIndex) !== CHAR_GT) {
         // Failed strict parse: leave the candidate for later mention/emoji/text.
-        element = slackEntityElement(match[1] ?? "", style);
+        element = slackEntityElement(match[1] ?? "", style, invalidDateUrls);
         if (element !== undefined) {
           tokenEnd = SLACK_ENTITY_AT_RE.lastIndex;
           sawEntity = true;
@@ -722,20 +731,45 @@ function scanTextRun(
   if (out.length === 0) {
     out.push({ type: "text", text: value, style: styleOpt });
   }
-  return { elements: out, sawEntity };
+  return { elements: out, sawEntity, invalidDateUrls };
+}
+
+export interface SlackEntityRichTextScan {
+  readonly elements: ReadonlyArray<RichTextInline>;
+  readonly invalidDateUrls: ReadonlyArray<string>;
 }
 
 /**
  * Section inlines for raw HTML values carrying Slack entity tokens (remark parses
  * `<!here>` and friends as html nodes). Undefined when the value has no entities.
  */
-export function slackEntityRichTextInlines(
+export function scanSlackEntityRichText(
   value: string,
   style: RichTextStyle,
-): ReadonlyArray<RichTextInline> | undefined {
+): SlackEntityRichTextScan | undefined {
   // Mentions stay off — HTML entity nodes historically only split entities + emoji.
-  const { elements, sawEntity } = scanTextRun(value, style);
-  return sawEntity ? elements : undefined;
+  const { elements, sawEntity, invalidDateUrls } = scanTextRun(value, style);
+  return sawEntity ? { elements, invalidDateUrls } : undefined;
+}
+
+export function recordSlackEntityDegradations(
+  scan: SlackEntityRichTextScan,
+  ctx: ConversionContext,
+): void {
+  for (const url of scan.invalidDateUrls) {
+    ctx.degradations.add({
+      nodeType: "date",
+      from: url,
+      to: "text",
+      reason: "Invalid Slack date URL; preserved token as text",
+      path: ctx.path,
+      details: {
+        code: "invalid_date_url",
+        stage: "validation",
+        retryable: false,
+      },
+    });
+  }
 }
 
 /** True when mention resolvers are configured and phrasing contains @user / #channel tokens. */
@@ -758,7 +792,9 @@ function emitTextWithMentionsAndEmoji(
   ctx: ConversionContext,
 ): RichTextInline[] {
   const resolvers = ctx.config.mentionResolvers;
-  return scanTextRun(node.value, style, resolvers?.resolveUser, resolvers?.resolveChannel).elements;
+  const scan = scanTextRun(node.value, style, resolvers?.resolveUser, resolvers?.resolveChannel);
+  recordSlackEntityDegradations(scan, ctx);
+  return scan.elements;
 }
 
 function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {

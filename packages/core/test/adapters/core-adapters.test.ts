@@ -787,6 +787,19 @@ describe("raw Slack entity syntax", () => {
       validateBlocks(result.blocks);
       expect(JSON.stringify(result.blocks)).not.toContain('"type":"date"');
       expect(result.text).toContain(token);
+      expect(result.degradations).toContainEqual(
+        expect.objectContaining({
+          nodeType: "date",
+          from: url,
+          to: "text",
+          reason: "Invalid Slack date URL; preserved token as text",
+          details: {
+            code: "invalid_date_url",
+            stage: "validation",
+            retryable: false,
+          },
+        }),
+      );
     },
   );
 

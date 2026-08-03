@@ -1,7 +1,7 @@
 import type { Nodes, PhrasingContent, RootContent } from "mdast";
 
 import { unknownNodeToPlainText } from "../adapters/block-to-plain-text.js";
-import { slackEntityRichTextInlines } from "../adapters/inline.js";
+import { scanSlackEntityRichText } from "../adapters/inline.js";
 import { createPhrasingCursor, nextPhrasingCursorItem } from "../adapters/slack-labeled-link.js";
 import type { Block, MarkdownBlock, RichTextElement, RichTextInline } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
@@ -240,8 +240,8 @@ function stripMrkdwn(text: string): string {
 }
 
 function slackEntitiesToPlain(text: string): string {
-  const inlines = slackEntityRichTextInlines(text, {});
-  return inlines === undefined ? text : inlinesToPlain(inlines);
+  const scan = scanSlackEntityRichText(text, {});
+  return scan === undefined ? text : inlinesToPlain(scan.elements);
 }
 
 function richTextToPlain(elements: ReadonlyArray<RichTextElement>): string {

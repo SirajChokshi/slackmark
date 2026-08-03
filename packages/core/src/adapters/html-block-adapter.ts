@@ -5,7 +5,11 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 import { CONTAINER_CHILDREN_MAX, CONTAINER_TITLE_MAX_CHARS } from "../constants.js";
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 
-import { clampSectionText, slackEntityRichTextInlines } from "./inline.js";
+import {
+  clampSectionText,
+  recordSlackEntityDegradations,
+  scanSlackEntityRichText,
+} from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
 const DETAILS_RE =
@@ -77,17 +81,20 @@ export class HtmlBlockAdapter implements NodeAdapter {
 
     // A line like "<!here> deploying now" parses as one block html node; Slack
     // entity tokens must survive as rich text elements, not be stripped as tags.
-    const entityInlines = slackEntityRichTextInlines(html.value.trim(), {});
-    if (entityInlines !== undefined) {
+    const entityScan = scanSlackEntityRichText(html.value.trim(), {});
+    if (entityScan !== undefined) {
       return [
         {
           budget: { blocks: 1 },
-          emit: (): ReadonlyArray<Block> => [
-            {
-              type: "rich_text",
-              elements: [{ type: "rich_text_section", elements: entityInlines }],
-            },
-          ],
+          emit: (ctx: ConversionContext): ReadonlyArray<Block> => {
+            recordSlackEntityDegradations(entityScan, ctx);
+            return [
+              {
+                type: "rich_text",
+                elements: [{ type: "rich_text_section", elements: entityScan.elements }],
+              },
+            ];
+          },
         },
       ];
     }
