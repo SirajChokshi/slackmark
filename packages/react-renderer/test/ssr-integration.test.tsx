@@ -153,11 +153,13 @@ describe("core to renderer integration", () => {
       ],
     };
     const html = renderToStaticMarkup(<BlockKit data={data} />);
+    const taskInput = html.match(/<input[^>]*type="checkbox"[^>]*>/)?.[0];
 
     expect(html).toBe(renderToStaticMarkup(<BlockKit data={data} />));
     expect(html).toContain('start="7"');
     expect(html).toContain('aria-label="Fix &lt;escape&gt;"');
-    expect(html).toMatch(/<input[^>]*checked=""[^>]*disabled=""[^>]*type="checkbox"/);
+    expect(taskInput).toContain('checked=""');
+    expect(taskInput).toContain('disabled=""');
     expect(html).toContain('style="text-align:left"');
     expect(html).toContain('style="text-align:right"');
     expect(html.match(/<td/g)).toHaveLength(2);

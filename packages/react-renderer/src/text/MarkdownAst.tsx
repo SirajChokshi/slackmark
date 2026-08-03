@@ -32,6 +32,7 @@ interface MarkdownRenderContext {
 }
 
 const SLACK_AUTOLINK_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
+const TASK_LABEL_WHITESPACE_RE = /\s+/g;
 
 function nodeKey(node: Node, index: number): string {
   return `${node.type}-${String(node.position?.start.offset ?? index)}`;
@@ -107,7 +108,10 @@ function fallbackText(node: RootContent): string {
 
 function taskAccessibleName(node: ListItem): string {
   const labelNode = node.children[0];
-  const label = labelNode === undefined ? "" : fallbackText(labelNode).trim();
+  const label =
+    labelNode === undefined
+      ? ""
+      : fallbackText(labelNode).replace(TASK_LABEL_WHITESPACE_RE, " ").trim();
   if (label !== "") {
     return label;
   }

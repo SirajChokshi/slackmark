@@ -23,6 +23,8 @@ function markdownFixture(seed: number): {
   const start = 2 + Math.floor(random() * 12);
   const checked = random() >= 0.5;
   const taskName = `Task ${String(seed)}`;
+  const taskIndent = " ".repeat(String(start).length + 2);
+  const looseIndent = " ".repeat(String(start + 1).length + 2);
   const alignments = Array.from({ length: 3 }, () => {
     return ALIGNMENTS[Math.floor(random() * ALIGNMENTS.length)] ?? ALIGNMENTS[0];
   });
@@ -31,11 +33,11 @@ function markdownFixture(seed: number): {
     checked,
     source: [
       `${String(start)}. [${checked ? "x" : " "}] [${taskName}](https://example.test/tasks/${String(seed)})`,
-      `   - Nested ${String(seed)}`,
+      `${taskIndent}- Nested ${String(seed)}`,
       "",
       `${String(start + 1)}. Loose first ${String(seed)}`,
       "",
-      `   Loose second ${String(seed)}`,
+      `${looseIndent}Loose second ${String(seed)}`,
       "",
       "| a | b | c |",
       `| ${alignments.map((alignment) => alignment.marker).join(" | ")} |`,
@@ -54,6 +56,7 @@ describe("seeded list, task, and table rendering", () => {
     const orderedList = view.container.querySelector("ol");
     const orderedItems = orderedList?.querySelectorAll(":scope > li");
     const checkbox = view.getByRole("checkbox", { name: fixture.taskName }) as HTMLInputElement;
+    const taskLink = checkbox.closest("li")?.querySelector("a");
     const tableRows = view.container.querySelectorAll("tbody tr");
 
     expect(orderedList?.getAttribute("start"), `seed ${String(seed)} ordered start`).toBe(
@@ -64,8 +67,10 @@ describe("seeded list, task, and table rendering", () => {
     expect(orderedItems?.[1]?.querySelectorAll(":scope > div")).toHaveLength(2);
     expect(checkbox.checked).toBe(fixture.checked);
     expect(checkbox.disabled).toBe(true);
-    expect(checkbox.tabIndex).toBe(-1);
-    expect(checkbox.closest("li")?.querySelector("a")?.tabIndex).toBe(0);
+    checkbox.focus();
+    expect(document.activeElement).not.toBe(checkbox);
+    taskLink?.focus();
+    expect(document.activeElement).toBe(taskLink);
     expect(tableRows).toHaveLength(2);
     expect(tableRows[0]?.querySelectorAll("td")).toHaveLength(3);
     expect(tableRows[1]?.querySelectorAll("td")).toHaveLength(3);
