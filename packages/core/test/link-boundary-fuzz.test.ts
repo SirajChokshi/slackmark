@@ -42,17 +42,17 @@ describe("generated URL boundary properties", () => {
     for (const url of MALFORMED_ABSOLUTE_URLS) {
       const linkResult = await convertGenerated(converter, "link", url);
       validateBlocks(linkResult.blocks);
-      expect(linkUrls(linkResult), url).toEqual([]);
-      expect(linkResult.degradations, url).toContainEqual(
+      expect(linkUrls(linkResult)).toEqual([]);
+      expect(linkResult.degradations).toContainEqual(
         expect.objectContaining({ nodeType: "link", to: "text" }),
       );
-      expect(() => validateBlocks([linkBlock(url)]), url).toThrow(/invalid rich text link URL/u);
+      expect(() => validateBlocks([linkBlock(url)])).toThrow(/invalid rich text link URL/u);
 
       const imageResult = await convertGenerated(converter, "image", url);
       validateBlocks(imageResult.blocks);
-      expect(imageUrls(imageResult), url).toEqual([]);
-      expect(linkUrls(imageResult), url).toEqual([]);
-      expect(imageResult.degradations, url).toContainEqual(
+      expect(imageUrls(imageResult)).toEqual([]);
+      expect(linkUrls(imageResult)).toEqual([]);
+      expect(imageResult.degradations).toContainEqual(
         expect.objectContaining({
           nodeType: "image",
           from: url,
@@ -60,7 +60,7 @@ describe("generated URL boundary properties", () => {
           details: expect.objectContaining({ code: "invalid_image_url" }),
         }),
       );
-      expect(() => validateBlocks([imageBlock(url)]), url).toThrow(/image_url invalid/u);
+      expect(() => validateBlocks([imageBlock(url)])).toThrow(/image_url invalid/u);
     }
   });
 
@@ -71,41 +71,37 @@ describe("generated URL boundary properties", () => {
       const rawLinkUrl = `${HTTP_PREFIX}a${raw}b`;
       const rawLink = await convertGenerated(converter, "link", rawLinkUrl);
       validateBlocks(rawLink.blocks);
-      expect(linkUrls(rawLink), printable(raw)).toEqual([]);
-      expect(rawLink.degradations, printable(raw)).toContainEqual(
+      expect(linkUrls(rawLink)).toEqual([]);
+      expect(rawLink.degradations).toContainEqual(
         expect.objectContaining({ nodeType: "link", to: "text" }),
       );
-      expect(() => validateBlocks([linkBlock(rawLinkUrl)]), printable(raw)).toThrow(
-        /invalid rich text link URL/u,
-      );
+      expect(() => validateBlocks([linkBlock(rawLinkUrl)])).toThrow(/invalid rich text link URL/u);
 
       const encodedLinkUrl = `${HTTP_PREFIX}a${encoded}b`;
       const encodedLink = await convertGenerated(converter, "link", encodedLinkUrl);
       validateBlocks(encodedLink.blocks);
-      expect(linkUrls(encodedLink), encoded).toEqual([encodedLinkUrl]);
-      expect(encodedLink.degradations, encoded).toEqual([]);
+      expect(linkUrls(encodedLink)).toEqual([encodedLinkUrl]);
+      expect(encodedLink.degradations).toEqual([]);
 
       const rawImageUrl = `${HTTP_PREFIX}a${raw}b.png`;
       const rawImage = await convertGenerated(converter, "image", rawImageUrl);
       validateBlocks(rawImage.blocks);
-      expect(imageUrls(rawImage), printable(raw)).toEqual([]);
-      expect(linkUrls(rawImage), printable(raw)).toEqual([]);
-      expect(rawImage.degradations, printable(raw)).toContainEqual(
+      expect(imageUrls(rawImage)).toEqual([]);
+      expect(linkUrls(rawImage)).toEqual([]);
+      expect(rawImage.degradations).toContainEqual(
         expect.objectContaining({
           nodeType: "image",
           to: "text",
           details: expect.objectContaining({ code: "invalid_image_url" }),
         }),
       );
-      expect(() => validateBlocks([imageBlock(rawImageUrl)]), printable(raw)).toThrow(
-        /image_url invalid/u,
-      );
+      expect(() => validateBlocks([imageBlock(rawImageUrl)])).toThrow(/image_url invalid/u);
 
       const encodedImageUrl = `${HTTP_PREFIX}a${encoded}b.png`;
       const encodedImage = await convertGenerated(converter, "image", encodedImageUrl);
       validateBlocks(encodedImage.blocks);
-      expect(imageUrls(encodedImage), encoded).toContain(encodedImageUrl);
-      expect(encodedImage.degradations, encoded).toEqual([]);
+      expect(imageUrls(encodedImage)).toContain(encodedImageUrl);
+      expect(encodedImage.degradations).toEqual([]);
     }
   });
 
@@ -128,8 +124,8 @@ describe("generated URL boundary properties", () => {
         expect(() => validateBlocks([linkBlock(linkUrl)])).not.toThrow();
         expect(() => validateBlocks([imageBlock(imageUrl)])).not.toThrow();
       } else {
-        expect(() => validateBlocks([linkBlock(linkUrl)])).toThrow();
-        expect(() => validateBlocks([imageBlock(imageUrl)])).toThrow();
+        expect(() => validateBlocks([linkBlock(linkUrl)])).toThrow(/invalid rich text link URL/u);
+        expect(() => validateBlocks([imageBlock(imageUrl)])).toThrow(/image_url invalid/u);
       }
       expect(linkResult.degradations.length > 0).toBe(!expectedValid);
       expect(imageResult.degradations.length > 0).toBe(!expectedValid);
@@ -211,7 +207,7 @@ describe("Markdown and Slack link syntax properties", () => {
       const result = await convert(`<@${userId}>`);
 
       validateBlocks(result.blocks);
-      expect(JSON.stringify(result.blocks), printable(userId)).not.toContain('"type":"user"');
+      expect(JSON.stringify(result.blocks)).not.toContain('"type":"user"');
     }
   });
 });
@@ -261,10 +257,6 @@ function imageUrls(result: ConversionResult): string[] {
     }
   }
   return urls;
-}
-
-function printable(value: string): string {
-  return JSON.stringify(value);
 }
 
 type GeneratedNodeKind = "link" | "image";
