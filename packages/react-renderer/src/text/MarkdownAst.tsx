@@ -186,15 +186,7 @@ function collectDefinitions(root: Root): ReadonlyMap<string, Definition> {
   return definitions;
 }
 
-function isBackslashEscaped(value: string, index: number): boolean {
-  let count = 0;
-  for (let cursor = index - 1; cursor >= 0 && value[cursor] === "\\"; cursor -= 1) {
-    count += 1;
-  }
-  return count % 2 === 1;
-}
-
-function isEscapedLinkAutolink(
+function isProtectedLinkAutolink(
   nodes: ReadonlyArray<PhrasingContent>,
   index: number,
   context: MarkdownRenderContext,
@@ -212,16 +204,13 @@ function isEscapedLinkAutolink(
     return false;
   }
 
-  const raw = sourceForNode(previous, context.source);
-  if (raw === undefined || !raw.endsWith("](")) {
-    return false;
-  }
-  let opener = raw.lastIndexOf("[", raw.length - 2);
+  const protection = sourceProtectionForText(previous, context.source);
+  let opener = previous.value.lastIndexOf("[", previous.value.length - 2);
   while (opener >= 0) {
-    if (isBackslashEscaped(raw, opener)) {
+    if (protection[opener + 1] !== protection[opener]) {
       return true;
     }
-    opener = raw.lastIndexOf("[", opener - 1);
+    opener = previous.value.lastIndexOf("[", opener - 1);
   }
   return false;
 }
@@ -361,7 +350,7 @@ function renderPhrasing(
         node,
         context,
         depth,
-        suppressLinks || isEscapedLinkAutolink(nodes, index, context),
+        suppressLinks || isProtectedLinkAutolink(nodes, index, context),
       )}
     </Fragment>
   ));

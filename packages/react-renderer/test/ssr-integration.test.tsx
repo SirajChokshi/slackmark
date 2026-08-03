@@ -23,6 +23,17 @@ const HOSTILE_MARKDOWN = [
   }).join("\n"),
 ] as const;
 
+const MARKDOWN_CONTEXTS = [
+  "**strong _nested_ text**\n\n",
+  String.raw`\*literal\* and ~~deleted~~` + "\n\n",
+  "[link](https://example.test/outer) ![image](https://example.test/image.png)\n\n",
+  "| left | right |\n| --- | ---: |\n| a \\| b | `code` |\n\n",
+  "- first\n  - nested\n\n",
+  "> quote\n>\n> continuation\n\n",
+  "```text\n[not a link](https://example.test/code)\n```\n\n",
+] as const;
+const PROTECTED_LINK_OPENERS = ["&#91;", "&#x5b;", "&lbrack;"] as const;
+
 function visibleText(html: string): string {
   return html
     .replace(/<[^>]*>/g, "")
@@ -48,6 +59,28 @@ describe("core to renderer integration", () => {
     expect(html).toMatch(/<strong[^>]*>bold<\/strong>/);
     expect(html).toMatch(/<em[^>]*>italic<\/em>/);
     expect(html).not.toContain("\\");
+  });
+
+  it("keeps protected link openers equivalent across generated SSR documents", () => {
+    for (let seed = 0; seed < 128; seed += 1) {
+      const context = MARKDOWN_CONTEXTS[seed % MARKDOWN_CONTEXTS.length] ?? "";
+      const label = `label-${String(seed)}`;
+      const destination = `https://example.test/${String(seed)}?value=${String(seed * 17)}`;
+      const suffix = `\n\nclosing ${String(seed)} :wave:`;
+      const escaped = `${context}\\[${label}](${destination})${suffix}`;
+      const expected = renderToStaticMarkup(
+        <BlockKit data={[{ type: "markdown", text: escaped }]} />,
+      );
+
+      for (const opener of PROTECTED_LINK_OPENERS) {
+        const source = `${context}${opener}${label}](${destination})${suffix}`;
+        const actual = renderToStaticMarkup(
+          <BlockKit data={[{ type: "markdown", text: source }]} />,
+        );
+
+        expect(actual, `seed ${String(seed)}, opener ${opener}`).toBe(expected);
+      }
+    }
   });
 
   it.each([

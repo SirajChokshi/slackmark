@@ -279,6 +279,18 @@ describe("<BlockKit />", () => {
       "[open](https://example.com)",
       0,
     ],
+    [
+      "decimal-encoded link opener",
+      "&#91;open](https://example.com)",
+      "[open](https://example.com)",
+      0,
+    ],
+    [
+      "named-encoded link opener",
+      "&lbrack;open](https://example.com)",
+      "[open](https://example.com)",
+      0,
+    ],
   ])("preserves Markdown context for an %s", (_name, text, expected, linkCount) => {
     const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
     const block = container.querySelector('[data-block-type="markdown"]');
