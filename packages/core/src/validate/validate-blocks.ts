@@ -487,7 +487,7 @@ export function validateBlocks(value: unknown): ValidatedBlocks {
   const state = createValidationState();
   const snapshot = validateSchema(value, BLOCKS_SCHEMA, "$", state);
   if (state.issues.length === 0 && snapshot !== undefined) {
-    validateSemantics(snapshot as ReadonlyArray<Block>, state.issues);
+    validateSemantics(snapshot as ReadonlyArray<Block>, state);
   }
   if (state.issues.length > 0) {
     throw validationError(state.issues);
@@ -848,7 +848,7 @@ function spendWork(state: ValidationState, path: string): boolean {
   return true;
 }
 
-function validateSemantics(blocks: ReadonlyArray<Block>, issues: ValidationIssue[]): void {
+function validateSemantics(blocks: ReadonlyArray<Block>, state: ValidationState): void {
   const counters: CumulativeCounters = {
     markdownChars: 0,
     tableChars: 0,
@@ -856,52 +856,56 @@ function validateSemantics(blocks: ReadonlyArray<Block>, issues: ValidationIssue
     charts: 0,
   };
   for (const [index, block] of blocks.entries()) {
-    validateBlock(block, `blocks[${String(index)}]`, issues, counters);
+    validateBlock(block, `blocks[${String(index)}]`, state, counters);
   }
   if (counters.markdownChars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
-    issues.push({
-      path: "$",
-      message: `markdown cumulative ${String(counters.markdownChars)} > ${String(MARKDOWN_CUMULATIVE_MAX_CHARS)}`,
-    });
+    addIssue(
+      state,
+      "$",
+      `markdown cumulative ${String(counters.markdownChars)} > ${String(MARKDOWN_CUMULATIVE_MAX_CHARS)}`,
+    );
   }
   if (counters.tableChars > TABLE_CELL_CHARS_MAX) {
-    issues.push({
-      path: "$",
-      message: `table chars ${String(counters.tableChars)} > ${String(TABLE_CELL_CHARS_MAX)}`,
-    });
+    addIssue(
+      state,
+      "$",
+      `table chars ${String(counters.tableChars)} > ${String(TABLE_CELL_CHARS_MAX)}`,
+    );
   }
   if (counters.dataTableChars > DATA_TABLE_CELL_CHARS_MAX) {
-    issues.push({
-      path: "$",
-      message: `data_table chars ${String(counters.dataTableChars)} > ${String(DATA_TABLE_CELL_CHARS_MAX)}`,
-    });
+    addIssue(
+      state,
+      "$",
+      `data_table chars ${String(counters.dataTableChars)} > ${String(DATA_TABLE_CELL_CHARS_MAX)}`,
+    );
   }
   if (counters.charts > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
-    issues.push({
-      path: "$",
-      message: `charts ${String(counters.charts)} > ${String(DATA_VISUALIZATION_MAX_PER_MESSAGE)}`,
-    });
+    addIssue(
+      state,
+      "$",
+      `charts ${String(counters.charts)} > ${String(DATA_VISUALIZATION_MAX_PER_MESSAGE)}`,
+    );
   }
 }
 
 function validateBlock(
   block: Block,
   path: string,
-  issues: ValidationIssue[],
+  state: ValidationState,
   counters: CumulativeCounters,
 ): void {
   switch (block.type) {
     case "rich_text":
-      validateRichTextBlock(block, path, issues);
+      validateRichTextBlock(block, path, state);
       break;
     case "header":
-      validateRequiredText(block.text.text, path, "header text", HEADER_TEXT_MAX_CHARS, issues);
+      validateRequiredText(block.text.text, path, "header text", HEADER_TEXT_MAX_CHARS, state);
       break;
     case "divider":
       break;
     case "section":
       if (block.text !== undefined) {
-        validateRequiredText(block.text.text, path, "section text", SECTION_TEXT_MAX_CHARS, issues);
+        validateRequiredText(block.text.text, path, "section text", SECTION_TEXT_MAX_CHARS, state);
       }
       for (const [index, field] of (block.fields ?? []).entries()) {
         validateRequiredText(
@@ -909,24 +913,24 @@ function validateBlock(
           `${path}.fields[${String(index)}]`,
           "section field",
           SECTION_FIELD_TEXT_MAX_CHARS,
-          issues,
+          state,
         );
       }
       break;
     case "image":
-      validateRequiredText(block.alt_text, path, "image alt", IMAGE_ALT_MAX_CHARS, issues);
+      validateRequiredText(block.alt_text, path, "image alt", IMAGE_ALT_MAX_CHARS, state);
       if (block.title !== undefined) {
-        validateRequiredText(block.title.text, path, "image title", IMAGE_ALT_MAX_CHARS, issues);
+        validateRequiredText(block.title.text, path, "image title", IMAGE_ALT_MAX_CHARS, state);
       }
       if (block.image_url !== undefined && !isValidSlackHttpUrl(block.image_url)) {
-        issues.push({ path, message: "image_url invalid" });
+        addIssue(state, path, "image_url invalid");
       }
       if ("slack_file" in block) {
         if ("id" in block.slack_file && block.slack_file.id.trim().length === 0) {
-          issues.push({ path, message: "slack_file.id empty" });
+          addIssue(state, path, "slack_file.id empty");
         }
         if ("url" in block.slack_file && !isValidSlackHttpUrl(block.slack_file.url)) {
-          issues.push({ path, message: "slack_file.url invalid" });
+          addIssue(state, path, "slack_file.url invalid");
         }
       }
       break;
@@ -939,10 +943,10 @@ function validateBlock(
             elementPath,
             "context image alt",
             IMAGE_ALT_MAX_CHARS,
-            issues,
+            state,
           );
           if (!isValidSlackHttpUrl(element.image_url)) {
-            issues.push({ path: elementPath, message: "context image_url invalid" });
+            addIssue(state, elementPath, "context image_url invalid");
           }
         } else {
           validateRequiredText(
@@ -950,7 +954,7 @@ function validateBlock(
             elementPath,
             "context text",
             SECTION_TEXT_MAX_CHARS,
-            issues,
+            state,
           );
         }
       }
@@ -958,11 +962,11 @@ function validateBlock(
     case "markdown":
       counters.markdownChars += block.text.length;
       if (block.text.length === 0) {
-        issues.push({ path, message: "markdown text empty" });
+        addIssue(state, path, "markdown text empty");
       }
       break;
     case "table":
-      counters.tableChars += validateTableCells(block.rows, path, issues);
+      counters.tableChars += validateTableCells(block.rows, path, state);
       break;
     case "data_table":
       validateRequiredText(
@@ -970,14 +974,14 @@ function validateBlock(
         path,
         "data_table caption",
         DATA_TABLE_CAPTION_MAX_CHARS,
-        issues,
+        state,
       );
-      counters.dataTableChars += validateTableCells(block.rows, path, issues);
+      counters.dataTableChars += validateTableCells(block.rows, path, state);
       break;
     case "data_visualization":
       counters.charts += 1;
-      validateRequiredText(block.title, path, "chart title", CHART_TITLE_MAX_CHARS, issues);
-      validateChart(block, path, issues);
+      validateRequiredText(block.title, path, "chart title", CHART_TITLE_MAX_CHARS, state);
+      validateChart(block, path, state);
       break;
     case "container":
       if (block.title !== undefined) {
@@ -986,7 +990,7 @@ function validateBlock(
           path,
           "container title",
           CONTAINER_TITLE_MAX_CHARS,
-          issues,
+          state,
         );
       }
       if (block.subtitle !== undefined) {
@@ -995,14 +999,14 @@ function validateBlock(
           path,
           "container subtitle",
           CONTAINER_TITLE_MAX_CHARS,
-          issues,
+          state,
         );
       }
       if (block.rich_text_title !== undefined) {
-        validateRichTextBlock(block.rich_text_title, `${path}.rich_text_title`, issues);
+        validateRichTextBlock(block.rich_text_title, `${path}.rich_text_title`, state);
       }
       for (const [index, child] of block.child_blocks.entries()) {
-        validateBlock(child, `${path}.child_blocks[${String(index)}]`, issues, counters);
+        validateBlock(child, `${path}.child_blocks[${String(index)}]`, state, counters);
       }
       break;
     default: {
@@ -1017,41 +1021,37 @@ function validateRequiredText(
   path: string,
   name: string,
   maxChars: number,
-  issues: ValidationIssue[],
+  state: ValidationState,
 ): void {
   if (text.length === 0) {
-    issues.push({ path, message: `${name} empty` });
+    addIssue(state, path, `${name} empty`);
   } else if (text.length > maxChars) {
-    issues.push({ path, message: `${name} > ${String(maxChars)}` });
+    addIssue(state, path, `${name} > ${String(maxChars)}`);
   }
 }
 
-function validateRichTextBlock(
-  block: RichTextBlock,
-  path: string,
-  issues: ValidationIssue[],
-): void {
+function validateRichTextBlock(block: RichTextBlock, path: string, state: ValidationState): void {
   for (const [index, element] of block.elements.entries()) {
-    validateRichTextElement(element, `${path}.elements[${String(index)}]`, issues);
+    validateRichTextElement(element, `${path}.elements[${String(index)}]`, state);
   }
 }
 
 function validateRichTextElement(
   element: RichTextElement,
   path: string,
-  issues: ValidationIssue[],
+  state: ValidationState,
 ): void {
   switch (element.type) {
     case "rich_text_section":
     case "rich_text_quote":
     case "rich_text_preformatted":
       for (const [index, inline] of element.elements.entries()) {
-        validateRichTextInline(inline, `${path}.elements[${String(index)}]`, issues);
+        validateRichTextInline(inline, `${path}.elements[${String(index)}]`, state);
       }
       break;
     case "rich_text_list":
       for (const [index, section] of element.elements.entries()) {
-        validateRichTextElement(section, `${path}.elements[${String(index)}]`, issues);
+        validateRichTextElement(section, `${path}.elements[${String(index)}]`, state);
       }
       break;
     default: {
@@ -1064,23 +1064,23 @@ function validateRichTextElement(
 function validateRichTextInline(
   inline: RichTextInline,
   path: string,
-  issues: ValidationIssue[],
+  state: ValidationState,
 ): void {
   if (inline.type === "link" && !isValidSlackLinkUrl(inline.url)) {
-    issues.push({ path, message: "invalid rich text link URL" });
+    addIssue(state, path, "invalid rich text link URL");
   } else if (
     inline.type === "date" &&
     inline.url !== undefined &&
     !isValidSlackLinkUrl(inline.url)
   ) {
-    issues.push({ path, message: "invalid rich text date URL" });
+    addIssue(state, path, "invalid rich text date URL");
   }
 }
 
 function validateTableCells(
   rows: ReadonlyArray<ReadonlyArray<TableCell>>,
   path: string,
-  issues: ValidationIssue[],
+  state: ValidationState,
 ): number {
   let chars = 0;
   for (const [rowIndex, row] of rows.entries()) {
@@ -1088,9 +1088,9 @@ function validateTableCells(
       chars += tableCellCharCount(cell);
       const cellPath = `${path}.rows[${String(rowIndex)}][${String(cellIndex)}]`;
       if (cell.type === "rich_text") {
-        validateRichTextBlock(cell, cellPath, issues);
+        validateRichTextBlock(cell, cellPath, state);
       } else if (cell.text.length < TABLE_CELL_MIN_CHARS) {
-        issues.push({ path: cellPath, message: "table cell text is empty" });
+        addIssue(state, cellPath, "table cell text is empty");
       }
     }
   }
@@ -1100,27 +1100,27 @@ function validateTableCells(
 function validateChart(
   block: Extract<Block, { type: "data_visualization" }>,
   path: string,
-  issues: ValidationIssue[],
+  state: ValidationState,
 ): void {
   const chart = block.chart;
   if (chart.type === "pie") {
     for (const segment of chart.segments) {
-      validateChartLabel(segment.label, path, "pie label", issues);
+      validateChartLabel(segment.label, path, "pie label", state);
       if (segment.value <= 0) {
-        issues.push({ path, message: "pie value must be > 0" });
+        addIssue(state, path, "pie value must be > 0");
       }
     }
     return;
   }
   for (const category of chart.axis_config.categories) {
-    validateChartLabel(category, path, "category label", issues);
+    validateChartLabel(category, path, "category label", state);
   }
   for (const series of chart.series) {
-    validateChartLabel(series.name, path, "series name", issues);
+    validateChartLabel(series.name, path, "series name", state);
     for (const point of series.data) {
-      validateChartLabel(point.label, path, "point label", issues);
+      validateChartLabel(point.label, path, "point label", state);
       if (!chart.axis_config.categories.includes(point.label)) {
-        issues.push({ path, message: `point label ${point.label} missing from categories` });
+        addIssue(state, path, `point label ${point.label} missing from categories`);
       }
     }
   }
@@ -1130,12 +1130,12 @@ function validateChartLabel(
   label: string,
   path: string,
   name: string,
-  issues: ValidationIssue[],
+  state: ValidationState,
 ): void {
   if (label.length === 0) {
-    issues.push({ path, message: `${name} empty` });
+    addIssue(state, path, `${name} empty`);
   } else if (label.length > CHART_LABEL_MAX_CHARS) {
-    issues.push({ path, message: `${name} > ${String(CHART_LABEL_MAX_CHARS)}` });
+    addIssue(state, path, `${name} > ${String(CHART_LABEL_MAX_CHARS)}`);
   }
 }
 

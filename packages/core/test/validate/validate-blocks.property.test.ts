@@ -213,7 +213,10 @@ describe("validateBlocks structural contract", () => {
         elements: [
           {
             type: "rich_text_section",
-            elements: Array.from({ length: 1_000 }, () => ({})),
+            elements: Array.from({ length: 1_000 }, () => ({
+              type: "link",
+              url: "javascript:alert(1)",
+            })),
           },
         ],
       },
