@@ -14,20 +14,23 @@ match Slack. Pass it a payload object, a block array, or a JSON string.
 ## Install
 
 ```bash
-pnpm add react-blockkit
+pnpm add react-blockkit react react-dom
 ```
 
-React 18.2+ and 19 are supported as peer dependencies. Import the precompiled
-stylesheet once, near the root of your application:
+React 18.2 or newer through React 19 is supported as a peer dependency. Import
+the precompiled stylesheet once from your global application entry or root
+layout:
 
 ```tsx
 import "react-blockkit/styles.css";
 ```
 
-The stylesheet ships compiled, so no StyleX plugin or build configuration is
-required. If your app loads a global CSS reset (Tailwind preflight, normalize),
-import `react-blockkit/styles.css` after it so the renderer's rules win the
-cascade.
+The JavaScript entry does not load CSS for you. The stylesheet ships compiled,
+so no StyleX plugin or build configuration is required. Import it after
+layered frameworks such as Tailwind so the CSS layer order is correct.
+Unlayered host rules can override layered library styles regardless of import
+order; scope those rules away from `[data-block-kit-root]` when fidelity
+matters.
 
 ## First render
 
@@ -47,7 +50,7 @@ const data = {
 } satisfies BlockKitData;
 
 export function Preview() {
-  return <BlockKit data={data} />;
+  return <BlockKit aria-label="Example Slack message" data={data} />;
 }
 ```
 
@@ -67,11 +70,29 @@ export function Preview() {
 
 ## Server rendering
 
-Server-side rendering and static generation need no browser globals; the few
-browser-only behaviors (chart width measurement, reading checkbox state) are
-guarded and run after hydration. In a React Server Components framework, mount
-`<BlockKit />` from a module marked `"use client"`, because the renderer uses
-React context for resolvers and action handling.
+Server-side rendering and static generation are supported without browser
+globals. The server emits the preview markup; callbacks and interactive
+control behavior activate after hydration.
+
+In a React Server Components framework, render `<BlockKit />` through a client
+module because it uses React hooks and context:
+
+```tsx
+"use client";
+
+import { BlockKit, type BlockKitInput } from "react-blockkit";
+
+export function BlockKitPreview({ data }: { data: BlockKitInput }) {
+  return <BlockKit data={data} />;
+}
+```
+
+Keep `react-blockkit/styles.css` in the framework's global CSS entry rather
+than importing it from every client component.
+
+Date and datetime preview controls use the rendering environment's current
+date and local time zone. If the server and browser can differ, render those
+controls after mount when exact hydration parity is required.
 
 ## Next
 
@@ -80,6 +101,10 @@ React context for resolvers and action handling.
   shapes, surfaces, and composing individual blocks.
 - [Handling actions](/react-blockkit/docs/guides/handling-actions): wiring up
   buttons, selects, and inputs.
+- [Markdown and mrkdwn](/react-blockkit/docs/guides/markdown-and-mrkdwn):
+  choosing the correct Slack text format.
+- [Accessibility](/react-blockkit/docs/guides/accessibility): current semantics
+  and preview limitations.
 - [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit): the full
   props table.
 - Compiling Markdown to Block Kit? [slackmark](/slackmark/docs) produces

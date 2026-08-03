@@ -29,8 +29,12 @@ export function Preview({ data }: { data: BlockKitInput }) {
 
 `BlockKitAction` is react-blockkit's own local event shape, not the
 interactivity payload Slack POSTs to an app. Nothing is sent to Slack.
-`onAction` hands you the interaction and your app decides what to do with it, whether that
-is updating local state or calling your own backend.
+`onAction` hands you a normalized preview interaction; your app decides
+whether to update local state or call its own backend. The callback receives no
+DOM event and cannot cancel a URL button's navigation.
+
+Callbacks run synchronously in the browser. An exception thrown by your
+callback propagates to the host React tree.
 
 ## The `BlockKitAction` shape
 
@@ -42,8 +46,9 @@ is updating local state or calling your own backend.
 | `value`    | `string \| undefined`            | Single value (button `value`, selected option, input text) |
 | `values`   | `readonly string[] \| undefined` | Multiple values (multi-selects, checked checkboxes)        |
 
-Elements without an `action_id` never emit, so the callback fires only when there is an ID
-to report.
+Elements without an `action_id` never emit, so the callback fires only when
+there is an ID to report. Optional fields are omitted from the action object
+rather than set to `undefined`.
 
 ## What each element emits
 
@@ -61,6 +66,13 @@ to report.
 | Time and datetime pickers    | Each change      | `value`: the control's current value                                                    |
 | Icon button                  | Click            | `value` when the element declares one                                                   |
 | Feedback buttons             | Click            | `value` from the pressed button's `positive_button.value` or `negative_button.value`    |
+
+These controls are preview approximations. Overflow does not open a menu,
+external and workspace-backed selects do not fetch options, datepicker emits
+its initial value on click, and `workflow_button` is display-only. The
+renderer also does not reproduce Slack focus management or keyboard
+shortcuts. See [Accessibility](/react-blockkit/docs/guides/accessibility) when
+the preview itself is user-facing.
 
 ## Try it
 

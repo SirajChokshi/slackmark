@@ -14,7 +14,7 @@ against the renderer without conversion.
 
 | Type              | Shape                                                                                               |
 | ----------------- | --------------------------------------------------------------------------------------------------- |
-| `BlockKitInput`   | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, or unvalidated arrays/objects     |
+| `BlockKitInput`   | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, `readonly unknown[]`, or `{ blocks: readonly unknown[] }` |
 | `BlockKitData`    | `readonly RenderableBlock[] \| BlockKitPayload`; the validated form returned by `parseBlockKitData` |
 | `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }`                                                   |
 | `RenderableBlock` | Union of every supported block type                                                                 |
@@ -31,6 +31,12 @@ export const payload = {
   blocks: [{ type: "section", text: { type: "mrkdwn", text: "Typed end to end." } }],
 } satisfies BlockKitData;
 ```
+
+Use `BlockKitData` for payloads authored against the supported type inventory.
+Use the wider `BlockKitInput` boundary for editor/API JSON that still needs
+tolerant rendering. Do not cast an unknown future discriminator to
+`BlockKitData`: the renderer can display it through an unvalidated array or
+`{ blocks }` input, while strict validation correctly rejects it.
 
 ## Per-block data types
 
@@ -62,9 +68,13 @@ Element and text-object shapes follow the same pattern:
 | `BlockKitInvariantDetails` | `{ code, path }`; the constructor details for `BlockKitInvariantError`                                          |
 | `MrkdwnToken`              | Discriminated union produced by `tokenizeMrkdwn`                                                                |
 
+`BlockKitInvariantError` and `isBlockKitInvariantError()` are value exports.
+Prefer the guard when catching errors because ESM and CommonJS consumers can
+load distinct copies of the class.
+
 ## Component props
 
-Each component exports its props interface: `BlockKitProps`,
+Named props interfaces exported from the package entry are `BlockKitProps`,
 `BlockKitProviderProps`, `BlockProps`, `ButtonElementProps`,
 `ImageElementProps`, `InputElementProps`, `InteractiveElementProps`,
 `OverflowElementProps`, `SelectElementProps`, `TableCellProps`,

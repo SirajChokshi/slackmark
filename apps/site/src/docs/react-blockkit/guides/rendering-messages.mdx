@@ -22,8 +22,8 @@ individual blocks when you don't want the all-in-one component.
 | JSON string    | `'{"blocks":[…]}'` or `'[…]'` |
 
 A JSON string is parsed before rendering; malformed JSON throws
-`BlockKitInvariantError` with `code: "invalid_json"`. This makes `<BlockKit />`
-safe to point directly at editor output:
+`BlockKitInvariantError` with `code: "invalid_json"`. An editor can pass its
+current JSON directly when the host catches that error:
 
 ```tsx
 import { BlockKit } from "react-blockkit";
@@ -35,10 +35,12 @@ export function Preview() {
 }
 ```
 
-Once the input is block-shaped, rendering is total: every entry produces
-visible output, including unknown or future block types. See
+Rendering is tolerant and does not call the strict validators. Unknown or
+future discriminators produce labeled fallbacks; malformed known shapes render
+the usable fields or a local fallback instead of rejecting the whole payload.
+See
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)
-for the exact degradation behavior, and the
+for the degradation behavior, and the
 [validation reference](/react-blockkit/docs/reference/validation) for strict
 Slack-acceptance checks.
 
@@ -83,15 +85,16 @@ export function Preview({ data }: { data: BlockKitInput }) {
 }
 ```
 
-`surface` is `"message"` (default), `"modal"`, or `"home"`. Rendering never
-rejects a payload because of the selected surface, so a block Slack would not
-accept there still renders. This payload carries an `input` block, which Slack
-accepts only in modals and home tabs, and the message surface renders it anyway:
+`surface` is `"message"` (default), `"modal"`, or `"home"`. It sets the root's
+`data-surface` attribute and provider context, but rendering does not reject a
+block on a mismatched surface. This payload carries an `input` block, which
+Slack accepts only in modals and home tabs, and the message surface still
+renders it:
 
 <BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
 
-The pixels do not change when you switch surfaces. `surface` feeds context and validation,
-never the render, so the check you want is the validator:
+The built-in block presentation does not change when you switch surfaces. Run
+the validator when you need Slack surface compatibility:
 
 ```ts
 import { assertBlockKitData } from "react-blockkit";
@@ -136,12 +139,13 @@ export function ComposedPreview() {
 }
 ```
 
-Standalone components follow the same tolerant rendering rules as
-`<BlockKit />`: block components take the Slack object as a `block` prop,
-elements take `element`, and unknown shapes degrade to visible fallbacks. The
-full component list is in the
+Standalone block components take the typed Slack object as a `block` prop;
+element components take `element`. The dispatch components `Block` and
+`InteractiveElement` provide the unknown-discriminator fallbacks used by
+`<BlockKit />`. The full component and prop list is in the
 [`<BlockKit />` reference](/react-blockkit/docs/reference/blockkit).
 
 `theme` lives on `<BlockKit />`, not on `BlockKitProvider`, so standalone
-blocks default to light styling. See
+blocks use the stylesheet's default light variables. The global CSS import is
+still required. See
 [Theming](/react-blockkit/docs/guides/theming).

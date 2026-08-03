@@ -65,8 +65,8 @@ surface:
 | `modal` only      | `alert`                                                                                                                                  |
 | `modal` or `home` | `input`                                                                                                                                  |
 
-Every other block validates on all three surfaces. Rendering ignores surface
-entirely; see
+Every other block validates on all three surfaces. Rendering records the
+selected surface but does not enforce compatibility; see
 [Rendering messages](/react-blockkit/docs/guides/rendering-messages).
 
 ## `BlockKitInvariantError`
@@ -75,20 +75,29 @@ Every validation failure throws this error class, as does the renderer's own
 malformed-JSON case:
 
 ```ts
-import { BlockKitInvariantError, parseBlockKitData } from "react-blockkit";
+import { isBlockKitInvariantError, parseBlockKitData } from "react-blockkit";
 
-const payload = { blocks: [] };
+const payload = {
+  blocks: [
+    { type: "divider", block_id: "same" },
+    { type: "divider", block_id: "same" },
+  ],
+} as const;
 
 try {
-  parseBlockKitData(payload, "modal");
+  parseBlockKitData(payload, "message");
 } catch (error) {
-  if (error instanceof BlockKitInvariantError) {
-    error.code; // "limit_exceeded"
-    error.path; // "data.blocks[2].text.text"
-    error.message; // "data.blocks[2].text.text: must contain at most 3000 characters"
+  if (isBlockKitInvariantError(error)) {
+    error.code; // "duplicate_id"
+    error.path; // "data.blocks[1].block_id"
+    error.message; // 'data.blocks[1].block_id: "same" is already used in this payload'
   }
 }
 ```
+
+Prefer `isBlockKitInvariantError(error)` to `instanceof`. The package publishes
+separate ESM and CommonJS class copies, so `instanceof` can be false when an
+error crosses that build boundary. The exported guard recognizes either copy.
 
 | Property  | Type                    | Meaning                                                     |
 | --------- | ----------------------- | ----------------------------------------------------------- |

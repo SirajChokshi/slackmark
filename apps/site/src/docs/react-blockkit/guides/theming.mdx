@@ -45,9 +45,10 @@ All theme variables live in the one precompiled stylesheet:
 import "react-blockkit/styles.css";
 ```
 
-Import it once, after any global reset (Tailwind preflight, normalize). The
-renderer's rules must come later in the cascade, or resets like button and list
-normalization will override them.
+Import it once, after layered frameworks such as Tailwind so the CSS layer
+order is correct. Unlayered host selectors can override layered library styles
+regardless of import order; scope those rules away from
+`[data-block-kit-root]` when visual fidelity matters.
 
 ## Styling the root
 
