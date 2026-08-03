@@ -46,6 +46,19 @@ const CONTAINER_ELEMENT_TYPES = {
   rich_text_section: true,
 } as const satisfies Readonly<Record<RichTextBlockElementData["type"], true>>;
 
+const REFERENCE_LABEL_FIELDS = [
+  "text",
+  "id",
+  "user_id",
+  "channel_id",
+  "team_id",
+  "file_id",
+  "canvas_id",
+  "record_id",
+  "message_ts",
+  "workflow_id",
+] as const satisfies readonly (keyof RichTextReferenceElementData)[];
+
 interface InlineStyle {
   readonly bold?: boolean | undefined;
   readonly code?: boolean | undefined;
@@ -84,18 +97,38 @@ function inlineStyle(element: RichTextInlineElementData): InlineStyle | undefine
   return assertNever(element);
 }
 
+function hasOptionalStringField(value: Readonly<Record<string, unknown>>, field: string): boolean {
+  return value[field] === undefined || typeof value[field] === "string";
+}
+
+function hasOptionalFiniteNumberField(
+  value: Readonly<Record<string, unknown>>,
+  field: string,
+): boolean {
+  return value[field] === undefined || Number.isFinite(value[field]);
+}
+
+function hasValidReferenceLabels(value: Readonly<Record<string, unknown>>): boolean {
+  for (const field of REFERENCE_LABEL_FIELDS) {
+    if (!hasOptionalStringField(value, field)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function isKnownInlineElement(value: unknown): value is RichTextInlineElementData {
   const type = discriminator(value);
-  if (type === undefined || !(type in INLINE_ELEMENT_TYPES) || !isRecord(value)) {
+  if (type === undefined || !Object.hasOwn(INLINE_ELEMENT_TYPES, type) || !isRecord(value)) {
     return false;
   }
   switch (type) {
     case "text":
       return typeof value["text"] === "string";
     case "link":
-      return typeof value["url"] === "string";
+      return typeof value["url"] === "string" && hasOptionalStringField(value, "text");
     case "emoji":
-      return typeof value["name"] === "string";
+      return typeof value["name"] === "string" && hasOptionalStringField(value, "unicode");
     case "user":
       return typeof value["user_id"] === "string";
     case "usergroup":
@@ -107,11 +140,30 @@ function isKnownInlineElement(value: unknown): value is RichTextInlineElementDat
     case "broadcast":
       return typeof value["range"] === "string";
     case "date":
-      return typeof value["timestamp"] === "number" && typeof value["format"] === "string";
+      return (
+        Number.isFinite(value["timestamp"]) &&
+        typeof value["format"] === "string" &&
+        hasOptionalStringField(value, "fallback") &&
+        hasOptionalStringField(value, "url")
+      );
     case "color":
       return typeof value["value"] === "string";
+    case "citation":
+      return hasOptionalFiniteNumberField(value, "index") && hasOptionalStringField(value, "text");
+    case "attachment_mention":
+    case "canvas":
+    case "canvas_message_unfurl":
+    case "canvas_user_mention":
+    case "file":
+    case "list_record":
+    case "message_mention":
+    case "salesforce_data_field":
+    case "tag":
+    case "work_object_mention":
+    case "workflow_mention":
+      return hasValidReferenceLabels(value);
     default:
-      return true;
+      return false;
   }
 }
 
@@ -119,21 +171,37 @@ function isKnownContainerElement(value: unknown): value is RichTextBlockElementD
   const type = discriminator(value);
   if (
     type === undefined ||
-    !(type in CONTAINER_ELEMENT_TYPES) ||
+    !Object.hasOwn(CONTAINER_ELEMENT_TYPES, type) ||
     !isRecord(value) ||
     !Array.isArray(value["elements"])
   ) {
     return false;
   }
-  if (type !== "rich_text_list") {
-    return true;
+  switch (type) {
+    case "rich_text_section":
+      return true;
+    case "rich_text_quote":
+      return hasOptionalFiniteNumberField(value, "border");
+    case "rich_text_preformatted":
+      return (
+        hasOptionalFiniteNumberField(value, "border") && hasOptionalStringField(value, "language")
+      );
+    case "rich_text_list":
+      return (
+        (value["style"] === "bullet" || value["style"] === "ordered") &&
+        hasOptionalFiniteNumberField(value, "border") &&
+        hasOptionalFiniteNumberField(value, "indent") &&
+        hasOptionalFiniteNumberField(value, "offset") &&
+        value["elements"].every(
+          (section) =>
+            isRecord(section) &&
+            section["type"] === "rich_text_section" &&
+            Array.isArray(section["elements"]),
+        )
+      );
+    default:
+      return false;
   }
-  return value["elements"].every(
-    (section) =>
-      isRecord(section) &&
-      section["type"] === "rich_text_section" &&
-      Array.isArray(section["elements"]),
-  );
 }
 
 function styledInline(content: ReactNode, richStyle: InlineStyle | undefined): ReactNode {
@@ -176,17 +244,21 @@ interface InlineElementProps {
   readonly element: unknown;
 }
 
+function RichTextInlineFallback({ element }: InlineElementProps): ReactElement {
+  return (
+    <span
+      {...stylex.props(styles.reference)}
+      data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
+    >
+      {fallbackLabel(element, "rich text element")}
+    </span>
+  );
+}
+
 function InlineElement({ element }: InlineElementProps): ReactNode {
   const { resolvers } = useBlockKitContext();
   if (!isKnownInlineElement(element)) {
-    return (
-      <span
-        {...stylex.props(styles.reference)}
-        data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
-      >
-        {fallbackLabel(element, "rich text element")}
-      </span>
-    );
+    return <RichTextInlineFallback element={element} />;
   }
   const richStyle = inlineStyle(element);
 
@@ -358,14 +430,7 @@ function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
     }
     return assertNever(element);
   }
-  return (
-    <span
-      {...stylex.props(styles.reference)}
-      data-unhandled-rich-text-element={discriminator(element) ?? "unknown"}
-    >
-      {fallbackLabel(element, "rich text element")}
-    </span>
-  );
+  return <RichTextInlineFallback element={element} />;
 }
 
 /** Ordered markers cycle decimal → alpha → roman by depth (applied to the list). */
