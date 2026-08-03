@@ -3,7 +3,13 @@ import type { Nodes, PhrasingContent, RootContent } from "mdast";
 import { unknownNodeToPlainText } from "../adapters/block-to-plain-text.js";
 import { slackEntityRichTextInlines } from "../adapters/inline.js";
 import { createPhrasingCursor, nextPhrasingCursorItem } from "../adapters/slack-labeled-link.js";
-import type { Block, MarkdownBlock, RichTextElement, RichTextInline } from "../blocks/types.js";
+import type {
+  Block,
+  MarkdownBlock,
+  RichTextElement,
+  RichTextInline,
+  RichTextList,
+} from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import type { PlainTextRenderer } from "../types.js";
 
@@ -252,11 +258,10 @@ function richTextToPlain(elements: ReadonlyArray<RichTextElement>): string {
       case "rich_text_quote":
         parts.push(inlinesToPlain(element.elements));
         break;
-      case "rich_text_list":
-        for (const item of element.elements) {
-          parts.push(`• ${inlinesToPlain(item.elements)}`);
-        }
+      case "rich_text_list": {
+        parts.push(richTextListToPlain(element));
         break;
+      }
       case "rich_text_preformatted":
         parts.push(inlinesToPlain(element.elements));
         break;
@@ -265,6 +270,17 @@ function richTextToPlain(elements: ReadonlyArray<RichTextElement>): string {
     }
   }
   return parts.join("\n");
+}
+
+function richTextListToPlain(list: RichTextList): string {
+  const indentation = "  ".repeat(list.indent ?? 0);
+  const offset = list.offset ?? 0;
+  return list.elements
+    .map((item, index) => {
+      const marker = list.style === "ordered" ? `${String(offset + index + 1)}.` : "•";
+      return `${indentation}${marker} ${inlinesToPlain(item.elements)}`;
+    })
+    .join("\n");
 }
 
 function inlinesToPlain(elements: ReadonlyArray<RichTextInline>): string {
