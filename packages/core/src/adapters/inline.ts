@@ -630,6 +630,7 @@ function slackEntityElement(inner: string, style: RichTextStyle): RichTextInline
         style: styleOrUndefined(style),
       };
     }
+    return { type: "text", text: `<${inner}>`, style: styleOrUndefined(style) };
   }
   return undefined;
 }
