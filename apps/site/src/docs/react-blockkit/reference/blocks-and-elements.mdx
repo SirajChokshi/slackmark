@@ -16,29 +16,29 @@ renders as a visible, labeled fallback (see
 
 ## Blocks
 
-| Block type           | Notes                                                                                                                               |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                                   |
-| `rich_text`          | Full container and inline inventory; see below                                                                                      |
-| `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                                 |
-| `context`            | Text and image elements                                                                                                             |
-| `divider`            | —                                                                                                                                   |
-| `image`              | URL images render; `slack_file` IDs render an alt-labeled placeholder (a file ID has no fetchable URL)                              |
-| `actions`            | All interactive elements below                                                                                                      |
-| `input`              | Labels, hints, and all input elements below                                                                                         |
-| `markdown`           | CommonMark + GFM: paragraphs, headings, quotes, links, lists and task lists, code, tables, dividers, and inline formatting           |
-| `table`              | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics      |
-| `data_table`         | Caption, header/row semantics, pagination; renders safely with empty rows                                                           |
-| `data_visualization` | `pie`, `bar`, `line`, and `area` charts with legends; a zero-total pie renders a labeled no-data state                              |
-| `container`          | Legal Slack child blocks, collapsible state, header/subtitle/icon                                                                   |
-| `card`               | Title, subtitle, body, hero image, icon, actions                                                                                    |
-| `carousel`           | Card elements                                                                                                                       |
-| `alert`              | Info/warning/error/success levels (modal surface in Slack)                                                                          |
-| `context_actions`    | —                                                                                                                                   |
-| `file`               | —                                                                                                                                   |
-| `plan`               | Title and task cards                                                                                                                |
-| `task_card`          | —                                                                                                                                   |
-| `video`              | —                                                                                                                                   |
+| Block type           | Notes                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                              |
+| `rich_text`          | Full container and inline inventory; see below                                                                                 |
+| `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                            |
+| `context`            | Text and image elements                                                                                                        |
+| `divider`            | —                                                                                                                              |
+| `image`              | URL images render; `slack_file` IDs render an alt-labeled placeholder (a file ID has no fetchable URL)                         |
+| `actions`            | All interactive elements below                                                                                                 |
+| `input`              | Labels, hints, and all input elements below                                                                                    |
+| `markdown`           | CommonMark + GFM: paragraphs, headings, quotes, links, lists and task lists, code, tables, dividers, and inline formatting     |
+| `table`              | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics |
+| `data_table`         | Caption, header/row semantics, pagination; renders safely with empty rows                                                      |
+| `data_visualization` | `pie`, `bar`, `line`, and `area` charts with legends; a zero-total pie renders a labeled no-data state                         |
+| `container`          | Legal Slack child blocks, collapsible state, header/subtitle/icon                                                              |
+| `card`               | Title, subtitle, body, hero image, icon, actions                                                                               |
+| `carousel`           | Card elements                                                                                                                  |
+| `alert`              | Info/warning/error/success levels (modal surface in Slack)                                                                     |
+| `context_actions`    | —                                                                                                                              |
+| `file`               | —                                                                                                                              |
+| `plan`               | Title and task cards                                                                                                           |
+| `task_card`          | —                                                                                                                              |
+| `video`              | —                                                                                                                              |
 
 ### The newer message blocks
 

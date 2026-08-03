@@ -9,12 +9,12 @@ description: Choose the correct Slack text format and renderer primitive.
 Slack payloads can carry four different text models. They are not aliases, and
 using Markdown syntax in a `mrkdwn` field (or the reverse) changes the output.
 
-| Payload shape | Syntax and behavior | Renderer primitive |
-| --- | --- | --- |
-| `{ type: "plain_text", text }` | Literal text; formatting markers stay visible | `<Text text={…} />` |
-| `{ type: "mrkdwn", text }` | Slack mrkdwn: `*bold*`, `_italic_`, `~strike~`, `<url\|label>`, mentions, dates, and emoji | `<Text text={…} />` or `<Mrkdwn text="…" />` |
-| `{ type: "markdown", text }` block | CommonMark plus GFM: `**bold**`, standard links, headings, quotes, lists, task lists, tables, and code fences | `<Markdown markdown="…" />` |
-| `{ type: "rich_text", elements }` | A structured Slack element tree; strings are not reparsed as either syntax | `<RichText block={…} />` |
+| Payload shape                      | Syntax and behavior                                                                                           | Renderer primitive                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `{ type: "plain_text", text }`     | Literal text; formatting markers stay visible                                                                 | `<Text text={…} />`                          |
+| `{ type: "mrkdwn", text }`         | Slack mrkdwn: `*bold*`, `_italic_`, `~strike~`, `<url\|label>`, mentions, dates, and emoji                    | `<Text text={…} />` or `<Mrkdwn text="…" />` |
+| `{ type: "markdown", text }` block | CommonMark plus GFM: `**bold**`, standard links, headings, quotes, lists, task lists, tables, and code fences | `<Markdown markdown="…" />`                  |
+| `{ type: "rich_text", elements }`  | A structured Slack element tree; strings are not reparsed as either syntax                                    | `<RichText block={…} />`                     |
 
 ## Compare the payloads
 

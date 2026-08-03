@@ -12,14 +12,14 @@ against the renderer without conversion.
 
 ## Payloads
 
-| Type              | Shape                                                                                               |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Type              | Shape                                                                                                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `BlockKitInput`   | Everything `<BlockKit />` accepts: `BlockKitData`, a JSON string, `readonly unknown[]`, or `{ blocks: readonly unknown[] }` |
-| `BlockKitData`    | `readonly RenderableBlock[] \| BlockKitPayload`; the validated form returned by `parseBlockKitData` |
-| `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }`                                                   |
-| `RenderableBlock` | Union of every supported block type                                                                 |
-| `BlockKitSurface` | `"message" \| "modal" \| "home"`                                                                    |
-| `BlockKitTheme`   | `"light" \| "dark"`                                                                                 |
+| `BlockKitData`    | `readonly RenderableBlock[] \| BlockKitPayload`; the validated form returned by `parseBlockKitData`                         |
+| `BlockKitPayload` | `{ readonly blocks: readonly RenderableBlock[] }`                                                                           |
+| `RenderableBlock` | Union of every supported block type                                                                                         |
+| `BlockKitSurface` | `"message" \| "modal" \| "home"`                                                                                            |
+| `BlockKitTheme`   | `"light" \| "dark"`                                                                                                         |
 
 Use `satisfies` to keep literal payloads checked while preserving their
 inferred shape:

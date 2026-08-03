@@ -73,45 +73,45 @@ import type { BlockComponentProps, SectionBlockData } from "react-blockkit";
 export type SectionProps = BlockComponentProps<SectionBlockData>;
 ```
 
-| Component                | Renders                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `Block`                  | Any typed `RenderableBlock`; runtime dispatch falls back on unknown types      |
-| `ActionsBlock`           | `actions`                                                                      |
-| `AlertBlock`             | `alert`                                                                        |
-| `CardBlock`              | `card`                                                                         |
-| `CarouselBlock`          | `carousel`                                                                     |
-| `ContainerBlock`         | `container` (including collapsible state)                                      |
-| `ContextBlock`           | `context`                                                                      |
-| `ContextActionsBlock`    | `context_actions`                                                              |
-| `DataTableBlock`         | `data_table`                                                                   |
-| `DataVisualizationBlock` | `data_visualization` (pie, bar, line, area)                                    |
-| `DividerBlock`           | `divider`                                                                      |
-| `FileBlock`              | `file`                                                                         |
-| `HeaderBlock`            | `header` (semantic `h1`–`h4` via `level`)                                      |
-| `ImageBlock`             | `image`                                                                        |
-| `InputBlock`             | `input`                                                                        |
-| `MarkdownBlock`          | `markdown`                                                                     |
-| `PlanBlock`              | `plan`                                                                         |
-| `RichTextBlock`          | `rich_text`                                                                    |
-| `SectionBlock`           | `section` (text, fields, accessory)                                            |
-| `TableBlock`             | `table` (plus `TableCell` for individual cells)                                |
-| `TaskCardBlock`          | `task_card`                                                                    |
-| `VideoBlock`             | `video`                                                                        |
+| Component                | Renders                                                                   |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `Block`                  | Any typed `RenderableBlock`; runtime dispatch falls back on unknown types |
+| `ActionsBlock`           | `actions`                                                                 |
+| `AlertBlock`             | `alert`                                                                   |
+| `CardBlock`              | `card`                                                                    |
+| `CarouselBlock`          | `carousel`                                                                |
+| `ContainerBlock`         | `container` (including collapsible state)                                 |
+| `ContextBlock`           | `context`                                                                 |
+| `ContextActionsBlock`    | `context_actions`                                                         |
+| `DataTableBlock`         | `data_table`                                                              |
+| `DataVisualizationBlock` | `data_visualization` (pie, bar, line, area)                               |
+| `DividerBlock`           | `divider`                                                                 |
+| `FileBlock`              | `file`                                                                    |
+| `HeaderBlock`            | `header` (semantic `h1`–`h4` via `level`)                                 |
+| `ImageBlock`             | `image`                                                                   |
+| `InputBlock`             | `input`                                                                   |
+| `MarkdownBlock`          | `markdown`                                                                |
+| `PlanBlock`              | `plan`                                                                    |
+| `RichTextBlock`          | `rich_text`                                                               |
+| `SectionBlock`           | `section` (text, fields, accessory)                                       |
+| `TableBlock`             | `table` (plus `TableCell` for individual cells)                           |
+| `TaskCardBlock`          | `task_card`                                                               |
+| `VideoBlock`             | `video`                                                                   |
 
 ## Element components
 
 Elements take the Slack object as `element`. Action-capable components also
 accept the enclosing `blockId`, which is copied into emitted actions.
 
-| Component            | Renders                                                                                         | Additional optional props                         |
-| -------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `InteractiveElement` | Any interactive element; runtime dispatch falls back on unknown types                           | `className`, `blockId`, `path`                    |
-| `ButtonElement`      | `button`                                                                                        | `className`, `blockId`                            |
-| `SelectElement`      | All `static`/`external`/`users`/`channels`/`conversations` selects and their `multi_*` variants | `className`, `blockId`                            |
-| `OverflowElement`    | `overflow`                                                                                      | `className`, `blockId`                            |
-| `ChoiceGroup`        | `checkboxes` and `radio_buttons`                                                                | `className`, `blockId`                            |
-| `InputElement`       | Text, email, URL, and number inputs; date/time/datetime pickers; file and rich-text inputs      | `className`, `blockId`, `path`                    |
-| `ImageElement`       | `image` elements and accessories                                                                | `className`, `variant`                            |
+| Component            | Renders                                                                                         | Additional optional props      |
+| -------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------ |
+| `InteractiveElement` | Any interactive element; runtime dispatch falls back on unknown types                           | `className`, `blockId`, `path` |
+| `ButtonElement`      | `button`                                                                                        | `className`, `blockId`         |
+| `SelectElement`      | All `static`/`external`/`users`/`channels`/`conversations` selects and their `multi_*` variants | `className`, `blockId`         |
+| `OverflowElement`    | `overflow`                                                                                      | `className`, `blockId`         |
+| `ChoiceGroup`        | `checkboxes` and `radio_buttons`                                                                | `className`, `blockId`         |
+| `InputElement`       | Text, email, URL, and number inputs; date/time/datetime pickers; file and rich-text inputs      | `className`, `blockId`, `path` |
+| `ImageElement`       | `image` elements and accessories                                                                | `className`, `variant`         |
 
 `variant` is `"accessory"`, `"cardHero"`, `"cardIcon"`, or `"context"`.
 `path` is for nested renderer composition; it does not validate the element.
