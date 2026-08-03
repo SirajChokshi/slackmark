@@ -8,7 +8,7 @@ import {
   type UploadReceipt,
 } from "../../src/types.js";
 
-export interface FakeUploaderOptions {
+interface FakeUploaderOptions {
   readonly fileId?: string;
   readonly receipt?: UploadReceipt;
   readonly error?: unknown;

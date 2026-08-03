@@ -6,7 +6,7 @@ import type {
   RenderRequest,
 } from "../../src/types.js";
 
-export interface FakeImageRendererOptions {
+interface FakeImageRendererOptions {
   readonly id?: string;
   readonly output?: ImageRendererOutput;
   readonly lang?: string;
