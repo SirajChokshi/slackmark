@@ -1,0 +1,17 @@
+import { blocksOf, tokenizeMarkdown } from "react-blockkit";
+
+const blocks = blocksOf({
+  blocks: [
+    {
+      type: "section",
+      text: { type: "plain_text", text: "Packed universal consumer" },
+    },
+  ],
+});
+const tokens = tokenizeMarkdown("# Packed universal consumer");
+
+if (blocks.length !== 1 || tokens[0]?.kind !== "heading") {
+  throw new Error("react-blockkit universal bundle probe failed");
+}
+
+export const probe = { blocks: blocks.length, tokens: tokens.length };
