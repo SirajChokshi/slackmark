@@ -48,7 +48,8 @@ run npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedA
 run npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
   --noPropertyAccessFromIndexSignature --verbatimModuleSyntax \
   --module ESNext --moduleResolution Bundler --target ES2023 --lib ES2023,DOM index.mts
-run npx esbuild index.mts --bundle --platform=browser --target=es2023 --outfile=dist/index.js
+run npx esbuild index.mts --bundle --format=esm --platform=browser \
+  --target=es2023 --outfile=dist/index.js
 echo "::endgroup::"
 
 echo "::group::Typecheck and bundle packed react-blockkit CSS consumer"
