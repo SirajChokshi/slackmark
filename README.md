@@ -7,8 +7,8 @@ agent and LLM output: models can write natural Markdown while Slackmark handles
 Slack’s structure, capabilities, and limits.
 
 This repo also includes `react-blockkit`, React components that render Slack
-Block Kit JSON for previews and tests of bot and agent UIs, message templates,
-and generative content.
+Block Kit JSON exactly as Slack does for faithful testing of bot and agent UIs,
+message templates, and generative content.
 
 ## Packages
 

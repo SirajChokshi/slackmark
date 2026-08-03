@@ -85,8 +85,9 @@ These are extension and testing seams; typical use never needs them.
 
 ## Subpath exports
 
-The package entry exports the conversion API; optional subpaths carry hosted-renderer and
-Slack-upload integrations:
+`slackmark` exports the conversion API. Its `slackmark/renderers` and
+`slackmark/slack` subpaths expose optional integrations; `slackmark-node` is a
+separate package with its own subpaths.
 
 | Import path                | Exports                                                                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
