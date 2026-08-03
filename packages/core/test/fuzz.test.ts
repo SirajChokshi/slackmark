@@ -51,6 +51,7 @@ const BUDGET_DOCUMENTS = Math.max(1, Math.ceil(DOCUMENTS / 3));
 const MAX_REPORTED = 10;
 const MAX_CUSTOM_PARSER_CASES = 96;
 const MAX_INSTRUMENTED_INDEX_READS = 2_048;
+const BUDGET_TOKEN_RE = /budget-\d+/g;
 
 const OPTION_SETS: ReadonlyArray<{ readonly name: string; readonly options: ConvertOptions }> = [
   { name: "defaults", options: {} },
@@ -87,7 +88,7 @@ describe("fuzz invariants", () => {
         } catch (err) {
           failures.add(index, name, markdown, `invalid blocks: ${String(err)}`);
         }
-        if (result.text.length === 0) {
+        if (result.text.trim().length === 0) {
           failures.add(index, name, markdown, "fallback text was empty");
         }
         if (result.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
@@ -102,18 +103,35 @@ describe("fuzz invariants", () => {
     const failures = new FailureLog();
     for (let index = 0; index < BUDGET_DOCUMENTS && !failures.full; index += 1) {
       const markdown = generateBudgetMarkdown(mulberry32(SEED + index));
+      const expectedTokens = budgetTokensIn(markdown);
       try {
         const degraded = await convert(markdown, {
           capabilities: "latest",
           overflow: "degrade",
         });
-        recordMessageFailures(index, "mixed degrade", markdown, [degraded], failures);
+        recordMessageFailures(
+          index,
+          "mixed degrade",
+          markdown,
+          [degraded],
+          expectedTokens,
+          "surviving",
+          failures,
+        );
 
         const split = await convertToMessages(markdown, {
           capabilities: "latest",
           overflow: "split",
         });
-        recordMessageFailures(index, "mixed split", markdown, split.messages, failures);
+        recordMessageFailures(
+          index,
+          "mixed split",
+          markdown,
+          split.messages,
+          expectedTokens,
+          "complete",
+          failures,
+        );
       } catch (err) {
         failures.add(index, "mixed budgets", markdown, `convert threw: ${String(err)}`);
       }
@@ -165,14 +183,19 @@ describe("fuzz invariants", () => {
 
         const claim = randomBudgetClaim(rng);
         const before = ledger.snapshot();
-        const expected = canReserveBudgetClaim(before, claim, enforceChartCap);
+        const modeledAfter = addBudgetClaim(before, claim);
+        const expected = budgetSnapshotFits(modeledAfter, enforceChartCap);
         const accepted = ledger.tryReserveClaim(claim);
         const after = ledger.snapshot();
-        if (accepted !== expected || (!accepted && !budgetSnapshotsEqual(after, before))) {
+        const stateMatchesModel = accepted
+          ? budgetSnapshotsEqual(after, modeledAfter)
+          : budgetSnapshotsEqual(after, before);
+        if (accepted !== expected || !stateMatchesModel) {
           failures.push(
             `seed ${String(SEED + index)}, step ${String(step)}: claim ${JSON.stringify(claim)} ` +
               `expected ${String(expected)}, accepted ${String(accepted)}, ` +
-              `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`,
+              `before ${JSON.stringify(before)}, modeled ${JSON.stringify(modeledAfter)}, ` +
+              `after ${JSON.stringify(after)}`,
           );
           break;
         }
@@ -253,7 +276,7 @@ describe("fuzz invariants", () => {
       } catch (err) {
         failures.add(index, "throwing renderer", markdown, `invalid blocks: ${String(err)}`);
       }
-      if (result.text.length === 0) {
+      if (result.text.trim().length === 0) {
         failures.add(index, "throwing renderer", markdown, "fallback text was empty");
       }
     }
@@ -460,6 +483,8 @@ function recordMessageFailures(
   optionSet: string,
   markdown: string,
   messages: ReadonlyArray<ConversionMessage>,
+  expectedTokens: ReadonlyArray<string>,
+  tokenExpectation: "surviving" | "complete",
   failures: FailureLog,
 ): void {
   if (messages.length === 0) {
@@ -467,6 +492,9 @@ function recordMessageFailures(
     return;
   }
   for (const [messageIndex, message] of messages.entries()) {
+    if (message.blocks.length === 0) {
+      failures.add(index, optionSet, markdown, `message ${String(messageIndex)} had no blocks`);
+    }
     if (message.blocks.length > MAX_BLOCKS_PER_MESSAGE) {
       failures.add(
         index,
@@ -485,7 +513,7 @@ function recordMessageFailures(
         `message ${String(messageIndex)} invalid: ${String(err)}`,
       );
     }
-    if (message.text.length === 0) {
+    if (message.text.trim().length === 0) {
       failures.add(index, optionSet, markdown, `message ${String(messageIndex)} text was empty`);
     }
     if (message.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
@@ -506,6 +534,54 @@ function recordMessageFailures(
       );
     }
   }
+  const payloadTokens = messages.flatMap((message) =>
+    budgetTokensIn(JSON.stringify(message.blocks)),
+  );
+  const notificationTokens = messages.flatMap((message) => budgetTokensIn(message.text));
+  if (!stringArraysEqual(notificationTokens, payloadTokens)) {
+    failures.add(
+      index,
+      optionSet,
+      markdown,
+      `notification tokens ${JSON.stringify(notificationTokens)} did not match ` +
+        `surviving payload tokens ${JSON.stringify(payloadTokens)}`,
+    );
+  }
+  if (!isOrderedSubset(payloadTokens, expectedTokens)) {
+    failures.add(
+      index,
+      optionSet,
+      markdown,
+      `payload tokens ${JSON.stringify(payloadTokens)} changed source order`,
+    );
+  }
+  if (tokenExpectation === "complete" && !stringArraysEqual(payloadTokens, expectedTokens)) {
+    failures.add(
+      index,
+      optionSet,
+      markdown,
+      `split payload omitted tokens: expected ${JSON.stringify(expectedTokens)}, ` +
+        `received ${JSON.stringify(payloadTokens)}`,
+    );
+  }
+}
+
+function budgetTokensIn(text: string): ReadonlyArray<string> {
+  return text.match(BUDGET_TOKEN_RE) ?? [];
+}
+
+function stringArraysEqual(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function isOrderedSubset(candidate: ReadonlyArray<string>, source: ReadonlyArray<string>): boolean {
+  let candidateIndex = 0;
+  for (const token of source) {
+    if (token === candidate[candidateIndex]) {
+      candidateIndex += 1;
+    }
+  }
+  return candidateIndex === candidate.length;
 }
 
 function randomBudgetClaim(rng: () => number): BudgetClaim | undefined {
@@ -522,22 +598,28 @@ function randomBudgetClaim(rng: () => number): BudgetClaim | undefined {
   };
 }
 
-function canReserveBudgetClaim(
-  snapshot: BudgetSnapshot,
-  claim: BudgetClaim | undefined,
-  enforceChartCap: boolean,
-): boolean {
+function addBudgetClaim(snapshot: BudgetSnapshot, claim: BudgetClaim | undefined): BudgetSnapshot {
   if (claim === undefined) {
-    return true;
+    return snapshot;
   }
-  const charts = snapshot.charts + (claim.chart === true ? 1 : 0);
+  return {
+    blocks: snapshot.blocks + (claim.blocks ?? 0),
+    tableChars: snapshot.tableChars + (claim.tableChars ?? 0),
+    dataTableChars: snapshot.dataTableChars + (claim.dataTableChars ?? 0),
+    markdownChars: snapshot.markdownChars + (claim.markdownChars ?? 0),
+    charts: snapshot.charts + (claim.chart === true ? 1 : 0),
+    totalChars: snapshot.totalChars + (claim.totalChars ?? 0),
+  };
+}
+
+function budgetSnapshotFits(snapshot: BudgetSnapshot, enforceChartCap: boolean): boolean {
   return (
-    snapshot.blocks + (claim.blocks ?? 0) <= MAX_BLOCKS_PER_MESSAGE &&
-    snapshot.tableChars + (claim.tableChars ?? 0) <= TABLE_CELL_CHARS_MAX &&
-    snapshot.dataTableChars + (claim.dataTableChars ?? 0) <= DATA_TABLE_CELL_CHARS_MAX &&
-    snapshot.markdownChars + (claim.markdownChars ?? 0) <= MARKDOWN_CUMULATIVE_MAX_CHARS &&
-    (!enforceChartCap || charts <= DATA_VISUALIZATION_MAX_PER_MESSAGE) &&
-    snapshot.totalChars + (claim.totalChars ?? 0) <= MESSAGE_TEXT_SAFETY_MAX_CHARS
+    snapshot.blocks <= MAX_BLOCKS_PER_MESSAGE &&
+    snapshot.tableChars <= TABLE_CELL_CHARS_MAX &&
+    snapshot.dataTableChars <= DATA_TABLE_CELL_CHARS_MAX &&
+    snapshot.markdownChars <= MARKDOWN_CUMULATIVE_MAX_CHARS &&
+    (!enforceChartCap || snapshot.charts <= DATA_VISUALIZATION_MAX_PER_MESSAGE) &&
+    snapshot.totalChars <= MESSAGE_TEXT_SAFETY_MAX_CHARS
   );
 }
 
