@@ -319,8 +319,8 @@ describe("renderer failure truthfulness", () => {
       const eventual = [
         uploadReceipt("FSETTLEA"),
         uploadReceipt("FSETTLEB"),
-        uploadReceipt("FSETTLEB"),
         uploadReceipt("FSETTLEC"),
+        uploadReceipt("FSETTLEA"),
       ];
       const options = { receipts: immediate, settledReceipts: settled.promise };
       const sourceError =
@@ -355,8 +355,8 @@ describe("renderer failure truthfulness", () => {
       expect(finalReceipts.map((receipt) => receipt.fileId)).toEqual([
         "FSETTLEA",
         "FSETTLEB",
-        "FSETTLEB",
         "FSETTLEC",
+        "FSETTLEA",
       ]);
       expect(Object.isFrozen(finalReceipts)).toBe(true);
       expect(finalReceipts.every(Object.isFrozen)).toBe(true);
@@ -369,6 +369,66 @@ describe("renderer failure truthfulness", () => {
       ]);
     },
   );
+
+  it("counts a late receipt identical to prior and prompt conversion attempts", async () => {
+    const settled = createDeferred<ReadonlyArray<UploadReceipt>>();
+    const immediate = uploadReceipt("FIDENTICAL");
+    const eventual = [uploadReceipt("FIDENTICAL"), uploadReceipt("FIDENTICAL")];
+    const sourceError = new OperationAbortedError("upload", {
+      receipts: [immediate],
+      settledReceipts: settled.promise,
+    });
+    const uploader = new SequencedErrorUploader([
+      new SlackUploadError("prior upload failed", {
+        stage: SlackUploadStage.UploadBytes,
+        receipt: uploadReceipt("FIDENTICAL"),
+      }),
+      sourceError,
+    ]);
+    const thrown = await captureError(
+      convert("```dot\nx\n```", {
+        renderers: [bytesRenderer("prior-identical"), bytesRenderer("current-identical")],
+        uploader,
+      }),
+    );
+    if (!(thrown instanceof OperationError)) {
+      throw new Error("Expected operation error");
+    }
+
+    expect(thrown.receipts.map((receipt) => receipt.fileId)).toEqual(["FIDENTICAL", "FIDENTICAL"]);
+    expect(thrown.receipts.map((receipt) => receipt.rendererId)).toEqual([
+      "prior-identical",
+      "current-identical",
+    ]);
+    expect(Object.isFrozen(thrown.receipts)).toBe(true);
+    expect(thrown.receipts.every(Object.isFrozen)).toBe(true);
+
+    let hasSettled = false;
+    void thrown.settledReceipts.then(() => {
+      hasSettled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(hasSettled).toBe(false);
+
+    settled.resolve(eventual);
+    const finalReceipts = await thrown.settledReceipts;
+    expect(finalReceipts.map((receipt) => receipt.fileId)).toEqual([
+      "FIDENTICAL",
+      "FIDENTICAL",
+      "FIDENTICAL",
+    ]);
+    expect(finalReceipts.map((receipt) => receipt.rendererId)).toEqual([
+      "prior-identical",
+      "current-identical",
+      undefined,
+    ]);
+    expect(Object.isFrozen(finalReceipts)).toBe(true);
+    expect(finalReceipts.every(Object.isFrozen)).toBe(true);
+
+    expect(sourceError.settledReceipts).toBe(settled.promise);
+    expect(await sourceError.settledReceipts).toBe(eventual);
+  });
 
   it("normalizes uploaded file IDs and rejects unsafe values", async () => {
     const normalized = await convert("```dot\nx\n```", {
@@ -815,6 +875,25 @@ class ThrowingUrlResult {
 class ThrowingUploaderDescriptor implements SlackUploader {
   get upload(): SlackUploader["upload"] {
     throw new Error("uploader getter failed");
+  }
+}
+
+class SequencedErrorUploader implements SlackUploader {
+  private readonly errors: ReadonlyArray<unknown>;
+  private calls: number;
+
+  constructor(errors: ReadonlyArray<unknown>) {
+    this.errors = errors;
+    this.calls = 0;
+  }
+
+  upload(
+    _image: BytesImage,
+    _context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
+    const error = this.errors[this.calls];
+    this.calls += 1;
+    return Promise.reject(error ?? new Error("Unexpected upload call"));
   }
 }
 

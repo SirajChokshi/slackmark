@@ -334,13 +334,18 @@ async function freezeMergedSettledReceipts(
   existingFallback: ReadonlyArray<UploadReceipt>,
   incomingFallback: ReadonlyArray<UploadReceipt>,
 ): Promise<ReadonlyArray<UploadReceipt>> {
-  const [existing, incoming] = await Promise.all([
+  const [sourceSettled, conversionSettled] = await Promise.all([
     existingSettled === undefined
       ? Promise.resolve(freezeReceipts(existingFallback))
       : freezeSettledReceipts(existingSettled, existingFallback),
     freezeSettledReceipts(incomingSettled, incomingFallback),
   ]);
-  return freezeReceipts(mergeReceipts(existing, incoming));
+  // The conversion already includes the source's prompt receipts. Append only
+  // receipts learned at source settlement, retaining their source sequence.
+  return freezeReceipts([
+    ...mergeReceipts(existingFallback, conversionSettled),
+    ...settledReceiptDelta(sourceSettled, existingFallback),
+  ]);
 }
 
 async function freezeSettledReceipts(
@@ -371,6 +376,28 @@ function mergeReceipts(
     }
   }
   return merged;
+}
+
+function settledReceiptDelta(
+  settled: ReadonlyArray<UploadReceipt>,
+  prompt: ReadonlyArray<UploadReceipt>,
+): ReadonlyArray<UploadReceipt> {
+  const remainingPrompt = new Map<string, number>();
+  for (const receipt of prompt) {
+    const key = receiptKey(receipt);
+    remainingPrompt.set(key, (remainingPrompt.get(key) ?? 0) + 1);
+  }
+  const delta: UploadReceipt[] = [];
+  for (const receipt of settled) {
+    const key = receiptKey(receipt);
+    const remaining = remainingPrompt.get(key) ?? 0;
+    if (remaining > 0) {
+      remainingPrompt.set(key, remaining - 1);
+    } else {
+      delta.push(receipt);
+    }
+  }
+  return delta;
 }
 
 function groupReceipts(
