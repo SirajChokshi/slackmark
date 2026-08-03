@@ -14,6 +14,12 @@ const puppeteer = requireFromNodeRenderers("puppeteer");
 const FIXTURES = path.join(ROOT, "packages/core/test/conformance");
 const RUNNER = path.join(FIXTURES, "run-runtime.mjs");
 const WORKERD_PORT = 18_787;
+/** Bound browser evaluation independently of Puppeteer's page defaults. */
+const BROWSER_EVALUATION_TIMEOUT_MS = 30_000;
+/** Keep the intentional never-resolving regression probe cheap. */
+const BROWSER_TIMEOUT_PROBE_MS = 50;
+/** Fail the regression promptly if the timeout implementation is removed. */
+const BROWSER_TIMEOUT_PROBE_GUARD_MS = 1_000;
 /** Cap each readiness probe: a hung request must not wedge the whole run. */
 const WORKERD_PROBE_TIMEOUT_MS = 1_000;
 /** How long a signalled workerd gets to exit before the signal is escalated. */
@@ -37,7 +43,21 @@ try {
     platform: "browser",
     target: ["es2023"],
   });
-  results.set("browser", parseResult("browser", await runBrowser(browserBundle)));
+  const browserTimeoutProbe = path.join(temporary, "browser-timeout-probe.mjs");
+  await writeFile(
+    browserTimeoutProbe,
+    `globalThis.slackmarkConformanceResult = new Promise((resolve) => {
+  globalThis.addEventListener("slackmark-conformance-never", () => resolve(undefined), {
+    once: true
+  });
+});
+`,
+    "utf8",
+  );
+  results.set(
+    "browser",
+    parseResult("browser", await runBrowser(browserBundle, browserTimeoutProbe)),
+  );
 
   const workerdBundle = path.join(temporary, "workerd-worker.mjs");
   await build({
@@ -80,7 +100,8 @@ assertRuntimesAgree(results);
 
 const digest = results.get("node").digest;
 process.stdout.write(
-  `built-conformance: ok (${[...results.keys()].join(", ")} agree on ${digest})\n`,
+  `built-conformance: ok (${[...results.keys()].join(", ")} agree on ${digest}; ` +
+    `browser timeout path rejects)\n`,
 );
 
 function localBinary(name) {
@@ -115,27 +136,85 @@ function parseResult(name, stdout) {
   return parsed;
 }
 
-async function runBrowser(bundlePath) {
+async function runBrowser(bundlePath, timeoutProbePath) {
   const browser = await puppeteer.launch({
     args: ["--no-sandbox"],
     headless: true,
-    timeout: 30_000,
+    protocolTimeout: BROWSER_EVALUATION_TIMEOUT_MS,
+    timeout: BROWSER_EVALUATION_TIMEOUT_MS,
   });
   try {
-    const page = await browser.newPage();
-    page.setDefaultTimeout(30_000);
+    const result = await evaluateBrowserBundle(browser, bundlePath, BROWSER_EVALUATION_TIMEOUT_MS);
+    await assertBrowserTimeout(browser, timeoutProbePath);
+    return JSON.stringify(result);
+  } finally {
+    await browser.close();
+  }
+}
+
+async function evaluateBrowserBundle(browser, bundlePath, timeoutMs) {
+  const page = await browser.newPage();
+  try {
     await page.addScriptTag({ path: bundlePath });
-    const result = await page.evaluate(async () => {
+    const evaluation = page.evaluate(async () => {
       const pending = Reflect.get(globalThis, "slackmarkConformanceResult");
       if (pending === undefined) {
         throw new Error("Browser bundle did not publish a conformance result");
       }
       return await pending;
     });
-    return JSON.stringify(result);
+    return await raceBrowserEvaluation(evaluation, timeoutMs);
   } finally {
-    await browser.close();
+    // Closing the target aborts an evaluation left pending when the host-side
+    // deadline wins the race.
+    if (!page.isClosed()) {
+      await page.close();
+    }
   }
+}
+
+async function raceBrowserEvaluation(evaluation, timeoutMs) {
+  let timer;
+  const expiry = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(browserTimeoutMessage(timeoutMs)));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([evaluation, expiry]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function assertBrowserTimeout(browser, timeoutProbePath) {
+  const expectedMessage = browserTimeoutMessage(BROWSER_TIMEOUT_PROBE_MS);
+  let guardTimer;
+  const guard = new Promise((_, reject) => {
+    guardTimer = setTimeout(() => {
+      reject(new Error("Browser timeout regression did not reject promptly"));
+    }, BROWSER_TIMEOUT_PROBE_GUARD_MS);
+  });
+  try {
+    await Promise.race([
+      evaluateBrowserBundle(browser, timeoutProbePath, BROWSER_TIMEOUT_PROBE_MS),
+      guard,
+    ]);
+  } catch (error) {
+    if (error instanceof Error && error.message === expectedMessage) {
+      return;
+    }
+    throw new Error("Browser timeout regression failed with an unexpected error", {
+      cause: error,
+    });
+  } finally {
+    clearTimeout(guardTimer);
+  }
+  throw new Error("Browser timeout regression unexpectedly completed");
+}
+
+function browserTimeoutMessage(timeoutMs) {
+  return `Browser conformance timed out after ${String(timeoutMs)}ms`;
 }
 
 /**
