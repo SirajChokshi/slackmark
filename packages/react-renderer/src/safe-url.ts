@@ -1,11 +1,25 @@
+const ASCII_CONTROL_MAX_CODE_POINT = 0x1f;
+const DELETE_CONTROL_CODE_POINT = 0x7f;
+const REPLACEMENT_CHARACTER_CODE_POINT = 0xfffd;
 const HREF_SCHEME_RE = /^(?:https?:|mailto:)/i;
 const IMAGE_SOURCE_SCHEME_RE = /^https?:/i;
-const URL_FORBIDDEN_CODE_POINT_RE = /[\u0000-\u001f\u007f\ufffd]/;
+
+function hasForbiddenCodePoint(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codePoint = value.charCodeAt(index);
+    if (
+      codePoint <= ASCII_CONTROL_MAX_CODE_POINT ||
+      codePoint === DELETE_CONTROL_CODE_POINT ||
+      codePoint === REPLACEMENT_CHARACTER_CODE_POINT
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function safeUrl(value: string | undefined, allowedScheme: RegExp): string | undefined {
-  return value !== undefined &&
-    !URL_FORBIDDEN_CODE_POINT_RE.test(value) &&
-    allowedScheme.test(value)
+  return value !== undefined && !hasForbiddenCodePoint(value) && allowedScheme.test(value)
     ? value
     : undefined;
 }
