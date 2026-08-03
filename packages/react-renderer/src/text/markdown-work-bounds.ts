@@ -38,29 +38,31 @@ export function isMarkdownWorkBudgetError(value: unknown): boolean {
 }
 
 function createBlockQuoteLimitExtension(): GfmExtension {
-  const exit = blockQuote.exit;
-  if (exit === undefined) {
-    throw new Error("The canonical blockquote tokenizer is incompatible");
-  }
-
-  let depth = 0;
+  let markerLine: number | undefined;
+  const markerOffsets = new Set<number>();
   const boundedBlockQuote: typeof blockQuote = {
     ...blockQuote,
-    exit(effects) {
-      exit.call(this, effects);
-      depth -= 1;
-    },
     tokenize(effects, ok, nok) {
       const trackingEffects: typeof effects = {
         ...effects,
         enter(type, fields) {
-          if (type === "blockQuote") {
-            if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+          const token = effects.enter(type, fields);
+          if (type === "blockQuoteMarker") {
+            if (markerLine !== token.start.line) {
+              markerLine = token.start.line;
+              markerOffsets.clear();
+            }
+            if (
+              !markerOffsets.has(token.start.offset) &&
+              markerOffsets.size >= MARKDOWN_RENDER_DEPTH_MAX
+            ) {
               throw MARKDOWN_PARSE_LIMIT;
             }
-            depth += 1;
+            // Container checks tokenize speculatively before the real pass.
+            // The source offset keeps each canonical marker single-charged.
+            markerOffsets.add(token.start.offset);
           }
-          return effects.enter(type, fields);
+          return token;
         },
       };
       return blockQuote.tokenize.call(this, trackingEffects, ok, nok);
