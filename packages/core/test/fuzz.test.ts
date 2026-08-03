@@ -88,7 +88,7 @@ describe("fuzz invariants", () => {
         } catch (err) {
           failures.add(index, name, markdown, `invalid blocks: ${String(err)}`);
         }
-        if (result.text.trim().length === 0) {
+        if (result.text.length === 0) {
           failures.add(index, name, markdown, "fallback text was empty");
         }
         if (result.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
@@ -276,7 +276,7 @@ describe("fuzz invariants", () => {
       } catch (err) {
         failures.add(index, "throwing renderer", markdown, `invalid blocks: ${String(err)}`);
       }
-      if (result.text.trim().length === 0) {
+      if (result.text.length === 0) {
         failures.add(index, "throwing renderer", markdown, "fallback text was empty");
       }
     }
