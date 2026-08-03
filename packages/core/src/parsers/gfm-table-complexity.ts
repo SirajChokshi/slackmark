@@ -25,7 +25,7 @@ export interface GfmTableComplexityRisk {
  */
 export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexityRisk | undefined {
   const lines = markdown.split(/\r?\n/u);
-  let activeFence: Fence | undefined;
+  let activeFence: ActiveFence | undefined;
   let activeTable = false;
   let blockquoteDepth = 0;
   let previousColumns = 0;
@@ -36,18 +36,46 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
   const containerContentIndents: number[] = [];
 
   for (const [index, rawLine] of lines.entries()) {
-    const blockquote = stripBlockquotePrefix(rawLine);
-    if (blockquote.depth !== blockquoteDepth) {
-      blockquoteDepth = blockquote.depth;
+    if (activeFence !== undefined) {
+      const fenceLine = lineInFenceContainer(rawLine, activeFence);
+      if (fenceLine !== undefined) {
+        const fence =
+          fenceLine.indent < CODE_INDENT_COLUMNS
+            ? fenceAtStart(fenceLine.content)
+            : undefined;
+        if (
+          fence !== undefined &&
+          fence.marker === activeFence.marker &&
+          fence.length >= activeFence.length &&
+          fence.restIsBlank
+        ) {
+          activeFence = undefined;
+        }
+        continue;
+      }
+      // A fenced block cannot outlive its list, footnote, or blockquote
+      // container. Reprocess this line as content in the enclosing container.
+      activeFence = undefined;
+      blockquoteDepth = 0;
       containerContentIndents.length = 0;
       activeTable = false;
       previousColumns = 0;
     }
+
+    const blockquote = stripBlockquotePrefix(rawLine);
+    const blockquoteChanged = blockquote.depth !== blockquoteDepth;
+    if (blockquoteChanged) {
+      blockquoteDepth = blockquote.depth;
+      containerContentIndents.length = 0;
+    }
     const containerLine = stripIndentContainerPrefix(
       blockquote.content,
       containerContentIndents,
-      activeFence === undefined,
     );
+    if (blockquoteChanged || containerLine.boundaryChanged) {
+      activeTable = false;
+      previousColumns = 0;
+    }
     if (containerLine.indent >= CODE_INDENT_COLUMNS) {
       activeTable = false;
       previousColumns = 0;
@@ -55,19 +83,13 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
     }
     const line = containerLine.content;
     const fence = fenceAtStart(line);
-    if (activeFence !== undefined) {
-      if (
-        fence !== undefined &&
-        fence.marker === activeFence.marker &&
-        fence.length >= activeFence.length &&
-        fence.restIsBlank
-      ) {
-        activeFence = undefined;
-      }
-      continue;
-    }
     if (fence !== undefined) {
-      activeFence = fence;
+      activeFence = {
+        marker: fence.marker,
+        length: fence.length,
+        blockquoteDepth,
+        containerIndent: containerContentIndents.at(-1) ?? 0,
+      };
       activeTable = false;
       previousColumns = 0;
       continue;
@@ -143,6 +165,13 @@ interface Fence {
   readonly restIsBlank: boolean;
 }
 
+interface ActiveFence {
+  readonly marker: "`" | "~";
+  readonly length: number;
+  readonly blockquoteDepth: number;
+  readonly containerIndent: number;
+}
+
 interface BlockquoteLine {
   readonly content: string;
   readonly depth: number;
@@ -151,6 +180,7 @@ interface BlockquoteLine {
 interface ContainerLine {
   readonly content: string;
   readonly indent: number;
+  readonly boundaryChanged: boolean;
 }
 
 interface IndentContainerMarker {
@@ -183,10 +213,33 @@ function fenceAtStart(line: string): Fence | undefined {
   };
 }
 
-function stripBlockquotePrefix(line: string): BlockquoteLine {
+function lineInFenceContainer(line: string, fence: ActiveFence): ContainerLine | undefined {
+  const blockquote = stripBlockquotePrefix(line, fence.blockquoteDepth);
+  if (blockquote.depth !== fence.blockquoteDepth) {
+    return undefined;
+  }
+  const firstContent = firstContentIndex(blockquote.content);
+  if (firstContent === blockquote.content.length) {
+    return { content: "", indent: 0, boundaryChanged: false };
+  }
+  const leadingIndent = indentationColumns(blockquote.content, firstContent);
+  if (leadingIndent < fence.containerIndent) {
+    return undefined;
+  }
+  return {
+    content: blockquote.content.slice(firstContent),
+    indent: leadingIndent - fence.containerIndent,
+    boundaryChanged: false,
+  };
+}
+
+function stripBlockquotePrefix(
+  line: string,
+  maxDepth = Number.POSITIVE_INFINITY,
+): BlockquoteLine {
   let index = 0;
   let depth = 0;
-  while (index < line.length) {
+  while (index < line.length && depth < maxDepth) {
     let markerIndex = index;
     let indent = 0;
     while (markerIndex < line.length) {
@@ -212,30 +265,32 @@ function stripBlockquotePrefix(line: string): BlockquoteLine {
 function stripIndentContainerPrefix(
   line: string,
   contentIndents: number[],
-  allowMarker: boolean,
 ): ContainerLine {
   const firstContent = firstContentIndex(line);
   if (firstContent === line.length) {
-    return { content: "", indent: 0 };
+    return { content: "", indent: 0, boundaryChanged: false };
   }
 
   const leadingIndent = indentationColumns(line, firstContent);
+  let boundaryChanged = false;
   while (
     contentIndents.length > 0 &&
     leadingIndent < (contentIndents.at(-1) ?? Number.POSITIVE_INFINITY)
   ) {
     contentIndents.pop();
+    boundaryChanged = true;
   }
 
   const parentIndent = contentIndents.at(-1) ?? 0;
   const indent = leadingIndent - parentIndent;
-  if (allowMarker && indent <= MAX_CONTAINER_INDENT_COLUMNS) {
+  if (indent <= MAX_CONTAINER_INDENT_COLUMNS) {
     const footnote = footnoteMarkerAt(line, firstContent, leadingIndent);
     if (footnote !== undefined) {
       contentIndents.push(footnote.contentIndent);
       return {
         content: line.slice(footnote.contentIndex),
         indent: footnote.remainingIndent,
+        boundaryChanged: true,
       };
     }
     const marker = listMarkerAt(line, firstContent, leadingIndent);
@@ -244,11 +299,12 @@ function stripIndentContainerPrefix(
       return {
         content: line.slice(marker.contentIndex),
         indent: marker.remainingIndent,
+        boundaryChanged: true,
       };
     }
   }
 
-  return { content: line.slice(firstContent), indent };
+  return { content: line.slice(firstContent), indent, boundaryChanged };
 }
 
 function footnoteMarkerAt(

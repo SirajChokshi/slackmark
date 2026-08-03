@@ -1,3 +1,4 @@
+import type { Root } from "mdast";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -188,6 +189,164 @@ describe("GFM table parser complexity guard", () => {
     expect(root.children[0]?.type).toBe("code");
   });
 
+  it("keeps blockquote markers literal inside a top-level fence", async () => {
+    const parser = new RemarkMarkdownParser();
+    const table = makeTable(257, 0);
+    const markdown = `\`\`\`\n> \`\`\`\n${table}`;
+
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+
+    expect(semanticAst(root)).toEqual({
+      type: "root",
+      children: [
+        {
+          type: "code",
+          lang: null,
+          meta: null,
+          value: `> \`\`\`\n${table}`,
+        },
+      ],
+    });
+  });
+
+  it("ends a quoted fence with its container and guards the following table", async () => {
+    const parser = new RemarkMarkdownParser();
+    const supported = `> \`\`\`\n> quoted\n${makeTable(2, 0)}`;
+
+    const root = await parser.parse(supported, PARSER_OPTIONS);
+
+    expect(semanticAst(root)).toEqual({
+      type: "root",
+      children: [
+        {
+          type: "blockquote",
+          children: [
+            {
+              type: "code",
+              lang: null,
+              meta: null,
+              value: "quoted",
+            },
+          ],
+        },
+        twoColumnTableAst(),
+      ],
+    });
+
+    const markdown = `> \`\`\`\n> quoted\n${makeTable(257, 0)}`;
+    const result = await createConverter().convert(markdown);
+    expect(result.blocks).toEqual([{ type: "markdown", text: markdown }]);
+    expect(result.degradations).toContainEqual({
+      nodeType: "table",
+      from: "257 columns",
+      to: "markdown",
+      reason: "GFM table exceeds parser safety limit of 256 columns; emitted source fallback",
+      path: "line[3]",
+      details: {
+        code: "gfm_table_parse_budget_exceeded",
+        stage: "parse",
+        retryable: false,
+      },
+    });
+  });
+
+  it.each([
+    {
+      name: "entering a blockquote",
+      markdown: `${makeRow(2, "h")}\n> ${makeRow(2, "---")}`,
+      ast: {
+        type: "root",
+        children: [
+          {
+            type: "paragraph",
+            children: [{ type: "text", value: makeRow(2, "h") }],
+          },
+          {
+            type: "blockquote",
+            children: [
+              {
+                type: "paragraph",
+                children: [{ type: "text", value: makeRow(2, "---") }],
+              },
+            ],
+          },
+        ],
+      },
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [{ type: "text", text: makeRow(2, "h") }],
+            },
+          ],
+        },
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_quote",
+              elements: [{ type: "text", text: makeRow(2, "---") }],
+              border: 0,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: "leaving a blockquote",
+      markdown: `> ${makeRow(2, "h")}\n${makeRow(2, "---")}`,
+      ast: {
+        type: "root",
+        children: [
+          {
+            type: "blockquote",
+            children: [
+              {
+                type: "paragraph",
+                children: [
+                  {
+                    type: "text",
+                    value: `${makeRow(2, "h")}\n${makeRow(2, "---")}`,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_quote",
+              elements: [
+                {
+                  type: "text",
+                  text: `${makeRow(2, "h")}\n${makeRow(2, "---")}`,
+                },
+              ],
+              border: 0,
+            },
+          ],
+        },
+      ],
+    },
+  ])(
+    "does not combine a table header and delimiter when $name",
+    async ({ markdown, ast, blocks }) => {
+      const parser = new RemarkMarkdownParser();
+      const root = await parser.parse(markdown, PARSER_OPTIONS);
+
+      expect(semanticAst(root)).toEqual(ast);
+      const result = await createConverter().convert(markdown);
+      expect(result.blocks).toEqual(blocks);
+      expect(result.degradations).toEqual([]);
+    },
+  );
+
   it.each([
     { name: "entering a blockquote", tableDepth: 0, followingDepth: 1 },
     { name: "leaving a blockquote", tableDepth: 1, followingDepth: 0 },
@@ -202,6 +361,68 @@ describe("GFM table parser complexity guard", () => {
 
     await expect(parser.parse(markdown, PARSER_OPTIONS)).resolves.toBeDefined();
 
+    const result = await createConverter().convert(markdown);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
+  it("does not treat an unmarked line after a quoted table as a lazy table row", async () => {
+    const parser = new RemarkMarkdownParser();
+    const wideParagraph = makeRow(257, "text");
+    const markdown = `${prefixLines(makeTable(2, 0), "> ")}\n${wideParagraph}`;
+
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+
+    expect(semanticAst(root)).toEqual({
+      type: "root",
+      children: [
+        {
+          type: "blockquote",
+          children: [twoColumnTableAst()],
+        },
+        {
+          type: "paragraph",
+          children: [{ type: "text", value: wideParagraph }],
+        },
+      ],
+    });
+    const result = await createConverter().convert(markdown);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
+  it.each([
+    {
+      name: "entering a list",
+      markdown: `${makeTable(2, 0)}\n- ${makeRow(257, "text")}`,
+      rootTypes: ["table", "list"],
+    },
+    {
+      name: "leaving a list",
+      markdown: `${listTable(makeTable(2, 0), "- ", "  ")}\n${makeRow(257, "text")}`,
+      rootTypes: ["list", "paragraph"],
+    },
+    {
+      name: "entering a footnote",
+      markdown: `${makeTable(2, 0)}\n[^note]: ${makeRow(257, "text")}`,
+      rootTypes: ["table", "footnoteDefinition"],
+    },
+    {
+      name: "leaving a footnote",
+      markdown: `${footnoteTable(makeTable(2, 0))}\n${makeRow(257, "text")}`,
+      rootTypes: ["footnoteDefinition", "paragraph"],
+    },
+  ])("ends table tracking when $name", async ({ markdown, rootTypes }) => {
+    const parser = new RemarkMarkdownParser();
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+
+    expect(root.children.map((node) => node.type)).toEqual(rootTypes);
     const result = await createConverter().convert(markdown);
     expect(result.degradations).not.toContainEqual(
       expect.objectContaining({
@@ -307,6 +528,34 @@ describe("GFM table parser complexity guard", () => {
   });
 });
 
+function semanticAst(root: Root): unknown {
+  return JSON.parse(
+    JSON.stringify(root, (key, value: unknown) => (key === "position" ? undefined : value)),
+  ) as unknown;
+}
+
+function twoColumnTableAst(): object {
+  return {
+    type: "table",
+    align: [null, null],
+    children: [
+      {
+        type: "tableRow",
+        children: [
+          {
+            type: "tableCell",
+            children: [{ type: "text", value: "h" }],
+          },
+          {
+            type: "tableCell",
+            children: [{ type: "text", value: "h" }],
+          },
+        ],
+      },
+    ],
+  };
+}
+
 function makeTable(columns: number, dataRows: number): string {
   return [
     makeRow(columns, "h"),
@@ -352,6 +601,11 @@ function prefixLines(markdown: string, prefix: string): string {
 function listTable(markdown: string, marker: string, continuation: string): string {
   const [header = "", ...rest] = markdown.split("\n");
   return [`${marker}${header}`, ...rest.map((line) => `${continuation}${line}`)].join("\n");
+}
+
+function footnoteTable(markdown: string): string {
+  const [header = "", ...rest] = markdown.split("\n");
+  return [`[^note]: ${header}`, ...rest.map((line) => `    ${line}`)].join("\n");
 }
 
 async function captureError(promise: Promise<unknown>): Promise<unknown> {
