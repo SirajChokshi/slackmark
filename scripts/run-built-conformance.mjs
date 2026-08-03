@@ -126,7 +126,7 @@ async function runBrowser(bundlePath) {
     page.setDefaultTimeout(30_000);
     await page.addScriptTag({ path: bundlePath });
     const result = await page.evaluate(async () => {
-      const pending = Reflect.get(globalThis, "__slackmarkConformance");
+      const pending = Reflect.get(globalThis, "slackmarkConformanceResult");
       if (pending === undefined) {
         throw new Error("Browser bundle did not publish a conformance result");
       }
