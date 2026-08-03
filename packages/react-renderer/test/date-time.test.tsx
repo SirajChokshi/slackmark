@@ -91,6 +91,53 @@ afterEach(() => {
 });
 
 describe("date and time rendering", () => {
+  it("renders a seeded picker corpus without warnings in each timezone", () => {
+    const random = mulberry32(0x71e3f00d);
+
+    for (const timeZone of TIME_ZONES) {
+      useTimeZone(timeZone);
+      for (let index = 0; index < 32; index += 1) {
+        const timestamp = Math.trunc((random() - 0.5) * 16_000_000_000);
+        const isoDate = new Date(timestamp * 1000).toISOString();
+        const hour = String(Math.floor(random() * 24)).padStart(2, "0");
+        const minute = String(Math.floor(random() * 60)).padStart(2, "0");
+        const cases = [
+          {
+            element: {
+              type: "datepicker",
+              action_id: `date-${String(index)}`,
+              initial_date: isoDate.slice(0, 10),
+            },
+            label: 'aria-label="Select a date"',
+          },
+          {
+            element: {
+              type: "datetimepicker",
+              action_id: `datetime-${String(index)}`,
+              initial_date_time: timestamp,
+            },
+            label: 'aria-label="Select a date and time"',
+          },
+          {
+            element: {
+              type: "timepicker",
+              action_id: `time-${String(index)}`,
+              initial_time: `${hour}:${minute}`,
+            },
+            label: 'aria-label="Select a time"',
+          },
+        ] as const;
+
+        for (const testCase of cases) {
+          const { html, warnings } = renderInputElement(testCase.element, "modal");
+          expect(warnings).toEqual([]);
+          expect(html).toContain(testCase.label);
+          expect(html).not.toContain("data-unhandled-element");
+        }
+      }
+    }
+  });
+
   it("formats seeded rich-text dates identically across timezone offsets", () => {
     const random = mulberry32(0xd47e5eed);
     const randomTimestamps = Array.from({ length: 64 }, () =>
