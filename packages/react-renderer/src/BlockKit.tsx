@@ -3,7 +3,7 @@ import { useMemo, type ReactElement } from "react";
 import { RuntimeBlock } from "./Block.js";
 import { BlockKitProvider } from "./context.js";
 import { BlockKitInvariantError } from "./errors.js";
-import { blockIdentifier, discriminator, isRecord } from "./runtime.js";
+import { blockKey, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { darkTheme, lightTheme } from "./tokens.stylex.js";
 import type {
@@ -80,9 +80,7 @@ export function BlockKit({
         {parsed.blocks.map((block, index) => (
           <RuntimeBlock
             block={block}
-            key={`${discriminator(block) ?? "unknown"}-${
-              blockIdentifier(block) ?? "block"
-            }-${String(index)}`}
+            key={blockKey(block, index)}
             path={`${parsed.blockListPath}[${String(index)}]`}
           />
         ))}

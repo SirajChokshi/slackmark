@@ -738,15 +738,10 @@ describe("<BlockKit />", () => {
     });
   });
 
-  it("uses local datetime values and emits rich-text edits", () => {
+  it("uses deterministic UTC datetime values and emits rich-text edits", () => {
     const actions: BlockKitAction[] = [];
     const timestamp = 1_720_000_000;
-    const date = new Date(timestamp * 1000);
-    const pad = (value: number): string => String(value).padStart(2, "0");
-    // datetime-local shows LOCAL wall time for the absolute instant.
-    const expectedDateTime = `${String(date.getFullYear())}-${pad(
-      date.getMonth() + 1,
-    )}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const expectedDateTime = "2024-07-03T09:46";
     const data: BlockKitData = [
       {
         type: "input",

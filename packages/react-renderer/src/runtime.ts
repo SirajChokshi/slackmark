@@ -18,6 +18,13 @@ export function blockIdentifier(value: unknown): string | undefined {
   return typeof value["block_id"] === "string" ? value["block_id"] : undefined;
 }
 
+export function blockKey(value: unknown, index: number): string {
+  const identifier = blockIdentifier(value);
+  return identifier === undefined
+    ? `index:${String(index)}:${discriminator(value) ?? "unknown"}`
+    : `id:${identifier}`;
+}
+
 export function textObjectText(value: unknown): string | undefined {
   return isRecord(value) && typeof value["text"] === "string" ? value["text"] : undefined;
 }
