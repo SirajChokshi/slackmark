@@ -250,6 +250,43 @@ describe("GFM table parser complexity guard", () => {
     });
   });
 
+  it("treats an unmarked fence after a quoted fence as a new top-level fence", async () => {
+    const parser = new RemarkMarkdownParser();
+    const table = makeTable(257, 0);
+    const markdown = `> \`\`\`\n> quoted\n\`\`\`\n${table}`;
+
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+
+    expect(semanticAst(root)).toEqual({
+      type: "root",
+      children: [
+        {
+          type: "blockquote",
+          children: [
+            {
+              type: "code",
+              lang: null,
+              meta: null,
+              value: "quoted",
+            },
+          ],
+        },
+        {
+          type: "code",
+          lang: null,
+          meta: null,
+          value: table,
+        },
+      ],
+    });
+    const result = await createConverter().convert(markdown);
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
   it.each([
     {
       name: "entering a blockquote",
