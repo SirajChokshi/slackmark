@@ -1,5 +1,7 @@
 const ASCII_CONTROL_MAX_CODE_POINT = 0x1f;
 const DELETE_CONTROL_CODE_POINT = 0x7f;
+const C1_CONTROL_MIN_CODE_POINT = 0x80;
+const C1_CONTROL_MAX_CODE_POINT = 0x9f;
 const REPLACEMENT_CHARACTER_CODE_POINT = 0xfffd;
 const HREF_SCHEME_RE = /^(?:https?:|mailto:)/i;
 const IMAGE_SOURCE_SCHEME_RE = /^https?:/i;
@@ -10,6 +12,7 @@ function hasForbiddenCodePoint(value: string): boolean {
     if (
       codePoint <= ASCII_CONTROL_MAX_CODE_POINT ||
       codePoint === DELETE_CONTROL_CODE_POINT ||
+      (codePoint >= C1_CONTROL_MIN_CODE_POINT && codePoint <= C1_CONTROL_MAX_CODE_POINT) ||
       codePoint === REPLACEMENT_CHARACTER_CODE_POINT
     ) {
       return true;

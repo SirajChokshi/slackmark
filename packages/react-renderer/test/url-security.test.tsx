@@ -20,6 +20,7 @@ const CONTROL_URLS = [
   "\nhttps://example.test/leading-control",
   "https://example.test/\u0000embedded-control",
   "https://example.test/\u001fembedded-control",
+  "https://example.test/\u0085c1-control",
   "https://example.test/\ufffdreplacement",
 ] as const;
 
