@@ -34,6 +34,17 @@ const SEED_BLOCKS: readonly Record<string, unknown>[] = [
     elements: [{ type: "icon_button", icon: "trash", text: PLAIN, action_id: "i" }],
   },
   {
+    type: "context_actions",
+    elements: [
+      {
+        type: "feedback_buttons",
+        action_id: "feedback",
+        positive_button: { text: PLAIN, value: "up" },
+        negative_button: { text: PLAIN, value: "down" },
+      },
+    ],
+  },
+  {
     type: "data_table",
     caption: "cap",
     rows: [[{ type: "raw_text", text: "H" }], [{ type: "raw_number", value: 1, text: "1" }]],
@@ -85,16 +96,27 @@ const SEED_ELEMENTS: readonly Record<string, unknown>[] = [
   { type: "static_select", options: [OPTION], action_id: "s" },
   { type: "multi_static_select", options: [OPTION], action_id: "ms" },
   { type: "external_select", action_id: "es" },
+  { type: "multi_external_select", initial_options: [OPTION], action_id: "mes" },
   { type: "users_select", initial_user: "U1", action_id: "us" },
+  { type: "multi_users_select", initial_users: ["U1"], action_id: "mus" },
   { type: "channels_select", initial_channel: "C1", action_id: "cs" },
+  { type: "multi_channels_select", initial_channels: ["C1"], action_id: "mcs" },
   { type: "conversations_select", initial_conversation: "D1", action_id: "cvs" },
+  {
+    type: "multi_conversations_select",
+    initial_conversations: ["D1"],
+    action_id: "mcvs",
+  },
   { type: "datepicker", initial_date: "2026-01-02", action_id: "dp" },
   { type: "datetimepicker", initial_date_time: 1700000000, action_id: "dtp" },
   { type: "timepicker", initial_time: "10:30", action_id: "tp" },
   { type: "plain_text_input", action_id: "pti", placeholder: PLAIN },
+  { type: "email_text_input", action_id: "eti", placeholder: PLAIN },
+  { type: "url_text_input", action_id: "uti", placeholder: PLAIN },
   { type: "number_input", action_id: "ni", is_decimal_allowed: false },
   { type: "file_input", action_id: "fi", filetypes: ["pdf"], max_files: 2 },
   { type: "rich_text_input", action_id: "rti", initial_value: RICH },
+  { type: "image", image_url: "https://e.com/action.png", alt_text: "Action image" },
   {
     type: "workflow_button",
     text: PLAIN,
@@ -204,6 +226,57 @@ describe("total rendering", () => {
     expect(crashes).toEqual([]);
   });
 
+  it("scopes select and input guards to fields used by each discriminator", () => {
+    const cases = [
+      { type: "static_select", unrelatedField: "initial_user" },
+      { type: "multi_static_select", unrelatedField: "initial_users" },
+      { type: "external_select", unrelatedField: "initial_channel" },
+      { type: "multi_external_select", unrelatedField: "initial_channels" },
+      { type: "users_select", unrelatedField: "options" },
+      { type: "multi_users_select", unrelatedField: "option_groups" },
+      { type: "channels_select", unrelatedField: "initial_conversation" },
+      { type: "multi_channels_select", unrelatedField: "initial_conversations" },
+      { type: "conversations_select", unrelatedField: "initial_user" },
+      { type: "multi_conversations_select", unrelatedField: "initial_users" },
+      { type: "plain_text_input", unrelatedField: "initial_date" },
+      { type: "email_text_input", unrelatedField: "filetypes" },
+      { type: "url_text_input", unrelatedField: "initial_time" },
+      { type: "number_input", unrelatedField: "initial_date_time" },
+      { type: "datepicker", unrelatedField: "initial_value" },
+      { type: "datetimepicker", unrelatedField: "initial_time" },
+      { type: "timepicker", unrelatedField: "initial_date" },
+      { type: "file_input", unrelatedField: "initial_value" },
+      { type: "rich_text_input", unrelatedField: "filetypes" },
+    ] as const;
+    const hostileValues: readonly unknown[] = [null, true, 42, [], { malformed: true }];
+    const failures: string[] = [];
+
+    for (const { type, unrelatedField } of cases) {
+      const element = SEED_ELEMENTS.find((candidate) => candidate["type"] === type);
+      if (element === undefined) {
+        failures.push(`${type}: missing seed`);
+        continue;
+      }
+      for (const hostileValue of hostileValues) {
+        const html = renderToString(
+          <BlockKit
+            data={[
+              {
+                type: "actions",
+                elements: [{ ...element, [unrelatedField]: hostileValue }],
+              },
+            ]}
+          />,
+        );
+        if (html.includes("data-unhandled-element")) {
+          failures.push(`${type}.${unrelatedField}`);
+        }
+      }
+    }
+
+    expect(failures).toEqual([]);
+  });
+
   it("degrades a non-string file external_id to the visible fallback", () => {
     const { container } = render(
       <BlockKit data={[{ type: "file", source: "remote", external_id: { id: "F1" } }]} />,
@@ -242,6 +315,38 @@ describe("total rendering", () => {
     );
     expect(container.querySelector("[data-unhandled-element]")).toBeTruthy();
     expect(container.textContent).not.toContain("[object Object]");
+  });
+
+  it("server-renders unknown icon names inherited from Object.prototype", () => {
+    const crashes: string[] = [];
+    for (const icon of ["__proto__", "constructor", "hasOwnProperty", "toString"]) {
+      try {
+        const html = renderToString(
+          <BlockKit
+            data={[
+              {
+                type: "context_actions",
+                elements: [
+                  {
+                    type: "icon_button",
+                    action_id: "future-icon",
+                    icon,
+                    text: PLAIN,
+                  },
+                ],
+              },
+            ]}
+          />,
+        );
+        if (!html.includes(icon)) {
+          crashes.push(`${icon}: missing readable fallback`);
+        }
+      } catch (error) {
+        crashes.push(`${icon}: ${String(error).slice(0, 80)}`);
+      }
+    }
+
+    expect(crashes).toEqual([]);
   });
 
   it("keeps a non-string block_id out of the DOM attribute", () => {

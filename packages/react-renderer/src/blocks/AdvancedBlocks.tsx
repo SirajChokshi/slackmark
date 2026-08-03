@@ -9,11 +9,11 @@ import {
   CircleIcon,
   EllipsisVerticalIcon,
   ExpandIcon,
+  getSlackIconComponent,
   ImageIcon,
   InfoIcon,
   LoaderCircleIcon,
   SearchIcon,
-  SLACK_ICON_COMPONENTS,
   TriangleAlertIcon,
 } from "../icons.js";
 import { blockIdentifier, fallbackLabel, isRecord } from "../runtime.js";
@@ -377,7 +377,7 @@ export function DataTableBlock({
  * ink → 24px box); unknown names keep a generic placeholder glyph.
  */
 function CardSlackIcon({ name }: { readonly name: unknown }): ReactElement {
-  const Icon = typeof name === "string" ? SLACK_ICON_COMPONENTS[name] : undefined;
+  const Icon = getSlackIconComponent(name);
   return (
     <span
       {...stylex.props(styles.iconSlot)}

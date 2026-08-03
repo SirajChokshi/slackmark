@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { BlockKit, type BlockKitData } from "../src/index.js";
+import { BlockKit, type BlockKitAction, type BlockKitData } from "../src/index.js";
 
 function iconNames(container: HTMLElement): readonly string[] {
   return Array.from(container.querySelectorAll("svg[data-icon]"), (svg) =>
@@ -205,10 +205,52 @@ describe("icon glyphs", () => {
     expect(unknown.textContent).toBe("sparkle_wand");
   });
 
-  it("renders thumb glyphs for feedback buttons with their accessible names", () => {
+  it("keeps inherited registry names as accessible action fallbacks", () => {
+    const iconNames = ["__proto__", "constructor", "hasOwnProperty", "toString"] as const;
+    const actions: BlockKitAction[] = [];
     const data: BlockKitData = [
       {
         type: "context_actions",
+        block_id: "context-actions",
+        elements: iconNames.map((icon) => ({
+          type: "icon_button" as const,
+          action_id: `action-${icon}`,
+          icon,
+          text: { type: "plain_text" as const, text: `Fallback ${icon}` },
+        })),
+      },
+    ];
+
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+
+    for (const icon of iconNames) {
+      const button = screen.getByRole("button", { name: `Fallback ${icon}` });
+      expect(button.querySelector("svg")).toBeNull();
+      expect(button.textContent).toBe(icon);
+      fireEvent.click(button);
+    }
+    expect(actions).toEqual(
+      iconNames.map((icon) => ({
+        actionId: `action-${icon}`,
+        blockId: "context-actions",
+        type: "icon_button",
+      })),
+    );
+  });
+
+  it("renders thumb glyphs for feedback buttons with their accessible names", () => {
+    const actions: BlockKitAction[] = [];
+    const data: BlockKitData = [
+      {
+        type: "context_actions",
+        block_id: "feedback-block",
         elements: [
           {
             type: "feedback_buttons",
@@ -226,18 +268,35 @@ describe("icon glyphs", () => {
       },
     ];
 
-    render(<BlockKit data={data} />);
+    render(
+      <BlockKit
+        data={data}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
 
-    expect(
-      screen
-        .getByRole("button", { name: "Good response" })
-        .querySelector('svg[data-icon="thumbs-up"]'),
-    ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Bad response" })
-        .querySelector('svg[data-icon="thumbs-down"]'),
-    ).toBeTruthy();
+    const positive = screen.getByRole("button", { name: "Good response" });
+    const negative = screen.getByRole("button", { name: "Bad response" });
+    expect(positive.querySelector('svg[data-icon="thumbs-up"]')).toBeTruthy();
+    expect(negative.querySelector('svg[data-icon="thumbs-down"]')).toBeTruthy();
+    fireEvent.click(positive);
+    fireEvent.click(negative);
+    expect(actions).toEqual([
+      {
+        actionId: "feedback",
+        blockId: "feedback-block",
+        type: "feedback_buttons",
+        value: "up",
+      },
+      {
+        actionId: "feedback",
+        blockId: "feedback-block",
+        type: "feedback_buttons",
+        value: "down",
+      },
+    ]);
   });
 
   it("renders the file block paperclip", () => {

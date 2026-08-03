@@ -286,7 +286,7 @@ export function TriangleAlertIcon({ size = 16 }: IconProps): ReactElement {
  * the other single-word names are self-describing aliases onto glyphs this
  * module already ships. Unknown names keep each host's existing fallback.
  */
-export const SLACK_ICON_COMPONENTS: Readonly<Record<string, (props: IconProps) => ReactElement>> = {
+const SLACK_ICON_COMPONENTS: Readonly<Record<string, (props: IconProps) => ReactElement>> = {
   calendar: CalendarDaysIcon,
   ellipsis: EllipsisIcon,
   play: PlayIcon,
@@ -294,3 +294,11 @@ export const SLACK_ICON_COMPONENTS: Readonly<Record<string, (props: IconProps) =
   search: SearchIcon,
   trash: TrashIcon,
 };
+
+export function getSlackIconComponent(
+  name: unknown,
+): ((props: IconProps) => ReactElement) | undefined {
+  return typeof name === "string" && Object.hasOwn(SLACK_ICON_COMPONENTS, name)
+    ? SLACK_ICON_COMPONENTS[name]
+    : undefined;
+}

@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
-import { SLACK_ICON_COMPONENTS, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
+import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
@@ -141,7 +141,7 @@ export function ContextActionsBlock({
             const buttonSx = stylex.props(styles.button, styles.iconButton);
             // Known Slack icon names render a glyph; unknown names keep the
             // pre-existing readable fallback (the raw icon name).
-            const IconGlyph = SLACK_ICON_COMPONENTS[element.icon];
+            const IconGlyph = getSlackIconComponent(element.icon);
             return (
               <button
                 {...buttonSx}
