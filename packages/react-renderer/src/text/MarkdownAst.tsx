@@ -20,6 +20,7 @@ import { Fragment } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { assertNever } from "../assert-never.js";
+import { MARKDOWN_RENDER_DEPTH_MAX } from "../constants.js";
 import { safeHref } from "../safe-url.js";
 import { styles } from "../styles.js";
 import { sourceForNode, sourceProtectionForText } from "./markdown-source-protection.js";
@@ -30,7 +31,6 @@ interface MarkdownRenderContext {
   readonly source: string;
 }
 
-const MARKDOWN_RENDER_DEPTH_MAX = 64;
 const SLACK_AUTOLINK_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
 
 function nodeKey(node: Node, index: number): string {

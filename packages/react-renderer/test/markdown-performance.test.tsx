@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   MARKDOWN_CUMULATIVE_MAX_CHARS,
   MARKDOWN_DELIMITER_SEQUENCE_MAX,
+  MARKDOWN_RENDER_DEPTH_MAX,
 } from "../src/constants.js";
 import { BlockKit } from "../src/index.js";
 import { parseMarkdown } from "../src/text/markdown-parser.js";
@@ -26,6 +27,10 @@ function mixed(pairSetCount: number): string {
 
 function nestedEmphasizedLinks(linkCount: number): string {
   return "**_[x](https://e.test)_** ".repeat(linkCount);
+}
+
+function nestedBlockquotes(depth: number): string {
+  return `${"> ".repeat(depth)}visible`;
 }
 
 function alternatingAttention(sequenceCount: number): string {
@@ -75,6 +80,19 @@ describe("Markdown parser complexity", () => {
   it("bounds nested emphasized-link event slices before resolver work", () => {
     expect(parseMarkdown(nestedEmphasizedLinks(256))).toBeDefined();
     expect(parseMarkdown(nestedEmphasizedLinks(257))).toBeUndefined();
+  });
+
+  it("stops canonical blockquote parsing above the render-depth ceiling", () => {
+    expect(parseMarkdown(nestedBlockquotes(MARKDOWN_RENDER_DEPTH_MAX))).toBeDefined();
+    expect(parseMarkdown(nestedBlockquotes(MARKDOWN_RENDER_DEPTH_MAX + 1))).toBeUndefined();
+
+    const shallowQuotes = Array.from({ length: 500 }, () => "> visible").join("\n\n");
+    expect(parseMarkdown(shallowQuotes)).toBeDefined();
+
+    const literalMarkers = `\`\`\`text\n${nestedBlockquotes(
+      MARKDOWN_RENDER_DEPTH_MAX + 1,
+    )}\n\`\`\``;
+    expect(parseMarkdown(literalMarkers)).toBeDefined();
   });
 
   it("accepts ordinary 12k prose and a valid 9k mixed-Unicode document", () => {
@@ -151,6 +169,23 @@ describe("Markdown parser complexity", () => {
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
     expect(largest).toBeLessThan(smallest * 6 + 100);
+  });
+
+  it("bounds deeply nested blockquote fallback growth", () => {
+    renderMarkdown(nestedBlockquotes(MARKDOWN_RENDER_DEPTH_MAX + 1));
+    const renderBatch = (depth: number): number => {
+      const start = performance.now();
+      for (let repetition = 0; repetition < 6; repetition += 1) {
+        renderToStaticMarkup(
+          <BlockKit data={[{ type: "markdown", text: nestedBlockquotes(depth) }]} />,
+        );
+      }
+      return performance.now() - start;
+    };
+    const smallest = renderBatch(1_000);
+    const largest = renderBatch(4_000);
+
+    expect(largest).toBeLessThan(smallest * 8);
   });
 
   it("short-circuits oversized link-heavy source linearly", () => {

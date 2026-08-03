@@ -1,7 +1,7 @@
-import { attention } from "micromark-core-commonmark";
+import { attention, blockQuote } from "micromark-core-commonmark";
 import { gfm } from "micromark-extension-gfm";
 
-import { MARKDOWN_DELIMITER_SEQUENCE_MAX } from "../constants.js";
+import { MARKDOWN_DELIMITER_SEQUENCE_MAX, MARKDOWN_RENDER_DEPTH_MAX } from "../constants.js";
 
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4_096;
@@ -17,7 +17,7 @@ type SequenceTokenType = "attentionSequence" | "strikethroughSequenceTemporary";
  */
 export function createBoundedMarkdownExtensions(
   markdown: string,
-): readonly [GfmExtension, GfmExtension] {
+): readonly [GfmExtension, GfmExtension, GfmExtension] {
   let remainingDelimiterSequences = MARKDOWN_DELIMITER_SEQUENCE_MAX;
   const chargeDelimiterSequence = (): void => {
     if (remainingDelimiterSequences === 0) {
@@ -27,6 +27,7 @@ export function createBoundedMarkdownExtensions(
   };
 
   return [
+    createBlockQuoteLimitExtension(),
     createAttentionLimitExtension(chargeDelimiterSequence),
     createBoundedGfmExtension(markdown, chargeDelimiterSequence),
   ];
@@ -34,6 +35,38 @@ export function createBoundedMarkdownExtensions(
 
 export function isMarkdownWorkBudgetError(value: unknown): boolean {
   return value === MARKDOWN_PARSE_LIMIT;
+}
+
+function createBlockQuoteLimitExtension(): GfmExtension {
+  const exit = blockQuote.exit;
+  if (exit === undefined) {
+    throw new Error("The canonical blockquote tokenizer is incompatible");
+  }
+
+  let depth = 0;
+  const boundedBlockQuote: typeof blockQuote = {
+    ...blockQuote,
+    exit(effects) {
+      exit.call(this, effects);
+      depth -= 1;
+    },
+    tokenize(effects, ok, nok) {
+      const trackingEffects: typeof effects = {
+        ...effects,
+        enter(type, fields) {
+          if (type === "blockQuote") {
+            if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+              throw MARKDOWN_PARSE_LIMIT;
+            }
+            depth += 1;
+          }
+          return effects.enter(type, fields);
+        },
+      };
+      return blockQuote.tokenize.call(this, trackingEffects, ok, nok);
+    },
+  };
+  return { document: { 62: boundedBlockQuote } };
 }
 
 function createAttentionLimitExtension(charge: () => void): GfmExtension {
