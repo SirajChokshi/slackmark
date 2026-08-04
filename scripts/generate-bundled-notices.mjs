@@ -30,15 +30,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
 const LICENSE_OVERRIDES = new Map([["@stylexjs/stylex", STYLEX_LICENSE]]);
 
-const [mode, sourceMapArgument, noticeArgument] = process.argv.slice(2);
+const [mode, sourceMapArgument, noticeArgument, canonicalNoticeArgument] = process.argv.slice(2);
 if (
   !["--check", "--verify-artifact", "--write"].includes(mode) ||
   sourceMapArgument === undefined ||
-  noticeArgument === undefined
+  noticeArgument === undefined ||
+  (mode === "--verify-artifact" && canonicalNoticeArgument === undefined)
 ) {
   throw new Error(
     "Usage: generate-bundled-notices.mjs " +
-      "(--check|--verify-artifact|--write) <source-map> <notice>",
+      "(--check|--write) <source-map> <notice> | " +
+      "--verify-artifact <source-map> <packed-notice> <canonical-notice>",
   );
 }
 
@@ -47,7 +49,7 @@ const noticePath = path.resolve(noticeArgument);
 const bundledPackages = await readBundledPackages(sourceMapPath);
 
 if (mode === "--verify-artifact") {
-  await verifyArtifact(noticePath, bundledPackages);
+  await verifyArtifact(noticePath, path.resolve(canonicalNoticeArgument), bundledPackages);
 } else {
   const expected = await renderNotice(bundledPackages);
   if (mode === "--write") {
@@ -170,20 +172,19 @@ async function readPackageLicense(bundledPackage) {
   return (await readFile(path.join(bundledPackage.packageRoot, licenseFile), "utf8")).trim();
 }
 
-async function verifyArtifact(notice, packages) {
-  const contents = await readFile(notice, "utf8");
+async function verifyArtifact(notice, canonicalNotice, packages) {
+  const [contents, canonicalContents] = await Promise.all([
+    readFile(notice, "utf8"),
+    readFile(canonicalNotice, "utf8"),
+  ]);
+  if (contents !== canonicalContents) {
+    throw new Error(`${notice} does not exactly match the build-verified notice`);
+  }
   const missing = packages
     .map((bundledPackage) => bundledPackage.reference)
     .filter((reference) => !contents.includes(`\`${reference}\``));
   if (missing.length > 0) {
     throw new Error(`Bundled packages missing from ${notice}: ${missing.join(", ")}`);
-  }
-  if (
-    !contents.includes("Permission is hereby granted") ||
-    (!contents.includes('THE SOFTWARE IS PROVIDED "AS IS"') &&
-      !contents.includes("THE SOFTWARE IS PROVIDED 'AS IS'"))
-  ) {
-    throw new Error(`${notice} does not retain the bundled package license terms`);
   }
   process.stdout.write(`bundled-notices: ${packages.length} packed packages covered\n`);
 }

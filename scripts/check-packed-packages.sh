@@ -6,6 +6,13 @@ TEMP=$(mktemp -d)
 slackmark_tarball="" react_blockkit_tarball="" slackmark_node_tarball=""
 trap 'rm -rf "$TEMP"' EXIT
 run() { printf "+ "; printf "%q " "$@"; printf "\n"; "$@"; }
+rejects() {
+  printf "+ expect failure: "; printf "%q " "$@"; printf "\n"
+  if "$@"; then
+    echo "Expected command to fail" >&2
+    return 1
+  fi
+}
 
 run pnpm --dir "$ROOT" --filter "./packages/*" run --if-present build
 
@@ -68,7 +75,30 @@ if (duplicated.length > 0) {
 ' "$TEMP/react-consumer/node_modules/react-blockkit/package.json"
 run node "$ROOT/scripts/generate-bundled-notices.mjs" --verify-artifact \
   "$TEMP/react-consumer/node_modules/react-blockkit/dist/index.js.map" \
-  "$TEMP/react-consumer/node_modules/react-blockkit/THIRD_PARTY_NOTICES.md"
+  "$TEMP/react-consumer/node_modules/react-blockkit/THIRD_PARTY_NOTICES.md" \
+  "$ROOT/packages/react-renderer/THIRD_PARTY_NOTICES.md"
+run node -e '
+const { readFileSync, writeFileSync } = require("node:fs");
+const source = readFileSync(process.argv[1], "utf8");
+const corruptions = [
+  ["Copyright (c) Meta Platforms, Inc. and affiliates.", "Copyright (c) Deliberately corrupted"],
+  ["Permission is hereby granted, free of charge", "Permission is hereby granted, only after a fee"],
+];
+let corrupted = source;
+for (const [required, replacement] of corruptions) {
+  if (!corrupted.includes(required)) {
+    throw new Error(`Notice fixture is missing required text: ${required}`);
+  }
+  corrupted = corrupted.replace(required, replacement);
+}
+writeFileSync(process.argv[2], corrupted);
+' \
+  "$TEMP/react-consumer/node_modules/react-blockkit/THIRD_PARTY_NOTICES.md" \
+  "$TEMP/react-consumer/CORRUPTED_THIRD_PARTY_NOTICES.md"
+rejects node "$ROOT/scripts/generate-bundled-notices.mjs" --verify-artifact \
+  "$TEMP/react-consumer/node_modules/react-blockkit/dist/index.js.map" \
+  "$TEMP/react-consumer/CORRUPTED_THIRD_PARTY_NOTICES.md" \
+  "$ROOT/packages/react-renderer/THIRD_PARTY_NOTICES.md"
 run npx tsc --noEmit --noUncheckedSideEffectImports \
   --module NodeNext --moduleResolution NodeNext --skipLibCheck false --strict \
   --target ES2023 index.mts index.cts
