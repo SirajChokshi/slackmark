@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { Node, Root, Text } from "mdast";
+import type { Root, RootContent, Text } from "mdast";
 import { describe, expect, it } from "vitest";
 
 import { parseMarkdown } from "../src/text/markdown-parser.js";
@@ -38,7 +38,7 @@ function protectedIndexes(node: Text, source: string): readonly number[] {
 }
 
 function textWithValue(root: Root, value: string): Text {
-  const pending: Node[] = [root];
+  const pending: RootContent[] = [...root.children];
   while (pending.length > 0) {
     const node = pending.pop();
     if (node === undefined) {
