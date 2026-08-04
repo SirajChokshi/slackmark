@@ -70,6 +70,10 @@ describe("renderer failure truthfulness", () => {
   it("requires HTTPS without credentials and enforces Slack URL length", async () => {
     const invalidUrls = [
       "http://example.test/image.png",
+      "https:",
+      "https://",
+      "https:///path",
+      "http:relative",
       "https://user:secret@example.test/image.png",
       "data:image/png;base64,AAAA",
       "../image.png",

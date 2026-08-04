@@ -9,6 +9,12 @@ export const MAX_BLOCKS_PER_MESSAGE = 50;
 /** https://docs.slack.dev/reference/block-kit/blocks/section-block */
 export const SECTION_TEXT_MAX_CHARS = 3000;
 
+/** https://docs.slack.dev/reference/block-kit/blocks/section-block */
+export const SECTION_FIELDS_MAX = 10;
+
+/** https://docs.slack.dev/reference/block-kit/blocks/section-block */
+export const SECTION_FIELD_TEXT_MAX_CHARS = 2000;
+
 /** https://docs.slack.dev/reference/block-kit/blocks/header-block */
 export const HEADER_TEXT_MAX_CHARS = 150;
 

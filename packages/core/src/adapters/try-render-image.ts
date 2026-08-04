@@ -1,4 +1,5 @@
 import type { ImageBlock } from "../blocks/types.js";
+import { isValidSlackHttpUrl } from "../blocks/slack-url.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { throwIfOperationEnded } from "../budget/operation-scope.js";
 import {
@@ -30,7 +31,6 @@ import {
 } from "../types.js";
 
 import { clampImageText } from "./inline.js";
-import { isValidLinkUrl } from "./slack-labeled-link.js";
 
 const SAFE_METADATA_RE = /^[a-z0-9][a-z0-9._-]*$/u;
 const SAFE_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -375,8 +375,8 @@ function validateRendererUrl(imageUrl: string): string | undefined {
   if (imageUrl.length === 0 || imageUrl.length > IMAGE_URL_MAX_CHARS) {
     return "Renderer URL is empty or exceeds Slack's 3000-character limit";
   }
-  if (!isValidLinkUrl(imageUrl)) {
-    return "Renderer URL contains invalid Slack link characters, whitespace, or controls";
+  if (!isValidSlackHttpUrl(imageUrl)) {
+    return "Renderer URL must be absolute HTTP(S) without Slack delimiters, whitespace, or controls";
   }
   try {
     const url = new URL(imageUrl);
