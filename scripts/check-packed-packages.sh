@@ -36,7 +36,7 @@ pack_package() {
 }
 
 for package in slackmark react-blockkit slackmark-node; do pack_package "$package"; done
-echo "::group::Validate packed react-blockkit consumers"
+echo "::group::Typecheck and bundle packed react-blockkit CSS consumer"
 mkdir "$TEMP/react-consumer"
 cd "$TEMP/react-consumer"
 run npm init -y
@@ -66,6 +66,9 @@ if (duplicated.length > 0) {
   throw new Error(`Bundled parser dependencies also ship in dependencies: ${duplicated.join(", ")}`);
 }
 ' "$TEMP/react-consumer/node_modules/react-blockkit/package.json"
+run node "$ROOT/scripts/generate-bundled-notices.mjs" --verify-artifact \
+  "$TEMP/react-consumer/node_modules/react-blockkit/dist/index.js.map" \
+  "$TEMP/react-consumer/node_modules/react-blockkit/THIRD_PARTY_NOTICES.md"
 run npx tsc --noEmit --noUncheckedSideEffectImports \
   --module NodeNext --moduleResolution NodeNext --skipLibCheck false --strict \
   --target ES2023 index.mts index.cts

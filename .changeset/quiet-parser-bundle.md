@@ -2,4 +2,4 @@
 "react-blockkit": patch
 ---
 
-Stop installing the Markdown parser stack twice. The parser packages remain bundled into the ESM and CommonJS builds but are no longer also installed as production dependencies.
+Prevent an unreleased packaging regression when removing duplicate parser installs: bundled Markdown dependencies keep their required license notices in the tarball without returning to the production dependency graph.
