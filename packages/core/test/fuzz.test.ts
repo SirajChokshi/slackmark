@@ -588,13 +588,15 @@ function randomBudgetClaim(rng: () => number): BudgetClaim | undefined {
   if (rng() < 0.05) {
     return undefined;
   }
+  const chartClaim: BudgetClaim =
+    rng() < 0.5 ? { charts: randomInt(rng, 0, 3) } : { chart: rng() < 0.25 };
   return {
     blocks: randomInt(rng, 0, 12),
     tableChars: randomInt(rng, 0, 4_000),
     dataTableChars: randomInt(rng, 0, 6_000),
     markdownChars: randomInt(rng, 0, 4_000),
-    chart: rng() < 0.25,
     totalChars: randomInt(rng, 0, 15_000),
+    ...chartClaim,
   };
 }
 
@@ -607,7 +609,7 @@ function addBudgetClaim(snapshot: BudgetSnapshot, claim: BudgetClaim | undefined
     tableChars: snapshot.tableChars + (claim.tableChars ?? 0),
     dataTableChars: snapshot.dataTableChars + (claim.dataTableChars ?? 0),
     markdownChars: snapshot.markdownChars + (claim.markdownChars ?? 0),
-    charts: snapshot.charts + (claim.chart === true ? 1 : 0),
+    charts: snapshot.charts + (claim.charts ?? (claim.chart === true ? 1 : 0)),
     totalChars: snapshot.totalChars + (claim.totalChars ?? 0),
   };
 }
