@@ -284,6 +284,15 @@ export function attachReceipts(
   } catch {
     existing = [];
   }
+  let existingSettled: Promise<unknown> | undefined;
+  try {
+    const candidate = Reflect.get(error, "settledReceipts");
+    if (isPromise(candidate)) {
+      existingSettled = candidate;
+    }
+  } catch {
+    existingSettled = undefined;
+  }
   Reflect.defineProperty(error, "receipts", {
     configurable: true,
     enumerable: true,
@@ -291,7 +300,12 @@ export function attachReceipts(
     writable: false,
   });
   if (settledReceipts !== undefined) {
-    const finalReceipts = freezeSettledReceipts(settledReceipts, receipts);
+    const finalReceipts = freezeMergedSettledReceipts(
+      existingSettled,
+      settledReceipts,
+      existing,
+      receipts,
+    );
     Reflect.defineProperty(error, "settledReceipts", {
       configurable: true,
       enumerable: true,
@@ -314,12 +328,35 @@ export function lockReceiptSnapshot(error: unknown): unknown {
   return error;
 }
 
+async function freezeMergedSettledReceipts(
+  existingSettled: Promise<unknown> | undefined,
+  incomingSettled: Promise<unknown>,
+  existingFallback: ReadonlyArray<UploadReceipt>,
+  incomingFallback: ReadonlyArray<UploadReceipt>,
+): Promise<ReadonlyArray<UploadReceipt>> {
+  const [sourceSettled, conversionSettled] = await Promise.all([
+    existingSettled === undefined
+      ? Promise.resolve(freezeReceipts(existingFallback))
+      : freezeSettledReceipts(existingSettled, existingFallback),
+    freezeSettledReceipts(incomingSettled, incomingFallback),
+  ]);
+  // The conversion already includes the source's prompt receipts. Append only
+  // receipts learned at source settlement, retaining their source sequence.
+  return freezeReceipts([
+    ...mergeReceipts(existingFallback, conversionSettled),
+    ...settledReceiptDelta(sourceSettled, existingFallback),
+  ]);
+}
+
 async function freezeSettledReceipts(
-  settledReceipts: Promise<ReadonlyArray<UploadReceipt>>,
+  settledReceipts: Promise<unknown>,
   fallback: ReadonlyArray<UploadReceipt>,
 ): Promise<ReadonlyArray<UploadReceipt>> {
   try {
-    return freezeReceipts(await settledReceipts);
+    const receipts = await settledReceipts;
+    return Array.isArray(receipts)
+      ? freezeReceipts(receipts.filter(isUploadReceipt))
+      : freezeReceipts(fallback);
   } catch {
     return freezeReceipts(fallback);
   }
@@ -339,6 +376,28 @@ function mergeReceipts(
     }
   }
   return merged;
+}
+
+function settledReceiptDelta(
+  settled: ReadonlyArray<UploadReceipt>,
+  prompt: ReadonlyArray<UploadReceipt>,
+): ReadonlyArray<UploadReceipt> {
+  const remainingPrompt = new Map<string, number>();
+  for (const receipt of prompt) {
+    const key = receiptKey(receipt);
+    remainingPrompt.set(key, (remainingPrompt.get(key) ?? 0) + 1);
+  }
+  const delta: UploadReceipt[] = [];
+  for (const receipt of settled) {
+    const key = receiptKey(receipt);
+    const remaining = remainingPrompt.get(key) ?? 0;
+    if (remaining > 0) {
+      remainingPrompt.set(key, remaining - 1);
+    } else {
+      delta.push(receipt);
+    }
+  }
+  return delta;
 }
 
 function groupReceipts(
@@ -377,4 +436,8 @@ function freezeReceipts(receipts: ReadonlyArray<UploadReceipt>): ReadonlyArray<U
 
 function isUploadReceipt(value: unknown): value is UploadReceipt {
   return typeof value === "object" && value !== null && Reflect.get(value, "kind") === "upload";
+}
+
+function isPromise(value: unknown): value is Promise<unknown> {
+  return value instanceof Promise;
 }

@@ -254,6 +254,18 @@ describe("renderer failure truthfulness", () => {
     expect(Object.isFrozen(result.receipts[0])).toBe(true);
   });
 
+  it("preserves every receipt exposed by an ordinary uploader failure", async () => {
+    const error = Object.assign(new Error("multi-attempt upload failed"), {
+      receipts: [uploadReceipt("FATTEMPT1"), uploadReceipt("FATTEMPT2")],
+    });
+    const result = await convert("```dot\nx\n```", {
+      renderers: [new FakeImageRenderer({ id: "bytes", lang: "dot", result: bytesResult() })],
+      uploader: new FakeUploader({ error }),
+    });
+
+    expect(result.receipts.map((receipt) => receipt.fileId)).toEqual(["FATTEMPT1", "FATTEMPT2"]);
+  });
+
   it("preserves receipts on source fallback and terminal configuration errors", async () => {
     const uploader = receiptFailingUploader();
     const fallback = await convert("```dot\nx\n```", {
@@ -297,6 +309,125 @@ describe("renderer failure truthfulness", () => {
       name: "OperationAbortedError",
       receipts: [expect.objectContaining({ fileId: "FRECEIPT1" })],
     });
+  });
+
+  it.each(["operation", "configuration"] as const)(
+    "merges prompt and eventual receipts from a typed uploader %s error",
+    async (kind) => {
+      const settled = createDeferred<ReadonlyArray<UploadReceipt>>();
+      const immediate = [uploadReceipt("FSETTLEA"), uploadReceipt("FSETTLEB")];
+      const eventual = [
+        uploadReceipt("FSETTLEA"),
+        uploadReceipt("FSETTLEB"),
+        uploadReceipt("FSETTLEC"),
+        uploadReceipt("FSETTLEA"),
+      ];
+      const options = { receipts: immediate, settledReceipts: settled.promise };
+      const sourceError =
+        kind === "operation"
+          ? new OperationAbortedError("upload", options)
+          : new ConfigurationError("upload configuration failed", options);
+      const thrown = await captureError(
+        convert("```dot\nx\n```", {
+          renderers: [bytesRenderer("settled-receipts")],
+          uploader: new FakeUploader({ error: sourceError }),
+        }),
+      );
+      if (!(thrown instanceof OperationError || thrown instanceof ConfigurationError)) {
+        throw new Error("Expected typed conversion error");
+      }
+
+      expect(thrown).not.toBe(sourceError);
+      expect(thrown.receipts.map((receipt) => receipt.fileId)).toEqual(["FSETTLEA", "FSETTLEB"]);
+      expect(Object.isFrozen(thrown.receipts)).toBe(true);
+      expect(thrown.receipts.every(Object.isFrozen)).toBe(true);
+
+      let hasSettled = false;
+      void thrown.settledReceipts.then(() => {
+        hasSettled = true;
+        return undefined;
+      });
+      await Promise.resolve();
+      expect(hasSettled).toBe(false);
+
+      settled.resolve(eventual);
+      const finalReceipts = await thrown.settledReceipts;
+      expect(finalReceipts.map((receipt) => receipt.fileId)).toEqual([
+        "FSETTLEA",
+        "FSETTLEB",
+        "FSETTLEC",
+        "FSETTLEA",
+      ]);
+      expect(Object.isFrozen(finalReceipts)).toBe(true);
+      expect(finalReceipts.every(Object.isFrozen)).toBe(true);
+
+      expect(sourceError.settledReceipts).toBe(settled.promise);
+      expect(await sourceError.settledReceipts).toBe(eventual);
+      expect(sourceError.receipts.map((receipt) => receipt.fileId)).toEqual([
+        "FSETTLEA",
+        "FSETTLEB",
+      ]);
+    },
+  );
+
+  it("counts a late receipt identical to prior and prompt conversion attempts", async () => {
+    const settled = createDeferred<ReadonlyArray<UploadReceipt>>();
+    const immediate = uploadReceipt("FIDENTICAL");
+    const eventual = [uploadReceipt("FIDENTICAL"), uploadReceipt("FIDENTICAL")];
+    const sourceError = new OperationAbortedError("upload", {
+      receipts: [immediate],
+      settledReceipts: settled.promise,
+    });
+    const uploader = new SequencedErrorUploader([
+      new SlackUploadError("prior upload failed", {
+        stage: SlackUploadStage.UploadBytes,
+        receipt: uploadReceipt("FIDENTICAL"),
+      }),
+      sourceError,
+    ]);
+    const thrown = await captureError(
+      convert("```dot\nx\n```", {
+        renderers: [bytesRenderer("prior-identical"), bytesRenderer("current-identical")],
+        uploader,
+      }),
+    );
+    if (!(thrown instanceof OperationError)) {
+      throw new Error("Expected operation error");
+    }
+
+    expect(thrown.receipts.map((receipt) => receipt.fileId)).toEqual(["FIDENTICAL", "FIDENTICAL"]);
+    expect(thrown.receipts.map((receipt) => receipt.rendererId)).toEqual([
+      "prior-identical",
+      "current-identical",
+    ]);
+    expect(Object.isFrozen(thrown.receipts)).toBe(true);
+    expect(thrown.receipts.every(Object.isFrozen)).toBe(true);
+
+    let hasSettled = false;
+    void thrown.settledReceipts.then(() => {
+      hasSettled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(hasSettled).toBe(false);
+
+    settled.resolve(eventual);
+    const finalReceipts = await thrown.settledReceipts;
+    expect(finalReceipts.map((receipt) => receipt.fileId)).toEqual([
+      "FIDENTICAL",
+      "FIDENTICAL",
+      "FIDENTICAL",
+    ]);
+    expect(finalReceipts.map((receipt) => receipt.rendererId)).toEqual([
+      "prior-identical",
+      "current-identical",
+      undefined,
+    ]);
+    expect(Object.isFrozen(finalReceipts)).toBe(true);
+    expect(finalReceipts.every(Object.isFrozen)).toBe(true);
+
+    expect(sourceError.settledReceipts).toBe(settled.promise);
+    expect(await sourceError.settledReceipts).toBe(eventual);
   });
 
   it("normalizes uploaded file IDs and rejects unsafe values", async () => {
@@ -744,6 +875,25 @@ class ThrowingUrlResult {
 class ThrowingUploaderDescriptor implements SlackUploader {
   get upload(): SlackUploader["upload"] {
     throw new Error("uploader getter failed");
+  }
+}
+
+class SequencedErrorUploader implements SlackUploader {
+  private readonly errors: ReadonlyArray<unknown>;
+  private calls: number;
+
+  constructor(errors: ReadonlyArray<unknown>) {
+    this.errors = errors;
+    this.calls = 0;
+  }
+
+  upload(
+    _image: BytesImage,
+    _context: OperationContext,
+  ): Promise<{ readonly fileId: string; readonly receipt: UploadReceipt }> {
+    const error = this.errors[this.calls];
+    this.calls += 1;
+    return Promise.reject(error ?? new Error("Unexpected upload call"));
   }
 }
 
