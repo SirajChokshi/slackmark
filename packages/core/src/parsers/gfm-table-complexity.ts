@@ -28,6 +28,7 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
   let activeFence: ActiveFence | undefined;
   let activeTable = false;
   let blockquoteDepth = 0;
+  let innerBlockquoteDepth = 0;
   let previousColumns = 0;
   let previousLine = 0;
   let totalCells = 0;
@@ -55,19 +56,29 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
       // container. Reprocess this line as content in the enclosing container.
       activeFence = undefined;
       blockquoteDepth = 0;
+      innerBlockquoteDepth = 0;
       containerContentIndents.length = 0;
       activeTable = false;
       previousColumns = 0;
     }
 
-    const blockquote = stripBlockquotePrefix(rawLine);
-    const blockquoteChanged = blockquote.depth !== blockquoteDepth;
-    if (blockquoteChanged) {
-      blockquoteDepth = blockquote.depth;
-      containerContentIndents.length = 0;
+    let blockquoteChanged = false;
+    let containerLine: ContainerLine;
+    if (continuesIndentContainerBeforeBlockquote(rawLine, containerContentIndents)) {
+      containerLine = stripIndentContainerPrefix(rawLine, containerContentIndents);
+    } else {
+      const blockquote = stripBlockquotePrefix(rawLine);
+      blockquoteChanged = blockquote.depth !== blockquoteDepth;
+      if (blockquoteChanged) {
+        blockquoteDepth = blockquote.depth;
+        containerContentIndents.length = 0;
+      }
+      containerLine = stripIndentContainerPrefix(blockquote.content, containerContentIndents);
     }
-    const containerLine = stripIndentContainerPrefix(blockquote.content, containerContentIndents);
-    if (blockquoteChanged || containerLine.boundaryChanged) {
+    const innerBlockquote = stripBlockquotePrefix(containerLine.content);
+    const innerBlockquoteChanged = innerBlockquote.depth !== innerBlockquoteDepth;
+    innerBlockquoteDepth = innerBlockquote.depth;
+    if (blockquoteChanged || innerBlockquoteChanged || containerLine.boundaryChanged) {
       activeTable = false;
       previousColumns = 0;
     }
@@ -76,7 +87,7 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
       previousColumns = 0;
       continue;
     }
-    const line = containerLine.content;
+    const line = innerBlockquote.content;
     const fence = fenceAtStart(line);
     if (fence !== undefined) {
       activeFence = {
@@ -84,6 +95,7 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
         length: fence.length,
         blockquoteDepth,
         containerIndent: containerContentIndents.at(-1) ?? 0,
+        innerBlockquoteDepth,
       };
       activeTable = false;
       previousColumns = 0;
@@ -165,6 +177,7 @@ interface ActiveFence {
   readonly length: number;
   readonly blockquoteDepth: number;
   readonly containerIndent: number;
+  readonly innerBlockquoteDepth: number;
 }
 
 interface BlockquoteLine {
@@ -201,10 +214,14 @@ function fenceAtStart(line: string): Fence | undefined {
   if (length < 3) {
     return undefined;
   }
+  const rest = line.slice(index);
+  if (marker === "`" && rest.includes("`")) {
+    return undefined;
+  }
   return {
     marker,
     length,
-    restIsBlank: line.slice(index).trim().length === 0,
+    restIsBlank: rest.trim().length === 0,
   };
 }
 
@@ -215,17 +232,46 @@ function lineInFenceContainer(line: string, fence: ActiveFence): ContainerLine |
   }
   const firstContent = firstContentIndex(blockquote.content);
   if (firstContent === blockquote.content.length) {
-    return { content: "", indent: 0, boundaryChanged: false };
+    return fence.innerBlockquoteDepth === 0
+      ? { content: "", indent: 0, boundaryChanged: false }
+      : undefined;
   }
   const leadingIndent = indentationColumns(blockquote.content, firstContent);
   if (leadingIndent < fence.containerIndent) {
     return undefined;
   }
+  const indent = leadingIndent - fence.containerIndent;
+  if (fence.innerBlockquoteDepth > 0 && indent >= CODE_INDENT_COLUMNS) {
+    return undefined;
+  }
+  const innerBlockquote = stripBlockquotePrefix(
+    blockquote.content.slice(firstContent),
+    fence.innerBlockquoteDepth,
+  );
+  if (innerBlockquote.depth !== fence.innerBlockquoteDepth) {
+    return undefined;
+  }
+  const innerContent = firstContentIndex(innerBlockquote.content);
   return {
-    content: blockquote.content.slice(firstContent),
-    indent: leadingIndent - fence.containerIndent,
+    content: innerBlockquote.content.slice(innerContent),
+    indent:
+      fence.innerBlockquoteDepth === 0
+        ? indent
+        : indentationColumns(innerBlockquote.content, innerContent),
     boundaryChanged: false,
   };
+}
+
+function continuesIndentContainerBeforeBlockquote(
+  line: string,
+  contentIndents: ReadonlyArray<number>,
+): boolean {
+  const containerIndent = contentIndents.at(-1);
+  if (containerIndent === undefined) {
+    return false;
+  }
+  const firstContent = firstContentIndex(line);
+  return firstContent === line.length || indentationColumns(line, firstContent) >= containerIndent;
 }
 
 function stripBlockquotePrefix(line: string, maxDepth = Number.POSITIVE_INFINITY): BlockquoteLine {

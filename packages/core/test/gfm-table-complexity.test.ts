@@ -189,6 +189,104 @@ describe("GFM table parser complexity guard", () => {
     expect(root.children[0]?.type).toBe("code");
   });
 
+  it("guards a wide table after a malformed backtick fence opener", async () => {
+    const parser = new RemarkMarkdownParser();
+    const markdown = `\`\`\`bad\`info\n${makeTable(1024, 0)}`;
+
+    const error = await captureError(parser.parse(markdown, PARSER_OPTIONS));
+    expect(error).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      kind: "columns",
+      line: 2,
+      observed: 1024,
+      limit: 256,
+    });
+
+    const result = await createConverter().convert(markdown);
+    expect(result.blocks).toEqual([{ type: "markdown", text: markdown }]);
+    expect(result.degradations).toContainEqual({
+      nodeType: "table",
+      from: "1024 columns",
+      to: "markdown",
+      reason: "GFM table exceeds parser safety limit of 256 columns; emitted source fallback",
+      path: "line[2]",
+      details: {
+        code: "gfm_table_parse_budget_exceeded",
+        stage: "parse",
+        retryable: false,
+      },
+    });
+  });
+
+  it("keeps a fence nested through list and blockquote containers", async () => {
+    const parser = new RemarkMarkdownParser();
+    const code = makeTable(257, 0);
+    const [header = "", delimiter = ""] = code.split("\n");
+    const markdown = `- > \`\`\`\n  > ${header}\n  > ${delimiter}\n  > \`\`\``;
+
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+    expect(semanticAst(root)).toEqual({
+      type: "root",
+      children: [
+        {
+          type: "list",
+          ordered: false,
+          start: null,
+          spread: false,
+          children: [
+            {
+              type: "listItem",
+              spread: false,
+              checked: null,
+              children: [
+                {
+                  type: "blockquote",
+                  children: [
+                    {
+                      type: "code",
+                      lang: null,
+                      meta: null,
+                      value: code,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await createConverter().convert(markdown);
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_list",
+            style: "bullet",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: code }],
+              },
+            ],
+            indent: 0,
+          },
+        ],
+      },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "listItem",
+        from: "blockquote",
+        to: "text",
+        reason: "Block child of list item flattened into text",
+        path: "root[0]",
+      },
+    ]);
+  });
+
   it("keeps blockquote markers literal inside a top-level fence", async () => {
     const parser = new RemarkMarkdownParser();
     const table = makeTable(257, 0);
