@@ -1,44 +1,15 @@
+import { deflate } from "pako/browser/deflate";
+
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 /**
  * Kroki and mermaid.ink both accept zlib-deflated, unpadded base64url payloads.
  */
 export async function deflateBase64Url(value: string): Promise<string> {
-  const stream = new CompressionStream("deflate");
-  const compressed = readAll(stream.readable);
-  const writer = stream.writable.getWriter();
-
-  await writer.write(new TextEncoder().encode(value));
-  await writer.close();
-  writer.releaseLock();
-
-  return encodeBase64Url(await compressed);
-}
-
-async function readAll(stream: GfmReadableStream<Uint8Array>): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-
-  while (true) {
-    const result = await reader.read();
-    if (result.done) {
-      break;
-    }
-    if (result.value !== undefined) {
-      chunks.push(result.value);
-      length += result.value.byteLength;
-    }
-  }
-  reader.releaseLock();
-
-  const output = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return output;
+  // CompressionStream specifies the decoded bytes, not a canonical encoded
+  // representation. A pure-JS implementation keeps generated URLs byte-identical
+  // across Node, Bun, Deno, Workers, and browsers.
+  return encodeBase64Url(deflate(value));
 }
 
 function encodeBase64Url(bytes: Uint8Array): string {

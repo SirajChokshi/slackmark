@@ -1,9 +1,12 @@
 import { convert, convertToMessages, validateBlocks } from "../../dist/index.js";
+import { KrokiRenderer } from "../../dist/renderers.js";
 
 import { corpusCase, fnv1a, OPTION_SETS } from "./corpus.mjs";
 
 const CASE_COUNT = 120;
 const CORPUS_SEED_BASE = 0x5eed0000;
+const COMPRESSION_CASE_COUNT = 12;
+const COMPRESSION_SEED_BASE = 0xc01d0000;
 const MARKDOWN_LIMIT = 12_000;
 const GRAPHEME_PROBES = [
   "a\u0301\u0327",
@@ -26,6 +29,8 @@ export async function runConformance() {
     throw new Error("Portable conversion unexpectedly produced receipts");
   }
   const cases = await corpusDigests();
+  const compressionCases = await compressionDigests();
+  const errorCases = await errorDigests();
   const graphemeProbe = await graphemeBoundaryDigest();
   return {
     blocks: result.blocks.length,
@@ -35,12 +40,81 @@ export async function runConformance() {
     // say *which* case diverged, which is the difference between a usable failure
     // and "something, somewhere, differs".
     cases,
+    compressionCases,
+    errorCases,
     graphemeProbe,
-    digest: fnv1a([...cases, graphemeProbe].join("\u0000")),
+    digest: fnv1a([...cases, ...compressionCases, ...errorCases, graphemeProbe].join("\u0000")),
     // Reported rather than assumed by the caller, so the seed a divergence report
     // prints cannot drift from the seed the corpus actually used.
     seedBase: CORPUS_SEED_BASE,
   };
+}
+
+/**
+ * Exercise built renderer conversion with seeded sources. CompressionStream's
+ * output is valid but intentionally non-canonical across engines, so the full
+ * generated conversion result must be compared rather than only round-tripped.
+ */
+async function compressionDigests() {
+  const renderer = new KrokiRenderer();
+  const digests = [];
+  for (let index = 0; index < COMPRESSION_CASE_COUNT; index += 1) {
+    const source = corpusCase(COMPRESSION_SEED_BASE + index)
+      .replaceAll("`", "'")
+      .slice(0, 512);
+    const result = await convert(`\`\`\`dot\n${source}\n\`\`\``, {
+      renderers: [renderer],
+    });
+    validateBlocks(result.blocks);
+    if (!result.blocks.some((block) => block.type === "image")) {
+      throw new Error(`Compression case ${String(index)} did not render an image`);
+    }
+    digests.push(fnv1a(JSON.stringify(result)));
+  }
+  return digests;
+}
+
+/**
+ * Errors are public runtime output too. Keep their stable fields in differential
+ * coverage without comparing engine-specific stacks or abort causes.
+ */
+async function errorDigests() {
+  const controller = new AbortController();
+  controller.abort("private conformance reason");
+  const errors = await Promise.all([
+    captureError(() => convert("invalid options", { overflow: "not-an-overflow-mode" })),
+    captureError(() => convert("pre-aborted operation", { signal: controller.signal })),
+    captureError(() => new KrokiRenderer({ baseUrl: "http://insecure.example" })),
+  ]);
+  return errors.map((error) => fnv1a(JSON.stringify(error)));
+}
+
+async function captureError(operation) {
+  try {
+    await operation();
+  } catch (error) {
+    if (!(error instanceof Error)) {
+      throw new Error(`Conformance operation rejected with a non-error: ${String(error)}`);
+    }
+    return {
+      name: error.name,
+      message: error.message,
+      code: readStringField(error, "code"),
+      stage: readStringField(error, "stage"),
+      retryable: readBooleanField(error, "retryable"),
+    };
+  }
+  throw new Error("Conformance operation unexpectedly succeeded");
+}
+
+function readStringField(error, field) {
+  const value = Reflect.get(error, field);
+  return typeof value === "string" ? value : null;
+}
+
+function readBooleanField(error, field) {
+  const value = Reflect.get(error, field);
+  return typeof value === "boolean" ? value : null;
 }
 
 /**
