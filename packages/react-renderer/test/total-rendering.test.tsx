@@ -11,6 +11,20 @@ function pick<T>(random: () => number, values: readonly T[]): T {
 
 const PLAIN = { type: "plain_text", text: "Label" } as const;
 const OPTION = { text: PLAIN, value: "v" } as const;
+const OBJECT_PROTOTYPE_NAMES = [
+  "constructor",
+  "__defineGetter__",
+  "__defineSetter__",
+  "hasOwnProperty",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "toString",
+  "valueOf",
+  "__proto__",
+  "toLocaleString",
+] as const;
 const RICH = {
   type: "rich_text",
   elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "rt" }] }],
@@ -318,19 +332,18 @@ describe("total rendering", () => {
   });
 
   it("degrades interactive discriminator names inherited from Object.prototype", () => {
-    const prototypeNames = ["__proto__", "constructor", "hasOwnProperty", "toString"] as const;
     const html = renderToString(
       <BlockKit
         data={[
           {
             type: "actions",
-            elements: prototypeNames.map((type) => ({ type })),
+            elements: OBJECT_PROTOTYPE_NAMES.map((type) => ({ type })),
           },
         ]}
       />,
     );
 
-    for (const type of prototypeNames) {
+    for (const type of OBJECT_PROTOTYPE_NAMES) {
       expect(html).toContain(`data-unhandled-element="${type}"`);
       expect(html).toContain(`Unsupported Block Kit element: ${type}`);
     }
@@ -338,7 +351,7 @@ describe("total rendering", () => {
 
   it("server-renders unknown icon names inherited from Object.prototype", () => {
     const crashes: string[] = [];
-    for (const icon of ["__proto__", "constructor", "hasOwnProperty", "toString"]) {
+    for (const icon of OBJECT_PROTOTYPE_NAMES) {
       try {
         const html = renderToString(
           <BlockKit
@@ -366,6 +379,27 @@ describe("total rendering", () => {
     }
 
     expect(crashes).toEqual([]);
+  });
+
+  it("degrades chart discriminator names inherited from Object.prototype", () => {
+    const html = renderToString(
+      <BlockKit
+        data={OBJECT_PROTOTYPE_NAMES.map((type) => ({
+          type: "data_visualization",
+          title: `Chart ${type}`,
+          chart: {
+            type,
+            axis_config: { categories: [] },
+            series: [],
+          },
+        }))}
+      />,
+    );
+
+    for (const type of OBJECT_PROTOTYPE_NAMES) {
+      expect(html).toContain(`data-unhandled-chart-type="${type}"`);
+      expect(html).toContain(`Unsupported chart: ${type}`);
+    }
   });
 
   it("keeps malformed callback and accessibility fields behind inert fallbacks", () => {
