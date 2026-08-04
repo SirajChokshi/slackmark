@@ -15,19 +15,19 @@ Chromium runtime, and nothing starts until the first call that needs it.
 
 ## Factory
 
-| Option                        | Default | Effect                                    |
-| ----------------------------- | ------- | ----------------------------------------- |
-| Core conversion fields        | core    | Capabilities, strategy, mentions          |
-| `enableMath`                  | `true`  | On unless set `false` (core defaults off) |
-| `enableInlineMath`            | `false` | `$x$` is literal text unless opted in     |
-| `rendering.concurrency`       | `2`     | Active browser jobs                       |
-| `rendering.maxQueueSize`      | `32`    | Queued browser jobs                       |
-| `rendering.launchOptions`     | —       | Executable, sandbox, process options      |
-| `rendering.mermaid` / `.math` | safe    | Built-in renderer style and limits        |
-| `upload.concurrency`          | `2`     | Active uploader calls                     |
-| `upload.maxQueueSize`         | `16`    | Queued uploader calls                     |
-| `additionalRenderers`         | `[]`    | Appended after local Mermaid and KaTeX    |
-| `uploader`                    | —       | Optional default; per-call uploader wins  |
+| Option                        | Default           | Effect                                                                            |
+| ----------------------------- | ----------------- | --------------------------------------------------------------------------------- |
+| Core conversion fields        | core              | Capabilities, overflow, strategy, parser flags, mentions                          |
+| `enableMath`                  | `true`            | On unless set `false` (core defaults off)                                         |
+| `enableInlineMath`            | `false`           | `$x$` is literal text unless opted in                                             |
+| `rendering.concurrency`       | `2`               | Active browser jobs                                                               |
+| `rendering.maxQueueSize`      | `32`              | Queued browser jobs                                                               |
+| `rendering.launchOptions`     | —                 | Executable, sandbox, process options                                              |
+| `rendering.mermaid` / `.math` | built-in defaults | Renderer style and limits ([reference](/slackmark/docs/reference/node-renderers)) |
+| `upload.concurrency`          | `2`               | Active uploader calls                                                             |
+| `upload.maxQueueSize`         | `16`              | Queued uploader calls                                                             |
+| `additionalRenderers`         | `[]`              | Appended after local Mermaid and KaTeX                                            |
+| `uploader`                    | —                 | Optional default; per-call uploader wins                                          |
 
 At the 10 MiB per-image limit, default upload admission can retain up to 180 MiB
 (2 active + 16 queued). This is a queue buffer bound, not a process, request, or workflow

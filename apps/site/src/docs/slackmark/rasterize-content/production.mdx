@@ -40,10 +40,11 @@ export async function shutdown(): Promise<void> {
 }
 ```
 
-The built-in Mermaid and KaTeX renderers return bytes, so an `uploader` is required.
-Without one, the first diagram or display-math block rejects the whole conversion with a
-`ConfigurationError`. Register `shutdown` with a framework hook that awaits returned
-promises. Do not fire and forget `close()`.
+The built-in Mermaid and KaTeX renderers return bytes, so an `uploader` is required when
+one of them successfully renders content. Without one, a flowchart, other non-native
+Mermaid diagram, or display-math block can reject conversion with a `ConfigurationError`;
+native `pie` and `xychart-beta` blocks do not upload anything. Register `shutdown` with a
+framework hook that awaits returned promises. Do not fire and forget `close()`.
 
 You own shutdown order: stop ingress, settle or cancel in-flight request and post work,
 then close the converter. Preserve both the primary and close errors (for example with

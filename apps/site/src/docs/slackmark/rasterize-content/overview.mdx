@@ -5,12 +5,13 @@ description: Render Mermaid and display math, upload images, and prepare an app-
 ---
 
 import { RasterExample } from "../../../components/raster-example.js";
-import { Callout } from "../../../components/callout.js";
 
 # Rasterize content
 
-Slack has no Mermaid and no LaTeX. `slackmark-node` runs both through a local Chromium and
-posts the result as an uploaded image. This is the message the quickstart below produces:
+Slack has no Mermaid and no LaTeX. `slackmark-node` renders both through a local Chromium
+and uploads the resulting PNG assets through the configured uploader. It returns Slack
+file-backed image blocks; your application posts the message payload. This is the message
+the quickstart below produces:
 
 <RasterExample id="overview-quickstart" previewHeight={340} />
 
@@ -35,12 +36,12 @@ SLACK_BOT_TOKEN=xoxb-… SLACK_CHANNEL_ID=C… \
 
 Happy path only, with no retry or crash recovery:
 
-```js snippet=fragment note="runnable quickstart; JS, so the TS harness cannot compile it" title="quickstart.mjs"
+```js snippet=compile title="quickstart.mjs"
 import { FetchSlackUploader } from "slackmark/slack";
 import { createNodeConverter } from "slackmark-node";
 
-const token = process.env.SLACK_BOT_TOKEN;
-const channel = process.env.SLACK_CHANNEL_ID;
+const token = process.env["SLACK_BOT_TOKEN"];
+const channel = process.env["SLACK_CHANNEL_ID"];
 if (!token || !channel) throw new Error("SLACK_BOT_TOKEN and SLACK_CHANNEL_ID required");
 
 const markdown = `\`\`\`mermaid
@@ -106,24 +107,9 @@ That is the same prepared-envelope pattern as
 [Getting started](/slackmark/docs/getting-started), and it is why a close failure can never
 quietly replace the error that actually broke the run.
 
-On post failure, the thrown error retains the exact prepared envelope.
-
-<Callout>
-
-Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
-but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
-message, your app may retry the same prepared payload if its policy allows. A timeout or a
-lost response is ambiguous: the message may already be in the channel, so reconcile against
-your own correlation data or accept the risk of a duplicate.
-
-</Callout>
-
-Persist `prepared -> posted` only when your app needs crash recovery. That persistence
-still does not make Slack posting idempotent. slackmark has no outbox and no posting
-workflow.
-
-Keep receipts and source-bearing image URLs out of broad logging. Receipts may contain
-private file IDs.
+On post failure, the thrown error retains the exact prepared envelope. [Upload to
+Slack](/slackmark/docs/rasterize-content/upload-to-slack) covers retry ambiguity, optional
+crash-recovery persistence, and sensitive receipts without repeating that policy here.
 
 Next: [Custom renderers](/slackmark/docs/rasterize-content/custom-renderers),
 [Upload to Slack](/slackmark/docs/rasterize-content/upload-to-slack), and

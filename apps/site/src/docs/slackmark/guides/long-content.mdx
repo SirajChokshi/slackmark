@@ -21,8 +21,13 @@ messages.
 later constructs are omitted whole, each with a degradation. You never get half
 a paragraph or half a code block:
 
-```ts snippet=fragment note="assumes veryLongMarkdown / markdown"
+```ts snippet=compile
 import { convert } from "slackmark";
+
+const veryLongMarkdown = Array.from(
+  { length: 75 },
+  (_, index) => `## Result ${String(index + 1)}\n\nDetails for this result.`,
+).join("\n\n");
 
 const { blocks, text, degradations } = await convert(veryLongMarkdown);
 // blocks.length <= 50; overflowing nodes omit with records, e.g.:
@@ -105,16 +110,18 @@ degradation instead of letting Slack cut it arbitrarily.
 markdown into Slack `markdown` blocks (12,000-character chunks), letting
 Slack's own markdown renderer do the work:
 
-```ts snippet=fragment note="assumes veryLongMarkdown / markdown"
+```ts snippet=compile
 import { convert } from "slackmark";
 
+const markdown = "# Result\n\n| status |\n| --- |\n| ready |";
 const result = await convert(markdown, { strategy: "markdown-block" });
 ```
 
-This trades fidelity for simplicity: no native tables, charts, or degradation
-detail. It is still a useful baseline when comparing outputs, or when a surface
-renders `markdown` blocks well enough. It requires the `markdownBlock`
-capability; without it the content degrades to a plain section.
+This trades fidelity for simplicity: no native table/chart mapping and no
+per-construct mapping detail. Limit and capability fallbacks can still add
+degradations. It is useful as a comparison baseline or when a surface renders
+`markdown` blocks well enough. It requires the `markdownBlock` capability;
+without it the content degrades to a plain section.
 
 The difference is easiest to see on one document. Default mapping turns this into a header,
 a native chart, and a styled warning quote:

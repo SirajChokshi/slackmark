@@ -5,14 +5,14 @@ description: Read degradation records and use validateBlocks as an offline check
 ---
 
 import { ConvertExample } from "../../../components/convert-example.js";
-import { Callout } from "../../../components/callout.js";
 
 # Validating output
 
-Every conversion hands back degradation records saying what the converter had to change.
-`validateBlocks` is a separate, offline assertion that the output sits inside Slack's
-documented limits. Between them you can tell whether what reaches Slack is what the model
-wrote.
+Every successful conversion hands back degradation records saying what the converter had
+to change. `validateBlocks` is a separate, offline assertion that the output sits inside
+the limits it checks. Together they catch library-recorded transformations and local limit
+violations; they cannot guarantee that every Slack surface will accept or render a payload
+the same way.
 
 ## Degradation records
 
@@ -48,15 +48,9 @@ const prepared = { channel, blocks, text, receipts };
 await postMessage(prepared); // retain prepared on failure
 ```
 
-<Callout>
-
-Never reconvert after a failed post. Reusing the prepared envelope saves the image upload,
-but it does not make `chat.postMessage` idempotent. If Slack definitely rejected the
-message, your app may retry the same prepared payload if its policy allows. A timeout or a
-lost response is ambiguous: the message may already be in the channel, so reconcile against
-your own correlation data or accept the risk of a duplicate.
-
-</Callout>
+If posting fails, keep that exact prepared envelope instead of converting again. The
+[failed-post guidance](/slackmark/docs/getting-started#handle-a-failed-post) explains the
+difference between a definite rejection and an ambiguous network failure.
 
 Degradations are ordinary and expected. A level-5 heading or a 25-column table
 has no lossless Slack form. A non-empty array tells you precisely what
@@ -70,7 +64,8 @@ extra care.
 `validateBlocks` asserts the documented Block Kit limits for the block types
 slackmark emits (block count, per-block text lengths, table dimensions, chart
 limits, link URL schemes, cumulative character budgets) without any network
-call. It throws with a list of path-annotated issues when a limit is violated:
+call. It throws an `Error` whose message lists path-annotated issues when a
+limit is violated:
 
 ```ts snippet=fragment note="assumes channel, markdown, and postMessage"
 import { convert, validateBlocks } from "slackmark";
@@ -87,7 +82,8 @@ Scope it correctly. The input type is slackmark's `Block` union and only those b
 shapes are checked, which means it is not a general Block Kit validator. Block types
 slackmark never emits (`actions`, `input`, …) are outside the union and go unvalidated.
 Passing it does not guarantee Slack accepts the payload on every surface either, which is
-what [capability profiles](/slackmark/docs/guides/slack-compatibility) are for.
+why [capability profiles](/slackmark/docs/guides/slack-compatibility) can be used to avoid
+newer block forms.
 
 Output from the built-in conversion pipeline always passes. The conversion
 budgets exist precisely so it does, and the fuzz suite enforces it. The
@@ -104,16 +100,20 @@ code can require proof of validation in its signature.
 
 ## What throws and what never does
 
-| Input                                                              | Behavior                               |
-| ------------------------------------------------------------------ | -------------------------------------- |
-| Hostile Markdown with valid configuration/default collaborators    | Returns valid output plus degradations |
-| Content selects byte output without uploader and no later recovery | Rejects terminal `ConfigurationError`  |
-| Invalid options or custom collaborator contract/runtime failure    | Rejects typed `ConfigurationError`     |
-| Caller abort, timeout, or shutdown                                 | Rejects typed operation error          |
-| Limit violation in `validateBlocks`                                | Throws with path-annotated issues      |
+| Input                                                                | Behavior                                       |
+| -------------------------------------------------------------------- | ---------------------------------------------- |
+| Hostile Markdown with valid configuration/default collaborators      | Returns valid output plus degradations         |
+| Configured renderer returns bytes without uploader or later recovery | Rejects terminal `ConfigurationError`          |
+| Invalid options or invalid collaborator shape                        | Rejects typed `ConfigurationError`             |
+| Injected parser or plain-text renderer fails                         | Rejects typed `ConfigurationError`             |
+| Ordinary custom-adapter exception                                    | Returns a document fallback plus a degradation |
+| Caller abort, timeout, or shutdown                                   | Rejects typed operation error                  |
+| Limit violation in `validateBlocks`                                  | Throws an `Error` with path-annotated issues   |
 
-Configuration errors are programmer errors and fail fast on purpose. Once the
-configuration is valid, no markdown input can make `convert()` throw.
+Configuration errors are programmer errors and reject on purpose. With the
+built-in pipeline and valid options, unsupported Markdown falls back rather
+than throwing. Extension paths can still expose missing upload configuration
+or propagate a typed configuration/operation error.
 
 ## Recognising an error you caught
 
@@ -135,10 +135,6 @@ export function describeFailure(error: unknown): string {
 }
 ```
 
-`slackmark`, `slackmark/renderers`, and `slackmark/slack` are bundled independently, so
-each carries its own copy of the error classes. An error raised inside one entry fails
-`instanceof` against a class imported from another. Catch an abort from
-`FetchSlackUploader`, test it against `OperationError` from `slackmark`, and you get a
-false negative. The guards read a shared registry symbol and are correct from any entry.
-`instanceof` still works when the error and the class come from the same entry, and
-narrowing on `code` is preferred over testing a specific subclass.
+Published entry points can carry separate copies of the error classes in bundled output,
+so `instanceof` can fail across subpaths. The exported guards work across those boundaries;
+after a guard narrows the error, branch on `code` rather than testing a subclass.

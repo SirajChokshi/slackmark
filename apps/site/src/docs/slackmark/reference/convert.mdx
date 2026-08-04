@@ -18,8 +18,9 @@ function createConverter(options?: CreateConverterOptions): SlackMarkConverter;
 ```
 
 - `convert`: markdown in, one message out (`blocks`, `text`, `degradations`,
-  `receipts`). Markdown never makes it throw: unsupported content falls back. Invalid
-  options, cancellation, and timeouts reject.
+  `receipts`). With the built-in pipeline and valid options, unsupported content falls
+  back. Invalid options, a configured renderer returning bytes when no uploader or later
+  successful renderer is available, cancellation, and timeouts reject.
 - `convertToMessages`: same input, but with `overflow: "split"` long content
   becomes multiple messages, split between blocks. Without that option it
   returns a single degraded message. See
@@ -46,7 +47,7 @@ call. `signal` and `timeoutMs` are per-call only.
 | `renderers`           | `ImageRenderer[]`                         | `[]`                | Ordered image renderers for any fenced language ([guide](/slackmark/docs/rasterize-content/overview))          |
 | `uploader`            | `SlackUploader`                           | —                   | Uploads bytes-producing renderer output to Slack's files API                                                   |
 | `signal`              | `AbortSignal`                             | —                   | Optional caller cancellation                                                                                   |
-| `timeoutMs`           | `number`                                  | —                   | Relative operation timeout; converted internally to one absolute collaborator context                          |
+| `timeoutMs`           | `number`                                  | —                   | Relative operation timeout measured from the start of the call                                                 |
 | `enableMath`          | `boolean`                                 | `false`             | Parse `$$…$$` display math and offer it to renderers                                                           |
 | `enableInlineMath`    | `boolean`                                 | `false`             | Also read `$x$` inside a paragraph as math; off so prose keeps its dollar amounts                              |
 | `enableFrontmatter`   | `boolean`                                 | `false`             | Parse and skip leading YAML/TOML frontmatter (with a degradation)                                              |
@@ -57,16 +58,17 @@ Bad options fail loudly. `createConverter` checks its defaults synchronously and
 `undefined` counts as omitted, so `convert(md, { overflow: null })` rejects rather than
 quietly falling back to `"degrade"`.
 
-A _collaborator_, here and elsewhere in these docs, is a piece you can supply in place of
-slackmark's own: the markdown parser, extra node adapters, the plain-text renderer,
-renderers, and the uploader. Their shapes are checked when the converter is built, and a
-parser or adapter that fails mid-conversion also rejects with `ConfigurationError`.
+A _collaborator_, here and elsewhere in these docs, is a parser, node adapter, plain-text
+renderer, image renderer, or uploader supplied by your application. Invalid construction
+shapes fail with `ConfigurationError`. Runtime behavior depends on the seam: parser and
+plain-text failures reject as configuration errors, ordinary adapter failures use the
+document fallback, and ordinary renderer/upload failures follow the renderer fallback
+chain. Typed configuration and operation errors reject.
 
 Renderers and uploaders behave differently on purpose, because they reach outside the
 process. A renderer that throws, or returns something the converter cannot use, does not
 reject the conversion: the failure is recorded as a degradation and the content falls back
-to text. Puppeteer's `LaunchOptions` belongs to `slackmark-node`, which passes it through
-untouched.
+to text.
 
 ## CreateConverterOptions
 
@@ -83,8 +85,9 @@ These are extension and testing seams; typical use never needs them.
 
 ## Subpath exports
 
-The package entry exports the conversion API; two optional subpaths carry
-network-facing implementations:
+`slackmark` exports the conversion API. Its `slackmark/renderers` and
+`slackmark/slack` subpaths expose optional integrations; `slackmark-node` is a
+separate package with its own subpaths.
 
 | Import path                | Exports                                                                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -99,12 +102,11 @@ Deep imports (`slackmark/dist/...`) are unsupported.
 
 ## Runtime support
 
-slackmark is universal JavaScript: no Node built-ins, no `Buffer`, no
-`process`, no I/O in core. It runs on Cloudflare Workers, Bun, Deno, and
-Node `^20.19.0 || >=22.12.0`. Default conversion is deterministic: identical
-input and options produce byte-identical output. With injected collaborators
-(custom parsers, adapters, renderers, uploaders, mention resolvers), the
-output is only as deterministic as they are.
+slackmark uses web-standard APIs and performs no I/O by default. It runs on
+Cloudflare Workers, Bun, Deno, and Node `^20.19.0 || >=22.12.0`. Default
+conversion is deterministic: identical input and options produce byte-identical
+output. With injected collaborators (custom parsers, adapters, renderers,
+uploaders, mention resolvers), the output is only as deterministic as they are.
 
 `slackmark-node` is a separate Node.js 22.12+ package because Chromium,
 filesystem access, and browser-process lifecycle do not belong in universal

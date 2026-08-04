@@ -8,11 +8,11 @@ import { ConvertExample } from "../../../components/convert-example.js";
 
 # Markdown for agents
 
-There is no new syntax to teach your model. slackmark accepts the markdown LLMs
-already write, CommonMark plus the GitHub extensions (tables, task lists,
-strikethrough, autolinks, footnotes), and adds Slack-native behavior on top:
-raw Slack mention tokens pass through as real mentions, mermaid charts become
-native visualizations, and GitHub admonitions become styled quotes.
+Most model output needs no new syntax. slackmark accepts CommonMark and GFM
+(tables, task lists, strikethrough, and autolinks), plus footnotes and
+GitHub-style admonitions. It adds Slack-aware behavior on top: raw Slack entity
+tokens become native rich text elements, and supported Mermaid charts can
+become native visualizations.
 
 Let the model write naturally and convert the output verbatim. The
 [supported markdown reference](/slackmark/docs/reference/supported-markdown)
@@ -27,11 +27,11 @@ has the complete matrix.
   }
 />
 
-Everything above is stock GFM plus one Slack token (`<!here>`), and every part
-renders natively: a header block, a table block, a checkbox list, a styled
-warning quote, and an `@here` that notifies the channel. Content that cannot
-render natively falls back to the closest supported form, reported in
-`result.degradations`. See
+Everything above is familiar GitHub-style Markdown plus one Slack token
+(`<!here>`). With the default capability profile it becomes a header block, a
+table block, a checkbox list, a styled warning quote, and an `@here` broadcast
+element. Content that cannot use its preferred form falls back to the closest
+supported form, reported in `result.degradations`. See
 [Validating output](/slackmark/docs/guides/validating-output) for the pattern
 and known gaps.
 
@@ -58,13 +58,14 @@ and known gaps.
 
 ## Prompting tips
 
-You rarely need markdown instructions in your system prompt, since models
-default to GFM. Two additions pay off:
+You rarely need a long Markdown grammar in your system prompt. Two focused
+additions pay off:
 
-- **Mentions.** Tell the model the raw Slack token forms when it should ping
-  people: "To mention a user write `<@U0123456789>`; for the channel write
-  `<!here>`." IDs must come from your own context (e.g. the incoming event),
-  since slackmark passes them through without lookup.
+- **Mentions.** If the model may notify people, give it only the user and channel
+  IDs it is allowed to use, explain the raw token forms, and validate broadcast
+  tokens before posting. IDs must come from trusted application context (for
+  example, the incoming event); slackmark converts tokens but does not verify
+  that the target exists or that a notification is authorized.
 - **Charts.** Mention that `mermaid` `pie` and `xychart-beta` fences render as
   native charts. A Node bot can also
   [rasterize flowcharts and display math](/slackmark/docs/rasterize-content/overview)

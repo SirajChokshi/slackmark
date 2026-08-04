@@ -8,11 +8,11 @@ import { ConvertExample } from "../../../components/convert-example.js";
 
 # Supported markdown
 
-slackmark accepts CommonMark, the GFM extensions (tables, task lists,
-strikethrough, autolinks, footnotes), Slack entity tokens, mermaid charts,
-GitHub admonitions, and optional math and frontmatter. Each construct maps to
-the most native Slack block available; when a capability is off or a limit is
-hit, it falls down an ordered chain and records a
+slackmark accepts CommonMark, GFM (tables, task lists, strikethrough, and
+autolinks), footnotes, Slack entity tokens, Mermaid charts, GitHub-style
+admonitions, and optional math and frontmatter. Each construct maps to the most
+native Slack block available; when a capability is off or a limit is hit, it
+falls down an ordered chain and records a
 [degradation](/slackmark/docs/reference/conversion-result).
 
 ## Block-level constructs
@@ -73,8 +73,9 @@ default options:
 
 ## Limits enforced during conversion
 
-Slack's documented Block Kit limits are enforced with truncation + degradation
-rather than API errors:
+The converter enforces Slack's documented Block Kit limits plus a small number
+of explicitly labeled defensive choices. It truncates or falls back with a
+degradation rather than emitting a payload it knows exceeds those limits:
 
 | Limit                            | Value                             |
 | -------------------------------- | --------------------------------- |

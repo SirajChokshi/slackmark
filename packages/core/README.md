@@ -1,11 +1,11 @@
 # slackmark
 
 Slackmark turns Markdown into Slack Block Kit JSON. It supports CommonMark and
-GFM, plus extensions for Mermaid diagrams, math, admonitions, task lists, and
-mentions. It is especially useful for agent and LLM output: models can write
-natural Markdown while Slackmark handles Slack’s structure, capabilities, and
-limits. Compilation is `rich_text`-first, capability-gated, and reports
-structured degradations.
+GFM, including task lists and tables, plus footnotes, Mermaid diagrams, math,
+GitHub-style admonitions, and Slack entity tokens. It is especially useful for
+agent and LLM output: models can write natural Markdown while Slackmark handles
+Slack’s structure, capabilities, and limits. Compilation is `rich_text`-first,
+capability-gated, and reports structured degradations.
 
 Need a React preview? [`react-blockkit`](https://github.com/SirajChokshi/slackmark/tree/main/packages/react-renderer)
 renders any Block Kit JSON alongside `slackmark`.
@@ -18,7 +18,7 @@ renders any Block Kit JSON alongside `slackmark`.
 - Message budgets (50 blocks, table/markdown/chart caps)
 - Mermaid `pie` / `xychart-beta` → native charts; other mermaid diagrams → configured `renderers` or preformatted fallback
 - Display math and non-mermaid code fences → configured `renderers` or preformatted/code text
-- OOP + constructor DI; `convert()` convenience for simple use
+- Reusable converters plus `convert()` convenience for one-off calls
 
 ## Quickstart
 
@@ -26,7 +26,7 @@ renders any Block Kit JSON alongside `slackmark`.
 pnpm add slackmark
 ```
 
-```ts snippet=fragment note="assumes an options object shown in the prose above"
+```ts snippet=compile
 import { convert } from "slackmark";
 
 const { blocks, text, degradations, receipts } = await convert("# Hello **Slack**", {
@@ -82,15 +82,15 @@ Pass a preset name, a flags object, and/or `capabilityOverrides`.
 
 ## Renderers & uploads
 
-Built-in adapters cover the mapping matrix. Prepend custom `NodeAdapter`s via `createConverter({ adapters })`.
+Prepend custom `NodeAdapter`s via `createConverter({ adapters })`.
 
-No renderer or uploader is enabled by default, so default conversion performs no network I/O. Mermaid fences consult `config.renderers` after native `pie` / `xychart-beta` candidates. Display math and generic code fences consult the same ordered renderer list before their preformatted fallback. Each renderer's `canRender` method decides which normalized languages it accepts.
+No renderer or uploader is enabled by default, so default conversion performs no network I/O. Mermaid fences consult the public `renderers` option after native `pie` / `xychart-beta` candidates. Display math and generic code fences consult the same ordered renderer list before their preformatted fallback. Each renderer's `canRender` method decides which normalized languages it accepts.
 
-Hosted URL renderers compose durable public HTTPS PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Renderer, uploader, and capability-check failures remain scoped to one Markdown node. Attempt failures are buffered while later renderers run: a later success emits no degradation, while an all-failed chain records structured details before text fallback.
+Hosted URL renderers compose credential-free HTTPS PNG URLs (no network I/O in core); they return `null` when Slack's 3,000-character `image_url` limit would be exceeded. Ordinary renderer, uploader, and capability-check failures remain scoped to one Markdown node; configuration and operation errors reject. Attempt failures are buffered while later renderers run: a later success emits no degradation, while an all-failed chain records structured details before text fallback.
 
 Import first-party URL adapters from the dedicated subpath:
 
-```ts snippet=fragment note="converter options shape"
+```ts snippet=compile
 import { createConverter } from "slackmark";
 import { KrokiRenderer, MermaidInkRenderer } from "slackmark/renderers";
 
