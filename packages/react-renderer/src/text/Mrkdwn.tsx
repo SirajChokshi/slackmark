@@ -29,7 +29,10 @@ export type MrkdwnToken =
 const CONTROL_CHARACTERS = new Set(["*", "_", "~", "`", "<", ":"]);
 const SLACK_TEXT_CONTROL_CHARACTERS = new Set(["<", ":"]);
 const EMOJI_NAME_RE = /^[a-z0-9_+-]{1,64}$/;
-const WORD_CHARACTER_RE = /^[\p{L}\p{M}\p{N}]$/u;
+const WORD_BASE_CHARACTER_RE = /^[\p{L}\p{N}]$/u;
+const MARK_CHARACTER_RE = /^\p{M}$/u;
+const COMBINING_ENCLOSING_KEYCAP = 0x20e3;
+const EMOJI_VARIATION_SELECTOR = 0xfe0f;
 const HIGH_SURROGATE_MIN = 0xd800;
 const HIGH_SURROGATE_MAX = 0xdbff;
 const LOW_SURROGATE_MIN = 0xdc00;
@@ -95,25 +98,62 @@ function findEntityEnd(text: string, cursor: number): number {
   return end < 0 ? text.length : end;
 }
 
-function isWordCharacterAt(text: string, index: number): boolean {
-  const codePoint = text.codePointAt(index);
-  return codePoint !== undefined && WORD_CHARACTER_RE.test(String.fromCodePoint(codePoint));
-}
-
-function hasWordCharacterBefore(text: string, index: number): boolean {
-  if (index <= 0) {
-    return false;
-  }
+function codePointStartBefore(text: string, index: number): number {
   const trailing = text.charCodeAt(index - 1);
   const leading = index >= 2 ? text.charCodeAt(index - 2) : -1;
-  const codePointStart =
-    trailing >= LOW_SURROGATE_MIN &&
+  return trailing >= LOW_SURROGATE_MIN &&
     trailing <= LOW_SURROGATE_MAX &&
     leading >= HIGH_SURROGATE_MIN &&
     leading <= HIGH_SURROGATE_MAX
-      ? index - 2
-      : index - 1;
-  return isWordCharacterAt(text, codePointStart);
+    ? index - 2
+    : index - 1;
+}
+
+function isCharacterMatch(codePoint: number, pattern: RegExp): boolean {
+  return pattern.test(String.fromCodePoint(codePoint));
+}
+
+function isKeycapSequenceAt(text: string, index: number, codePoint: number): boolean {
+  if (codePoint < 0x30 || codePoint > 0x39) {
+    return false;
+  }
+  let cursor = index + 1;
+  if (text.codePointAt(cursor) === EMOJI_VARIATION_SELECTOR) {
+    cursor += 1;
+  }
+  return text.codePointAt(cursor) === COMBINING_ENCLOSING_KEYCAP;
+}
+
+function hasWordCharacterAt(text: string, index: number): boolean {
+  const codePoint = text.codePointAt(index);
+  return (
+    codePoint !== undefined &&
+    !isKeycapSequenceAt(text, index, codePoint) &&
+    (isCharacterMatch(codePoint, WORD_BASE_CHARACTER_RE) ||
+      isCharacterMatch(codePoint, MARK_CHARACTER_RE))
+  );
+}
+
+function hasWordCharacterBefore(text: string, index: number): boolean {
+  let cursor = index;
+  let skippedMark = false;
+  while (cursor > 0) {
+    const codePointStart = codePointStartBefore(text, cursor);
+    const codePoint = text.codePointAt(codePointStart);
+    if (codePoint === undefined) {
+      return false;
+    }
+    if (codePoint === COMBINING_ENCLOSING_KEYCAP) {
+      return false;
+    }
+    if (isCharacterMatch(codePoint, MARK_CHARACTER_RE)) {
+      skippedMark = true;
+      cursor = codePointStart;
+      continue;
+    }
+    return isCharacterMatch(codePoint, WORD_BASE_CHARACTER_RE);
+  }
+  return skippedMark;
 }
 
 function nextControl(text: string, from: number): number {
@@ -174,7 +214,12 @@ export function tokenizeSlackText(
     if (character === "<" && !isSourceProtected(sourceProtection, cursor)) {
       if (cursor > entityEnd) {
         entityEnd = findEntityEnd(text, cursor);
-        entityPipe = entityEnd === text.length ? -1 : text.lastIndexOf("|", entityEnd - 1);
+        entityPipe = -1;
+        for (let index = cursor + 1; index < entityEnd; index += 1) {
+          if (text[index] === "|") {
+            entityPipe = index;
+          }
+        }
       }
       if (
         entityEnd < text.length &&
@@ -200,7 +245,7 @@ export function tokenizeSlackText(
     if (character === ":" && !isSourceProtected(sourceProtection, cursor)) {
       const end = text.indexOf(":", cursor + 1);
       const openBoundaryOk = !hasWordCharacterBefore(text, cursor);
-      const closeBoundaryOk = end < 0 || !isWordCharacterAt(text, end + 1);
+      const closeBoundaryOk = end < 0 || !hasWordCharacterAt(text, end + 1);
       if (
         end > cursor + 1 &&
         end - cursor <= 65 &&
@@ -290,7 +335,7 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
       // substring: require non-word boundaries so times/ratios like 12:30:45
       // or 1:2:3 stay literal text.
       const openBoundaryOk = !hasWordCharacterBefore(text, cursor);
-      const closeBoundaryOk = end < 0 || !isWordCharacterAt(text, end + 1);
+      const closeBoundaryOk = end < 0 || !hasWordCharacterAt(text, end + 1);
       if (end > cursor + 1 && openBoundaryOk && closeBoundaryOk && EMOJI_NAME_RE.test(name)) {
         tokens.push({ kind: "emoji", name });
         cursor = end + 1;
