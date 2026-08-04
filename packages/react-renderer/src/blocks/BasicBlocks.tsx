@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
 import { PaperclipIcon, PlayIcon } from "../icons.js";
-import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { Markdown } from "../text/Markdown.js";
@@ -75,7 +75,7 @@ export function SectionBlock({
           </div>
         ) : (
           <InteractiveElement
-            blockId={block.block_id}
+            blockId={blockIdentifier(block)}
             className={stylex.props(styles.accessory).className}
             element={block.accessory}
             path={`${path}.accessory`}

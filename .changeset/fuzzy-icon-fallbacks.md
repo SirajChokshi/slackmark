@@ -2,4 +2,4 @@
 "react-blockkit": patch
 ---
 
-Treat unknown icon names, including names inherited from `Object.prototype`, as readable fallbacks instead of attempting to render inherited registry properties as React components.
+Treat prototype-colliding discriminator and icon names as visible fallbacks, and prevent malformed interactive callback or accessibility fields from reaching React or action handlers.

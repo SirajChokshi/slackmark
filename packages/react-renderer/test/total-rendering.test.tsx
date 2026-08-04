@@ -1,7 +1,7 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BlockKit } from "../src/index.js";
+import { BlockKit, type BlockKitAction } from "../src/index.js";
 import { mulberry32 } from "./mulberry32.js";
 
 function pick<T>(random: () => number, values: readonly T[]): T {
@@ -317,6 +317,25 @@ describe("total rendering", () => {
     expect(container.textContent).not.toContain("[object Object]");
   });
 
+  it("degrades interactive discriminator names inherited from Object.prototype", () => {
+    const prototypeNames = ["__proto__", "constructor", "hasOwnProperty", "toString"] as const;
+    const html = renderToString(
+      <BlockKit
+        data={[
+          {
+            type: "actions",
+            elements: prototypeNames.map((type) => ({ type })),
+          },
+        ]}
+      />,
+    );
+
+    for (const type of prototypeNames) {
+      expect(html).toContain(`data-unhandled-element="${type}"`);
+      expect(html).toContain(`Unsupported Block Kit element: ${type}`);
+    }
+  });
+
   it("server-renders unknown icon names inherited from Object.prototype", () => {
     const crashes: string[] = [];
     for (const icon of ["__proto__", "constructor", "hasOwnProperty", "toString"]) {
@@ -347,6 +366,99 @@ describe("total rendering", () => {
     }
 
     expect(crashes).toEqual([]);
+  });
+
+  it("keeps malformed callback and accessibility fields behind inert fallbacks", () => {
+    const actions: BlockKitAction[] = [];
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "actions",
+            block_id: { malformed: true },
+            elements: [
+              { type: "button", action_id: { malformed: true }, text: PLAIN },
+              {
+                type: "button",
+                action_id: "malformed-value",
+                text: PLAIN,
+                value: { malformed: true },
+              },
+              {
+                type: "button",
+                accessibility_label: { malformed: true },
+                action_id: "malformed-label",
+                text: PLAIN,
+              },
+              { type: "overflow", action_id: { malformed: true } },
+              {
+                type: "checkboxes",
+                action_id: { malformed: true },
+                options: [OPTION],
+              },
+              {
+                type: "static_select",
+                action_id: { malformed: true },
+                options: [OPTION],
+              },
+              { type: "plain_text_input", action_id: { malformed: true } },
+              {
+                type: "button",
+                action_id: "valid-callback",
+                text: { type: "plain_text", text: "Valid callback" },
+              },
+            ],
+          },
+          {
+            type: "context_actions",
+            block_id: { malformed: true },
+            elements: [
+              {
+                type: "icon_button",
+                action_id: { malformed: true },
+                icon: "trash",
+                text: PLAIN,
+              },
+              {
+                type: "icon_button",
+                action_id: "malformed-icon-value",
+                icon: "trash",
+                text: PLAIN,
+                value: { malformed: true },
+              },
+              {
+                type: "icon_button",
+                accessibility_label: { malformed: true },
+                action_id: "malformed-icon-label",
+                icon: "trash",
+                text: PLAIN,
+              },
+              {
+                type: "feedback_buttons",
+                action_id: { malformed: true },
+                positive_button: { text: PLAIN, value: "up" },
+                negative_button: { text: PLAIN, value: "down" },
+              },
+              {
+                type: "feedback_buttons",
+                action_id: "malformed-feedback-value",
+                positive_button: { text: PLAIN, value: { malformed: true } },
+                negative_button: { text: PLAIN, value: "down" },
+              },
+            ],
+          },
+        ]}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+
+    expect(container.querySelectorAll("[data-unhandled-element]")).toHaveLength(12);
+    expect(container.textContent).not.toContain("[object Object]");
+    expect(container.querySelector('[aria-label="[object Object]"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Valid callback" }));
+    expect(actions).toEqual([{ actionId: "valid-callback", type: "button" }]);
   });
 
   it("keeps a non-string block_id out of the DOM attribute", () => {

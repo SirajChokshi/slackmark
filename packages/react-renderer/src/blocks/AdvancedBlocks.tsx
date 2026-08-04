@@ -434,7 +434,7 @@ export function CardBlock({ block, className }: BlockComponentProps<CardBlockDat
           <div {...stylex.props(styles.cardActions)}>
             {actions.map((action, index) => (
               <ButtonElement
-                blockId={block.block_id}
+                blockId={blockIdentifier(block)}
                 element={action}
                 key={`${
                   isRecord(action) && typeof action["action_id"] === "string"

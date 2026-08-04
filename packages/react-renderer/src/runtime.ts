@@ -22,6 +22,10 @@ export function textObjectText(value: unknown): string | undefined {
   return isRecord(value) && typeof value["text"] === "string" ? value["text"] : undefined;
 }
 
+export function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === "string";
+}
+
 export function fallbackLabel(value: unknown, category: string): string {
   if (!isRecord(value)) {
     return `Unsupported ${category}`;

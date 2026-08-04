@@ -9,7 +9,7 @@ import {
   isValidSlackTimestamp,
 } from "../date-time.js";
 import { CalendarDaysIcon, ChevronDownIcon, EllipsisIcon, ImageIcon } from "../icons.js";
-import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { discriminator, fallbackLabel, isOptionalString, isRecord } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -51,7 +51,7 @@ const INTERACTIVE_ELEMENT_TYPES = {
 
 function isKnownInteractiveElement(element: unknown): element is InteractiveElementData {
   const type = discriminator(element);
-  return type !== undefined && type in INTERACTIVE_ELEMENT_TYPES;
+  return type !== undefined && Object.hasOwn(INTERACTIVE_ELEMENT_TYPES, type);
 }
 
 function imageSource(element: ImageElementData): string | undefined {
@@ -79,10 +79,6 @@ function isPlainTextObject(value: unknown): boolean {
   return isRecord(value) && typeof value["text"] === "string";
 }
 
-function isOptionalString(value: unknown): boolean {
-  return value === undefined || typeof value === "string";
-}
-
 function isRenderableOption(value: unknown): boolean {
   return (
     isRecord(value) &&
@@ -100,14 +96,28 @@ function isStringList(value: unknown): boolean {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
-/** Buttons (and workflow buttons) render element.text.text as a text node. */
-function isRenderableButton(element: unknown): boolean {
+function hasRenderableButtonText(element: unknown): boolean {
   return isRecord(element) && isPlainTextObject(element["text"]);
+}
+
+function isRenderableButton(element: unknown): boolean {
+  return (
+    isRecord(element) &&
+    hasRenderableButtonText(element) &&
+    isOptionalString(element["action_id"]) &&
+    isOptionalString(element["accessibility_label"]) &&
+    isOptionalString(element["url"]) &&
+    isOptionalString(element["value"])
+  );
 }
 
 /** Checkboxes read initial_options; radio buttons read initial_option — mirror that split. */
 function isRenderableChoiceGroup(element: unknown): boolean {
-  if (!isRecord(element) || !isOptionList(element["options"])) {
+  if (
+    !isRecord(element) ||
+    !isOptionalString(element["action_id"]) ||
+    !isOptionList(element["options"])
+  ) {
     return false;
   }
   return discriminator(element) === "checkboxes"
@@ -136,7 +146,11 @@ function hasRenderableStaticOptions(element: UnknownRecord): boolean {
  * exhaustive select switches unreachable for junk.
  */
 function isRenderableSelect(element: unknown): boolean {
-  if (!isRecord(element) || !hasRenderablePlaceholder(element)) {
+  if (
+    !isRecord(element) ||
+    !isOptionalString(element["action_id"]) ||
+    !hasRenderablePlaceholder(element)
+  ) {
     return false;
   }
   switch (discriminator(element) ?? "") {
@@ -182,7 +196,7 @@ function isRenderableSelect(element: unknown): boolean {
  * unreachable for junk.
  */
 function isRenderableInput(element: unknown): boolean {
-  if (!isRecord(element)) {
+  if (!isRecord(element) || !isOptionalString(element["action_id"])) {
     return false;
   }
   switch (discriminator(element) ?? "") {
@@ -356,8 +370,7 @@ export function OverflowElement({
   element,
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  // Render dereferences nothing beyond action_id; a record is enough.
-  if (!isRecord(element)) {
+  if (!isRecord(element) || !isOptionalString(element["action_id"])) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.button, styles.overflowButton);
@@ -981,7 +994,7 @@ export function InteractiveElement({
     case "url_text_input":
       return <InputElement blockId={blockId} className={className} element={element} path={path} />;
     case "workflow_button": {
-      if (!isRenderableButton(element)) {
+      if (!hasRenderableButtonText(element)) {
         return <UnhandledElement className={className} element={element} />;
       }
       const sx = stylex.props(styles.button);
