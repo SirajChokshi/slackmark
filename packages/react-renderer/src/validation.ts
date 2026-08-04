@@ -44,6 +44,12 @@ import {
   TEXT_OBJECT_MAX_CHARS,
   VIEW_MAX_BLOCKS,
 } from "./constants.js";
+import {
+  isValidIanaTimeZone,
+  isValidSlackDate,
+  isValidSlackTime,
+  isValidSlackTimestamp,
+} from "./date-time.js";
 import { BlockKitInvariantError } from "./errors.js";
 import type { BlockKitInvariantCode } from "./errors.js";
 import { isSlackRichTextColor } from "./rich-text-color.js";
@@ -114,6 +120,58 @@ function assertOptionalString(value: unknown, path: string, rules: StringRules =
   if (value !== undefined) {
     assertString(value, path, rules);
   }
+}
+
+function assertOptionalSlackDate(value: unknown, path: string): void {
+  if (value === undefined) {
+    return;
+  }
+  assertString(value, path);
+  invariant(
+    isValidSlackDate(value),
+    "invalid_value",
+    path,
+    "must be a real date in YYYY-MM-DD format",
+  );
+}
+
+function assertOptionalSlackTime(value: unknown, path: string): void {
+  if (value === undefined) {
+    return;
+  }
+  assertString(value, path);
+  invariant(
+    isValidSlackTime(value),
+    "invalid_value",
+    path,
+    "must be a time in HH:mm format from 00:00 through 23:59",
+  );
+}
+
+function assertOptionalSlackTimestamp(value: unknown, path: string): void {
+  if (value === undefined) {
+    return;
+  }
+  assertNumber(value, path, { integer: true });
+  invariant(
+    isValidSlackTimestamp(value),
+    "invalid_value",
+    path,
+    "must be a 10-digit Unix timestamp in seconds",
+  );
+}
+
+function assertOptionalIanaTimeZone(value: unknown, path: string): void {
+  if (value === undefined) {
+    return;
+  }
+  assertString(value, path);
+  invariant(
+    isValidIanaTimeZone(value),
+    "invalid_value",
+    path,
+    "must be a valid IANA timezone identifier",
+  );
 }
 
 function assertNumber(
@@ -361,19 +419,14 @@ function assertInteractiveElement(value: unknown, path: string): void {
     case "multi_channels_select":
       return;
     case "datepicker":
-      assertOptionalString(value["initial_date"], `${path}.initial_date`);
+      assertOptionalSlackDate(value["initial_date"], `${path}.initial_date`);
       return;
     case "datetimepicker":
-      if (value["initial_date_time"] !== undefined) {
-        assertNumber(value["initial_date_time"], `${path}.initial_date_time`, {
-          integer: true,
-          min: 0,
-        });
-      }
+      assertOptionalSlackTimestamp(value["initial_date_time"], `${path}.initial_date_time`);
       return;
     case "timepicker":
-      assertOptionalString(value["initial_time"], `${path}.initial_time`);
-      assertOptionalString(value["timezone"], `${path}.timezone`);
+      assertOptionalSlackTime(value["initial_time"], `${path}.initial_time`);
+      assertOptionalIanaTimeZone(value["timezone"], `${path}.timezone`);
       return;
     case "plain_text_input":
     case "email_text_input":

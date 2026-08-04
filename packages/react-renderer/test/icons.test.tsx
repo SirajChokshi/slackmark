@@ -100,7 +100,7 @@ describe("icon glyphs", () => {
     ];
 
     render(<BlockKit data={data} />);
-    const button = screen.getByRole("button", { name: "Date" });
+    const button = screen.getByRole("button", { name: "Select a date" });
 
     expect(button.querySelector('svg[data-icon="calendar-days"]')).toBeTruthy();
     expect(button.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
