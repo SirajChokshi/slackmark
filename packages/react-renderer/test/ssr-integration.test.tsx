@@ -133,6 +133,10 @@ describe("core to renderer integration", () => {
           type: "markdown",
           text: [
             "7. [x] Fix <escape>",
+            "",
+            "   Continue review",
+            "",
+            "   - Ignore nested label",
             "8. Follow-up",
             "",
             "| left | right |",
@@ -157,7 +161,8 @@ describe("core to renderer integration", () => {
 
     expect(html).toBe(renderToStaticMarkup(<BlockKit data={data} />));
     expect(html).toContain('start="7"');
-    expect(html).toContain('aria-label="Fix &lt;escape&gt;"');
+    expect(taskInput).toContain('aria-label="Fix &lt;escape&gt; Continue review"');
+    expect(taskInput).not.toContain("Ignore nested label");
     expect(taskInput).toContain('checked=""');
     expect(taskInput).toContain('disabled=""');
     expect(html).toContain('style="text-align:left"');

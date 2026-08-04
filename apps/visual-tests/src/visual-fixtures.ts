@@ -941,6 +941,27 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "markdown-task-layout",
+    pendingParity: "markdown block chrome not yet harvested",
+    title: "Markdown loose task layout",
+    surface: "message",
+    width: 320,
+    data: {
+      blocks: [
+        {
+          type: "markdown",
+          text: [
+            "- [ ] First loose paragraph",
+            "",
+            "  Second loose paragraph",
+            "",
+            "  - Nested item",
+          ].join("\n"),
+        },
+      ],
+    },
+  },
+  {
     id: "alert",
     pendingParity:
       "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",

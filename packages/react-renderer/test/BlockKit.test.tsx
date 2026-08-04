@@ -127,6 +127,31 @@ describe("<BlockKit />", () => {
     expect(paragraphs?.[1]?.textContent).toBe("second paragraph");
   });
 
+  it("names loose tasks from direct content without nested list text", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: ["- [ ] First paragraph", "", "  Second paragraph", "", "  - Nested item"].join(
+              "\n",
+            ),
+          },
+        ]}
+      />,
+    );
+    const checkbox = screen.getByRole("checkbox", {
+      name: "First paragraph Second paragraph",
+    }) as HTMLInputElement;
+    const item = checkbox.closest("li");
+
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
+    expect(item?.querySelectorAll(":scope > div > div")).toHaveLength(2);
+    expect(item?.querySelector(":scope > div > ul > li")?.textContent).toBe("Nested item");
+    expect(checkbox.getAttribute("aria-label")).not.toContain("Nested item");
+  });
+
   it("honors Markdown escapes without hiding real inline formatting", () => {
     const { container } = render(
       <BlockKit

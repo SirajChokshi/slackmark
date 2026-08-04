@@ -107,13 +107,18 @@ function fallbackText(node: RootContent): string {
 }
 
 function taskAccessibleName(node: ListItem): string {
-  const labelNode = node.children[0];
-  const label =
-    labelNode === undefined
-      ? ""
-      : fallbackText(labelNode).replace(TASK_LABEL_WHITESPACE_RE, " ").trim();
-  if (label !== "") {
-    return label;
+  const parts: string[] = [];
+  for (const child of node.children) {
+    if (child.type === "list") {
+      continue;
+    }
+    const part = fallbackText(child).replace(TASK_LABEL_WHITESPACE_RE, " ").trim();
+    if (part !== "") {
+      parts.push(part);
+    }
+  }
+  if (parts.length > 0) {
+    return parts.join(" ");
   }
   return node.checked === true ? "Completed task" : "Incomplete task";
 }

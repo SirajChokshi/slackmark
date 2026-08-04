@@ -22,7 +22,8 @@ function markdownFixture(seed: number): {
   const random = mulberry32(seed);
   const start = 2 + Math.floor(random() * 12);
   const checked = random() >= 0.5;
-  const taskName = `Task ${String(seed)}`;
+  const taskTitle = `Task ${String(seed)}`;
+  const taskName = `${taskTitle} Task detail ${String(seed)}`;
   const taskIndent = " ".repeat(String(start).length + 2);
   const looseIndent = " ".repeat(String(start + 1).length + 2);
   const alignments = Array.from({ length: 3 }, () => {
@@ -32,7 +33,10 @@ function markdownFixture(seed: number): {
     alignments: alignments.map((alignment) => alignment.expected),
     checked,
     source: [
-      `${String(start)}. [${checked ? "x" : " "}] [${taskName}](https://example.test/tasks/${String(seed)})`,
+      `${String(start)}. [${checked ? "x" : " "}] [${taskTitle}](https://example.test/tasks/${String(seed)})`,
+      "",
+      `${taskIndent}Task detail ${String(seed)}`,
+      "",
       `${taskIndent}- Nested ${String(seed)}`,
       "",
       `${String(start + 1)}. Loose first ${String(seed)}`,
