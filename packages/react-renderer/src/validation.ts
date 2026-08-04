@@ -46,6 +46,7 @@ import {
 } from "./constants.js";
 import { BlockKitInvariantError } from "./errors.js";
 import type { BlockKitInvariantCode } from "./errors.js";
+import { isSlackRichTextColor } from "./rich-text-color.js";
 import { isRecord } from "./runtime.js";
 import type { UnknownRecord } from "./runtime.js";
 import type {
@@ -487,7 +488,7 @@ function assertRichTextInline(value: unknown, path: string): void {
     case "color":
       assertString(value["value"], `${path}.value`);
       invariant(
-        /^#[\da-f]{6}$/i.test(value["value"]),
+        isSlackRichTextColor(value["value"]),
         "invalid_value",
         `${path}.value`,
         "expected a six-digit hex color",

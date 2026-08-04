@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
+import { isSlackRichTextColor } from "../rich-text-color.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -147,7 +148,7 @@ function isKnownInlineElement(value: unknown): value is RichTextInlineElementDat
         hasOptionalStringField(value, "url")
       );
     case "color":
-      return typeof value["value"] === "string";
+      return isSlackRichTextColor(value["value"]);
     case "citation":
       return hasOptionalFiniteNumberField(value, "index") && hasOptionalStringField(value, "text");
     case "attachment_mention":

@@ -22,6 +22,27 @@ const CONTAINER_SELECTORS = {
   rich_text_section: "[data-rich-text-section]",
 } as const satisfies Readonly<Record<ContainerType, string>>;
 
+const PROTOTYPE_DISCRIMINATORS = [
+  "__proto__",
+  "constructor",
+  "hasOwnProperty",
+  "toString",
+] as const;
+
+const MALICIOUS_COLOR = "red;background-image:url(https://example.test/tracker.png)";
+
+const VALID_COLORS = ["#000000", "#aBc123"] as const;
+
+const INVALID_COLORS: readonly unknown[] = ["#fff", "123456", "#12345g", "red", MALICIOUS_COLOR];
+
+const MALFORMED_LIST_STYLES: readonly unknown[] = [
+  undefined,
+  null,
+  "future",
+  ...PROTOTYPE_DISCRIMINATORS,
+  { nested: true },
+];
+
 const MALFORMED_INLINES: readonly Readonly<Record<string, unknown>>[] = [
   { type: "link", url: "https://example.test", text: { nested: true } },
   { type: "emoji", name: "wave", unicode: { nested: true } },
@@ -33,6 +54,7 @@ const MALFORMED_INLINES: readonly Readonly<Record<string, unknown>>[] = [
   },
   { type: "citation", index: { nested: true } },
   { type: "file", id: { nested: true }, text: { nested: true } },
+  { type: "color", value: MALICIOUS_COLOR },
 ];
 
 const MALFORMED_NESTED_VALUES: readonly unknown[] = [
@@ -202,6 +224,118 @@ describe("rich-text fuzz rendering", () => {
     }
 
     expect(failures).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("hydrates strict colors, inherited discriminators, and malformed list styles", async () => {
+    const errors: unknown[][] = [];
+    const warnings: unknown[][] = [];
+    const recoverableErrors: unknown[] = [];
+    const listLabels = MALFORMED_LIST_STYLES.map(
+      (_style, index) => `Malformed list style ${String(index)}`,
+    );
+    const data = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                ...PROTOTYPE_DISCRIMINATORS.map((type) => ({
+                  type,
+                  text: `Inline ${type}`,
+                })),
+                ...VALID_COLORS.map((value) => ({ type: "color", value })),
+                ...INVALID_COLORS.map((value) => ({ type: "color", value })),
+              ],
+            },
+            ...PROTOTYPE_DISCRIMINATORS.map((type) => ({
+              type,
+              text: `Container ${type}`,
+            })),
+            ...MALFORMED_LIST_STYLES.map((style, index) => ({
+              type: "rich_text_list",
+              style,
+              text: listLabels[index],
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [{ type: "text", text: "Must not render as a bullet" }],
+                },
+              ],
+            })),
+          ],
+        },
+      ],
+    };
+    const element = <BlockKit data={data} />;
+    const container = document.createElement("div");
+    let root: Root | undefined;
+    // oxlint-disable-next-line no-console
+    const consoleError = vi.spyOn(console, "error").mockImplementation((...arguments_) => {
+      errors.push(arguments_);
+    });
+    // oxlint-disable-next-line no-console
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation((...arguments_) => {
+      warnings.push(arguments_);
+    });
+
+    try {
+      const serverHtml = renderToString(element);
+      expect(serverHtml).not.toContain("background-image");
+      expect(serverHtml).not.toContain("[object Object]");
+      container.innerHTML = serverHtml;
+      const parsedServerHtml = container.innerHTML;
+      root = hydrateRoot(container, element, {
+        onRecoverableError(error) {
+          recoverableErrors.push(error);
+        },
+      });
+      await act(async () => {});
+
+      expect(container.innerHTML).toBe(parsedServerHtml);
+      expect(container.querySelectorAll('span[aria-hidden="true"][style]')).toHaveLength(
+        VALID_COLORS.length,
+      );
+      expect(container.querySelectorAll('[data-unhandled-rich-text-element="color"]')).toHaveLength(
+        INVALID_COLORS.length,
+      );
+
+      for (const type of PROTOTYPE_DISCRIMINATORS) {
+        expect(
+          container.querySelector(`[data-unhandled-rich-text-element="${type}"]`)?.textContent,
+        ).toBe(`Inline ${type}`);
+        expect(
+          container.querySelector(`[data-unhandled-rich-text-container="${type}"]`)?.textContent,
+        ).toBe(`Container ${type}`);
+      }
+
+      expect(
+        Array.from(
+          container.querySelectorAll('[data-unhandled-rich-text-container="rich_text_list"]'),
+          (fallback) => fallback.textContent,
+        ),
+      ).toEqual(listLabels);
+      expect(container.querySelector("ol, ul")).toBeNull();
+      for (const fallback of container.querySelectorAll(
+        "[data-unhandled-rich-text-element], [data-unhandled-rich-text-container]",
+      )) {
+        expect(fallback.textContent?.length ?? 0).toBeGreaterThan(0);
+        expect(fallback.querySelector("a, button, input, select, textarea")).toBeNull();
+      }
+    } finally {
+      if (root !== undefined) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
+      consoleWarn.mockRestore();
+      consoleError.mockRestore();
+    }
+
+    expect(recoverableErrors).toEqual([]);
     expect(errors).toEqual([]);
     expect(warnings).toEqual([]);
   });
