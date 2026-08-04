@@ -10,6 +10,8 @@ import { mulberry32 } from "./mulberry32.js";
 import { renderInputElement } from "./render-input.js";
 
 const MAX_DATE_TIMESTAMP_SECONDS = 8_640_000_000_000;
+const MIN_SLACK_TIMESTAMP = 1_000_000_000;
+const MAX_SLACK_TIMESTAMP = 9_999_999_999;
 const SPRING_FORWARD_BEFORE = Date.UTC(2024, 2, 10, 9, 59) / 1000;
 const SPRING_FORWARD_AFTER = Date.UTC(2024, 2, 10, 10, 0) / 1000;
 const FALL_BACK_FIRST = Date.UTC(2024, 10, 3, 8, 30) / 1000;
@@ -97,7 +99,9 @@ describe("date and time rendering", () => {
     for (const timeZone of TIME_ZONES) {
       useTimeZone(timeZone);
       for (let index = 0; index < 32; index += 1) {
-        const timestamp = Math.trunc((random() - 0.5) * 16_000_000_000);
+        const timestamp =
+          MIN_SLACK_TIMESTAMP +
+          Math.floor(random() * (MAX_SLACK_TIMESTAMP - MIN_SLACK_TIMESTAMP + 1));
         const isoDate = new Date(timestamp * 1000).toISOString();
         const hour = String(Math.floor(random() * 24)).padStart(2, "0");
         const minute = String(Math.floor(random() * 60)).padStart(2, "0");
@@ -199,7 +203,7 @@ describe("date and time rendering", () => {
     expect(datetimeValue(SPRING_FORWARD_AFTER)).toBe("2024-03-10T10:00");
   });
 
-  it("omits malformed datetime defaults instead of coercing them", () => {
+  it("rejects malformed datetime defaults without coercion or crashes", () => {
     const malformedTimestamps: readonly unknown[] = [
       null,
       true,
@@ -210,6 +214,7 @@ describe("date and time rendering", () => {
       [1],
       {},
       1n,
+      Symbol("timestamp"),
       Number.NaN,
       Number.POSITIVE_INFINITY,
       Number.NEGATIVE_INFINITY,
@@ -217,11 +222,37 @@ describe("date and time rendering", () => {
     ];
 
     for (const timestamp of malformedTimestamps) {
-      expect(datetimeValue(timestamp)).toBeNull();
+      const { html, warnings } = renderInputElement(
+        {
+          type: "datetimepicker",
+          initial_date_time: timestamp,
+        },
+        "modal",
+      );
+
+      expect(warnings).toEqual([]);
+      expect(html).toContain("data-unhandled-element");
+      expect(html).not.toContain('type="datetime-local"');
     }
   });
 
-  it("keeps picker SSR clock-independent and hydrates accessible controls", async () => {
+  it("visibly rejects invalid date, time, timestamp, and timezone fields", () => {
+    for (const element of [
+      { type: "datepicker", initial_date: "2023-02-29" },
+      { type: "datepicker", initial_date: "2024-2-29" },
+      { type: "timepicker", initial_time: "24:00" },
+      { type: "timepicker", initial_time: "09:30", timezone: "Mars/Olympus" },
+      { type: "datetimepicker", initial_date_time: MIN_SLACK_TIMESTAMP - 1 },
+      { type: "datetimepicker", initial_date_time: MAX_SLACK_TIMESTAMP + 1 },
+    ]) {
+      const { html, warnings } = renderInputElement(element, "modal");
+
+      expect(warnings).toEqual([]);
+      expect(html).toContain("data-unhandled-element");
+    }
+  });
+
+  it("keeps picker SSR clock-independent and exposes accessible controls", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-08T00:30:00.000Z"));
     useTimeZone("UTC");
@@ -234,7 +265,8 @@ describe("date and time rendering", () => {
     expect(utcHtml).not.toContain("Today");
 
     vi.useRealTimers();
-    const element = (
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(
       <BlockKit
         data={{
           blocks: [
@@ -250,47 +282,93 @@ describe("date and time rendering", () => {
                 { type: "timepicker", action_id: "time", initial_time: "03:00" },
               ],
             },
-            {
-              type: "rich_text",
-              elements: [
-                {
-                  type: "rich_text_section",
-                  elements: [
-                    {
-                      type: "date",
-                      timestamp: SPRING_FORWARD_AFTER,
-                      format: "{date_num} {time}",
-                    },
-                  ],
-                },
-              ],
-            },
           ],
         }}
-      />
+      />,
     );
-    const container = document.createElement("div");
-    const recoverableErrors: unknown[] = [];
-    container.innerHTML = renderToString(element);
-    const root = hydrateRoot(container, element, {
-      onRecoverableError(error) {
-        recoverableErrors.push(error);
-      },
-    });
 
-    await act(async () => {});
-
-    expect(recoverableErrors).toEqual([]);
     expect(within(container).getByRole("button", { name: "Select a date" })).toBeTruthy();
     expect(within(container).getByLabelText("Select a date and time")).toHaveProperty(
       "value",
       "2024-03-10T03:00",
     );
     expect(within(container).getByLabelText("Select a time")).toHaveProperty("value", "03:00");
-    expect(container.textContent).toContain("2024-03-10 10:00");
+  });
 
-    await act(async () => {
-      root.unmount();
-    });
+  it("reconciles server and viewer timezones after hydration across DST boundaries", async () => {
+    for (const testCase of [
+      {
+        timestamp: SPRING_FORWARD_BEFORE,
+        serverValue: "2024-03-10T09:59",
+        viewerValue: "2024-03-10T01:59",
+      },
+      {
+        timestamp: SPRING_FORWARD_AFTER,
+        serverValue: "2024-03-10T10:00",
+        viewerValue: "2024-03-10T03:00",
+      },
+      {
+        timestamp: FALL_BACK_FIRST,
+        serverValue: "2024-11-03T08:30",
+        viewerValue: "2024-11-03T01:30",
+      },
+      {
+        timestamp: FALL_BACK_SECOND,
+        serverValue: "2024-11-03T09:30",
+        viewerValue: "2024-11-03T01:30",
+      },
+    ]) {
+      useTimeZone("UTC");
+      const element = (
+        <BlockKit
+          data={{
+            blocks: [
+              {
+                type: "actions",
+                elements: [
+                  {
+                    type: "datetimepicker",
+                    action_id: "datetime",
+                    initial_date_time: testCase.timestamp,
+                  },
+                ],
+              },
+            ],
+          }}
+        />
+      );
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(element);
+      const input = container.querySelector<HTMLInputElement>('input[type="datetime-local"]');
+      const recoverableErrors: unknown[] = [];
+      const consoleErrors: unknown[][] = [];
+
+      expect(input?.value).toBe(testCase.serverValue);
+
+      useTimeZone("America/Los_Angeles");
+      // React reports hydration mismatches through this process boundary.
+      // oxlint-disable-next-line no-console
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation((...arguments_: unknown[]) => {
+          consoleErrors.push(arguments_);
+        });
+      const root = hydrateRoot(container, element, {
+        onRecoverableError(error) {
+          recoverableErrors.push(error);
+        },
+      });
+
+      await act(async () => {});
+
+      expect(input?.value).toBe(testCase.viewerValue);
+      expect(recoverableErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+
+      await act(async () => {
+        root.unmount();
+      });
+      consoleError.mockRestore();
+    }
   });
 });

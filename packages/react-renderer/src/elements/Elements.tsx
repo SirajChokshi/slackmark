@@ -1,7 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import { useId, type ChangeEvent, type ReactElement } from "react";
+import { useEffect, useId, useRef, type ChangeEvent, type ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
+import {
+  isValidIanaTimeZone,
+  isValidSlackDate,
+  isValidSlackTime,
+  isValidSlackTimestamp,
+} from "../date-time.js";
 import { CalendarDaysIcon, ChevronDownIcon, EllipsisIcon, ImageIcon } from "../icons.js";
 import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
@@ -14,8 +20,6 @@ import type {
   OptionData,
 } from "../types.js";
 import { RichText } from "../text/RichText.js";
-
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const INTERACTIVE_ELEMENT_TYPES = {
   button: true,
@@ -188,12 +192,19 @@ function isRenderableInput(element: unknown): boolean {
     case "number_input":
       return hasRenderablePlaceholder(element);
     case "datepicker":
-      return isOptionalString(element["initial_date"]);
+      return element["initial_date"] === undefined || isValidSlackDate(element["initial_date"]);
     case "file_input":
       return element["filetypes"] === undefined || isStringList(element["filetypes"]);
     case "timepicker":
-      return isOptionalString(element["initial_time"]);
+      return (
+        (element["initial_time"] === undefined || isValidSlackTime(element["initial_time"])) &&
+        (element["timezone"] === undefined || isValidIanaTimeZone(element["timezone"]))
+      );
     case "datetimepicker":
+      return (
+        element["initial_date_time"] === undefined ||
+        isValidSlackTimestamp(element["initial_date_time"])
+      );
     case "rich_text_input":
       return true;
     default:
@@ -699,21 +710,14 @@ function datePickerLabel(value: string | undefined): string {
   if (value === undefined) {
     return "Select a date";
   }
-  const match = ISO_DATE_RE.exec(value);
-  if (match === null) {
-    return value;
-  }
-  return `${match[2]}/${match[3]}/${match[1]}`;
+  return `${value.slice(5, 7)}/${value.slice(8, 10)}/${value.slice(0, 4)}`;
 }
 
 function localDateTimeValue(timestamp: unknown): string | undefined {
-  if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) {
+  if (!isValidSlackTimestamp(timestamp)) {
     return undefined;
   }
   const date = new Date(timestamp * 1000);
-  if (Number.isNaN(date.getTime())) {
-    return undefined;
-  }
   // datetime-local semantics are local wall time: Slack's initial_date_time is
   // an absolute instant, so the control must show the viewer's local fields.
   // (Rich-text date TEXT stays UTC for SSR determinism; this input must not.)
@@ -722,6 +726,41 @@ function localDateTimeValue(timestamp: unknown): string | undefined {
   )}-${padDateTimePart(date.getDate())}T${padDateTimePart(
     date.getHours(),
   )}:${padDateTimePart(date.getMinutes())}`;
+}
+
+interface DateTimeInputProps {
+  readonly className: string | undefined;
+  readonly initialDateTime: unknown;
+  readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+}
+
+function DateTimeInput({ className, initialDateTime, onChange }: DateTimeInputProps): ReactElement {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const defaultValue = localDateTimeValue(initialDateTime);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input === null) {
+      return;
+    }
+    const viewerLocalValue = localDateTimeValue(initialDateTime) ?? "";
+    input.defaultValue = viewerLocalValue;
+    input.value = viewerLocalValue;
+  }, [initialDateTime]);
+
+  const sx = stylex.props(styles.input);
+  return (
+    <input
+      {...sx}
+      aria-label="Select a date and time"
+      className={joinClassNames(sx.className, className)}
+      defaultValue={defaultValue}
+      onChange={onChange}
+      ref={inputRef}
+      suppressHydrationWarning
+      type="datetime-local"
+    />
+  );
 }
 
 export function InputElement({
@@ -844,13 +883,10 @@ export function InputElement({
     }
     case "datetimepicker":
       return (
-        <input
-          {...sx}
-          aria-label="Select a date and time"
-          className={joinClassNames(sx.className, className)}
-          defaultValue={localDateTimeValue(element.initial_date_time)}
+        <DateTimeInput
+          className={className}
+          initialDateTime={element.initial_date_time}
           onChange={onChange}
-          type="datetime-local"
         />
       );
     case "timepicker":

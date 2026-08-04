@@ -55,7 +55,12 @@ const VALID_INPUTS: readonly Readonly<Record<string, unknown>>[] = [
   },
   { type: "datepicker", action_id: "date", initial_date: "2026-07-28" },
   { type: "datetimepicker", action_id: "datetime", initial_date_time: 1_774_915_200 },
-  { type: "timepicker", action_id: "time", initial_time: "23:30" },
+  {
+    type: "timepicker",
+    action_id: "time",
+    initial_time: "23:30",
+    timezone: "America/Los_Angeles",
+  },
   { type: "file_input", action_id: "file", max_files: 10 },
   {
     type: "rich_text_input",
@@ -83,6 +88,66 @@ describe("input element strict validation", () => {
       expect(() => {
         parseInput(element);
       }).not.toThrow();
+    }
+  });
+
+  it("accepts Slack date, time, timestamp, and timezone boundaries", () => {
+    for (const element of [
+      { type: "datepicker", initial_date: "0001-01-01" },
+      { type: "datepicker", initial_date: "2000-02-29" },
+      { type: "datepicker", initial_date: "9999-12-31" },
+      { type: "timepicker", initial_time: "00:00", timezone: "UTC" },
+      { type: "timepicker", initial_time: "23:59", timezone: "Asia/Kathmandu" },
+      { type: "datetimepicker", initial_date_time: 1_000_000_000 },
+      { type: "datetimepicker", initial_date_time: 9_999_999_999 },
+    ]) {
+      expect(() => {
+        parseInput(element);
+      }).not.toThrow();
+    }
+  });
+
+  it("rejects impossible or incorrectly padded dates", () => {
+    for (const initialDate of [
+      "0000-01-01",
+      "2023-02-29",
+      "2024-02-30",
+      "2024-04-31",
+      "2024-00-01",
+      "2024-13-01",
+      "2024-01-00",
+      "2024-01-32",
+      "2024-1-01",
+      "2024-01-1",
+      "10000-01-01",
+    ]) {
+      expect(() => {
+        parseInput({ type: "datepicker", initial_date: initialDate });
+      }).toThrow(/initial_date: must be a real date in YYYY-MM-DD format/);
+    }
+  });
+
+  it("rejects impossible or incorrectly padded times", () => {
+    for (const initialTime of ["24:00", "23:60", "12:5", "1:05", "12:05:00", "-1:00", "00:-1"]) {
+      expect(() => {
+        parseInput({ type: "timepicker", initial_time: initialTime });
+      }).toThrow(/initial_time: must be a time in HH:mm format/);
+    }
+  });
+
+  it("requires exactly 10-digit Unix timestamps", () => {
+    for (const initialDateTime of [999_999_999, 10_000_000_000, -1_000_000_000, 1_000_000_000.5]) {
+      expect(() => {
+        parseInput({ type: "datetimepicker", initial_date_time: initialDateTime });
+      }).toThrow(/expected an integer|must be a 10-digit Unix timestamp/);
+    }
+  });
+
+  it("rejects unknown timezone identifiers", () => {
+    for (const timezone of ["", "Mars/Olympus", "America/Not_A_Zone", "UTC+08:00"]) {
+      expect(() => {
+        parseInput({ type: "timepicker", timezone });
+      }).toThrow(/timezone: must not be empty|timezone: must be a valid IANA timezone identifier/);
     }
   });
 

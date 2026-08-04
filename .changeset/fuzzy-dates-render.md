@@ -2,4 +2,4 @@
 "react-blockkit": patch
 ---
 
-Keep datepicker SSR output clock-independent, reject malformed datetime defaults, and expose accessible labels for date and time controls.
+Strictly validate Slack picker dates, times, timestamps, and timezones; reconcile viewer-local datetime defaults after cross-timezone hydration; and expose accessible picker labels.
