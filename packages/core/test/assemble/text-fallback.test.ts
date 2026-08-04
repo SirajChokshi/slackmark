@@ -60,3 +60,58 @@ describe("date inline in notification text", () => {
     expect(result.text).not.toContain("{date_short}");
   });
 });
+
+describe("list notification text", () => {
+  it("preserves ordered starts, nesting, and continuation numbering", async () => {
+    const result = await convert(`3. alpha
+   1. nested
+4. beta`);
+
+    expect(result.text).toBe(`3. alpha
+  1. nested
+4. beta`);
+  });
+
+  it("preserves nesting for bullet lists", async () => {
+    const result = await convert(`- alpha
+  - nested
+- beta`);
+
+    expect(result.text).toBe(`• alpha
+  • nested
+• beta`);
+  });
+
+  it("indents loose ordered-list continuations beneath the marker", async () => {
+    const result = await convert(`5. first
+
+   6\\. literal continuation
+6. last`);
+
+    expect(result.text).toBe(`5. first
+   6. literal continuation
+6. last`);
+  });
+
+  it("indents loose bullet-list continuations beneath the marker", async () => {
+    const result = await convert(`- first
+
+  1\\. literal continuation
+- last`);
+
+    expect(result.text).toBe(`• first
+  1. literal continuation
+• last`);
+  });
+
+  it("preserves ordered numbering in the unicode task fallback", async () => {
+    const result = await convert(
+      `3. [ ] alpha
+4. [x] beta`,
+      { capabilities: "conservative" },
+    );
+
+    expect(result.text).toBe(`3. ☐ alpha
+4. ☑ beta`);
+  });
+});
