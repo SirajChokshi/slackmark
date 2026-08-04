@@ -128,7 +128,7 @@ describe("<BlockKit />", () => {
   });
 
   it("names loose tasks from direct content without nested list text", () => {
-    const { container } = render(
+    render(
       <BlockKit
         data={[
           {
