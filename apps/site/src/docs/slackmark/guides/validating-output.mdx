@@ -100,15 +100,15 @@ code can require proof of validation in its signature.
 
 ## What throws and what never does
 
-| Input                                                              | Behavior                                       |
-| ------------------------------------------------------------------ | ---------------------------------------------- |
-| Hostile Markdown with valid configuration/default collaborators    | Returns valid output plus degradations         |
-| Content selects byte output without uploader and no later recovery | Rejects terminal `ConfigurationError`          |
-| Invalid options or invalid collaborator shape                      | Rejects typed `ConfigurationError`             |
-| Injected parser or plain-text renderer fails                       | Rejects typed `ConfigurationError`             |
-| Ordinary custom-adapter exception                                  | Returns a document fallback plus a degradation |
-| Caller abort, timeout, or shutdown                                 | Rejects typed operation error                  |
-| Limit violation in `validateBlocks`                                | Throws an `Error` with path-annotated issues   |
+| Input                                                                | Behavior                                       |
+| -------------------------------------------------------------------- | ---------------------------------------------- |
+| Hostile Markdown with valid configuration/default collaborators      | Returns valid output plus degradations         |
+| Configured renderer returns bytes without uploader or later recovery | Rejects terminal `ConfigurationError`          |
+| Invalid options or invalid collaborator shape                        | Rejects typed `ConfigurationError`             |
+| Injected parser or plain-text renderer fails                         | Rejects typed `ConfigurationError`             |
+| Ordinary custom-adapter exception                                    | Returns a document fallback plus a degradation |
+| Caller abort, timeout, or shutdown                                   | Rejects typed operation error                  |
+| Limit violation in `validateBlocks`                                  | Throws an `Error` with path-annotated issues   |
 
 Configuration errors are programmer errors and reject on purpose. With the
 built-in pipeline and valid options, unsupported Markdown falls back rather

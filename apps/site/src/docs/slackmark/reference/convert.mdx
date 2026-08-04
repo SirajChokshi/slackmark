@@ -19,8 +19,8 @@ function createConverter(options?: CreateConverterOptions): SlackMarkConverter;
 
 - `convert`: markdown in, one message out (`blocks`, `text`, `degradations`,
   `receipts`). With the built-in pipeline and valid options, unsupported content falls
-  back. Invalid options, missing upload configuration selected by content, cancellation,
-  and timeouts reject.
+  back. Invalid options, a configured renderer returning bytes when no uploader or later
+  successful renderer is available, cancellation, and timeouts reject.
 - `convertToMessages`: same input, but with `overflow: "split"` long content
   becomes multiple messages, split between blocks. Without that option it
   returns a single degraded message. See

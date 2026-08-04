@@ -8,8 +8,10 @@ import { RasterExample } from "../../../components/raster-example.js";
 
 # Rasterize content
 
-Slack has no Mermaid and no LaTeX. `slackmark-node` runs both through a local Chromium and
-posts the result as an uploaded image. This is the message the quickstart below produces:
+Slack has no Mermaid and no LaTeX. `slackmark-node` renders both through a local Chromium
+and uploads the resulting PNG assets through the configured uploader. It returns Slack
+file-backed image blocks; your application posts the message payload. This is the message
+the quickstart below produces:
 
 <RasterExample id="overview-quickstart" previewHeight={340} />
 
