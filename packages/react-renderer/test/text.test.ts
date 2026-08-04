@@ -45,12 +45,24 @@ describe("mrkdwn tokenizer", () => {
     ]);
   });
 
-  it.each(["<@>", "<#>", "<!subteam^>", "<!date^^|fallback>"])(
-    "keeps malformed empty entity candidate %s literal",
-    (candidate) => {
-      expect(tokenizeMrkdwn(candidate)).toEqual([{ kind: "text", value: candidate }]);
-    },
-  );
+  it("preserves empty fallback labels in the public token contract", () => {
+    expect(
+      tokenizeMrkdwn("<@U123|> <#C123|> <!subteam^S123|> <!date^not-a-number^{date_short}|>"),
+    ).toEqual([
+      { fallback: "", id: "U123", kind: "user" },
+      { kind: "text", value: " " },
+      { fallback: "", id: "C123", kind: "channel" },
+      { kind: "text", value: " " },
+      { fallback: "", id: "S123", kind: "usergroup" },
+      { kind: "text", value: " " },
+      {
+        fallback: "",
+        format: "{date_short}",
+        id: "not-a-number",
+        kind: "date",
+      },
+    ]);
+  });
 
   it("keeps the private Markdown parser out of public Mrkdwn props", () => {
     const props: MrkdwnProps = { text: "**ordinary mrkdwn**" };

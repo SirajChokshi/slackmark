@@ -2,5 +2,6 @@
 "react-blockkit": patch
 ---
 
-Keep malformed Slack mentions and date entities with empty required fields
-literal instead of rendering empty identifiers or fallback text.
+Preserve entity identifiers when fallback labels are empty, apply emoji
+boundaries consistently to Unicode word characters, and keep unmatched entity
+candidate scans linear.

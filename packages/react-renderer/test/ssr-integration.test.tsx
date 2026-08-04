@@ -101,13 +101,13 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain('aria-label=":wave:"');
   });
 
-  it("server-renders malformed empty Slack entities literally", () => {
-    const source = "<@> <#> <!subteam^> <!date^^|fallback>";
+  it("server-renders entity identifiers when fallback labels are empty", () => {
+    const source = "<@U123|> <#C123|> <!subteam^S123|> <!date^not-a-number^{date_short}|>";
     const html = renderToStaticMarkup(
       <BlockKit data={[{ text: { text: source, type: "mrkdwn" }, type: "section" }]} />,
     );
 
-    expect(visibleText(html)).toContain(source);
+    expect(visibleText(html)).toContain("@U123 #C123 @S123 not-a-number");
   });
 
   it("server-renders normalized table widths and alignment", () => {
