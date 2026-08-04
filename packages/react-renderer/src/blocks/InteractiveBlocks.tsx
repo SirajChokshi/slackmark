@@ -121,15 +121,6 @@ export function InputBlock({
   );
 }
 
-function contextActionText(
-  element: FeedbackButtonsData,
-  polarity: "negative" | "positive",
-): string {
-  return polarity === "positive"
-    ? element.positive_button.text.text
-    : element.negative_button.text.text;
-}
-
 export function ContextActionsBlock({
   block,
   className,
@@ -190,7 +181,7 @@ export function ContextActionsBlock({
             >
               <button
                 {...stylex.props(styles.button, styles.iconButton)}
-                aria-label={contextActionText(element, "positive")}
+                aria-label={element.positive_button.text.text}
                 onClick={() => {
                   if (element.action_id !== undefined) {
                     onAction?.({
@@ -207,7 +198,7 @@ export function ContextActionsBlock({
               </button>
               <button
                 {...stylex.props(styles.button, styles.iconButton)}
-                aria-label={contextActionText(element, "negative")}
+                aria-label={element.negative_button.text.text}
                 onClick={() => {
                   if (element.action_id !== undefined) {
                     onAction?.({
