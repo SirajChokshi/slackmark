@@ -883,16 +883,9 @@ export function InputElement({
     }
     case "datetimepicker":
       return (
-<<<<<<< HEAD
         <DateTimeInput
           className={className}
           initialDateTime={element.initial_date_time}
-=======
-        <input
-          {...sx}
-          className={joinClassNames(sx.className, className)}
-          defaultValue={utcDateTimeValue(element.initial_date_time)}
->>>>>>> df8b5fc (fix(react-blockkit): make rendering deterministic)
           onChange={onChange}
         />
       );

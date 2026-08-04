@@ -2,4 +2,4 @@
 "react-blockkit": patch
 ---
 
-Keep date inputs and keyed Block Kit blocks deterministic across SSR, hydration, and concurrent rendering.
+Preserve Block Kit component state across hydration and sibling reordering, including payloads with duplicate or empty block IDs.

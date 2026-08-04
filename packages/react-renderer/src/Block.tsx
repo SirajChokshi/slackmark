@@ -27,7 +27,7 @@ import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/Interact
 import { BLOCK_TYPES, CONTAINER_CHILD_TYPES } from "./constants.js";
 import { ImageElement } from "./elements/Elements.js";
 import { ChevronRightIcon } from "./icons.js";
-import { blockKey, discriminator, fallbackLabel, isRecord } from "./runtime.js";
+import { blockKeys, discriminator, fallbackLabel, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { RichText } from "./text/RichText.js";
 import type { BlockComponentProps, ContainerBlockData, RenderableBlock } from "./types.js";
@@ -174,6 +174,7 @@ function ContainerBody({
   readonly path: string;
 }): ReactElement {
   const children: unknown = block.child_blocks;
+  const keys = Array.isArray(children) ? blockKeys(children) : [];
   return (
     <div {...stylex.props(styles.containerBody)}>
       {Array.isArray(children)
@@ -181,7 +182,7 @@ function ContainerBody({
             isContainerChildBlock(child) ? (
               <RuntimeBlock
                 block={child}
-                key={blockKey(child, index)}
+                key={keys[index]}
                 path={`${path}.child_blocks[${String(index)}]`}
               />
             ) : (
@@ -189,7 +190,7 @@ function ContainerBody({
                 {...stylex.props(styles.unhandled)}
                 data-block-type={discriminator(child) ?? "unknown"}
                 data-unhandled-block
-                key={`unknown-${String(index)}`}
+                key={keys[index]}
               >
                 {fallbackLabel(child, "Slack block")}
               </div>

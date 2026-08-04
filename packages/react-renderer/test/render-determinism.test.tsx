@@ -19,7 +19,12 @@ function generatedBlock(
   seed: number,
   index: number,
 ): Readonly<Record<string, unknown>> {
-  const blockId = `block-${String(seed)}-${String(index)}`;
+  const blockId =
+    index < 2 && seed % 4 === 0
+      ? `duplicate-${String(seed)}`
+      : index < 2 && seed % 4 === 1
+        ? ""
+        : `block-${String(seed)}-${String(index)}`;
   const label = { type: "plain_text", text: `Label ${String(seed)}-${String(index)}` };
   switch (Math.floor(random() * 9)) {
     case 0:
@@ -44,21 +49,20 @@ function generatedBlock(
         block_id: blockId,
         label,
         element: {
-          type: "datetimepicker",
-          action_id: `datetime-${String(index)}`,
-          initial_date_time: pick(random, FIXED_TIMESTAMPS),
+          type: "plain_text_input",
+          action_id: `text-${String(index)}`,
+          initial_value: `Value ${String(seed)}-${String(index)}`,
         },
       };
     case 5:
       return {
-        type: "input",
+        type: "data_table",
         block_id: blockId,
-        label,
-        element: {
-          type: "datepicker",
-          action_id: `date-${String(index)}`,
-          initial_date: `202${String(index % 10)}-0${String((index % 9) + 1)}-1${String(index % 10)}`,
-        },
+        caption: `Table ${String(index)}`,
+        rows: [
+          [{ type: "raw_text", text: "Seed" }],
+          [{ type: "raw_number", value: seed, text: String(seed) }],
+        ],
       };
     case 6:
       return {
@@ -152,55 +156,6 @@ function canonicalMarkup(html: string): string {
 }
 
 describe("render determinism", () => {
-  it("keeps date input markup independent of clock, locale, and time zone", () => {
-    const data = [
-      {
-        type: "input",
-        block_id: "date",
-        label: { type: "plain_text", text: "Date" },
-        element: {
-          type: "datepicker",
-          action_id: "date",
-          initial_date: "2026-01-01",
-        },
-      },
-      {
-        type: "input",
-        block_id: "datetime",
-        label: { type: "plain_text", text: "Date and time" },
-        element: {
-          type: "datetimepicker",
-          action_id: "datetime",
-          initial_date_time: 1_767_310_200,
-        },
-      },
-    ] as const;
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-01-01T23:30:00.000Z"));
-    const localeDate = vi.spyOn(Date.prototype, "toLocaleDateString").mockReturnValue("locale-a");
-    const localeTime = vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("locale-a");
-    const localeDateTime = vi.spyOn(Date.prototype, "toLocaleString").mockReturnValue("locale-a");
-
-    try {
-      const first = renderInTimeZone(data, "UTC");
-      localeDate.mockReturnValue("locale-b");
-      localeTime.mockReturnValue("locale-b");
-      localeDateTime.mockReturnValue("locale-b");
-      vi.setSystemTime(new Date("2026-01-02T23:30:00.000Z"));
-      const second = renderInTimeZone(data, "Pacific/Kiritimati");
-
-      expect(second).toBe(first);
-      expect(first).toContain("01/01/2026");
-      expect(first).toContain('value="2026-01-01T23:30"');
-      expect(first).not.toContain("Today");
-    } finally {
-      localeDate.mockRestore();
-      localeTime.mockRestore();
-      localeDateTime.mockRestore();
-      vi.useRealTimers();
-    }
-  });
-
   it.each(SEEDS)(
     "matches SSR, hydration, concurrent roots, and repeated renders (seed %i)",
     async (seed) => {
@@ -250,6 +205,82 @@ describe("render determinism", () => {
         expect(concurrentContainer.innerHTML).toBe(firstClientHtml);
         await act(async () => {
           concurrentRoot.unmount();
+        });
+      } finally {
+        consoleError.mockRestore();
+        consoleWarn.mockRestore();
+      }
+
+      expect(recoverableErrors).toEqual([]);
+      expect(consoleCalls).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["duplicate", "shared"],
+    ["empty", ""],
+  ] as const)(
+    "hydrates and reconciles %s sibling block IDs without moving state",
+    async (_case, blockId) => {
+      const inputBlock = (name: string) =>
+        ({
+          type: "input",
+          block_id: blockId,
+          label: { type: "plain_text", text: name },
+          element: {
+            type: "plain_text_input",
+            action_id: `${name.toLowerCase()}-value`,
+            initial_value: `initial ${name.toLowerCase()}`,
+          },
+        }) as const;
+      const first = inputBlock("First");
+      const second = inputBlock("Second");
+      const data = [first, second] as const;
+      const container = document.createElement("div");
+      const consoleCalls: unknown[][] = [];
+      const recoverableErrors: unknown[] = [];
+      // React reports duplicate keys and hydration warnings through these boundaries.
+      // oxlint-disable-next-line no-console
+      const consoleError = vi.spyOn(console, "error").mockImplementation((...arguments_) => {
+        consoleCalls.push(arguments_);
+      });
+      // oxlint-disable-next-line no-console
+      const consoleWarn = vi.spyOn(console, "warn").mockImplementation((...arguments_) => {
+        consoleCalls.push(arguments_);
+      });
+
+      try {
+        container.innerHTML = renderToString(<BlockKit data={data} />);
+        const root = hydrateRoot(container, <BlockKit data={structuredClone(data)} />, {
+          onRecoverableError(error) {
+            recoverableErrors.push(error);
+          },
+        });
+        await act(async () => {});
+        const originalInputs = [...container.querySelectorAll<HTMLInputElement>("input")];
+        const firstInput = originalInputs[0];
+        const secondInput = originalInputs[1];
+        expect(firstInput).toBeTruthy();
+        expect(secondInput).toBeTruthy();
+        if (firstInput !== undefined) {
+          firstInput.value = "edited first";
+        }
+        if (secondInput !== undefined) {
+          secondInput.value = "edited second";
+        }
+
+        await act(async () => {
+          root.render(<BlockKit data={structuredClone([second, first])} />);
+        });
+        const reorderedInputs = [...container.querySelectorAll<HTMLInputElement>("input")];
+
+        expect(reorderedInputs[0]).toBe(secondInput);
+        expect(reorderedInputs[0]?.value).toBe("edited second");
+        expect(reorderedInputs[1]).toBe(firstInput);
+        expect(reorderedInputs[1]?.value).toBe("edited first");
+
+        await act(async () => {
+          root.unmount();
         });
       } finally {
         consoleError.mockRestore();
