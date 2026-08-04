@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   MARKDOWN_CUMULATIVE_MAX_CHARS,
   MARKDOWN_DELIMITER_SEQUENCE_MAX,
+  MARKDOWN_STRUCTURE_DEPTH_MAX,
 } from "../src/constants.js";
 import { BlockKit } from "../src/index.js";
 import { parseMarkdown } from "../src/text/markdown-parser.js";
@@ -27,6 +28,33 @@ function mixed(pairSetCount: number): string {
 function nestedEmphasizedLinks(linkCount: number): string {
   return "**_[x](https://e.test)_** ".repeat(linkCount);
 }
+
+function nestedBlockquotes(depth: number): string {
+  return `${"> ".repeat(depth)}visible`;
+}
+
+function nestedLists(depth: number): string {
+  return `${"- ".repeat(depth)}visible`;
+}
+
+function mixedQuoteList(depth: number): string {
+  return `${Array.from({ length: depth }, (_value, index) => (index % 2 === 0 ? "> " : "- ")).join(
+    "",
+  )}visible`;
+}
+
+function mixedListQuote(depth: number): string {
+  return `${Array.from({ length: depth }, (_value, index) => (index % 2 === 0 ? "- " : "> ")).join(
+    "",
+  )}visible`;
+}
+
+const STRUCTURAL_SOURCES = [
+  ["blockquotes", nestedBlockquotes],
+  ["lists", nestedLists],
+  ["quote/list containers", mixedQuoteList],
+  ["list/quote containers", mixedListQuote],
+] as const;
 
 function alternatingAttention(sequenceCount: number): string {
   return Array.from({ length: sequenceCount }, (_value, index) =>
@@ -75,6 +103,26 @@ describe("Markdown parser complexity", () => {
   it("bounds nested emphasized-link event slices before resolver work", () => {
     expect(parseMarkdown(nestedEmphasizedLinks(256))).toBeDefined();
     expect(parseMarkdown(nestedEmphasizedLinks(257))).toBeUndefined();
+  });
+
+  it.each(STRUCTURAL_SOURCES)(
+    "shares the canonical structure ceiling across deeply nested %s",
+    (_name, source) => {
+      expect(parseMarkdown(source(MARKDOWN_STRUCTURE_DEPTH_MAX))).toBeDefined();
+      expect(parseMarkdown(source(MARKDOWN_STRUCTURE_DEPTH_MAX + 1))).toBeUndefined();
+    },
+  );
+
+  it("does not charge shallow siblings or literal structural markers", () => {
+    const shallowQuotes = Array.from({ length: 500 }, () => "> visible").join("\n\n");
+    const shallowLists = Array.from({ length: 500 }, () => "- visible").join("\n\n");
+    expect(parseMarkdown(shallowQuotes)).toBeDefined();
+    expect(parseMarkdown(shallowLists)).toBeDefined();
+
+    const literalMarkers = `\`\`\`text\n${mixedQuoteList(
+      MARKDOWN_STRUCTURE_DEPTH_MAX + 1,
+    )}\n\`\`\``;
+    expect(parseMarkdown(literalMarkers)).toBeDefined();
   });
 
   it("accepts ordinary 12k prose and a valid 9k mixed-Unicode document", () => {
@@ -151,6 +199,22 @@ describe("Markdown parser complexity", () => {
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
     expect(largest).toBeLessThan(smallest * 6 + 100);
+  });
+
+  it.each(STRUCTURAL_SOURCES)("bounds deeply nested %s fallback growth", (_name, source) => {
+    renderMarkdown(source(MARKDOWN_STRUCTURE_DEPTH_MAX + 1));
+    const renderBatch = (depth: number): number => {
+      const markdown = source(depth);
+      const start = performance.now();
+      for (let repetition = 0; repetition < 6; repetition += 1) {
+        renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: markdown }]} />);
+      }
+      return performance.now() - start;
+    };
+    const smallest = renderBatch(1_000);
+    const largest = renderBatch(4_000);
+
+    expect(largest).toBeLessThan(smallest * 8);
   });
 
   it("short-circuits oversized link-heavy source linearly", () => {

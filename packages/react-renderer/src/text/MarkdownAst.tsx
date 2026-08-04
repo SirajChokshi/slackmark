@@ -20,6 +20,7 @@ import { Fragment } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { assertNever } from "../assert-never.js";
+import { MARKDOWN_STRUCTURE_DEPTH_MAX } from "../constants.js";
 import { safeHref } from "../safe-url.js";
 import { styles } from "../styles.js";
 import { sourceForNode, sourceProtectionForText } from "./markdown-source-protection.js";
@@ -30,7 +31,6 @@ interface MarkdownRenderContext {
   readonly source: string;
 }
 
-const MARKDOWN_RENDER_DEPTH_MAX = 64;
 const SLACK_AUTOLINK_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
 
 function nodeKey(node: Node, index: number): string {
@@ -259,7 +259,7 @@ function renderPhrasingNode(
   depth: number,
   suppressLinks: boolean,
 ): ReactNode {
-  if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+  if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return renderDepthFallback(node, context);
   }
   switch (node.type) {
@@ -339,7 +339,7 @@ function renderListItemChildren(
 ): ReactNode {
   return node.children.map((child, index) => (
     <Fragment key={nodeKey(child, index)}>
-      {depth + 1 >= MARKDOWN_RENDER_DEPTH_MAX
+      {depth + 1 >= MARKDOWN_STRUCTURE_DEPTH_MAX
         ? renderDepthFallback(child, context)
         : child.type === "paragraph"
           ? phrasingView(
@@ -361,7 +361,7 @@ function renderListItem(
   depth: number,
   listSpread = false,
 ): ReactElement {
-  if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+  if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return <li>{renderDepthFallback(node, context)}</li>;
   }
   const task = node.checked !== null && node.checked !== undefined;
@@ -497,7 +497,7 @@ function renderRootNode(
   context: MarkdownRenderContext,
   depth: number,
 ): ReactNode {
-  if (depth >= MARKDOWN_RENDER_DEPTH_MAX) {
+  if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return renderDepthFallback(node, context);
   }
   switch (node.type) {
@@ -537,7 +537,7 @@ function renderRootNode(
           <sup>{`[^${node.label ?? node.identifier}]:`}</sup>
           {node.children.map((child, index) => (
             <Fragment key={nodeKey(child, index)}>
-              {depth + 1 >= MARKDOWN_RENDER_DEPTH_MAX
+              {depth + 1 >= MARKDOWN_STRUCTURE_DEPTH_MAX
                 ? renderDepthFallback(child, context)
                 : child.type === "paragraph"
                   ? renderPhrasing(child.children, context, depth + 2)

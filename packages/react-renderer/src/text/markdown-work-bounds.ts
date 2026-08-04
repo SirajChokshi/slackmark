@@ -1,7 +1,7 @@
-import { attention } from "micromark-core-commonmark";
+import { attention, blockQuote, list } from "micromark-core-commonmark";
 import { gfm } from "micromark-extension-gfm";
 
-import { MARKDOWN_DELIMITER_SEQUENCE_MAX } from "../constants.js";
+import { MARKDOWN_DELIMITER_SEQUENCE_MAX, MARKDOWN_STRUCTURE_DEPTH_MAX } from "../constants.js";
 
 const GFM_TABLE_PARSE_MAX_COLUMNS = 256;
 const GFM_TABLE_PARSE_MAX_CELLS = 4_096;
@@ -9,6 +9,7 @@ const MARKDOWN_PARSE_LIMIT = Symbol("markdownParseLimit");
 
 type GfmExtension = ReturnType<typeof gfm>;
 type SequenceTokenType = "attentionSequence" | "strikethroughSequenceTemporary";
+type StructuralMarkerTokenType = "blockQuoteMarker" | "listItemMarker";
 
 /**
  * Count sequences accepted by the canonical delimiter tokenizers. Throwing as
@@ -17,7 +18,7 @@ type SequenceTokenType = "attentionSequence" | "strikethroughSequenceTemporary";
  */
 export function createBoundedMarkdownExtensions(
   markdown: string,
-): readonly [GfmExtension, GfmExtension] {
+): readonly [GfmExtension, GfmExtension, GfmExtension] {
   let remainingDelimiterSequences = MARKDOWN_DELIMITER_SEQUENCE_MAX;
   const chargeDelimiterSequence = (): void => {
     if (remainingDelimiterSequences === 0) {
@@ -27,6 +28,7 @@ export function createBoundedMarkdownExtensions(
   };
 
   return [
+    createStructuralLimitExtension(),
     createAttentionLimitExtension(chargeDelimiterSequence),
     createBoundedGfmExtension(markdown, chargeDelimiterSequence),
   ];
@@ -34,6 +36,67 @@ export function createBoundedMarkdownExtensions(
 
 export function isMarkdownWorkBudgetError(value: unknown): boolean {
   return value === MARKDOWN_PARSE_LIMIT;
+}
+
+function createStructuralLimitExtension(): GfmExtension {
+  let markerLine: number | undefined;
+  const markerOffsets = new Set<number>();
+  const chargeMarker = (line: number, offset: number): void => {
+    if (markerLine !== line) {
+      markerLine = line;
+      markerOffsets.clear();
+    }
+    if (!markerOffsets.has(offset) && markerOffsets.size >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
+      throw MARKDOWN_PARSE_LIMIT;
+    }
+    // Container checks tokenize speculatively before the real pass. The
+    // source offset keeps each canonical marker single-charged.
+    markerOffsets.add(offset);
+  };
+  const boundedBlockQuote = withStructuralBound(blockQuote, "blockQuoteMarker", chargeMarker);
+  const boundedList = withStructuralBound(list, "listItemMarker", chargeMarker);
+
+  return {
+    document: {
+      42: boundedList,
+      43: boundedList,
+      45: boundedList,
+      48: boundedList,
+      49: boundedList,
+      50: boundedList,
+      51: boundedList,
+      52: boundedList,
+      53: boundedList,
+      54: boundedList,
+      55: boundedList,
+      56: boundedList,
+      57: boundedList,
+      62: boundedBlockQuote,
+    },
+  };
+}
+
+function withStructuralBound(
+  construct: typeof blockQuote,
+  markerType: StructuralMarkerTokenType,
+  charge: (line: number, offset: number) => void,
+): typeof blockQuote {
+  return {
+    ...construct,
+    tokenize(effects, ok, nok) {
+      const trackingEffects: typeof effects = {
+        ...effects,
+        enter(type, fields) {
+          const token = effects.enter(type, fields);
+          if (type === markerType) {
+            charge(token.start.line, token.start.offset);
+          }
+          return token;
+        },
+      };
+      return construct.tokenize.call(this, trackingEffects, ok, nok);
+    },
+  };
 }
 
 function createAttentionLimitExtension(charge: () => void): GfmExtension {

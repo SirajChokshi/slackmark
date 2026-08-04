@@ -162,6 +162,22 @@ checks are required. Strict validation includes:
 - card, carousel, container, task-card, and plan constraints
 - surface compatibility
 
+### Markdown work fallbacks
+
+Markdown blocks preserve source as visible text instead of entering parser work
+with poor worst-case scaling. The canonical parser falls back for a block
+above any of these thresholds:
+
+- 12,000 source characters (Slack's cumulative markdown-block limit)
+- 1,024 attention or strikethrough delimiter sequences
+- 256 GFM table columns or 4,096 cumulative parsed table cells; the header and
+  delimiter pair count as two rows
+- 64 canonical blockquote/list markers on one source line, counted together
+
+Other parsed Markdown subtrees also preserve their source after 64 render
+levels. These safety fallbacks deterministically render exact source as inert
+text and are separate from the strict validation API.
+
 Use the validation API without React:
 
 ```ts
