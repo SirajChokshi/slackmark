@@ -246,21 +246,6 @@ importers:
       '@stylexjs/stylex':
         specifier: ^0.19.0
         version: 0.19.0
-      mdast-util-from-markdown:
-        specifier: ^2.0.3
-        version: 2.0.3
-      mdast-util-gfm:
-        specifier: ^3.1.0
-        version: 3.1.0
-      micromark-core-commonmark:
-        specifier: ^2.0.3
-        version: 2.0.3
-      micromark-extension-gfm:
-        specifier: ^3.0.0
-        version: 3.0.0
-      micromark-util-decode-string:
-        specifier: ^2.0.1
-        version: 2.0.1
     devDependencies:
       '@stylexjs/unplugin':
         specifier: ^0.19.0
@@ -283,6 +268,21 @@ importers:
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1
+      mdast-util-from-markdown:
+        specifier: ^2.0.3
+        version: 2.0.3
+      mdast-util-gfm:
+        specifier: ^3.1.0
+        version: 3.1.0
+      micromark-core-commonmark:
+        specifier: ^2.0.3
+        version: 2.0.3
+      micromark-extension-gfm:
+        specifier: ^3.0.0
+        version: 3.0.0
+      micromark-util-decode-string:
+        specifier: ^2.0.1
+        version: 2.0.1
       react:
         specifier: ^19.2.7
         version: 19.2.7

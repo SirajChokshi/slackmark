@@ -1,1 +1,21 @@
 import "react-blockkit/styles.css";
+import {
+  BlockKit,
+  parseBlockKitData,
+  tokens,
+  type BlockKitData,
+  type BlockKitProps,
+  type SectionBlockData,
+} from "react-blockkit";
+import type { ReactElement } from "react";
+
+const section = {
+  type: "section",
+  text: { type: "plain_text", text: "Packed consumer" },
+} as const satisfies SectionBlockData;
+const data = { blocks: [section] } satisfies BlockKitData;
+const component: (props: BlockKitProps) => ReactElement = BlockKit;
+
+void component;
+void parseBlockKitData(data, "message");
+void tokens;

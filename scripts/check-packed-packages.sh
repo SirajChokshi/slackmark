@@ -6,6 +6,13 @@ TEMP=$(mktemp -d)
 slackmark_tarball="" react_blockkit_tarball="" slackmark_node_tarball=""
 trap 'rm -rf "$TEMP"' EXIT
 run() { printf "+ "; printf "%q " "$@"; printf "\n"; "$@"; }
+rejects() {
+  printf "+ expect failure: "; printf "%q " "$@"; printf "\n"
+  if "$@"; then
+    echo "Expected command to fail" >&2
+    return 1
+  fi
+}
 
 run pnpm --dir "$ROOT" --filter "./packages/*" run --if-present build
 
@@ -56,13 +63,71 @@ echo "::group::Typecheck and bundle packed react-blockkit CSS consumer"
 mkdir "$TEMP/react-consumer"
 cd "$TEMP/react-consumer"
 run npm init -y
-run npm install --ignore-scripts "$react_blockkit_tarball" typescript@7.0.2 esbuild@0.28.1
+run npm install --ignore-scripts \
+  "$react_blockkit_tarball" \
+  @types/react@18.2.79 \
+  esbuild@0.28.1 \
+  react@18.2.0 \
+  react-dom@18.2.0 \
+  typescript@7.0.2
 run cp "$ROOT/.github/fixtures/react-blockkit-packed-css/index.txt" index.ts
+run cp "$ROOT/.github/fixtures/react-blockkit-packed-css/index.txt" index.mts
+run cp "$ROOT/.github/fixtures/react-blockkit-packed-css/index.txt" index.cts
+run cp "$ROOT/.github/fixtures/react-blockkit-packed-css/runtime.txt" runtime.mjs
+run cp "$ROOT/.github/fixtures/react-blockkit-packed-css/universal.txt" universal.ts
+run node -e '
+const manifest = require(process.argv[1]);
+const bundleOnly = [
+  "mdast-util-from-markdown",
+  "mdast-util-gfm",
+  "micromark-core-commonmark",
+  "micromark-extension-gfm",
+  "micromark-util-decode-string",
+];
+const duplicated = bundleOnly.filter((name) => Object.hasOwn(manifest.dependencies ?? {}, name));
+if (duplicated.length > 0) {
+  throw new Error(`Bundled parser dependencies also ship in dependencies: ${duplicated.join(", ")}`);
+}
+' "$TEMP/react-consumer/node_modules/react-blockkit/package.json"
+run node "$ROOT/scripts/generate-bundled-notices.mjs" --verify-artifact \
+  "$TEMP/react-consumer/node_modules/react-blockkit/dist/index.js.map" \
+  "$TEMP/react-consumer/node_modules/react-blockkit/THIRD_PARTY_NOTICES.md" \
+  "$ROOT/packages/react-renderer/THIRD_PARTY_NOTICES.md"
+run node -e '
+const { readFileSync, writeFileSync } = require("node:fs");
+const source = readFileSync(process.argv[1], "utf8");
+const corruptions = [
+  ["Copyright (c) Meta Platforms, Inc. and affiliates.", "Copyright (c) Deliberately corrupted"],
+  ["Permission is hereby granted, free of charge", "Permission is hereby granted, only after a fee"],
+];
+let corrupted = source;
+for (const [required, replacement] of corruptions) {
+  if (!corrupted.includes(required)) {
+    throw new Error(`Notice fixture is missing required text: ${required}`);
+  }
+  corrupted = corrupted.replace(required, replacement);
+}
+writeFileSync(process.argv[2], corrupted);
+' \
+  "$TEMP/react-consumer/node_modules/react-blockkit/THIRD_PARTY_NOTICES.md" \
+  "$TEMP/react-consumer/CORRUPTED_THIRD_PARTY_NOTICES.md"
+rejects node "$ROOT/scripts/generate-bundled-notices.mjs" --verify-artifact \
+  "$TEMP/react-consumer/node_modules/react-blockkit/dist/index.js.map" \
+  "$TEMP/react-consumer/CORRUPTED_THIRD_PARTY_NOTICES.md" \
+  "$ROOT/packages/react-renderer/THIRD_PARTY_NOTICES.md"
 run npx tsc --noEmit --noUncheckedSideEffectImports \
-  --module NodeNext --moduleResolution NodeNext --target ES2023 index.ts
+  --module NodeNext --moduleResolution NodeNext --skipLibCheck false --strict \
+  --target ES2023 index.mts index.cts
 run npx tsc --noEmit --noUncheckedSideEffectImports \
-  --module ESNext --moduleResolution Bundler --target ES2023 index.ts
-run npx esbuild index.ts --bundle --platform=browser --loader:.css=css --outdir=dist
+  --module ESNext --moduleResolution Bundler --skipLibCheck false --strict \
+  --target ES2023 index.ts
+run node runtime.mjs
+run npx esbuild index.ts --bundle --platform=browser --loader:.css=css --outdir=dist/browser
+run node dist/browser/index.js
+run npx esbuild universal.ts --bundle --platform=neutral --format=esm \
+  --conditions=worker,browser,module --main-fields=module,main \
+  --define:process.env.NODE_ENV='"production"' --outfile=dist/worker.mjs
+run node dist/worker.mjs
 echo "::endgroup::"
 
 echo "::group::Typecheck packed slackmark-node consumer"

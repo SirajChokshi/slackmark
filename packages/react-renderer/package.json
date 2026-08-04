@@ -26,7 +26,8 @@
     "docs/slack-style-baseline.md",
     "LICENSE",
     "README.md",
-    "styles.css.d.ts"
+    "styles.css.d.ts",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "type": "module",
   "sideEffects": [
@@ -56,19 +57,14 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json && node ../../scripts/emit-cjs-declaration.mjs dist/index.d.ts dist/index.d.cts",
+    "build": "vite build && node ../../scripts/generate-bundled-notices.mjs --check dist/index.js.map THIRD_PARTY_NOTICES.md && tsc -p tsconfig.build.json && node ../../scripts/emit-cjs-declaration.mjs dist/index.d.ts dist/index.d.cts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit"
   },
   "dependencies": {
     "@slack/types": "^3.0.0",
-    "@stylexjs/stylex": "^0.19.0",
-    "mdast-util-from-markdown": "^2.0.3",
-    "mdast-util-gfm": "^3.1.0",
-    "micromark-core-commonmark": "^2.0.3",
-    "micromark-extension-gfm": "^3.0.0",
-    "micromark-util-decode-string": "^2.0.1"
+    "@stylexjs/stylex": "^0.19.0"
   },
   "devDependencies": {
     "@stylexjs/unplugin": "^0.19.0",
@@ -78,6 +74,11 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "jsdom": "^29.1.1",
+    "mdast-util-from-markdown": "^2.0.3",
+    "mdast-util-gfm": "^3.1.0",
+    "micromark-core-commonmark": "^2.0.3",
+    "micromark-extension-gfm": "^3.0.0",
+    "micromark-util-decode-string": "^2.0.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "slackmark": "workspace:*",
