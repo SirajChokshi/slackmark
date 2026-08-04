@@ -119,23 +119,58 @@ describe("mrkdwn tokenizer hardening", () => {
   });
 
   it("keeps the public unmatched-open cache linear", () => {
-    expectNearLinearGrowth(tokenizeMrkdwn, unmatchedOpenSource, 10_000, 160_000);
+    const [smallest, largest] = growthDurations(
+      tokenizeMrkdwn,
+      unmatchedOpenSource,
+      10_000,
+      160_000,
+    );
+
+    expect(largest).toBeLessThan(smallest * 24 + 15);
   });
 
   it("keeps the Markdown-text unmatched-open cache linear", () => {
-    expectNearLinearGrowth(tokenizeMarkdownText, unmatchedOpenSource, 10_000, 160_000);
+    const [smallest, largest] = growthDurations(
+      tokenizeMarkdownText,
+      unmatchedOpenSource,
+      10_000,
+      160_000,
+    );
+
+    expect(largest).toBeLessThan(smallest * 24 + 15);
   });
 
   it("keeps the public overlapping invalid-angle cache linear", () => {
-    expectNearLinearGrowth(tokenizeMrkdwn, overlappingInvalidSource, 2_000, 32_000);
+    const [smallest, largest] = growthDurations(
+      tokenizeMrkdwn,
+      overlappingInvalidSource,
+      2_000,
+      32_000,
+    );
+
+    expect(largest).toBeLessThan(smallest * 24 + 15);
   });
 
   it("keeps the Markdown-text overlapping invalid-angle cache linear", () => {
-    expectNearLinearGrowth(tokenizeMarkdownText, overlappingInvalidSource, 2_000, 32_000);
+    const [smallest, largest] = growthDurations(
+      tokenizeMarkdownText,
+      overlappingInvalidSource,
+      2_000,
+      32_000,
+    );
+
+    expect(largest).toBeLessThan(smallest * 24 + 15);
   });
 
   it("keeps closed invalid-angle scans linear in Markdown text", () => {
-    expectNearLinearGrowth(tokenizeMarkdownText, closedInvalidSource, 2_000, 32_000);
+    const [smallest, largest] = growthDurations(
+      tokenizeMarkdownText,
+      closedInvalidSource,
+      2_000,
+      32_000,
+    );
+
+    expect(largest).toBeLessThan(smallest * 24 + 15);
   });
 });
 
@@ -155,17 +190,16 @@ function closedInvalidSource(size: number): string {
   return "<x>".repeat(size);
 }
 
-function expectNearLinearGrowth(
+function growthDurations(
   tokenize: (source: string) => readonly MrkdwnToken[],
   sourceForSize: (size: number) => string,
   smallSize: number,
   largeSize: number,
-): void {
+): readonly [number, number] {
   tokenize(sourceForSize(500));
   const smallest = fastestDuration(tokenize, sourceForSize(smallSize));
   const largest = fastestDuration(tokenize, sourceForSize(largeSize));
-
-  expect(largest).toBeLessThan(smallest * 24 + 15);
+  return [smallest, largest];
 }
 
 function fastestDuration(
