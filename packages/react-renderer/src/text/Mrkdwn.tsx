@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { joinClassNames, styles } from "../styles.js";
-import { safeHref } from "../safe-url.js";
+import { safeHref, visibleLinkText } from "../safe-url.js";
 import { formatSlackDate } from "./date.js";
 import { coreEmojiGlyph } from "./emoji.js";
 
@@ -460,11 +460,12 @@ export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps
       );
     case "link": {
       const href = suppressLinks ? undefined : safeHref(token.href);
+      const label = visibleLinkText(token.label, token.href);
       return href === undefined ? (
-        token.label
+        label
       ) : (
         <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
-          {token.label}
+          {label}
         </a>
       );
     }

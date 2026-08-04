@@ -5,6 +5,7 @@ const C1_CONTROL_MAX_CODE_POINT = 0x9f;
 const REPLACEMENT_CHARACTER_CODE_POINT = 0xfffd;
 const HREF_SCHEME_RE = /^(?:https?:|mailto:)/i;
 const IMAGE_SOURCE_SCHEME_RE = /^https?:/i;
+const VISIBLE_LINK_TEXT_RE = /[^\p{C}\p{Z}]/u;
 
 function hasForbiddenCodePoint(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -33,4 +34,11 @@ export function safeHref(href: string | undefined): string | undefined {
 
 export function safeImageSrc(source: string | undefined): string | undefined {
   return safeUrl(source, IMAGE_SOURCE_SCHEME_RE);
+}
+
+export function visibleLinkText(label: string | undefined, href: string): string {
+  if (label !== undefined && VISIBLE_LINK_TEXT_RE.test(label)) {
+    return label;
+  }
+  return VISIBLE_LINK_TEXT_RE.test(href) ? href : "link";
 }

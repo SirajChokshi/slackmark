@@ -90,6 +90,43 @@ function urlSurfaceData(url: string): readonly unknown[] {
   ];
 }
 
+function emptyLinkLabelData(): readonly unknown[] {
+  return [
+    {
+      type: "markdown",
+      text: [
+        "[](javascript:alert(1))",
+        "[&#0;](data:text/html,markdown)",
+        "<https://safe.example/markdown|>",
+      ].join(" "),
+    },
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: [
+          "<javascript:alert(2)|>",
+          "<data:text/html,mrkdwn|\u0000>",
+          "<https://safe.example/mrkdwn|>",
+        ].join(" "),
+      },
+    },
+    {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [
+            { type: "link", text: "", url: "vbscript:msgbox(1)" },
+            { type: "link", text: "\u0000", url: "https://safe.example/rich" },
+            { type: "link", text: "", url: "" },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
 describe("rendered URL safety", () => {
   it("keeps every safe link and image source constrained to inert attributes", () => {
     const { container } = render(<BlockKit data={urlSurfaceData(SAFE_URL)} />);
@@ -183,6 +220,40 @@ describe("rendered URL safety", () => {
     expect(container.textContent).toContain("<https://escaped.example|escaped>");
   });
 
+  it("keeps empty and malformed link labels visible without restoring unsafe hrefs", () => {
+    const { container } = render(<BlockKit data={emptyLinkLabelData()} />);
+    const links = [...container.querySelectorAll("a")];
+
+    expect(links.map((link) => [link.getAttribute("href"), link.textContent])).toEqual([
+      ["https://safe.example/markdown", "https://safe.example/markdown"],
+      ["https://safe.example/mrkdwn", "https://safe.example/mrkdwn"],
+      ["https://safe.example/rich", "https://safe.example/rich"],
+    ]);
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(container.querySelector('a[href^="data:"]')).toBeNull();
+    expect(container.querySelector('a[href^="vbscript:"]')).toBeNull();
+    for (const fallback of [
+      "javascript:alert(1)",
+      "data:text/html,markdown",
+      "javascript:alert(2)",
+      "data:text/html,mrkdwn",
+      "vbscript:msgbox(1)",
+      "link",
+    ]) {
+      expect(container.textContent).toContain(fallback);
+    }
+  });
+
+  it("server-renders non-empty inert fallbacks for empty link labels", () => {
+    const html = renderToStaticMarkup(<BlockKit data={emptyLinkLabelData()} />);
+
+    expect(html).toContain("javascript:alert(1)");
+    expect(html).toContain("data:text/html,mrkdwn");
+    expect(html).toContain("vbscript:msgbox(1)");
+    expect(html).not.toMatch(/href="(?:javascript|data|vbscript):/);
+    expect(html).not.toMatch(/<a\b[^>]*>\s*<\/a>/);
+  });
+
   it("server-escapes URL delimiters and omits unsafe image sources", () => {
     const delimiterUrl = `https://example.test/"<tag>|\\path?x=1&y=2`;
     const html = renderToStaticMarkup(
@@ -256,6 +327,35 @@ describe("rendered URL safety", () => {
     expect(
       container.querySelector('[role="img"][aria-label="Unsafe hydrated image"]'),
     ).toBeTruthy();
+    expect(recoverableErrors).toEqual([]);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("hydrates non-empty inert fallbacks for empty link labels without recovery", async () => {
+    const element = <BlockKit data={emptyLinkLabelData()} />;
+    const container = document.createElement("div");
+    const recoverableErrors: unknown[] = [];
+    const serverHtml = renderToString(element);
+    container.innerHTML = serverHtml;
+
+    const root = hydrateRoot(container, element, {
+      onRecoverableError(error) {
+        recoverableErrors.push(error);
+      },
+    });
+    await act(async () => {});
+
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(container.querySelector('a[href^="data:"]')).toBeNull();
+    expect(container.querySelector('a[href^="vbscript:"]')).toBeNull();
+    expect([...container.querySelectorAll("a")].every((link) => link.textContent !== "")).toBe(
+      true,
+    );
+    expect(container.textContent).toContain("javascript:alert(1)");
+    expect(container.textContent).toContain("data:text/html,mrkdwn");
     expect(recoverableErrors).toEqual([]);
 
     await act(async () => {
