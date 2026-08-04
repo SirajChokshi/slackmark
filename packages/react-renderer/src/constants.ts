@@ -20,10 +20,10 @@ export const CONTEXT_ACTION_ELEMENTS_MAX = 5;
 export const MARKDOWN_CUMULATIVE_MAX_CHARS = 12_000;
 /**
  * Markdown below this nesting depth is rendered structurally. Deeper
- * subtrees preserve their source as text, and blockquotes above the same
- * ceiling stop before canonical container parsing.
+ * subtrees preserve their source as text, and compact blockquote/list
+ * structures above the same ceiling stop during canonical tokenization.
  */
-export const MARKDOWN_RENDER_DEPTH_MAX = 64;
+export const MARKDOWN_STRUCTURE_DEPTH_MAX = 64;
 /**
  * Caps canonical attention/strikethrough sequences before micromark resolves
  * them. At Slack's 12k aggregate text limit, more than 1,024 sequences means

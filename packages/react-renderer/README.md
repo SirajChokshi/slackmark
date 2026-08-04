@@ -172,11 +172,11 @@ above any of these thresholds:
 - 1,024 attention or strikethrough delimiter sequences
 - 256 GFM table columns or 4,096 cumulative parsed table cells; the header and
   delimiter pair count as two rows
-- 64 nested blockquote containers
+- 64 canonical blockquote/list markers on one source line, counted together
 
 Other parsed Markdown subtrees also preserve their source after 64 render
-levels. These safety fallbacks are deterministic and are separate from the
-strict validation API.
+levels. These safety fallbacks deterministically render exact source as inert
+text and are separate from the strict validation API.
 
 Use the validation API without React:
 
