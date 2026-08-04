@@ -5,7 +5,7 @@ const C1_CONTROL_MAX_CODE_POINT = 0x9f;
 const REPLACEMENT_CHARACTER_CODE_POINT = 0xfffd;
 const HREF_SCHEME_RE = /^(?:https?:|mailto:)/i;
 const IMAGE_SOURCE_SCHEME_RE = /^https?:/i;
-const VISIBLE_LINK_TEXT_RE = /[^\p{C}\p{Z}]/u;
+const VISIBLE_LINK_TEXT_RE = /[^\p{C}\p{Z}\uFFFD]/u;
 
 function hasForbiddenCodePoint(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
