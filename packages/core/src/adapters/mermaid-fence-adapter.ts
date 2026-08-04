@@ -16,11 +16,6 @@ import { capabilityAwarePreformattedRichText, truncateLabel } from "./inline.js"
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 import { tryRenderImage } from "./try-render-image.js";
 
-export interface MermaidFenceAdapterDeps {
-  readonly pieParser: MermaidChartParser;
-  readonly xyParser: MermaidChartParser;
-}
-
 /**
  * Mermaid fences → data_visualization / image renderer / preformatted.
  */
@@ -28,9 +23,9 @@ export class MermaidFenceAdapter implements NodeAdapter {
   private readonly pieParser: MermaidChartParser;
   private readonly xyParser: MermaidChartParser;
 
-  constructor(deps: MermaidFenceAdapterDeps) {
-    this.pieParser = deps.pieParser;
-    this.xyParser = deps.xyParser;
+  constructor(pieParser: MermaidChartParser, xyParser: MermaidChartParser) {
+    this.pieParser = pieParser;
+    this.xyParser = xyParser;
   }
 
   match(node: RootContent, _ctx: ConversionContext): boolean {
