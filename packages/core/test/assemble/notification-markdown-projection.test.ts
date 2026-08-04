@@ -1,6 +1,12 @@
+import type { Root } from "mdast";
 import { describe, expect, it } from "vitest";
 
-import { convert, createConverter } from "../../src/index.js";
+import {
+  convert,
+  createConverter,
+  type MarkdownParser,
+  type ParserOptions,
+} from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import {
   FutureTaskNodeParser,
@@ -58,6 +64,41 @@ describe("notification markdown projection", () => {
       reason: "Unsupported task item block flattened into markdown text",
       path: "root[0]",
     });
+  });
+
+  it("reuses bounded root discovery instead of invoking a custom iterator", async () => {
+    const fixture = instrumentedRoot(false);
+    const result = await createConverter({
+      parser: new StaticRootParser(fixture.root),
+    }).convert("source fallback");
+
+    expect(result.text).toBe("snapshot child");
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ nodeType: "document" }),
+    );
+    expect(fixture.reads).toEqual({ indexed: 1, iterator: 0, length: 1 });
+  });
+
+  it("uses source fallback when bounded discovery cannot read a root child", async () => {
+    const fixture = instrumentedRoot(true);
+    const result = await createConverter({
+      parser: new StaticRootParser(fixture.root),
+    }).convert("source fallback");
+
+    expect(result.blocks).toEqual([{ type: "markdown", text: "source fallback" }]);
+    expect(result.text).toBe("source fallback");
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "document",
+        from: "parsed AST",
+        to: "markdown",
+        details: expect.objectContaining({
+          code: "semantic_ast_malformed",
+          stage: "discovery",
+        }),
+      }),
+    );
+    expect(fixture.reads).toEqual({ indexed: 1, iterator: 0, length: 1 });
   });
 
   it("uses path-local cycle detection so DAG aliases render at each occurrence", async () => {
@@ -346,4 +387,53 @@ describe("notification markdown projection", () => {
 
 function urlOfLength(length: number): string {
   return "https://e.test/".padEnd(length, "a");
+}
+
+interface RootArrayReads {
+  indexed: number;
+  iterator: number;
+  length: number;
+}
+
+function instrumentedRoot(throwOnIndex: boolean): {
+  readonly root: Root;
+  readonly reads: RootArrayReads;
+} {
+  const reads: RootArrayReads = { indexed: 0, iterator: 0, length: 0 };
+  const target: Root["children"] = [
+    {
+      type: "paragraph",
+      children: [{ type: "text", value: "snapshot child" }],
+    },
+  ];
+  const children = new Proxy(target, {
+    get(value, property, receiver): unknown {
+      if (property === Symbol.iterator) {
+        reads.iterator += 1;
+        throw new Error("custom root iterator must not run");
+      }
+      if (property === "length") {
+        reads.length += 1;
+      } else if (property === "0") {
+        reads.indexed += 1;
+        if (throwOnIndex) {
+          throw new Error("root child is unreadable");
+        }
+      }
+      return Reflect.get(value, property, receiver);
+    },
+  });
+  return { root: { type: "root", children }, reads };
+}
+
+class StaticRootParser implements MarkdownParser {
+  private readonly root: Root;
+
+  constructor(root: Root) {
+    this.root = root;
+  }
+
+  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
+    return Promise.resolve(this.root);
+  }
 }

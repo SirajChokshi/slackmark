@@ -12,7 +12,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MAX_BLOCKS_PER_MESSAGE, MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../src/constants.js";
-import { convert } from "../src/index.js";
+import { convert, createConverter } from "../src/index.js";
 import type {
   ConvertOptions,
   ImageRenderer,
@@ -22,6 +22,7 @@ import type {
 } from "../src/types.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 import { generateMarkdown, mulberry32 } from "./helpers/markdown-generator.js";
+import { FutureTaskNodeParser } from "./support/notification-fakes.js";
 
 /**
  * The deep campaign (`pnpm fuzz`) widens these; the defaults are what CI runs.
@@ -33,6 +34,8 @@ const DOCUMENTS = envInt("SLACKMARK_FUZZ_DOCUMENTS", 60);
 
 /** Enough failures to see the pattern, few enough to stay readable. */
 const MAX_REPORTED = 10;
+const MAX_CUSTOM_PARSER_CASES = 96;
+const MAX_INSTRUMENTED_INDEX_READS = 2_048;
 
 const OPTION_SETS: ReadonlyArray<{ readonly name: string; readonly options: ConvertOptions }> = [
   { name: "defaults", options: {} },
@@ -159,6 +162,62 @@ describe("fuzz invariants", () => {
     }
     expect(failures.reported).toEqual([]);
   });
+
+  it("keeps injected future ASTs total, bounded, readable, and inert", async () => {
+    const failures = new FailureLog();
+    const cases = Math.min(DOCUMENTS, MAX_CUSTOM_PARSER_CASES);
+    for (let index = 0; index < cases && !failures.full; index += 1) {
+      const seed = SEED + index;
+      const source = `custom parser source ${String(seed)}`;
+      const fixture = customParserAstCase(seed);
+      let result;
+      try {
+        result = await createConverter({
+          parser: new FutureTaskNodeParser(fixture.node),
+        }).convert(source);
+      } catch (err) {
+        failures.add(index, "custom parser", source, `convert threw: ${String(err)}`);
+        continue;
+      }
+      if (result.blocks.length > MAX_BLOCKS_PER_MESSAGE) {
+        failures.add(
+          index,
+          "custom parser",
+          source,
+          `emitted ${String(result.blocks.length)} blocks`,
+        );
+      }
+      try {
+        validateBlocks(result.blocks);
+      } catch (err) {
+        failures.add(index, "custom parser", source, `invalid blocks: ${String(err)}`);
+      }
+      if (result.text.length === 0 || result.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+        failures.add(
+          index,
+          "custom parser",
+          source,
+          `fallback text was ${String(result.text.length)} chars`,
+        );
+      }
+      if (!result.text.includes("known") && !result.text.includes(source)) {
+        failures.add(index, "custom parser", source, "readable known/source fallback was lost");
+      }
+      if (JSON.stringify(result.blocks).includes('"type":"user"')) {
+        failures.add(index, "custom parser", source, "future-node Slack syntax became semantic");
+      }
+      const indexedReads = fixture.indexedReads();
+      if (indexedReads > MAX_INSTRUMENTED_INDEX_READS) {
+        failures.add(
+          index,
+          "custom parser",
+          source,
+          `sparse proxy received ${String(indexedReads)} indexed reads`,
+        );
+      }
+    }
+    expect(failures.reported).toEqual([]);
+  });
 });
 
 /**
@@ -167,6 +226,136 @@ describe("fuzz invariants", () => {
  */
 function documentFor(index: number): string {
   return generateMarkdown(mulberry32(SEED + index));
+}
+
+interface CustomParserAstCase {
+  readonly node: unknown;
+  readonly indexedReads: () => number;
+}
+
+function customParserAstCase(seed: number): CustomParserAstCase {
+  const noIndexedReads = (): number => 0;
+  const marker = `future <@U012AB3CD> ${String(seed)}`;
+  const variant = seed % 12;
+  if (variant === 0) {
+    return {
+      node: { type: `future-${String(seed)}`, value: marker },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 1) {
+    return { node: { type: "future", alt: marker }, indexedReads: noIndexedReads };
+  }
+  if (variant === 2) {
+    return {
+      node: {
+        type: "future",
+        children: [
+          { type: "text", value: marker },
+          { type: "future-child", value: "readable sibling" },
+        ],
+      },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 3) {
+    return {
+      node: {
+        get type(): never {
+          throw new Error("hostile type getter");
+        },
+        value: marker,
+      },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 4) {
+    return {
+      node: {
+        type: "future",
+        get value(): never {
+          throw new Error("hostile value getter");
+        },
+        children: [{ type: "text", value: marker }],
+      },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 5) {
+    const revoked = Proxy.revocable([], {});
+    revoked.revoke();
+    return {
+      node: { type: "future", children: revoked.proxy },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 6) {
+    const cyclic: { type: string; children: unknown[] } = {
+      type: "future",
+      children: [],
+    };
+    cyclic.children.push({ type: "text", value: marker }, cyclic);
+    return { node: cyclic, indexedReads: noIndexedReads };
+  }
+  if (variant === 7) {
+    const shared = { type: "text", value: marker };
+    return {
+      node: { type: "future", children: [shared, shared] },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 8) {
+    let deep: unknown = { type: "text", value: marker };
+    for (let depth = 0; depth < 300; depth += 1) {
+      deep = { type: "future", children: [deep] };
+    }
+    return { node: deep, indexedReads: noIndexedReads };
+  }
+  if (variant === 9) {
+    return {
+      node: {
+        type: "future",
+        children: Array.from({ length: 300 }, () => ({ type: "text", value: marker })),
+      },
+      indexedReads: noIndexedReads,
+    };
+  }
+  if (variant === 10) {
+    const sparse: unknown[] = [];
+    sparse.length = 100_000;
+    let indexedReads = 0;
+    const children = new Proxy(sparse, {
+      get(value, property, receiver): unknown {
+        if (
+          typeof property === "string" &&
+          property.length > 0 &&
+          Number.isInteger(Number(property))
+        ) {
+          indexedReads += 1;
+        }
+        return Reflect.get(value, property, receiver);
+      },
+    });
+    return {
+      node: { type: "future", children },
+      indexedReads: () => indexedReads,
+    };
+  }
+  const target = [{ type: "text", value: marker }];
+  let indexedReads = 0;
+  const children = new Proxy(target, {
+    get(value, property, receiver): unknown {
+      if (property === "0") {
+        indexedReads += 1;
+        throw new Error("hostile child getter");
+      }
+      return Reflect.get(value, property, receiver);
+    },
+  });
+  return {
+    node: { type: "future", children },
+    indexedReads: () => indexedReads,
+  };
 }
 
 /** Violations found so far, each carrying the command that reproduces it. */

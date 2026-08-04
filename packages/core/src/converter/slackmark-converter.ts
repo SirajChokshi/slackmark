@@ -221,21 +221,24 @@ export class SlackMarkConverter {
       throwIfOperationEnded(operation, "conversion");
       if (!refs.complete) {
         const fallback = config.capabilities.markdownBlock ? "markdown" : "section";
+        const malformed = refs.limit === "malformed";
         degradations.add({
           nodeType: "document",
           from: "parsed AST",
           to: fallback,
-          reason: `Semantic discovery exceeded its source-derived ${refs.limit ?? "traversal"} budget of ${String(refs.nodeBudget)} nodes; emitted source fallback`,
+          reason: malformed
+            ? "Semantic discovery could not safely snapshot the parser root; emitted source fallback"
+            : `Semantic discovery exceeded its source-derived ${refs.limit ?? "traversal"} budget of ${String(refs.nodeBudget)} nodes; emitted source fallback`,
           path: "root",
           details: {
-            code: "semantic_ast_budget_exceeded",
+            code: malformed ? "semantic_ast_malformed" : "semantic_ast_budget_exceeded",
             stage: "discovery",
             retryable: false,
           },
         });
         return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
-      const { definitions, footnotes, footnoteOrder, footnoteAliases } = refs;
+      const { definitions, footnotes, footnoteOrder, footnoteAliases, rootChildren } = refs;
       const footnoteNumbers = new Map<string, number>();
       footnoteOrder.forEach((id, index) => footnoteNumbers.set(id, index + 1));
       for (const [alias, normalized] of footnoteAliases) {
@@ -249,7 +252,7 @@ export class SlackMarkConverter {
       const emitted: Block[] = [];
 
       let index = 0;
-      for (const node of tree.children) {
+      for (const node of rootChildren) {
         throwIfOperationEnded(operation, "conversion");
         // Message boundaries are chosen after emission. In split mode, validate
         // each semantic unit against an empty message, then let the assembler
@@ -534,12 +537,13 @@ interface CompleteRefs {
   readonly footnotes: Map<string, FootnoteDefinition>;
   readonly footnoteOrder: string[];
   readonly footnoteAliases: Map<string, string>;
+  readonly rootChildren: ReadonlyArray<RootContent>;
 }
 
 interface LimitedRefs {
   readonly complete: false;
   readonly nodeBudget: number;
-  readonly limit: "depth" | "nodes" | "work" | undefined;
+  readonly limit: "depth" | "malformed" | "nodes" | "work" | undefined;
 }
 
 type CollectedRefs = CompleteRefs | LimitedRefs;
@@ -560,6 +564,10 @@ function collectRefs(
     readonly references: string[] | undefined;
   }> = [];
   const footnoteAliases = new Map<string, string>();
+  const rootChildren: RootContent[] = [];
+  let rootChildCount: number | undefined;
+  let observedRootChildren = 0;
+  let rootStructureReadable = true;
   // CommonMark: when identifiers collide, the first definition takes
   // precedence (spec §Link reference definitions); mdast-util-to-hast applies
   // the same rule to footnote definitions. Ignored duplicates are flagged.
@@ -567,6 +575,18 @@ function collectRefs(
   const mainWalk = walkSafeAst(
     tree,
     (item) => {
+      if (item.depth === 0) {
+        rootChildCount =
+          item.type === "root" && item.children === "array" ? item.childCount : undefined;
+        rootStructureReadable = rootChildCount !== undefined;
+      } else if (item.depth === 1) {
+        observedRootChildren += 1;
+        if (item.type === undefined || !isObjectNode(item.node)) {
+          rootStructureReadable = false;
+        } else {
+          rootChildren.push(item.node as RootContent);
+        }
+      }
       while ((definitionScopes.at(-1)?.depth ?? -1) >= item.depth) {
         definitionScopes.pop();
       }
@@ -627,6 +647,13 @@ function collectRefs(
   if (mainWalk.limited) {
     return { complete: false, nodeBudget, limit: mainWalk.limit };
   }
+  if (
+    !rootStructureReadable ||
+    rootChildCount === undefined ||
+    observedRootChildren !== rootChildCount
+  ) {
+    return { complete: false, nodeBudget, limit: "malformed" };
+  }
 
   // Number footnotes by first reference in document order (not definition order).
   const footnoteOrder: string[] = [];
@@ -658,7 +685,12 @@ function collectRefs(
     footnotes,
     footnoteOrder,
     footnoteAliases,
+    rootChildren,
   };
+}
+
+function isObjectNode(value: unknown): value is object {
+  return (typeof value === "object" && value !== null) || typeof value === "function";
 }
 
 function recordFootnoteReference(
