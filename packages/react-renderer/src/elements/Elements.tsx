@@ -9,7 +9,14 @@ import {
   isValidSlackTimestamp,
 } from "../date-time.js";
 import { CalendarDaysIcon, ChevronDownIcon, EllipsisIcon, ImageIcon } from "../icons.js";
-import { discriminator, fallbackLabel, isOptionalString, isRecord } from "../runtime.js";
+import {
+  discriminator,
+  fallbackLabel,
+  IMAGE_FALLBACK_LABEL,
+  imageAccessibleName,
+  isOptionalString,
+  isRecord,
+} from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
@@ -245,13 +252,16 @@ export function UnhandledElement(props: {
 }): ReactElement {
   const { as: Element = "span", category = "Block Kit element", className, element } = props;
   const sx = stylex.props(styles.unhandled);
+  const imageName = imageAccessibleName(element);
   return (
     <Element
       {...sx}
+      aria-label={imageName}
       className={joinClassNames(sx.className, className)}
       data-unhandled-element={discriminator(element) ?? "unknown"}
+      role={imageName === undefined ? undefined : "img"}
     >
-      {fallbackLabel(element, category)}
+      {imageName ?? fallbackLabel(element, category)}
     </Element>
   );
 }
@@ -271,10 +281,7 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
     variant === "context" && styles.contextImage,
   );
   const value: unknown = element;
-  const altText =
-    isRecord(value) && typeof value["alt_text"] === "string"
-      ? value["alt_text"]
-      : fallbackLabel(value, "image");
+  const altText = imageAccessibleName(value) ?? IMAGE_FALLBACK_LABEL;
   const source = imageSource(element);
   if (source === undefined) {
     const placeholderSx = stylex.props(

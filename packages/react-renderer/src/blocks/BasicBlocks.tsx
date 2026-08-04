@@ -1,8 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
-import { ImageElement, InteractiveElement } from "../elements/Elements.js";
+import { ImageElement, InteractiveElement, UnhandledElement } from "../elements/Elements.js";
 import { PaperclipIcon, PlayIcon } from "../icons.js";
-import { blockIdentifier, discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import {
+  blockIdentifier,
+  discriminator,
+  fallbackLabel,
+  IMAGE_FALLBACK_LABEL,
+  imageAccessibleName,
+  isRecord,
+} from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { Markdown } from "../text/Markdown.js";
@@ -190,13 +197,11 @@ export function ContextBlock({
             }
             if (!isContextTextElement(element)) {
               return (
-                <span
-                  {...stylex.props(styles.unhandled)}
-                  data-unhandled-element={discriminator(element) ?? "unknown"}
+                <UnhandledElement
+                  category="context element"
+                  element={element}
                   key={`unhandled-${String(index)}`}
-                >
-                  {fallbackLabel(element, "context element")}
-                </span>
+                />
               );
             }
             return (
@@ -286,8 +291,7 @@ export function VideoBlock({
     isRecord(description) && typeof description["text"] === "string"
       ? description["text"]
       : undefined;
-  const altText =
-    typeof block.alt_text === "string" ? block.alt_text : fallbackLabel(block, "video");
+  const altText = imageAccessibleName(block) ?? IMAGE_FALLBACK_LABEL;
   const thumbnailUrl = typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined;
   const content: ReactNode = (
     <>

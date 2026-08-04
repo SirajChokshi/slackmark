@@ -180,6 +180,43 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain("[object Object]");
   });
 
+  it("server-renders safe names for malformed and future image shapes", () => {
+    const html = renderToStaticMarkup(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "image",
+              image_url: "https://example.com/unnamed.png",
+              alt_text: "",
+            },
+            {
+              type: "future_image",
+              image_url: "https://example.com/roadmap.png",
+              alt_text: "Roadmap diagram",
+            },
+            {
+              type: "section",
+              accessory: {
+                type: "next_image",
+                image_url: "https://example.com/unknown.png",
+                alt_text: { malformed: true },
+              },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(html).toContain('alt="Image without description"');
+    expect(html).toContain('aria-label="Roadmap diagram"');
+    expect(html).toContain(">Roadmap diagram</div>");
+    expect(html.match(/aria-label="Image without description"/g)).toHaveLength(1);
+    expect(html.match(/role="img"/g)).toHaveLength(2);
+    expect(html).not.toContain('alt=""');
+    expect(html).not.toContain("Unsupported image");
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);

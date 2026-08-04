@@ -156,13 +156,50 @@ export function isOptionalString(value: unknown): value is string | undefined {
   return value === undefined || typeof value === "string";
 }
 
+export const IMAGE_FALLBACK_LABEL: string = "Image without description";
+
+function nonBlankText(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const text = value.trim();
+  return text === "" ? undefined : text;
+}
+
+/**
+ * Uses only author-provided descriptions. The neutral fallback identifies the
+ * media type without guessing what an unavailable or malformed image depicts.
+ */
+export function imageAccessibleName(value: unknown): string | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const type = discriminator(value);
+  const hasImageShape =
+    type?.includes("image") === true ||
+    Object.hasOwn(value, "alt_text") ||
+    Object.hasOwn(value, "image_url") ||
+    Object.hasOwn(value, "slack_file") ||
+    Object.hasOwn(value, "thumbnail_url");
+  if (!hasImageShape) {
+    return undefined;
+  }
+  const altText = nonBlankText(value["alt_text"]);
+  if (altText !== undefined) {
+    return altText;
+  }
+  const title: unknown = value["title"];
+  const titleText = nonBlankText(typeof title === "string" ? title : textObjectText(title));
+  return titleText ?? IMAGE_FALLBACK_LABEL;
+}
+
 export function fallbackLabel(value: unknown, category: string): string {
   if (!isRecord(value)) {
     return `Unsupported ${category}`;
   }
-  for (const key of ["text", "label", "name", "id", "url"] as const) {
-    const candidate = value[key];
-    if (typeof candidate === "string" && candidate.length > 0) {
+  for (const key of ["alt_text", "text", "label", "name", "id", "url"] as const) {
+    const candidate = nonBlankText(value[key]);
+    if (candidate !== undefined) {
       return candidate;
     }
   }
