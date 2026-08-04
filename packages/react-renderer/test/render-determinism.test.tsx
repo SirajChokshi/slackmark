@@ -292,7 +292,7 @@ describe("render determinism", () => {
     },
   );
 
-  it("preserves keyed block instances when a concurrent root reorders them", async () => {
+  it("recomputes keys when the same block array reverses in place", async () => {
     const first = {
       type: "input",
       block_id: "first",
@@ -313,11 +313,12 @@ describe("render determinism", () => {
         initial_value: "initial second",
       },
     } as const;
+    const data = [first, second];
     const container = document.createElement("div");
     const root = createRoot(container);
 
     await act(async () => {
-      root.render(<BlockKit data={[first, second]} />);
+      root.render(<BlockKit data={data} />);
     });
     const firstInput = container.querySelector<HTMLInputElement>('[data-block-id="first"] input');
     expect(firstInput).toBeTruthy();
@@ -326,7 +327,9 @@ describe("render determinism", () => {
     }
 
     await act(async () => {
-      root.render(<BlockKit data={[second, first]} />);
+      // Deliberate mutation: this reproduces consumers reusing one Block Kit array.
+      data.reverse();
+      root.render(<BlockKit data={data} />);
     });
     const reorderedFirstInput = container.querySelector<HTMLInputElement>(
       '[data-block-id="first"] input',

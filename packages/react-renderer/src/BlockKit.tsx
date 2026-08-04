@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { RuntimeBlock } from "./Block.js";
 import { BlockKitProvider } from "./context.js";
 import { BlockKitInvariantError } from "./errors.js";
@@ -59,8 +59,8 @@ export function BlockKit({
   surface = "message",
   theme = "light",
 }: BlockKitProps): ReactElement {
-  const parsed = useMemo(() => parseRenderInput(data), [data]);
-  const keys = useMemo(() => blockKeys(parsed.blocks), [parsed.blocks]);
+  const parsed = parseRenderInput(data);
+  const keys = blockKeys(parsed.blocks);
   const sx = stylex.props(
     theme === "dark" ? darkTheme : lightTheme,
     styles.root,
