@@ -53,7 +53,7 @@ export class MermaidFenceAdapter implements NodeAdapter {
           const ast = parsed.value;
           candidates.push({
             requires: ["dataVisualization"],
-            budget: { blocks: 1, chart: true },
+            budget: { blocks: 1, charts: 1 },
             emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
               const block = tryPieBlock(ast, emitCtx);
               return block !== undefined ? [block] : [];
@@ -69,7 +69,7 @@ export class MermaidFenceAdapter implements NodeAdapter {
           const ast = parsed.value;
           candidates.push({
             requires: ["dataVisualization"],
-            budget: { blocks: 1, chart: true },
+            budget: { blocks: 1, charts: 1 },
             emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
               const block = tryXyBlock(ast, emitCtx);
               return block !== undefined ? [block] : [];

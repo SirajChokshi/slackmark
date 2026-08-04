@@ -11,10 +11,17 @@ import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { throwIfOperationEnded } from "../budget/operation-scope.js";
 import {
+  CONTAINER_CHILDREN_MAX,
   CONTEXT_ELEMENTS_MAX,
+  DATA_TABLE_CELL_CHARS_MAX,
+  DATA_TABLE_MAX_DATA_ROWS,
+  DATA_VISUALIZATION_MAX_PER_MESSAGE,
+  MARKDOWN_CUMULATIVE_MAX_CHARS,
   MAX_BLOCKS_PER_MESSAGE,
   MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
+  TABLE_CELL_CHARS_MAX,
+  TABLE_MAX_COLS,
 } from "../constants.js";
 import type {
   BudgetClaim,
@@ -81,7 +88,7 @@ export class MessageAssembler {
       });
     }
 
-    const finalBlocks = [...clippedBody, ...notes];
+    const finalBlocks = fitBlocksToMessageBudget([...clippedBody, ...notes], ctx);
     return [this.toMessage(finalBlocks, ctx)];
   }
 
@@ -103,18 +110,16 @@ export class MessageAssembler {
     };
 
     for (const block of blocks) {
-      const claim = claimForBlock(block);
-      if (!ledger.tryReserveClaim(claim)) {
+      const collected = collectBlockClaim(block);
+      if (!collected.ok) {
+        recordClaimTraversalOmission(block, collected.reason, ctx);
+        continue;
+      }
+      if (!ledger.tryReserveClaim(collected.claim)) {
         flush();
-        if (!ledger.tryReserveClaim(claim)) {
+        if (!ledger.tryReserveClaim(collected.claim)) {
           // Single block exceeds an empty message budget (e.g. oversized table) — omit.
-          ctx.degradations.add({
-            nodeType: "message",
-            from: block.type,
-            to: "omitted",
-            reason: "Block exceeds per-message budget; omitted",
-            path: ctx.path,
-          });
+          recordBudgetOmission(block, ctx);
           continue;
         }
       }
@@ -196,37 +201,280 @@ export function buildFootnoteBlocks(
 
 type ContextBlockElements = Array<{ type: "mrkdwn"; text: string }>;
 
-function claimForBlock(block: Block): BudgetClaim {
-  switch (block.type) {
-    case "data_visualization":
-      return { blocks: 1, chart: true };
-    case "markdown":
-      return { blocks: 1, markdownChars: block.text.length };
-    case "table":
-      return { blocks: 1, tableChars: countEmittedTableChars(block) };
-    case "data_table":
-      return { blocks: 1, dataTableChars: countEmittedTableChars(block) };
-    case "rich_text":
-    case "header":
-    case "divider":
-    case "section":
-    case "image":
-    case "context":
-    case "container":
-      return { blocks: 1 };
-    default:
-      return assertNever(block);
-  }
+type ClaimTraversalFailureReason = "cycle" | "depth" | "work";
+
+interface CompleteBlockClaim {
+  readonly ok: true;
+  readonly claim: BudgetClaim;
 }
 
-function countEmittedTableChars(block: TableBlock | DataTableBlock): number {
-  let total = 0;
-  for (const row of block.rows) {
-    for (const cell of row) {
-      total += tableCellCharCount(cell);
+interface IncompleteBlockClaim {
+  readonly ok: false;
+  readonly reason: ClaimTraversalFailureReason;
+}
+
+type BlockClaimCollection = CompleteBlockClaim | IncompleteBlockClaim;
+
+interface ClaimTotals {
+  tableChars: number;
+  dataTableChars: number;
+  markdownChars: number;
+  charts: number;
+}
+
+interface EnterClaimFrame {
+  readonly kind: "enter";
+  readonly block: Block;
+  readonly depth: number;
+}
+
+interface ExitClaimFrame {
+  readonly kind: "exit";
+  readonly container: Extract<Block, { type: "container" }>;
+}
+
+type ClaimFrame = EnterClaimFrame | ExitClaimFrame;
+
+interface CompleteTableCharCount {
+  readonly ok: true;
+  readonly chars: number;
+  readonly visits: number;
+}
+
+interface IncompleteTableCharCount {
+  readonly ok: false;
+}
+
+type TableCharCount = CompleteTableCharCount | IncompleteTableCharCount;
+
+// One outer container plus its documented maximum children, each carrying the
+// largest validated table shape. Malformed graphs beyond this work budget are
+// omitted instead of making assembly input-size unbounded.
+const BLOCK_CLAIM_MAX_VISITS =
+  1 + CONTAINER_CHILDREN_MAX * (1 + (DATA_TABLE_MAX_DATA_ROWS + 1) * (TABLE_MAX_COLS + 1));
+
+function fitBlocksToMessageBudget(blocks: ReadonlyArray<Block>, ctx: ConversionContext): Block[] {
+  const accepted: Block[] = [];
+  const ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
+  for (const block of blocks) {
+    const collected = collectBlockClaim(block);
+    if (!collected.ok) {
+      recordClaimTraversalOmission(block, collected.reason, ctx);
+      continue;
+    }
+    if (!ledger.tryReserveClaim(collected.claim)) {
+      recordBudgetOmission(block, ctx);
+      continue;
+    }
+    accepted.push(block);
+  }
+  return accepted;
+}
+
+/**
+ * Collect message-wide limits from one top-level block.
+ *
+ * Descendants contribute character/chart totals but not block count, matching
+ * validation's top-level `blocks.length` semantics. The explicit stack avoids
+ * call-stack growth; active-path tracking distinguishes cycles from repeated
+ * shared subgraphs, which are counted once per emitted occurrence.
+ */
+function collectBlockClaim(root: Block): BlockClaimCollection {
+  const totals: ClaimTotals = {
+    tableChars: 0,
+    dataTableChars: 0,
+    markdownChars: 0,
+    charts: 0,
+  };
+  const pending: ClaimFrame[] = [{ kind: "enter", block: root, depth: 0 }];
+  const activeContainers = new Set<Extract<Block, { type: "container" }>>();
+  let visits = 0;
+
+  while (pending.length > 0) {
+    const frame = pending.pop();
+    if (frame === undefined) {
+      break;
+    }
+    switch (frame.kind) {
+      case "exit":
+        activeContainers.delete(frame.container);
+        continue;
+      case "enter":
+        break;
+      default:
+        return assertNever(frame);
+    }
+
+    visits += 1;
+    if (visits > BLOCK_CLAIM_MAX_VISITS) {
+      return { ok: false, reason: "work" };
+    }
+    if (frame.depth > MAX_BLOCKS_PER_MESSAGE) {
+      return { ok: false, reason: "depth" };
+    }
+
+    const block = frame.block;
+    switch (block.type) {
+      case "data_visualization":
+        totals.charts += 1;
+        if (totals.charts > DATA_VISUALIZATION_MAX_PER_MESSAGE) {
+          return completeBlockClaim(totals);
+        }
+        break;
+      case "markdown":
+        totals.markdownChars = Math.min(
+          MARKDOWN_CUMULATIVE_MAX_CHARS + 1,
+          totals.markdownChars + block.text.length,
+        );
+        if (totals.markdownChars > MARKDOWN_CUMULATIVE_MAX_CHARS) {
+          return completeBlockClaim(totals);
+        }
+        break;
+      case "table": {
+        const counted = countEmittedTableChars(
+          block,
+          BLOCK_CLAIM_MAX_VISITS - visits,
+          TABLE_CELL_CHARS_MAX - totals.tableChars,
+        );
+        if (!counted.ok) {
+          return { ok: false, reason: "work" };
+        }
+        visits += counted.visits;
+        totals.tableChars = Math.min(TABLE_CELL_CHARS_MAX + 1, totals.tableChars + counted.chars);
+        if (totals.tableChars > TABLE_CELL_CHARS_MAX) {
+          return completeBlockClaim(totals);
+        }
+        break;
+      }
+      case "data_table": {
+        const counted = countEmittedTableChars(
+          block,
+          BLOCK_CLAIM_MAX_VISITS - visits,
+          DATA_TABLE_CELL_CHARS_MAX - totals.dataTableChars,
+        );
+        if (!counted.ok) {
+          return { ok: false, reason: "work" };
+        }
+        visits += counted.visits;
+        totals.dataTableChars = Math.min(
+          DATA_TABLE_CELL_CHARS_MAX + 1,
+          totals.dataTableChars + counted.chars,
+        );
+        if (totals.dataTableChars > DATA_TABLE_CELL_CHARS_MAX) {
+          return completeBlockClaim(totals);
+        }
+        break;
+      }
+      case "container": {
+        if (activeContainers.has(block)) {
+          return { ok: false, reason: "cycle" };
+        }
+        if (block.child_blocks.length > CONTAINER_CHILDREN_MAX) {
+          return { ok: false, reason: "work" };
+        }
+        activeContainers.add(block);
+        pending.push({ kind: "exit", container: block });
+        for (let index = block.child_blocks.length - 1; index >= 0; index -= 1) {
+          const child = block.child_blocks[index];
+          if (child !== undefined) {
+            pending.push({ kind: "enter", block: child, depth: frame.depth + 1 });
+          }
+        }
+        break;
+      }
+      case "rich_text":
+      case "header":
+      case "divider":
+      case "section":
+      case "image":
+      case "context":
+        break;
+      default:
+        return assertNever(block);
     }
   }
-  return total;
+
+  return completeBlockClaim(totals);
+}
+
+function completeBlockClaim(totals: ClaimTotals): CompleteBlockClaim {
+  return {
+    ok: true,
+    claim: {
+      blocks: 1,
+      tableChars: totals.tableChars,
+      dataTableChars: totals.dataTableChars,
+      markdownChars: totals.markdownChars,
+      charts: totals.charts,
+    },
+  };
+}
+
+function countEmittedTableChars(
+  block: TableBlock | DataTableBlock,
+  maxVisits: number,
+  maxChars: number,
+): TableCharCount {
+  let chars = 0;
+  let visits = 0;
+  for (const row of block.rows) {
+    visits += 1;
+    if (visits > maxVisits) {
+      return { ok: false };
+    }
+    for (const cell of row) {
+      visits += 1;
+      if (visits > maxVisits) {
+        return { ok: false };
+      }
+      try {
+        chars += tableCellCharCount(cell);
+      } catch {
+        return { ok: false };
+      }
+      if (chars > maxChars) {
+        return { ok: true, chars: maxChars + 1, visits };
+      }
+    }
+  }
+  return { ok: true, chars, visits };
+}
+
+function recordBudgetOmission(block: Block, ctx: ConversionContext): void {
+  ctx.degradations.add({
+    nodeType: "message",
+    from: block.type,
+    to: "omitted",
+    reason: "Block exceeds per-message budget; omitted",
+    path: ctx.path,
+  });
+}
+
+function recordClaimTraversalOmission(
+  block: Block,
+  reason: ClaimTraversalFailureReason,
+  ctx: ConversionContext,
+): void {
+  ctx.degradations.add({
+    nodeType: "message",
+    from: block.type,
+    to: "omitted",
+    reason: claimTraversalFailureMessage(reason),
+    path: ctx.path,
+  });
+}
+
+function claimTraversalFailureMessage(reason: ClaimTraversalFailureReason): string {
+  switch (reason) {
+    case "cycle":
+      return "Block budget traversal found a container cycle; omitted";
+    case "depth":
+      return "Block budget traversal exceeded maximum container depth; omitted";
+    case "work":
+      return "Block budget traversal exceeded bounded work limit; omitted";
+    default:
+      return assertNever(reason);
+  }
 }
 
 /**

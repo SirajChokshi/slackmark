@@ -240,6 +240,9 @@ export interface BudgetClaim {
   readonly tableChars?: number;
   readonly dataTableChars?: number;
   readonly markdownChars?: number;
+  /** Aggregate chart count for claims that contain multiple nested charts. */
+  readonly charts?: number;
+  /** @deprecated Use `charts` for new claims. Retained for adapter compatibility. */
   readonly chart?: boolean;
   readonly totalChars?: number;
 }
