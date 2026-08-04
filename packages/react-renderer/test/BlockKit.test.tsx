@@ -152,6 +152,42 @@ describe("<BlockKit />", () => {
     expect(checkbox.getAttribute("aria-label")).not.toContain("Nested item");
   });
 
+  it("keeps a blockquote's nested task out of its parent task name", () => {
+    render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: [
+              "- [ ] Parent task",
+              "",
+              "  > Quote context",
+              "  >",
+              "  > - [x] Child task",
+            ].join("\n"),
+          },
+        ]}
+      />,
+    );
+    const parent = screen.getByRole("checkbox", {
+      name: "Parent task Quote context",
+    }) as HTMLInputElement;
+    const child = screen.getByRole("checkbox", { name: "Child task" }) as HTMLInputElement;
+
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(parent.checked).toBe(false);
+    expect(child.checked).toBe(true);
+    expect(parent.disabled).toBe(true);
+    expect(child.disabled).toBe(true);
+    expect(parent.closest("li")?.contains(child)).toBe(true);
+    expect(child.closest("blockquote")).toBeTruthy();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Parent task Quote context Child task",
+      }),
+    ).toBeNull();
+  });
+
   it("honors Markdown escapes without hiding real inline formatting", () => {
     const { container } = render(
       <BlockKit

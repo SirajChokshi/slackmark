@@ -136,7 +136,9 @@ describe("core to renderer integration", () => {
             "",
             "   Continue review",
             "",
-            "   - Ignore nested label",
+            "   > Quote context",
+            "   >",
+            "   > - [ ] Child task",
             "8. Follow-up",
             "",
             "| left | right |",
@@ -157,14 +159,20 @@ describe("core to renderer integration", () => {
       ],
     };
     const html = renderToStaticMarkup(<BlockKit data={data} />);
-    const taskInput = html.match(/<input[^>]*type="checkbox"[^>]*>/)?.[0];
+    const taskInputs = html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
+    const taskInput = taskInputs[0];
+    const childTaskInput = taskInputs[1];
 
     expect(html).toBe(renderToStaticMarkup(<BlockKit data={data} />));
     expect(html).toContain('start="7"');
-    expect(taskInput).toContain('aria-label="Fix &lt;escape&gt; Continue review"');
-    expect(taskInput).not.toContain("Ignore nested label");
+    expect(taskInputs).toHaveLength(2);
+    expect(taskInput).toContain('aria-label="Fix &lt;escape&gt; Continue review Quote context"');
+    expect(taskInput).not.toContain("Child task");
     expect(taskInput).toContain('checked=""');
     expect(taskInput).toContain('disabled=""');
+    expect(childTaskInput).toContain('aria-label="Child task"');
+    expect(childTaskInput).not.toContain('checked=""');
+    expect(childTaskInput).toContain('disabled=""');
     expect(html).toContain('style="text-align:left"');
     expect(html).toContain('style="text-align:right"');
     expect(html.match(/<td/g)).toHaveLength(2);

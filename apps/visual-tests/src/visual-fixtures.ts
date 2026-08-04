@@ -943,20 +943,16 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "markdown-task-layout",
     pendingParity: "markdown block chrome not yet harvested",
-    title: "Markdown loose task layout",
+    title: "Markdown nested task layout",
     surface: "message",
     width: 320,
     data: {
       blocks: [
         {
           type: "markdown",
-          text: [
-            "- [ ] First loose paragraph",
-            "",
-            "  Second loose paragraph",
-            "",
-            "  - Nested item",
-          ].join("\n"),
+          text: ["- [ ] Parent task", "", "  > Quote context", "  >", "  > - [x] Child task"].join(
+            "\n",
+          ),
         },
       ],
     },

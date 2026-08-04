@@ -10,33 +10,44 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("markdown loose task has hanging-indent geometry", async ({ page }) => {
-  const task = page.locator(
-    '[data-fixture="markdown-task-layout-light"] li:has(> span > input[type="checkbox"])',
-  );
-  await expect(task).toHaveCount(1);
-  await expect(task.locator("input")).toHaveAttribute(
-    "aria-label",
-    "First loose paragraph Second loose paragraph",
-  );
+test("markdown nested blockquote task has isolated label geometry", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="markdown-task-layout-light"]');
+  const checkboxes = fixture.locator('input[type="checkbox"]');
+  await expect(checkboxes).toHaveCount(2);
+  await expect(checkboxes.nth(0)).toHaveAttribute("aria-label", "Parent task Quote context");
+  await expect(checkboxes.nth(1)).toHaveAttribute("aria-label", "Child task");
 
-  const geometry = await task.evaluate((item) => {
-    const checkbox = item.querySelector<HTMLInputElement>(':scope > span > input[type="checkbox"]');
+  const parentTask = fixture.locator(
+    'li:has(> span > input[aria-label="Parent task Quote context"])',
+  );
+  const geometry = await parentTask.evaluate((item) => {
+    const parentCheckbox = item.querySelector<HTMLInputElement>(
+      ':scope > span > input[type="checkbox"]',
+    );
     const content = item.querySelector<HTMLElement>(":scope > div");
-    const paragraphs = content?.querySelectorAll<HTMLElement>(":scope > div");
-    const firstParagraph = paragraphs?.item(0);
-    const secondParagraph = paragraphs?.item(1);
-    const nestedItem = content?.querySelector<HTMLElement>(":scope > ul > li");
+    const parentParagraph = content?.querySelector<HTMLElement>(":scope > div");
+    const quote = content?.querySelector<HTMLElement>(":scope > blockquote");
+    const quoteParagraph = quote?.querySelector<HTMLElement>(":scope > div");
+    const childItem = quote?.querySelector<HTMLElement>(":scope > ul > li");
+    const childCheckbox = childItem?.querySelector<HTMLInputElement>(
+      ':scope > span > input[type="checkbox"]',
+    );
+    const childLabel = childItem?.querySelectorAll<HTMLElement>(":scope > span").item(1);
     if (
-      checkbox === null ||
+      parentCheckbox === null ||
       content === null ||
-      firstParagraph === null ||
-      firstParagraph === undefined ||
-      secondParagraph === null ||
-      secondParagraph === undefined ||
-      nestedItem === null
+      parentParagraph === null ||
+      parentParagraph === undefined ||
+      quote === null ||
+      quoteParagraph === null ||
+      quoteParagraph === undefined ||
+      childItem === null ||
+      childCheckbox === null ||
+      childCheckbox === undefined ||
+      childLabel === null ||
+      childLabel === undefined
     ) {
-      throw new Error("Loose task geometry fixture is incomplete");
+      throw new Error("Nested task geometry fixture is incomplete");
     }
     const bounds = (element: Element) => {
       const box = element.getBoundingClientRect();
@@ -50,24 +61,33 @@ test("markdown loose task has hanging-indent geometry", async ({ page }) => {
       };
     };
     return {
-      checkbox: bounds(checkbox),
-      firstParagraph: bounds(firstParagraph),
-      item: bounds(item),
-      nestedItem: bounds(nestedItem),
-      secondParagraph: bounds(secondParagraph),
+      childCheckbox: bounds(childCheckbox),
+      childItem: bounds(childItem),
+      childLabel: bounds(childLabel),
+      parentCheckbox: bounds(parentCheckbox),
+      parentItem: bounds(item),
+      parentParagraph: bounds(parentParagraph),
+      quote: bounds(quote),
+      quoteParagraph: bounds(quoteParagraph),
     };
   });
 
-  expect(geometry.checkbox.width).toBeGreaterThan(0);
-  expect(geometry.checkbox.height).toBeGreaterThan(0);
-  expect(geometry.checkbox.right).toBeLessThanOrEqual(geometry.firstParagraph.x);
-  expect(geometry.checkbox.y).toBeLessThan(geometry.firstParagraph.bottom);
-  expect(geometry.checkbox.bottom).toBeGreaterThan(geometry.firstParagraph.y);
-  expect(geometry.secondParagraph.x).toBe(geometry.firstParagraph.x);
-  expect(geometry.secondParagraph.y).toBeGreaterThanOrEqual(geometry.firstParagraph.bottom);
-  expect(geometry.nestedItem.x).toBeGreaterThan(geometry.firstParagraph.x);
-  expect(geometry.nestedItem.y).toBeGreaterThanOrEqual(geometry.secondParagraph.bottom);
-  expect(geometry.item.bottom).toBeGreaterThanOrEqual(geometry.nestedItem.bottom);
+  expect(geometry.parentCheckbox.width).toBeGreaterThan(0);
+  expect(geometry.parentCheckbox.height).toBeGreaterThan(0);
+  expect(geometry.childCheckbox.width).toBeGreaterThan(0);
+  expect(geometry.childCheckbox.height).toBeGreaterThan(0);
+  expect(geometry.parentCheckbox.right).toBeLessThanOrEqual(geometry.parentParagraph.x);
+  expect(geometry.parentCheckbox.y).toBeLessThan(geometry.parentParagraph.bottom);
+  expect(geometry.parentCheckbox.bottom).toBeGreaterThan(geometry.parentParagraph.y);
+  expect(geometry.quote.y).toBeGreaterThanOrEqual(geometry.parentParagraph.bottom);
+  expect(geometry.quoteParagraph.x).toBeGreaterThan(geometry.parentParagraph.x);
+  expect(geometry.childItem.x).toBeGreaterThan(geometry.quoteParagraph.x);
+  expect(geometry.childItem.y).toBeGreaterThanOrEqual(geometry.quoteParagraph.bottom);
+  expect(geometry.childCheckbox.x).toBeGreaterThan(geometry.parentCheckbox.x);
+  expect(geometry.childCheckbox.right).toBeLessThanOrEqual(geometry.childLabel.x);
+  expect(geometry.childCheckbox.y).toBeLessThan(geometry.childLabel.bottom);
+  expect(geometry.childCheckbox.bottom).toBeGreaterThan(geometry.childLabel.y);
+  expect(geometry.parentItem.bottom).toBeGreaterThanOrEqual(geometry.childItem.bottom);
 });
 
 for (const fixture of VISUAL_FIXTURES) {

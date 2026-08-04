@@ -34,6 +34,11 @@ interface MarkdownRenderContext {
 const SLACK_AUTOLINK_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
 const TASK_LABEL_WHITESPACE_RE = /\s+/g;
 
+type TextTraversal = (node: RootContent) => boolean;
+
+const traverseAllTextChildren: TextTraversal = () => true;
+const traverseTaskTextChildren: TextTraversal = (node) => node.type !== "list";
+
 function nodeKey(node: Node, index: number): string {
   return `${node.type}-${String(node.position?.start.offset ?? index)}`;
 }
@@ -46,7 +51,7 @@ function renderDepthFallback(node: RootContent, context: MarkdownRenderContext):
   );
 }
 
-function fallbackText(node: RootContent): string {
+function projectText(node: RootContent, traverseChildren: TextTraversal): string {
   const parts: string[] = [];
   const pending: RootContent[] = [node];
   while (pending.length > 0) {
@@ -94,7 +99,7 @@ function fallbackText(node: RootContent): string {
       default:
         return assertNever(current);
     }
-    if ("children" in current) {
+    if ("children" in current && traverseChildren(current)) {
       for (let index = current.children.length - 1; index >= 0; index -= 1) {
         const child = current.children[index];
         if (child !== undefined) {
@@ -106,13 +111,19 @@ function fallbackText(node: RootContent): string {
   return parts.join("");
 }
 
+function fallbackText(node: RootContent): string {
+  return projectText(node, traverseAllTextChildren);
+}
+
 function taskAccessibleName(node: ListItem): string {
   const parts: string[] = [];
   for (const child of node.children) {
     if (child.type === "list") {
       continue;
     }
-    const part = fallbackText(child).replace(TASK_LABEL_WHITESPACE_RE, " ").trim();
+    const part = projectText(child, traverseTaskTextChildren)
+      .replace(TASK_LABEL_WHITESPACE_RE, " ")
+      .trim();
     if (part !== "") {
       parts.push(part);
     }
