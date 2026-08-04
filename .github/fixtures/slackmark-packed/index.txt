@@ -1,0 +1,53 @@
+import {
+  ConfigurationError,
+  ConversionContext,
+  MessageAssembler,
+  SlackMarkConverter,
+  StandardBudgetLedger,
+  convert,
+  isConfigurationError,
+  type ConfigurationErrorOptions,
+  type ConversionContextDeps,
+  type MessageAssemblerDeps,
+  type SlackMarkConverterDeps,
+  type StandardBudgetLedgerOptions,
+} from "slackmark";
+import { KrokiRenderer } from "slackmark/renderers";
+import { FetchSlackUploader } from "slackmark/slack";
+
+const budgetOptions = {
+  enforceChartCap: false,
+} satisfies StandardBudgetLedgerOptions;
+const budget = new StandardBudgetLedger(12, budgetOptions);
+
+const errorOptions = {
+  code: "packed_consumer",
+  stage: "configuration",
+} satisfies ConfigurationErrorOptions;
+const error = new ConfigurationError("packed consumer", errorOptions);
+if (!isConfigurationError(error)) {
+  throw new Error("Packed ConfigurationError lost its identity");
+}
+
+const assemblerOptions = {
+  notificationText: undefined,
+} satisfies MessageAssemblerDeps;
+void new MessageAssembler(assemblerOptions);
+
+declare const contextDeps: ConversionContextDeps;
+declare const converterDeps: SlackMarkConverterDeps;
+void new ConversionContext(contextDeps);
+void new SlackMarkConverter(converterDeps);
+
+const renderer = new KrokiRenderer();
+const uploader = new FetchSlackUploader({ token: "xoxb-packed-consumer" });
+const result = await convert("# packed consumer");
+
+budget.snapshot() satisfies {
+  readonly blocks: number;
+};
+renderer.id satisfies string;
+if (typeof uploader.upload !== "function") {
+  throw new Error("Packed Slack uploader has no upload method");
+}
+result.blocks satisfies ReadonlyArray<{ readonly type: string }>;
