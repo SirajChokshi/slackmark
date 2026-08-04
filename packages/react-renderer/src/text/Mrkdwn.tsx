@@ -98,6 +98,45 @@ function findEntityEnd(text: string, cursor: number): number {
   return end < 0 ? text.length : end;
 }
 
+function findEntityPipe(text: string, cursor: number, end: number): number {
+  let pipe = -1;
+  for (let index = cursor + 1; index < end; index += 1) {
+    if (text[index] === "|") {
+      pipe = index;
+    }
+  }
+  return pipe;
+}
+
+function couldBeSpecialToken(text: string, cursor: number, end: number, pipe: number): boolean {
+  if (pipe > cursor) {
+    return true;
+  }
+  const start = cursor + 1;
+  const first = text[start];
+  if (first === "@" || first === "#") {
+    return true;
+  }
+  if (first === "!") {
+    return (
+      text.startsWith("!subteam^", start) ||
+      text.startsWith("!date^", start) ||
+      (text.startsWith("!here", start) && start + 5 === end) ||
+      (text.startsWith("!channel", start) && start + 8 === end) ||
+      (text.startsWith("!everyone", start) && start + 9 === end)
+    );
+  }
+  if (first === "h" || first === "H" || first === "m" || first === "M") {
+    const protocol = text.slice(start, Math.min(start + 7, end)).toLowerCase();
+    return (
+      protocol.startsWith("http:") ||
+      protocol.startsWith("https:") ||
+      protocol.startsWith("mailto:")
+    );
+  }
+  return false;
+}
+
 function codePointStartBefore(text: string, index: number): number {
   const trailing = text.charCodeAt(index - 1);
   const leading = index >= 2 ? text.charCodeAt(index - 2) : -1;
@@ -113,8 +152,12 @@ function isCharacterMatch(codePoint: number, pattern: RegExp): boolean {
   return pattern.test(String.fromCodePoint(codePoint));
 }
 
+function isKeycapBase(codePoint: number): boolean {
+  return codePoint === 0x23 || codePoint === 0x2a || (codePoint >= 0x30 && codePoint <= 0x39);
+}
+
 function isKeycapSequenceAt(text: string, index: number, codePoint: number): boolean {
-  if (codePoint < 0x30 || codePoint > 0x39) {
+  if (!isKeycapBase(codePoint)) {
     return false;
   }
   let cursor = index + 1;
@@ -122,6 +165,18 @@ function isKeycapSequenceAt(text: string, index: number, codePoint: number): boo
     cursor += 1;
   }
   return text.codePointAt(cursor) === COMBINING_ENCLOSING_KEYCAP;
+}
+
+function isKeycapSequenceBefore(text: string, keycapStart: number): boolean {
+  let cursor = keycapStart;
+  let baseStart = codePointStartBefore(text, cursor);
+  let base = text.codePointAt(baseStart);
+  if (base === EMOJI_VARIATION_SELECTOR && baseStart > 0) {
+    cursor = baseStart;
+    baseStart = codePointStartBefore(text, cursor);
+    base = text.codePointAt(baseStart);
+  }
+  return base !== undefined && isKeycapBase(base);
 }
 
 function hasWordCharacterAt(text: string, index: number): boolean {
@@ -143,7 +198,7 @@ function hasWordCharacterBefore(text: string, index: number): boolean {
     if (codePoint === undefined) {
       return false;
     }
-    if (codePoint === COMBINING_ENCLOSING_KEYCAP) {
+    if (codePoint === COMBINING_ENCLOSING_KEYCAP && isKeycapSequenceBefore(text, codePointStart)) {
       return false;
     }
     if (isCharacterMatch(codePoint, MARK_CHARACTER_RE)) {
@@ -214,24 +269,12 @@ export function tokenizeSlackText(
     if (character === "<" && !isSourceProtected(sourceProtection, cursor)) {
       if (cursor > entityEnd) {
         entityEnd = findEntityEnd(text, cursor);
-        entityPipe = -1;
-        for (let index = cursor + 1; index < entityEnd; index += 1) {
-          if (text[index] === "|") {
-            entityPipe = index;
-          }
-        }
+        entityPipe = entityEnd < text.length ? findEntityPipe(text, cursor, entityEnd) : -1;
       }
       if (
         entityEnd < text.length &&
         !hasSourceProtection(sourceProtection, cursor, entityEnd) &&
-        (entityPipe > cursor ||
-          text[cursor + 1] === "@" ||
-          text[cursor + 1] === "#" ||
-          text[cursor + 1] === "!" ||
-          text[cursor + 1] === "h" ||
-          text[cursor + 1] === "H" ||
-          text[cursor + 1] === "m" ||
-          text[cursor + 1] === "M")
+        couldBeSpecialToken(text, cursor, entityEnd, entityPipe)
       ) {
         const token = specialToken(text.slice(cursor + 1, entityEnd));
         if (token !== undefined) {
@@ -275,6 +318,7 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
   const tokens: MrkdwnToken[] = [];
   let cursor = 0;
   let entityEnd = -1;
+  let entityPipe = -1;
   while (cursor < text.length) {
     if (text.startsWith("```", cursor)) {
       const end = text.indexOf("```", cursor + 3);
@@ -317,8 +361,9 @@ function tokenizeInline(text: string, depth: number): readonly MrkdwnToken[] {
     if (character === "<") {
       if (cursor > entityEnd) {
         entityEnd = findEntityEnd(text, cursor);
+        entityPipe = entityEnd < text.length ? findEntityPipe(text, cursor, entityEnd) : -1;
       }
-      if (entityEnd < text.length) {
+      if (entityEnd < text.length && couldBeSpecialToken(text, cursor, entityEnd, entityPipe)) {
         const token = specialToken(text.slice(cursor + 1, entityEnd));
         if (token !== undefined) {
           tokens.push(token);

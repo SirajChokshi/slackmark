@@ -21,6 +21,8 @@ describe("mrkdwn tokenizer hardening", () => {
     ["CJK letter before", "文:wave:", ["文", ":wave", ":"]],
     ["astral letter before", "𝕏:wave:", ["𝕏", ":wave", ":"]],
     ["combining mark before", "e\u0301:wave:", ["e\u0301", ":wave", ":"]],
+    ["non-keycap mark before", "e\u20e3:wave:", ["e\u20e3", ":wave", ":"]],
+    ["non-keycap mark after", ":wave:e\u20e3", [":wave", ":e\u20e3"]],
   ] as const)("keeps emoji syntax literal beside a Unicode %s", (_name, source, values) => {
     expect(tokenizeMrkdwn(source)).toEqual(
       values.map((value) => ({ kind: "text" as const, value })),
@@ -100,38 +102,81 @@ describe("mrkdwn tokenizer hardening", () => {
     ]);
   });
 
-  it.each([
-    ["public tokenizer", tokenizeMrkdwn],
-    ["Markdown text tokenizer", tokenizeMarkdownText],
-  ] as const)("scales near-linearly for repeated unmatched < in the %s", (_name, tokenize) => {
-    duration(tokenize, "<".repeat(10_000));
-    const smallest = duration(tokenize, "<".repeat(40_000));
-    const largest = duration(tokenize, "<".repeat(160_000));
+  it("preserves overlapping invalid angle candidates before a Slack entity exactly", () => {
+    const invalid = "<x".repeat(3) + ">";
+    const source = `${invalid}<@U123>`;
 
-    expect(largest).toBeLessThan(smallest * 6 + 20);
+    expect(tokenizeMrkdwn(source)).toEqual([
+      { kind: "text", value: "<x" },
+      { kind: "text", value: "<x" },
+      { kind: "text", value: "<x>" },
+      { id: "U123", kind: "user" },
+    ]);
+    expect(tokenizeSlackText(source, EMPTY_SOURCE_PROTECTION)).toEqual([
+      { kind: "text", value: invalid },
+      { id: "U123", kind: "user" },
+    ]);
   });
 
-  it.each([
-    ["public tokenizer", tokenizeMrkdwn],
-    ["Markdown text tokenizer", tokenizeMarkdownText],
-  ] as const)(
-    "scales near-linearly for repeated invalid <x> candidates in the %s",
-    (_name, tokenize) => {
-      duration(tokenize, "<x>".repeat(500));
-      const smallest = duration(tokenize, "<x>".repeat(2_000));
-      const largest = duration(tokenize, "<x>".repeat(16_000));
+  it("keeps the public unmatched-open cache linear", () => {
+    expectNearLinearGrowth(tokenizeMrkdwn, unmatchedOpenSource, 10_000, 160_000);
+  });
 
-      expect(largest).toBeLessThan(smallest * 12 + 20);
-    },
-  );
+  it("keeps the Markdown-text unmatched-open cache linear", () => {
+    expectNearLinearGrowth(tokenizeMarkdownText, unmatchedOpenSource, 10_000, 160_000);
+  });
+
+  it("keeps the public overlapping invalid-angle cache linear", () => {
+    expectNearLinearGrowth(tokenizeMrkdwn, overlappingInvalidSource, 2_000, 32_000);
+  });
+
+  it("keeps the Markdown-text overlapping invalid-angle cache linear", () => {
+    expectNearLinearGrowth(tokenizeMarkdownText, overlappingInvalidSource, 2_000, 32_000);
+  });
+
+  it("keeps closed invalid-angle scans linear in Markdown text", () => {
+    expectNearLinearGrowth(tokenizeMarkdownText, closedInvalidSource, 2_000, 32_000);
+  });
 });
 
 function tokenizeMarkdownText(source: string): readonly MrkdwnToken[] {
   return tokenizeSlackText(source, EMPTY_SOURCE_PROTECTION);
 }
 
-function duration(tokenize: (source: string) => readonly MrkdwnToken[], source: string): number {
-  const start = performance.now();
-  tokenize(source);
-  return performance.now() - start;
+function unmatchedOpenSource(size: number): string {
+  return "<".repeat(size);
+}
+
+function overlappingInvalidSource(size: number): string {
+  return `${"<x".repeat(size)}>`;
+}
+
+function closedInvalidSource(size: number): string {
+  return "<x>".repeat(size);
+}
+
+function expectNearLinearGrowth(
+  tokenize: (source: string) => readonly MrkdwnToken[],
+  sourceForSize: (size: number) => string,
+  smallSize: number,
+  largeSize: number,
+): void {
+  tokenize(sourceForSize(500));
+  const smallest = fastestDuration(tokenize, sourceForSize(smallSize));
+  const largest = fastestDuration(tokenize, sourceForSize(largeSize));
+
+  expect(largest).toBeLessThan(smallest * 24 + 15);
+}
+
+function fastestDuration(
+  tokenize: (source: string) => readonly MrkdwnToken[],
+  source: string,
+): number {
+  let fastest = Number.POSITIVE_INFINITY;
+  for (let run = 0; run < 3; run += 1) {
+    const start = performance.now();
+    tokenize(source);
+    fastest = Math.min(fastest, performance.now() - start);
+  }
+  return fastest;
 }
