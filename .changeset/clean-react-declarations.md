@@ -2,5 +2,6 @@
 "react-blockkit": patch
 ---
 
-Stop publishing declaration maps whose TypeScript sources are absent from the
-package tarball.
+Remove unusable declaration maps from the published tarball. The package does
+not ship their referenced TypeScript sources, so consumers could not resolve
+them.

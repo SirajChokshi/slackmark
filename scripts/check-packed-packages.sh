@@ -43,6 +43,21 @@ pack_package() {
 }
 
 for package in slackmark react-blockkit slackmark-node; do pack_package "$package"; done
+
+echo "::group::Validate packed react-blockkit declarations"
+while IFS= read -r entry; do
+  case "$entry" in
+    *.d.ts.map | *.d.cts.map)
+      echo "Unexpected declaration map in react-blockkit tarball: $entry" >&2
+      exit 1
+      ;;
+  esac
+done < <(tar -tzf "$react_blockkit_tarball")
+run cmp \
+  <(tar -xOf "$react_blockkit_tarball" package/dist/index.d.ts) \
+  <(tar -xOf "$react_blockkit_tarball" package/dist/index.d.cts)
+echo "::endgroup::"
+
 echo "::group::Typecheck and bundle packed slackmark consumer"
 mkdir "$TEMP/core-consumer"
 cd "$TEMP/core-consumer"
