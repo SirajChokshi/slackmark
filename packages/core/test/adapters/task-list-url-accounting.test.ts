@@ -138,6 +138,77 @@ describe("task list items carry the inline content they can represent", () => {
     expect(disclosed).toEqual(["conservative"]);
   });
 
+  it("accounts for reference URLs in a table flattened by the unicode fallback", async () => {
+    const linkUrl = "https://example.com/reference-link";
+    const imageUrl = "https://example.com/reference-image.png";
+    const result = await convert(
+      [
+        "- [x] item",
+        "",
+        "  | h |",
+        "  | --- |",
+        "  | [label][link] ![alt][image] |",
+        "",
+        `[link]: ${linkUrl}`,
+        `[image]: ${imageUrl}`,
+      ].join("\n"),
+      { capabilities: "conservative" },
+    );
+
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_list",
+            style: "bullet",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [
+                  { type: "text", text: "☑ " },
+                  { type: "text", text: "item h\nlabel alt", style: undefined },
+                ],
+              },
+            ],
+            indent: 0,
+            offset: undefined,
+          },
+        ],
+      },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "listItem",
+        from: "table",
+        to: "text",
+        reason: "rich_text_list task item cannot nest block children; flattened to text",
+        path: "root[0]",
+      },
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Block child of task list item flattened into text; URL dropped",
+        path: "root[0]",
+      },
+      {
+        nodeType: "image",
+        from: imageUrl,
+        to: "label_only",
+        reason: "Block child of task list item flattened into text; URL dropped",
+        path: "root[0]",
+      },
+      {
+        nodeType: "list",
+        from: "markdown.task_list",
+        to: "rich_text_list.unicode_checkbox",
+        reason: "markdownBlock capability unavailable",
+        path: "root[0]",
+      },
+    ]);
+  });
+
   it("flags nothing for a plain task list", async () => {
     const result = await convert("- [x] done\n- [ ] todo", { capabilities: "latest" });
 

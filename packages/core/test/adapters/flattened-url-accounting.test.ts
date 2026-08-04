@@ -14,21 +14,32 @@ const WRAPPERS: ReadonlyArray<{ readonly name: string; readonly wrap: (t: string
   { name: "footnote body", wrap: (t) => `see[^a]\n\n[^a]: ${t}` },
 ];
 
+function targetFor(kind: "image" | "link", syntax: "inline" | "reference", url: string): string {
+  if (syntax === "reference") {
+    return kind === "image" ? "![alt][target]" : "[label][target]";
+  }
+  return kind === "image" ? `![alt](${url})` : `[label](${url})`;
+}
+
 describe("flattening never drops a URL silently", () => {
   for (const { name, wrap } of WRAPPERS) {
     for (const kind of ["image", "link"] as const) {
-      it(`accounts for a flattened ${kind} in a ${name}`, async () => {
-        const url = `https://example.com/${kind}-target.png`;
-        const target = kind === "image" ? `![alt](${url})` : `[label](${url})`;
+      for (const syntax of ["inline", "reference"] as const) {
+        it(`accounts for a flattened ${kind} in a ${name} using ${syntax} syntax`, async () => {
+          const url = `https://example.com/${kind}-target.png`;
+          const target = targetFor(kind, syntax, url);
+          const markdown =
+            syntax === "reference" ? `${wrap(target)}\n\n[target]: ${url}` : wrap(target);
 
-        const result = await convert(wrap(target), { capabilities: "latest" });
+          const result = await convert(markdown, { capabilities: "latest" });
 
-        const reached = JSON.stringify(result.blocks).includes(url) || result.text.includes(url);
-        const accounted = result.degradations.some(
-          (d) => d.nodeType === kind && d.from === url && d.to === "label_only",
-        );
-        expect(reached || accounted).toBe(true);
-      });
+          const reached = JSON.stringify(result.blocks).includes(url) || result.text.includes(url);
+          const accounted = result.degradations.some(
+            (d) => d.nodeType === kind && d.from === url && d.to === "label_only",
+          );
+          expect(reached || accounted).toBe(true);
+        });
+      }
     }
   }
 
@@ -37,5 +48,123 @@ describe("flattening never drops a URL silently", () => {
 
     expect(result.degradations).toEqual([]);
     expect(JSON.stringify(result.blocks)).toContain("https://example.com/kept");
+  });
+
+  it("accounts for reference URLs in a table flattened into a list item", async () => {
+    const linkUrl = "https://example.com/reference-link";
+    const imageUrl = "https://example.com/reference-image.png";
+    const result = await convert(
+      [
+        "- item",
+        "",
+        "  | h |",
+        "  | --- |",
+        "  | [label][link] ![alt][image] |",
+        "",
+        `[link]: ${linkUrl}`,
+        `[image]: ${imageUrl}`,
+      ].join("\n"),
+    );
+
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_list",
+            style: "bullet",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: "item\nh\nlabel alt" }],
+              },
+            ],
+            indent: 0,
+            offset: undefined,
+          },
+        ],
+      },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "listItem",
+        from: "table",
+        to: "text",
+        reason: "Block child of list item flattened into text",
+        path: "root[0]",
+      },
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Block flattened into list item text; URL dropped",
+        path: "root[0]",
+      },
+      {
+        nodeType: "image",
+        from: imageUrl,
+        to: "label_only",
+        reason: "Block flattened into list item text; URL dropped",
+        path: "root[0]",
+      },
+    ]);
+  });
+
+  it("keeps blockquote URL-loss order, duplicates, and unresolved literals", async () => {
+    const linkUrl = "https://example.com/reference-link";
+    const imageUrl = "https://example.com/reference-image.png";
+    const result = await convert(
+      [
+        "> | h |",
+        "> | --- |",
+        "> | [one][ref] ![img][image] [two][ref] [missing][nope] |",
+        "",
+        `[ref]: ${linkUrl}`,
+        `[image]: ${imageUrl}`,
+      ].join("\n"),
+    );
+
+    expect(result.blocks).toEqual([
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_quote",
+            elements: [{ type: "text", text: "h\none img two [missing][nope]" }],
+            border: 0,
+          },
+        ],
+      },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "blockquote",
+        from: "table",
+        to: "text",
+        reason: "Nested block inside blockquote flattened",
+        path: "root[0]",
+      },
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Block flattened into quote text; URL dropped",
+        path: "root[0]",
+      },
+      {
+        nodeType: "image",
+        from: imageUrl,
+        to: "label_only",
+        reason: "Block flattened into quote text; URL dropped",
+        path: "root[0]",
+      },
+      {
+        nodeType: "link",
+        from: linkUrl,
+        to: "label_only",
+        reason: "Block flattened into quote text; URL dropped",
+        path: "root[0]",
+      },
+    ]);
   });
 });
