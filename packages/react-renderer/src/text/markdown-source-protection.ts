@@ -35,8 +35,12 @@ export function sourceProtectionForText(node: Text, source: string): Uint32Array
   }
   appendRaw(raw.slice(rawCursor));
 
-  if (decodedParts.join("") !== node.value) {
-    return fullyProtected(node.value.length);
+  const decoded = decodedParts.join("");
+  if (decoded !== node.value) {
+    return (
+      alignContainerProtection(decoded, node.value, protectedOffsets) ??
+      fullyProtected(node.value.length)
+    );
   }
   if (protectedOffsets.size === 0) {
     return EMPTY_SOURCE_PROTECTION;
@@ -71,6 +75,111 @@ export function sourceProtectionForText(node: Text, source: string): Uint32Array
     }
     appendValue(value.slice(segmentStart), false);
   }
+}
+
+/**
+ * Text positions spanning container continuations include source-only quote
+ * markers and list indentation. Align each decoded source line to the value's
+ * suffix so those prefixes are ignored without losing protection elsewhere.
+ */
+function alignContainerProtection(
+  decoded: string,
+  value: string,
+  protectedOffsets: ReadonlySet<number>,
+): Uint32Array | undefined {
+  const mappedProtection = new Uint8Array(value.length);
+  let decodedStart = 0;
+  let valueStart = 0;
+  while (decodedStart < decoded.length || valueStart < value.length) {
+    const decodedEnd = lineEnd(decoded, decodedStart);
+    const valueEnd = lineEnd(value, valueStart);
+    const decodedLength = decodedEnd - decodedStart;
+    const valueLength = valueEnd - valueStart;
+    const prefixLength = decodedLength - valueLength;
+    if (prefixLength < 0) {
+      return undefined;
+    }
+
+    const alignedStart = decodedStart + prefixLength;
+    if (
+      !isUnprotectedContainerPrefix(decoded, decodedStart, alignedStart, protectedOffsets) ||
+      decoded.slice(alignedStart, decodedEnd) !== value.slice(valueStart, valueEnd)
+    ) {
+      return undefined;
+    }
+    copyProtection(mappedProtection, valueStart, protectedOffsets, alignedStart, valueLength);
+
+    const decodedNext = lineBreakEnd(decoded, decodedEnd);
+    const valueNext = lineBreakEnd(value, valueEnd);
+    const decodedBreak = decoded.slice(decodedEnd, decodedNext);
+    const valueBreak = value.slice(valueEnd, valueNext);
+    if (decodedBreak !== valueBreak) {
+      return undefined;
+    }
+    copyProtection(mappedProtection, valueEnd, protectedOffsets, decodedEnd, decodedBreak.length);
+    decodedStart = decodedNext;
+    valueStart = valueNext;
+  }
+
+  return protectionFromCharacters(mappedProtection);
+}
+
+function lineEnd(value: string, start: number): number {
+  let index = start;
+  while (index < value.length && value[index] !== "\r" && value[index] !== "\n") {
+    index += 1;
+  }
+  return index;
+}
+
+function lineBreakEnd(value: string, start: number): number {
+  if (value[start] === "\r" && value[start + 1] === "\n") {
+    return start + 2;
+  }
+  return value[start] === "\r" || value[start] === "\n" ? start + 1 : start;
+}
+
+function isUnprotectedContainerPrefix(
+  value: string,
+  start: number,
+  end: number,
+  protectedOffsets: ReadonlySet<number>,
+): boolean {
+  for (let index = start; index < end; index += 1) {
+    const character = value[index];
+    if (
+      protectedOffsets.has(index) ||
+      (character !== " " && character !== "\t" && character !== ">")
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function copyProtection(
+  target: Uint8Array,
+  targetStart: number,
+  protectedOffsets: ReadonlySet<number>,
+  sourceStart: number,
+  length: number,
+): void {
+  for (let index = 0; index < length; index += 1) {
+    if (protectedOffsets.has(sourceStart + index)) {
+      target[targetStart + index] = 1;
+    }
+  }
+}
+
+function protectionFromCharacters(characters: Uint8Array): Uint32Array {
+  if (!characters.includes(1)) {
+    return EMPTY_SOURCE_PROTECTION;
+  }
+  const protection = new Uint32Array(characters.length + 1);
+  for (let index = 0; index < characters.length; index += 1) {
+    protection[index + 1] = (protection[index] ?? 0) + (characters[index] ?? 0);
+  }
+  return protection;
 }
 
 function fullyProtected(length: number): Uint32Array {

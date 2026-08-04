@@ -299,6 +299,46 @@ describe("<BlockKit />", () => {
     expect(block?.querySelectorAll("a")).toHaveLength(linkCount);
   });
 
+  it.each([
+    {
+      name: "continued list item",
+      source: "- before\n  <@LIST> &#91;open](https://example.test)\n  after",
+      selector: "li",
+      mention: "@LIST",
+    },
+    {
+      name: "blockquote",
+      source: "> before\n> <@QUOTE> &#91;open](https://example.test)\n> after",
+      selector: "blockquote",
+      mention: "@QUOTE",
+    },
+    {
+      name: "quoted list",
+      source: "> - before\n>   <@NESTED> &#91;open](https://example.test)\n>   after",
+      selector: "blockquote li",
+      mention: "@NESTED",
+    },
+    {
+      name: "table cell",
+      source: "| before | <@TABLE> &#91;open](https://example.test) |\n| --- | --- |",
+      selector: "th:nth-child(2)",
+      mention: "@TABLE",
+    },
+    {
+      name: "list continuation after inline code",
+      source: "- before `code`\n  <@CODE> &#91;open](https://example.test)\n  after",
+      selector: "li",
+      mention: "@CODE",
+    },
+  ])("keeps source protection local inside a $name", ({ mention, selector, source }) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
+    const nested = container.querySelector(selector);
+
+    expect(nested?.textContent).toContain(`${mention} [open](https://example.test)`);
+    expect(screen.getByText(mention).tagName).toBe("SPAN");
+    expect(nested?.querySelector('a[href="https://example.test"]')).toBeNull();
+  });
+
   it("renders balanced link destinations, formatted labels, and unsafe fallbacks", () => {
     const { container } = render(
       <BlockKit

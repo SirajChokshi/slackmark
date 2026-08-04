@@ -23,14 +23,12 @@ const HOSTILE_MARKDOWN = [
   }).join("\n"),
 ] as const;
 
-const MARKDOWN_CONTEXTS = [
-  "**strong _nested_ text**\n\n",
-  String.raw`\*literal\* and ~~deleted~~` + "\n\n",
-  "[link](https://example.test/outer) ![image](https://example.test/image.png)\n\n",
-  "| left | right |\n| --- | ---: |\n| a \\| b | `code` |\n\n",
-  "- first\n  - nested\n\n",
-  "> quote\n>\n> continuation\n\n",
-  "```text\n[not a link](https://example.test/code)\n```\n\n",
+const NESTED_MARKDOWN_CONTEXTS = [
+  "- **list** ![image](https://example.test/image.png)\n  <@LIST> {{LINK}}\n  continuation",
+  "> _quote_\n> <@QUOTE> {{LINK}}\n> continuation",
+  "> - ~~nested~~\n>   <@NESTED> {{LINK}}\n>   continuation",
+  "| left | right |\n| --- | ---: |\n| `code` | <@TABLE> {{LINK}} |",
+  "- before `inline code`\n  <@CODE> {{LINK}}\n  continuation",
 ] as const;
 const PROTECTED_LINK_OPENERS = ["&#91;", "&#x5b;", "&lbrack;"] as const;
 
@@ -63,17 +61,21 @@ describe("core to renderer integration", () => {
 
   it("keeps protected link openers equivalent across generated SSR documents", () => {
     for (let seed = 0; seed < 128; seed += 1) {
-      const context = MARKDOWN_CONTEXTS[seed % MARKDOWN_CONTEXTS.length] ?? "";
       const label = `label-${String(seed)}`;
       const destination = `https://example.test/${String(seed)}?value=${String(seed * 17)}`;
-      const suffix = `\n\nclosing ${String(seed)} :wave:`;
-      const escaped = `${context}\\[${label}](${destination})${suffix}`;
+      const template =
+        NESTED_MARKDOWN_CONTEXTS[seed % NESTED_MARKDOWN_CONTEXTS.length] ?? "{{LINK}}";
+      const escaped = template.replace("{{LINK}}", `\\[${label}](${destination})`);
       const expected = renderToStaticMarkup(
         <BlockKit data={[{ type: "markdown", text: escaped }]} />,
       );
 
+      expect(expected, `seed ${String(seed)} rendered its nested mention`).not.toContain("&lt;@");
+      expect(expected, `seed ${String(seed)} auto-linked its protected destination`).not.toContain(
+        `href="${destination}"`,
+      );
       for (const opener of PROTECTED_LINK_OPENERS) {
-        const source = `${context}${opener}${label}](${destination})${suffix}`;
+        const source = template.replace("{{LINK}}", `${opener}${label}](${destination})`);
         const actual = renderToStaticMarkup(
           <BlockKit data={[{ type: "markdown", text: source }]} />,
         );
