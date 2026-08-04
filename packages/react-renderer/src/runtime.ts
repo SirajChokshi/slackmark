@@ -55,7 +55,7 @@ function stableValueSignature(value: unknown, seen: Map<object, number>): string
         return `array:[${value.map((item) => stableValueSignature(item, seen)).join(",")}]`;
       }
       const entries = Object.keys(value)
-        .sort()
+        .toSorted()
         .map((key) => {
           let member: unknown;
           try {
@@ -68,6 +68,7 @@ function stableValueSignature(value: unknown, seen: Map<object, number>): string
       return `object:{${entries.join(",")}}`;
     }
   }
+  return "unknown";
 }
 
 function signatureFingerprint(signature: string): string {
@@ -132,7 +133,7 @@ export function blockKeys(values: readonly unknown[]): readonly string[] {
   for (const [group, signatures] of signaturesByGroup) {
     signatureRanks.set(
       group,
-      new Map([...signatures].sort().map((signature, index) => [signature, index])),
+      new Map([...signatures].toSorted().map((signature, index) => [signature, index])),
     );
   }
 
