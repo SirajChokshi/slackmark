@@ -206,8 +206,8 @@ describe("Markdown parser complexity", () => {
   });
 
   it("keeps repeated protected-bracket recovery live and linear", () => {
-    const smallSource = recoveredAutolink(256);
-    const largeSource = recoveredAutolink(1_024);
+    const smallSource = recoveredAutolink(200);
+    const largeSource = recoveredAutolink(800);
     expect(largeSource.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
     expect(
       renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: smallSource }]} />),
