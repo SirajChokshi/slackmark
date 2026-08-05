@@ -16,8 +16,16 @@ test("markdown blockquote paragraphs space labels without changing nested geomet
   const fixture = page.locator('[data-fixture="markdown-task-layout-light"]');
   const checkboxes = fixture.locator('input[type="checkbox"]');
   await expect(checkboxes).toHaveCount(2);
-  await expect(checkboxes.nth(0)).toHaveAttribute("aria-label", "Parent task Before After");
-  await expect(checkboxes.nth(1)).toHaveAttribute("aria-label", "Child task");
+  await expect(
+    fixture.getByRole("checkbox", { name: "Parent task Before After", exact: true }),
+  ).toHaveCount(1);
+  await expect(fixture.getByRole("checkbox", { name: "Child task", exact: true })).toHaveCount(1);
+  await expect(
+    fixture.getByRole("checkbox", {
+      name: "Parent task Before After Child task",
+      exact: true,
+    }),
+  ).toHaveCount(0);
 
   const parentTask = fixture.locator(
     'li:has(> span > input[aria-label="Parent task Before After"])',
