@@ -1,5 +1,46 @@
 # react-blockkit
 
+## 0.5.2
+
+### Patch Changes
+
+- [#176](https://github.com/SirajChokshi/slackmark/pull/176) [`f25c075`](https://github.com/SirajChokshi/slackmark/commit/f25c0759f31b2b855e2836d994662a68461a397e) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Stop canonical Markdown parsing above a shared 64-marker blockquote/list
+  structure budget and render exact source as inert text before pathological
+  container work.
+
+- [#154](https://github.com/SirajChokshi/slackmark/pull/154) [`15377e6`](https://github.com/SirajChokshi/slackmark/commit/15377e606c4c0f1646862d39ac19004fc754f785) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Associate input block labels, including safe names for blank labels, with their rendered controls.
+  Keep malformed and image-shaped future payloads accessibly named without inventing image content.
+
+- [#146](https://github.com/SirajChokshi/slackmark/pull/146) [`e705178`](https://github.com/SirajChokshi/slackmark/commit/e705178d4347e40371b45e15f39e250ef4568f41) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Render markdown blocks with the canonical CommonMark and GFM parser, including
+  correct delimiter flanking, nested links and formatting, code spans, tables,
+  and Markdown escapes.
+
+- [#159](https://github.com/SirajChokshi/slackmark/pull/159) [`195aa35`](https://github.com/SirajChokshi/slackmark/commit/195aa3567a9e0df81625b560f5024d11354daeda) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Remove unusable declaration maps from the published tarball. The package does
+  not ship their referenced TypeScript sources, so consumers could not resolve
+  them.
+
+- [#169](https://github.com/SirajChokshi/slackmark/pull/169) [`ba57b5b`](https://github.com/SirajChokshi/slackmark/commit/ba57b5b83a6abb2e9de15bd3a405d11d8644145f) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve Block Kit component state across hydration and sibling reordering, including payloads with duplicate or empty block IDs.
+
+- [#167](https://github.com/SirajChokshi/slackmark/pull/167) [`097a95f`](https://github.com/SirajChokshi/slackmark/commit/097a95fc6b4d19d135b8769ee739a3e8c47a157d) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Strictly validate Slack picker dates, times, timestamps, and timezones; reconcile viewer-local datetime defaults after cross-timezone hydration; and expose accessible picker labels.
+
+- [#171](https://github.com/SirajChokshi/slackmark/pull/171) [`3c2f544`](https://github.com/SirajChokshi/slackmark/commit/3c2f544eb67a5116bd79c780740de9982368e131) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Treat prototype-colliding discriminator and icon names as visible fallbacks, and prevent malformed interactive callback or accessibility fields from reaching React or action handlers.
+
+- [#166](https://github.com/SirajChokshi/slackmark/pull/166) [`492c7b5`](https://github.com/SirajChokshi/slackmark/commit/492c7b576e291afdf27a85e04e1c26384448cdcd) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve entity identifiers when fallback labels are empty, apply shortcode
+  boundaries consistently across Unicode word and emoji graphemes, and keep
+  malformed entity candidate scans linear.
+
+- [#157](https://github.com/SirajChokshi/slackmark/pull/157) [`6fc7912`](https://github.com/SirajChokshi/slackmark/commit/6fc7912dd4293c22fc8329f6b4b070de60896f31) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Render malformed rich-text inline and container fields as visible inert fallbacks instead of throwing or emitting invalid DOM attributes.
+
+- [#162](https://github.com/SirajChokshi/slackmark/pull/162) [`ee9defa`](https://github.com/SirajChokshi/slackmark/commit/ee9defaeebc74c62aa7178ae0bc3dea664a80a50) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Give rendered Markdown task checkboxes accessible names derived from their task labels.
+
+- [#165](https://github.com/SirajChokshi/slackmark/pull/165) [`3c7f8e4`](https://github.com/SirajChokshi/slackmark/commit/3c7f8e405018899b414357c201466bde42988cd1) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep character-reference-encoded Markdown link openers literal, including after
+  a leading BOM, without suppressing later valid autolinks.
+
+- [#160](https://github.com/SirajChokshi/slackmark/pull/160) [`119de8c`](https://github.com/SirajChokshi/slackmark/commit/119de8c4fc802c13dccc0222eeb23b8d3ba52b57) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Prevent an unreleased packaging regression when removing duplicate parser installs: bundled Markdown dependencies keep their required license notices in the tarball without returning to the production dependency graph.
+
+- [#156](https://github.com/SirajChokshi/slackmark/pull/156) [`c1dc8cc`](https://github.com/SirajChokshi/slackmark/commit/c1dc8cc91f98f66ab74b88cad77cd170256c1d89) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Reject unsafe and control-bearing image sources across Block Kit image and video
+  surfaces, and apply the same URL hygiene to rendered links.
+
 ## 0.5.1
 
 ### Patch Changes
