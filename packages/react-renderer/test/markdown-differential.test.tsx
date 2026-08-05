@@ -36,6 +36,8 @@ const FRAGMENTS = [
   "**&lt;@ENC>\r\n<@LIVE>**",
   "[\\<@ESC>\r<@LIVE>](https://example.com)",
   "`&lt;@CODE>\r\n<@CODE2>`",
+  "&#91;closed] separated label](https://live.example)",
+  "&#91;closed] &#91;literal](https://literal.example)",
 ] as const;
 
 const GENERATED_FRAGMENT_VARIANTS = 8;
@@ -45,7 +47,8 @@ describe("direct Markdown parser differential", () => {
     const referenceParser = new RemarkMarkdownParser();
 
     for (let index = 0; index < CORPUS_SIZE; index += 1) {
-      const source = randomizedDocument(index);
+      const generated = randomizedDocument(index);
+      const source = index % 2 === 0 ? `\uFEFF${generated}` : generated;
       const direct = parseMarkdown(source);
       const reference = await referenceParser.parse(source, {
         enableFrontmatter: false,

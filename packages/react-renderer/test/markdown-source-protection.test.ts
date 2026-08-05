@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { Root, Text } from "mdast";
+import type { Root, RootContent, Text } from "mdast";
 import { describe, expect, it } from "vitest";
 
 import { parseMarkdown } from "../src/text/markdown-parser.js";
@@ -37,6 +37,25 @@ function protectedIndexes(node: Text, source: string): readonly number[] {
   return indexes;
 }
 
+function textWithValue(root: Root, value: string): Text {
+  const pending: RootContent[] = [...root.children];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (node === undefined) {
+      continue;
+    }
+    if (node.type === "text" && node.value === value) {
+      return node;
+    }
+    if ("children" in node) {
+      for (const child of node.children) {
+        pending.push(child);
+      }
+    }
+  }
+  throw new Error(`Expected text node ${JSON.stringify(value)}`);
+}
+
 describe("Markdown source protection", () => {
   it.each([
     ["CRLF after an entity", "&lt;@ENC>\r\n<@LIVE>", "<@ENC>\r\n<@LIVE>"],
@@ -47,6 +66,18 @@ describe("Markdown source protection", () => {
 
     expect(node.value).toBe(value);
     expect(sourceForNode(node, source)).toBe(source);
+    expect(protectedIndexes(node, source)).toEqual([0]);
+  });
+
+  it.each([
+    ["without a BOM", ""],
+    ["with a leading BOM", "\uFEFF"],
+  ])("uses canonical source coordinates %s", (_name, prefix) => {
+    const source = `${prefix}&#91;open](https://example.test)`;
+    const node = paragraphText(parse(source));
+
+    expect(node.value).toBe("[open](");
+    expect(sourceForNode(node, source)).toBe("&#91;open](");
     expect(protectedIndexes(node, source)).toEqual([0]);
   });
 
@@ -105,5 +136,62 @@ describe("Markdown source protection", () => {
 
     expect(sourceForNode(code, source)).toBe(source);
     expect(code.value).toBe("&lt;@CODE>\r\n<@CODE2>");
+  });
+
+  it.each([
+    [
+      "a continued list item",
+      "- before\n  <@LIST> &#91;open](https://example.test)",
+      "before\n<@LIST> [open](",
+    ],
+    [
+      "a blockquote",
+      "> before\n> <@QUOTE> &#91;open](https://example.test)",
+      "before\n<@QUOTE> [open](",
+    ],
+    [
+      "a list nested in a blockquote",
+      "> - before\n>   <@NESTED> &#91;open](https://example.test)",
+      "before\n<@NESTED> [open](",
+    ],
+    [
+      "a table cell",
+      "| before | <@TABLE> &#91;open](https://example.test) |\n| --- | --- |",
+      "<@TABLE> [open](",
+    ],
+    [
+      "a list continuation after inline code",
+      "- before `code`\n  <@CODE> &#91;open](https://example.test)",
+      "\n<@CODE> [open](",
+    ],
+  ])("maps transformations inside %s without protecting literal text", (_name, source, value) => {
+    const node = textWithValue(parse(source), value);
+
+    expect(sourceForNode(node, source)).not.toBe(value);
+    expect(protectedIndexes(node, source)).toEqual([value.lastIndexOf("[")]);
+  });
+
+  it("keeps the exact-source fallback when an omitted prefix was itself transformed", () => {
+    const source = String.raw`\> <@LIVE>`;
+    const node: Text = {
+      type: "text",
+      value: "<@LIVE>",
+      position: {
+        start: { line: 1, column: 1, offset: 0 },
+        end: { line: 1, column: source.length + 1, offset: source.length },
+      },
+    };
+
+    expect(protectedIndexes(node, source)).toEqual(
+      Array.from({ length: node.value.length }, (_value, index) => index),
+    );
+  });
+
+  it("leaves offset-free nodes independent of source coordinates", () => {
+    const node: Text = { type: "text", value: "[open](" };
+    const source = "\uFEFF&#91;open](";
+
+    expect(sourceForNode(node, source)).toBeUndefined();
+    expect(sourceProtectionForText(node, source)).toHaveLength(0);
   });
 });

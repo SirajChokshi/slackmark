@@ -9,6 +9,7 @@ import {
   MARKDOWN_STRUCTURE_DEPTH_MAX,
 } from "../src/constants.js";
 import { BlockKit } from "../src/index.js";
+import { MarkdownDocumentView } from "../src/text/MarkdownAst.js";
 import { parseMarkdown } from "../src/text/markdown-parser.js";
 
 function renderMarkdown(markdown: string): number {
@@ -75,6 +76,10 @@ function table(columns: number, bodyRows = 0): string {
   const delimiter = Array.from({ length: columns }, () => "---").join("|");
   const row = Array.from({ length: columns }, () => "x").join("|");
   return [header, delimiter, ...Array.from({ length: bodyRows }, () => row)].join("\n");
+}
+
+function recoveredAutolink(pairCount: number): string {
+  return `${"&#91;closed] ".repeat(pairCount)}label](https://live.example)`;
 }
 
 describe("Markdown parser complexity", () => {
@@ -184,8 +189,13 @@ describe("Markdown parser complexity", () => {
     expect(parseMarkdown(source)).toBeDefined();
   });
 
-  it("renders an exact visible fallback for over-limit delimiter density", () => {
-    const source = `😀 ${alternatingAttention(MARKDOWN_DELIMITER_SEQUENCE_MAX + 1)}\r\nliteral`;
+  it.each([
+    ["without a BOM", ""],
+    ["with a leading BOM", "\uFEFF"],
+  ])("renders an exact visible fallback %s", (_name, prefix) => {
+    const source = `${prefix}😀 ${alternatingAttention(
+      MARKDOWN_DELIMITER_SEQUENCE_MAX + 1,
+    )}\r\nliteral`;
     const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
 
     expect(html).toContain(source);
@@ -199,6 +209,35 @@ describe("Markdown parser complexity", () => {
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
     expect(largest).toBeLessThan(smallest * 6 + 100);
+  });
+
+  it("keeps repeated protected-bracket recovery live and linear", () => {
+    const smallSource = `\uFEFF${recoveredAutolink(200)}`;
+    const largeSource = `\uFEFF${recoveredAutolink(800)}`;
+    expect(largeSource.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
+    const smallRoot = parseMarkdown(smallSource);
+    const largeRoot = parseMarkdown(largeSource);
+    if (smallRoot === undefined || largeRoot === undefined) {
+      throw new Error("Expected protected-bracket growth fixtures to parse");
+    }
+    expect(
+      renderToStaticMarkup(<MarkdownDocumentView root={smallRoot} source={smallSource} />),
+    ).toContain('href="https://live.example"');
+    expect(
+      renderToStaticMarkup(<MarkdownDocumentView root={largeRoot} source={largeSource} />),
+    ).toContain('href="https://live.example"');
+
+    const renderBatch = (root: typeof smallRoot, source: string): number => {
+      const start = performance.now();
+      for (let repetition = 0; repetition < 6; repetition += 1) {
+        renderToStaticMarkup(<MarkdownDocumentView root={root} source={source} />);
+      }
+      return performance.now() - start;
+    };
+    const smallest = renderBatch(smallRoot, smallSource);
+    const largest = renderBatch(largeRoot, largeSource);
+
+    expect(largest).toBeLessThan(smallest * 8);
   });
 
   it.each(STRUCTURAL_SOURCES)("bounds deeply nested %s fallback growth", (_name, source) => {

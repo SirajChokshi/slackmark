@@ -23,6 +23,16 @@ const HOSTILE_MARKDOWN = [
   }).join("\n"),
 ] as const;
 
+const MARKDOWN_SOURCE_CONTEXTS = [
+  "{{LINK}}",
+  "- **list** ![image](https://example.test/image.png)\n  <@LIST> {{LINK}}\n  continuation",
+  "> _quote_\n> <@QUOTE> {{LINK}}\n> continuation",
+  "> - ~~nested~~\n>   <@NESTED> {{LINK}}\n>   continuation",
+  "| left | right |\n| --- | ---: |\n| `code` | <@TABLE> {{LINK}} |",
+  "- before `inline code`\n  <@CODE> {{LINK}}\n  continuation",
+] as const;
+const PROTECTED_LINK_OPENERS = [String.raw`\[`, "&#91;", "&#x5b;", "&lbrack;"] as const;
+
 function visibleText(html: string): string {
   return html
     .replace(/<[^>]*>/g, "")
@@ -48,6 +58,78 @@ describe("core to renderer integration", () => {
     expect(html).toMatch(/<strong[^>]*>bold<\/strong>/);
     expect(html).toMatch(/<em[^>]*>italic<\/em>/);
     expect(html).not.toContain("\\");
+  });
+
+  it("keeps protected link openers equivalent across generated SSR documents", () => {
+    for (let seed = 0; seed < 128; seed += 1) {
+      const label = `label-${String(seed)}`;
+      const destination = `https://example.test/${String(seed)}?value=${String(seed * 17)}`;
+      const template =
+        MARKDOWN_SOURCE_CONTEXTS[seed % MARKDOWN_SOURCE_CONTEXTS.length] ?? "{{LINK}}";
+      const escaped = template.replace("{{LINK}}", `\\[${label}](${destination})`);
+      const expected = renderToStaticMarkup(
+        <BlockKit data={[{ type: "markdown", text: escaped }]} />,
+      );
+
+      expect(expected, `seed ${String(seed)} rendered its nested mention`).not.toContain("&lt;@");
+      expect(expected, `seed ${String(seed)} auto-linked its protected destination`).not.toContain(
+        `href="${destination}"`,
+      );
+      for (const sourcePrefix of ["", "\uFEFF"]) {
+        for (const opener of PROTECTED_LINK_OPENERS) {
+          const source = `${sourcePrefix}${template.replace(
+            "{{LINK}}",
+            `${opener}${label}](${destination})`,
+          )}`;
+          const actual = renderToStaticMarkup(
+            <BlockKit data={[{ type: "markdown", text: source }]} />,
+          );
+
+          expect(
+            actual,
+            `seed ${String(seed)}, BOM ${String(sourcePrefix.length)}, opener ${opener}`,
+          ).toBe(expected);
+        }
+      }
+    }
+  });
+
+  it("recovers locally across repeated protected brackets in nested documents", () => {
+    for (let seed = 0; seed < 128; seed += 1) {
+      const opener = PROTECTED_LINK_OPENERS[seed % PROTECTED_LINK_OPENERS.length] ?? "\\[";
+      const template =
+        MARKDOWN_SOURCE_CONTEXTS[seed % MARKDOWN_SOURCE_CONTEXTS.length] ?? "{{LINK}}";
+      const prefix = `${opener}closed-${String(seed)}] `.repeat(1 + (seed % 8));
+      const destination = `https://live.example/${String(seed)}`;
+      for (const sourcePrefix of ["", "\uFEFF"]) {
+        const liveSource = `${sourcePrefix}${template.replace(
+          "{{LINK}}",
+          `${prefix}label-${String(seed)}](${destination})`,
+        )}`;
+        const liveHtml = renderToStaticMarkup(
+          <BlockKit data={[{ type: "markdown", text: liveSource }]} />,
+        );
+
+        expect(liveHtml, `seed ${String(seed)} lost its later autolink`).toContain(
+          `href="${destination}"`,
+        );
+        expect(liveHtml, `seed ${String(seed)} lost its nested mention`).not.toContain("&lt;@");
+
+        const literalDestination = `https://literal.example/${String(seed)}`;
+        const literalSource = `${sourcePrefix}${template.replace(
+          "{{LINK}}",
+          `${prefix}${opener}literal-${String(seed)}](${literalDestination})`,
+        )}`;
+        const literalHtml = renderToStaticMarkup(
+          <BlockKit data={[{ type: "markdown", text: literalSource }]} />,
+        );
+
+        expect(
+          literalHtml,
+          `seed ${String(seed)} linked its nearest protected opener`,
+        ).not.toContain(`href="${literalDestination}"`);
+      }
+    }
   });
 
   it.each([

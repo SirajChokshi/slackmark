@@ -186,15 +186,27 @@ function collectDefinitions(root: Root): ReadonlyMap<string, Definition> {
   return definitions;
 }
 
-function isBackslashEscaped(value: string, index: number): boolean {
-  let count = 0;
-  for (let cursor = index - 1; cursor >= 0 && value[cursor] === "\\"; cursor -= 1) {
-    count += 1;
+function matchingLinkLabelOpener(value: string, closeIndex: number): number | undefined {
+  let depth = 0;
+  for (let index = closeIndex; index >= 0; index -= 1) {
+    const character = value[index];
+    if (character === "]") {
+      depth += 1;
+    } else if (character === "[") {
+      depth -= 1;
+      if (depth === 0) {
+        return index;
+      }
+    }
   }
-  return count % 2 === 1;
+  return undefined;
 }
 
-function isEscapedLinkAutolink(
+function isSourceProtected(protection: Uint32Array, index: number): boolean {
+  return protection.length > index + 1 && protection[index + 1] !== protection[index];
+}
+
+function isProtectedLinkAutolink(
   nodes: ReadonlyArray<PhrasingContent>,
   index: number,
   context: MarkdownRenderContext,
@@ -212,18 +224,14 @@ function isEscapedLinkAutolink(
     return false;
   }
 
-  const raw = sourceForNode(previous, context.source);
-  if (raw === undefined || !raw.endsWith("](")) {
-    return false;
-  }
-  let opener = raw.lastIndexOf("[", raw.length - 2);
-  while (opener >= 0) {
-    if (isBackslashEscaped(raw, opener)) {
-      return true;
-    }
-    opener = raw.lastIndexOf("[", opener - 1);
-  }
-  return false;
+  const protection = sourceProtectionForText(previous, context.source);
+  const closeIndex = previous.value.length - 2;
+  const opener = matchingLinkLabelOpener(previous.value, closeIndex);
+  return (
+    opener !== undefined &&
+    isSourceProtected(protection, opener) &&
+    !isSourceProtected(protection, closeIndex)
+  );
 }
 
 function renderText(node: Text, context: MarkdownRenderContext, suppressLinks: boolean): ReactNode {
@@ -361,7 +369,7 @@ function renderPhrasing(
         node,
         context,
         depth,
-        suppressLinks || isEscapedLinkAutolink(nodes, index, context),
+        suppressLinks || isProtectedLinkAutolink(nodes, index, context),
       )}
     </Fragment>
   ));
