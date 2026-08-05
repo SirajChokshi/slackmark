@@ -2,5 +2,5 @@
 "react-blockkit": patch
 ---
 
-Associate input block labels with their rendered form controls and keep malformed or future image
-shapes accessibly named without inventing image content.
+Associate input block labels, including safe names for blank labels, with their rendered controls.
+Keep malformed and image-shaped future payloads accessibly named without inventing image content.

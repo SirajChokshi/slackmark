@@ -34,7 +34,21 @@ describe("image accessibility", () => {
     expect(screen.queryByRole("img", { name: /unsupported/i })).toBeNull();
   });
 
-  it("preserves alt text on visible fallbacks for future image shapes", () => {
+  it("preserves true future image shapes without classifying image-like names", () => {
+    const inheritedType = Object.assign(Object.create({ type: "future_image" }), {
+      alt_text: "Inherited type diagram",
+      image_url: "https://example.com/inherited-type.png",
+    });
+    const inheritedMetadata = Object.assign(
+      Object.create({
+        alt_text: "Inherited metadata diagram",
+        image_url: "https://example.com/inherited-metadata.png",
+      }),
+      {
+        text: "Inherited metadata",
+        type: "future_image",
+      },
+    );
     const data = {
       blocks: [
         {
@@ -60,6 +74,21 @@ describe("image accessibility", () => {
             },
           ],
         },
+        {
+          type: "image_processing_status",
+          alt_text: "Processing status",
+          text: "Queued",
+        },
+        {
+          type: "section",
+          accessory: {
+            type: "image_filter_select",
+            image_url: "https://example.com/filter-job",
+            text: "Sharpen",
+          },
+        },
+        inheritedType,
+        inheritedMetadata,
       ],
     };
 
@@ -77,5 +106,29 @@ describe("image accessibility", () => {
     expect(accessoryFallback.textContent).toBe("Status map");
     expect(neutralFallback.getAttribute("data-unhandled-element")).toBe("future_context_image");
     expect(neutralFallback.textContent).toBe("Image without description");
+
+    const unrelatedBlock = document.querySelector(
+      '[data-unhandled-block][data-block-type="image_processing_status"]',
+    );
+    const unrelatedElement = document.querySelector(
+      '[data-unhandled-element="image_filter_select"]',
+    );
+    const inheritedTypeFallback = document.querySelector(
+      '[data-unhandled-block][data-block-type="unknown"]',
+    );
+    const inheritedMetadataFallback = document.querySelector(
+      '[data-unhandled-block][data-block-type="future_image"][role="note"]',
+    );
+
+    expect(unrelatedBlock?.getAttribute("role")).toBe("note");
+    expect(unrelatedBlock?.getAttribute("aria-label")).toBeNull();
+    expect(unrelatedElement?.getAttribute("role")).toBeNull();
+    expect(unrelatedElement?.getAttribute("aria-label")).toBeNull();
+    expect(inheritedTypeFallback?.textContent).toBe("Inherited type diagram");
+    expect(inheritedMetadataFallback?.textContent).toBe("Inherited metadata");
+    expect(screen.queryByRole("img", { name: "Processing status" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Sharpen" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Inherited type diagram" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Inherited metadata diagram" })).toBeNull();
   });
 });

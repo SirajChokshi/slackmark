@@ -51,4 +51,43 @@ describe("input block accessibility", () => {
     expect(screen.getByRole("group", { name: "Delivery channels" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Email" })).toBeTruthy();
   });
+
+  it("gives blank input labels a control-specific fallback name", () => {
+    const data: BlockKitData = [
+      {
+        type: "input",
+        label: { type: "plain_text", text: "" },
+        element: {
+          type: "plain_text_input",
+          action_id: "blank_text",
+        },
+      },
+      {
+        type: "input",
+        label: { type: "plain_text", text: "   " },
+        element: {
+          type: "static_select",
+          action_id: "blank_select",
+          options: [
+            {
+              text: { type: "plain_text", text: "Public" },
+              value: "public",
+            },
+          ],
+        },
+      },
+    ];
+
+    render(<BlockKit data={data} surface="modal" />);
+
+    const textInput = screen.getByRole("textbox", { name: "Text input" });
+    const select = screen.getByRole("combobox", { name: "Select an option" });
+
+    expect(
+      document.getElementById(textInput.getAttribute("aria-labelledby") ?? "")?.textContent,
+    ).toBe("Text input*");
+    expect(document.getElementById(select.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
+      "Select an option*",
+    );
+  });
 });

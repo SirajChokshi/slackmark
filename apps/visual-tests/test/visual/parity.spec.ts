@@ -107,6 +107,22 @@ test("markdown blockquote paragraphs space labels without changing nested geomet
   expect(geometry.parentItem.bottom).toBeGreaterThanOrEqual(geometry.childItem.bottom);
 });
 
+test("Chrome names blank inputs and only image-shaped future fallbacks", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="accessibility-fallbacks-light"]');
+
+  await expect(fixture.getByRole("textbox", { name: "Text input", exact: true })).toHaveCount(1);
+  await expect(fixture.getByRole("img", { name: "Architecture diagram", exact: true })).toHaveCount(
+    1,
+  );
+  await expect(fixture.getByRole("img", { name: "Processing status", exact: true })).toHaveCount(0);
+
+  const unrelated = fixture.locator(
+    '[data-unhandled-block][data-block-type="image_processing_status"]',
+  );
+  await expect(unrelated).toHaveAttribute("role", "note");
+  await expect(unrelated).not.toHaveAttribute("aria-label");
+});
+
 for (const fixture of VISUAL_FIXTURES) {
   test(fixture.id, async ({ page }, testInfo) => {
     if (fixture.pendingParity !== undefined) {

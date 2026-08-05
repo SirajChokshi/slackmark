@@ -1,7 +1,7 @@
-import type { BlockKitData, BlockKitSurface, BlockKitTheme } from "react-blockkit";
+import type { BlockKitInput, BlockKitSurface, BlockKitTheme } from "react-blockkit";
 
 export interface VisualFixture {
-  readonly data: BlockKitData;
+  readonly data: BlockKitInput;
   readonly id: string;
   /**
    * Allowed diff ratio against the Builder golden. Defaults to exact (0).
@@ -24,7 +24,7 @@ export interface VisualFixture {
 }
 
 interface BaseFixture {
-  readonly data: BlockKitData;
+  readonly data: BlockKitInput;
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly pendingParity?: string | undefined;
@@ -421,6 +421,35 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             is_decimal_allowed: true,
             initial_value: "42.5",
           },
+        },
+      ],
+    },
+  },
+  {
+    id: "accessibility-fallbacks",
+    pendingParity:
+      "malformed and future payload shapes cannot be represented in the Block Kit Builder",
+    title: "Accessibility fallbacks",
+    surface: "modal",
+    data: {
+      blocks: [
+        {
+          type: "input",
+          label: { type: "plain_text", text: "" },
+          element: {
+            type: "plain_text_input",
+            action_id: "blank_text",
+          },
+        },
+        {
+          type: "future_image",
+          image_url: "https://example.com/architecture.png",
+          alt_text: "Architecture diagram",
+        },
+        {
+          type: "image_processing_status",
+          alt_text: "Processing status",
+          text: "Queued",
         },
       ],
     },

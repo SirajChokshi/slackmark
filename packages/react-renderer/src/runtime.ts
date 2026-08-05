@@ -5,14 +5,14 @@ export function isRecord(value: unknown): value is UnknownRecord {
 }
 
 export function discriminator(value: unknown): string | undefined {
-  if (!isRecord(value)) {
+  if (!isRecord(value) || !Object.hasOwn(value, "type")) {
     return undefined;
   }
   return typeof value["type"] === "string" ? value["type"] : undefined;
 }
 
 export function blockIdentifier(value: unknown): string | undefined {
-  if (!isRecord(value)) {
+  if (!isRecord(value) || !Object.hasOwn(value, "block_id")) {
     return undefined;
   }
   return typeof value["block_id"] === "string" ? value["block_id"] : undefined;
@@ -149,7 +149,9 @@ export function blockKeys(values: readonly unknown[]): readonly string[] {
 }
 
 export function textObjectText(value: unknown): string | undefined {
-  return isRecord(value) && typeof value["text"] === "string" ? value["text"] : undefined;
+  return isRecord(value) && Object.hasOwn(value, "text") && typeof value["text"] === "string"
+    ? value["text"]
+    : undefined;
 }
 
 export function isOptionalString(value: unknown): value is string | undefined {
@@ -175,20 +177,24 @@ export function imageAccessibleName(value: unknown): string | undefined {
     return undefined;
   }
   const type = discriminator(value);
-  const hasImageShape =
-    type?.includes("image") === true ||
-    Object.hasOwn(value, "alt_text") ||
+  if (type === undefined) {
+    return undefined;
+  }
+  const hasOwnAltText = Object.hasOwn(value, "alt_text");
+  const hasOwnImageSource =
     Object.hasOwn(value, "image_url") ||
     Object.hasOwn(value, "slack_file") ||
     Object.hasOwn(value, "thumbnail_url");
+  const hasImageShape =
+    type === "image" || type === "video" || (hasOwnAltText && hasOwnImageSource);
   if (!hasImageShape) {
     return undefined;
   }
-  const altText = nonBlankText(value["alt_text"]);
+  const altText = hasOwnAltText ? nonBlankText(value["alt_text"]) : undefined;
   if (altText !== undefined) {
     return altText;
   }
-  const title: unknown = value["title"];
+  const title: unknown = Object.hasOwn(value, "title") ? value["title"] : undefined;
   const titleText = nonBlankText(typeof title === "string" ? title : textObjectText(title));
   return titleText ?? IMAGE_FALLBACK_LABEL;
 }
@@ -198,6 +204,9 @@ export function fallbackLabel(value: unknown, category: string): string {
     return `Unsupported ${category}`;
   }
   for (const key of ["alt_text", "text", "label", "name", "id", "url"] as const) {
+    if (!Object.hasOwn(value, key)) {
+      continue;
+    }
     const candidate = nonBlankText(value[key]);
     if (candidate !== undefined) {
       return candidate;
