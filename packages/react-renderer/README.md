@@ -225,6 +225,8 @@ workflow around it. Current semantics and limitations are documented in
 
 ## Development
 
+From the Slackmark monorepo root:
+
 ```bash
 pnpm --filter react-blockkit typecheck
 pnpm --filter react-blockkit test

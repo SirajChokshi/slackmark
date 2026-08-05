@@ -37,10 +37,10 @@ const typed = parseBlockKitData(json, "message");
 | `blocksOf`                     | `(data: BlockKitData) => readonly RenderableBlock[]`                           | Normalize `{ blocks }` or a bare array to the block list                                                                        |
 
 `surface` defaults to `"message"` and `path` to a sensible root (`"data"`,
-`"block"`, `"element"`, `"text"`). The path parameter only affects error
-messages. Pass your own when validating a fragment of a larger document. This
-function argument is separate from `<BlockKit surface>`:
-rendering with that prop never invokes a validator.
+`"block"`, `"element"`, `"text"`). The path parameter sets both `error.path`
+and the `"<path>:"` prefix in `error.message`. Pass your own when validating a
+fragment of a larger document. This function argument is separate from
+`<BlockKit surface>`: rendering with that prop never invokes a validator.
 
 ## What gets checked
 

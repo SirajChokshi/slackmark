@@ -51,8 +51,9 @@ without description"` as their accessible name. A missing, unusable, or
   their `accessibility_label` or text; the two feedback buttons are named from
   `positive_button.text.text` and `negative_button.text.text`.
 - Decorative icons are hidden from assistive technology.
-- Unknown whole blocks render as `role="note"` fallbacks. Stable
-  `data-unhandled-*` attributes identify fallback content for tests.
+- Unknown image-shaped blocks with an accessible image name use `role="img"`;
+  other unknown whole blocks use `role="note"`. Stable `data-unhandled-*`
+  attributes identify fallback content for tests.
 
 ## Current limitations
 
