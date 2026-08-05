@@ -16,7 +16,13 @@ import {
   SearchIcon,
   TriangleAlertIcon,
 } from "../icons.js";
-import { blockKeys, fallbackLabel, isRecord } from "../runtime.js";
+import {
+  blockIdentifier,
+  blockKeys,
+  fallbackLabel,
+  imageAccessibleName,
+  isRecord,
+} from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -33,6 +39,26 @@ import type {
   TaskCardBlockData,
 } from "../types.js";
 import { Frame } from "./BasicBlocks.js";
+
+function UnhandledNestedBlock({
+  category,
+  value,
+}: {
+  readonly category: string;
+  readonly value: unknown;
+}): ReactElement {
+  const imageName = imageAccessibleName(value);
+  return (
+    <div
+      {...stylex.props(styles.unhandled)}
+      aria-label={imageName}
+      data-unhandled-block
+      role={imageName === undefined ? undefined : "img"}
+    >
+      {imageName ?? fallbackLabel(value, category)}
+    </div>
+  );
+}
 
 /**
  * Cells are untrusted runtime payloads: only primitives are legal React
@@ -474,9 +500,7 @@ export function CarouselBlock({
                   path={`${path}.elements[${String(index)}]`}
                 />
               ) : (
-                <div {...stylex.props(styles.unhandled)} data-unhandled-block key={keys[index]}>
-                  {fallbackLabel(card, "carousel card")}
-                </div>
+                <UnhandledNestedBlock category="carousel card" key={keys[index]} value={card} />
               ),
             )
           : null}
@@ -612,13 +636,11 @@ export function PlanBlock({
                   path={`${path}.tasks[${String(index)}]`}
                 />
               ) : (
-                <div
-                  {...stylex.props(styles.unhandled)}
-                  data-unhandled-block
+                <UnhandledNestedBlock
+                  category="plan task"
                   key={`unknown-${String(index)}`}
-                >
-                  {fallbackLabel(task, "plan task")}
-                </div>
+                  value={task}
+                />
               ),
             )
           : null}

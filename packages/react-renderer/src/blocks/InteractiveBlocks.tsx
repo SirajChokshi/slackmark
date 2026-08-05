@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
 import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
@@ -27,6 +27,43 @@ type IconButtonData = Extract<
   ContextActionsBlockData["elements"][number],
   { readonly type: "icon_button" }
 >;
+
+const INPUT_LABEL_FALLBACKS = {
+  channels_select: "Select a channel",
+  checkboxes: "Options",
+  conversations_select: "Select a conversation",
+  datepicker: "Select a date",
+  datetimepicker: "Select a date and time",
+  email_text_input: "Email address",
+  external_select: "Select an option",
+  file_input: "File upload",
+  multi_channels_select: "Select channels",
+  multi_conversations_select: "Select conversations",
+  multi_external_select: "Select options",
+  multi_static_select: "Select options",
+  multi_users_select: "Select people",
+  number_input: "Number",
+  plain_text_input: "Text input",
+  radio_buttons: "Options",
+  rich_text_input: "Text input",
+  static_select: "Select an option",
+  timepicker: "Select a time",
+  url_text_input: "URL",
+  users_select: "Select a person",
+} as const satisfies Readonly<Record<InputBlockData["element"]["type"], string>>;
+
+function inputBlockLabel(label: unknown, element: unknown): string {
+  const text = textObjectText(label)?.trim();
+  if (text !== undefined && text !== "") {
+    return text;
+  }
+  const type = discriminator(element);
+  if (type === undefined || !Object.hasOwn(INPUT_LABEL_FALLBACKS, type)) {
+    return "Input";
+  }
+  const fallback: unknown = Reflect.get(INPUT_LABEL_FALLBACKS, type);
+  return typeof fallback === "string" ? fallback : "Input";
+}
 
 function hasButtonText(value: unknown): boolean {
   return isRecord(value) && textObjectText(value["text"]) !== undefined;
@@ -105,8 +142,10 @@ export function InputBlock({
   className,
   path = "block",
 }: BlockComponentProps<InputBlockData>): ReactElement {
+  const labelId = useId();
   const sx = stylex.props(styles.block, styles.inputBlock);
   const label: unknown = block.label;
+  const labelText = inputBlockLabel(label, block.element);
   return (
     <div
       {...sx}
@@ -114,8 +153,8 @@ export function InputBlock({
       data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
-      <div {...stylex.props(styles.inputLabel)}>
-        {textObjectText(label) ?? fallbackLabel(label, "input label")}
+      <div {...stylex.props(styles.inputLabel)} id={labelId}>
+        {labelText}
         {block.optional === true ? null : (
           <span {...stylex.props(styles.required)} aria-hidden="true">
             *
@@ -123,6 +162,7 @@ export function InputBlock({
         )}
       </div>
       <InteractiveElement
+        aria-labelledby={labelId}
         blockId={blockIdentifier(block)}
         element={block.element}
         path={`${path}.element`}

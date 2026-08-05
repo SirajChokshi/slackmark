@@ -27,7 +27,13 @@ import { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/Interact
 import { BLOCK_TYPES, CONTAINER_CHILD_TYPES } from "./constants.js";
 import { ImageElement } from "./elements/Elements.js";
 import { ChevronRightIcon } from "./icons.js";
-import { blockKeys, discriminator, fallbackLabel, isRecord } from "./runtime.js";
+import {
+  blockKeys,
+  discriminator,
+  fallbackLabel,
+  imageAccessibleName,
+  isRecord,
+} from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { RichText } from "./text/RichText.js";
 import type { BlockComponentProps, ContainerBlockData, RenderableBlock } from "./types.js";
@@ -47,25 +53,38 @@ function isKnownBlock(value: unknown): value is RenderableBlock {
   return type !== undefined && BLOCK_TYPE_SET.has(type);
 }
 
+function UnhandledBlock({
+  block,
+  className,
+  framed = true,
+}: {
+  readonly block: unknown;
+  readonly className?: string | undefined;
+  readonly framed?: boolean | undefined;
+}): ReactElement {
+  const sx = stylex.props(framed && styles.block, styles.unhandled);
+  const imageName = imageAccessibleName(block);
+  return (
+    <div
+      {...sx}
+      aria-label={imageName}
+      className={joinClassNames(sx.className, className)}
+      data-block-type={discriminator(block) ?? "unknown"}
+      data-unhandled-block
+      role={imageName === undefined ? "note" : "img"}
+    >
+      {imageName ?? fallbackLabel(block, "Slack block")}
+    </div>
+  );
+}
+
 export function RuntimeBlock({
   block,
   className,
   path = "block",
 }: RuntimeBlockProps): ReactElement {
-  const runtimeType = discriminator(block);
   if (!isKnownBlock(block)) {
-    const sx = stylex.props(styles.block, styles.unhandled);
-    return (
-      <div
-        {...sx}
-        className={joinClassNames(sx.className, className)}
-        data-block-type={runtimeType ?? "unknown"}
-        data-unhandled-block
-        role="note"
-      >
-        {fallbackLabel(block, "Slack block")}
-      </div>
-    );
+    return <UnhandledBlock block={block} className={className} />;
   }
 
   switch (block.type) {
@@ -186,14 +205,7 @@ function ContainerBody({
                 path={`${path}.child_blocks[${String(index)}]`}
               />
             ) : (
-              <div
-                {...stylex.props(styles.unhandled)}
-                data-block-type={discriminator(child) ?? "unknown"}
-                data-unhandled-block
-                key={keys[index]}
-              >
-                {fallbackLabel(child, "Slack block")}
-              </div>
+              <UnhandledBlock block={child} framed={false} key={keys[index]} />
             ),
           )
         : null}

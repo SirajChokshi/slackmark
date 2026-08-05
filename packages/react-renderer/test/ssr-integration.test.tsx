@@ -180,6 +180,83 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain("[object Object]");
   });
 
+  it("server-renders safe names for malformed and future image shapes", () => {
+    const inheritedType = Object.assign(Object.create({ type: "future_image" }), {
+      alt_text: "Inherited type diagram",
+      image_url: "https://example.com/inherited.png",
+    });
+    const html = renderToStaticMarkup(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "image",
+              image_url: "https://example.com/unnamed.png",
+              alt_text: "",
+            },
+            {
+              type: "future_image",
+              image_url: "https://example.com/roadmap.png",
+              alt_text: "Roadmap diagram",
+            },
+            {
+              type: "section",
+              accessory: {
+                type: "next_image",
+                image_url: "https://example.com/unknown.png",
+                alt_text: { malformed: true },
+              },
+            },
+            {
+              type: "image_processing_status",
+              alt_text: "Processing status",
+              text: "Queued",
+            },
+            inheritedType,
+          ],
+        }}
+      />,
+    );
+
+    expect(html).toContain('alt="Image without description"');
+    expect(html).toContain('aria-label="Roadmap diagram"');
+    expect(html).toContain(">Roadmap diagram</div>");
+    expect(html.match(/aria-label="Image without description"/g)).toHaveLength(1);
+    expect(html.match(/role="img"/g)).toHaveLength(2);
+    expect(html).not.toContain('alt=""');
+    expect(html).not.toContain("Unsupported image");
+
+    const unrelatedTag = /<div[^>]*data-block-type="image_processing_status"[^>]*>/.exec(html)?.[0];
+    const inheritedTypeTag = /<div[^>]*data-block-type="unknown"[^>]*>/.exec(html)?.[0];
+
+    expect(unrelatedTag).toContain('role="note"');
+    expect(unrelatedTag).not.toContain("aria-label");
+    expect(inheritedTypeTag).toContain('role="note"');
+    expect(inheritedTypeTag).not.toContain("aria-label");
+  });
+
+  it("server-renders a meaningful name for a blank input label", () => {
+    const html = renderToStaticMarkup(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "input",
+              label: { type: "plain_text", text: "" },
+              element: { type: "plain_text_input", action_id: "blank_text" },
+            },
+          ],
+        }}
+        surface="modal"
+      />,
+    );
+    const labelId = /<div[^>]*id="([^"]+)"[^>]*>Text input/.exec(html)?.[1];
+
+    expect(labelId).toBeDefined();
+    expect(html).toContain(`aria-labelledby="${labelId ?? "missing"}"`);
+    expect(html).not.toContain('aria-labelledby=""');
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);

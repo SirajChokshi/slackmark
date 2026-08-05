@@ -152,6 +152,20 @@ function canonicalMarkup(html: string): string {
   for (const input of container.querySelectorAll("[data-element-type] input[name]")) {
     input.removeAttribute("name");
   }
+  const elementsById = new Map(
+    Array.from(
+      container.querySelectorAll<HTMLElement>("[id]"),
+      (element) => [element.id, element] as const,
+    ),
+  );
+  for (const control of container.querySelectorAll('[data-block-type="input"] [aria-labelledby]')) {
+    const labelId = control.getAttribute("aria-labelledby");
+    const label = labelId === null ? undefined : elementsById.get(labelId);
+    if (label !== undefined) {
+      label.removeAttribute("id");
+      control.removeAttribute("aria-labelledby");
+    }
+  }
   return container.innerHTML.replaceAll("<!-- -->", "");
 }
 
