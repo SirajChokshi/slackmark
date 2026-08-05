@@ -214,13 +214,13 @@ function isProtectedLinkAutolink(
   const node = nodes[index];
   const previous = nodes[index - 1];
   const next = nodes[index + 1];
-  if (
-    node?.type !== "link" ||
-    previous?.type !== "text" ||
-    next?.type !== "text" ||
-    !previous.value.endsWith("](") ||
-    !next.value.startsWith(")")
-  ) {
+  if (node?.type !== "link" || previous?.type !== "text" || !previous.value.endsWith("](")) {
+    return false;
+  }
+  // Inside `<…>`, GFM can absorb the Markdown `)>` into the destination
+  // autolink, so that raw suffix is the same closer shape as a following node.
+  const raw = sourceForNode(node, context.source);
+  if (!(next?.type === "text" && next.value.startsWith(")")) && !raw?.endsWith(")>")) {
     return false;
   }
 

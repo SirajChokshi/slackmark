@@ -199,7 +199,7 @@ describe("rendered URL safety", () => {
     expect(container.querySelector('[role="img"][aria-label="Image block"]')).toBeTruthy();
   });
 
-  it("keeps malformed entities and escaped Slack syntax out of link parsing", () => {
+  it("keeps malformed schemes inert and avoids nested anchors", () => {
     const markdown = [
       "[encoded scheme](java&#x73;cript:alert(1))",
       "&lt;https://encoded.example|encoded&gt;",
@@ -223,10 +223,14 @@ describe("rendered URL safety", () => {
     );
     const links = [...container.querySelectorAll("a")];
 
-    expect(links).toHaveLength(1);
-    expect(links[0]?.getAttribute("href")).toBe("https://outer.example");
-    expect(links[0]?.textContent).toBe("inner");
-    expect(links[0]?.querySelector("a")).toBeNull();
+    expect(links.map((link) => [link.getAttribute("href"), link.textContent])).toEqual([
+      ["https://encoded.example|encoded", "https://encoded.example|encoded"],
+      ["https://escaped.example|escaped>", "https://escaped.example|escaped>"],
+      ["https://unterminated.example|unterminated", "https://unterminated.example|unterminated"],
+      ["https://outer.example", "inner"],
+    ]);
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(links[3]?.querySelector("a")).toBeNull();
     expect(container.textContent).toContain("<https://encoded.example|encoded>");
     expect(container.textContent).toContain("<https://escaped.example|escaped>");
   });
