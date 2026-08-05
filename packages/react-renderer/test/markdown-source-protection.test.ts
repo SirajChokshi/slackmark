@@ -69,6 +69,18 @@ describe("Markdown source protection", () => {
     expect(protectedIndexes(node, source)).toEqual([0]);
   });
 
+  it.each([
+    ["without a BOM", ""],
+    ["with a leading BOM", "\uFEFF"],
+  ])("uses canonical source coordinates %s", (_name, prefix) => {
+    const source = `${prefix}&#91;open](https://example.test)`;
+    const node = paragraphText(parse(source));
+
+    expect(node.value).toBe("[open](");
+    expect(sourceForNode(node, source)).toBe("&#91;open](");
+    expect(protectedIndexes(node, source)).toEqual([0]);
+  });
+
   it("maps entities, NUL, escapes, and Unicode in UTF-16 coordinates", () => {
     const source = "😀 &#x1F600; \u0000\\<@ESC> <@LIVE>";
     const node = paragraphText(parse(source));
@@ -173,5 +185,13 @@ describe("Markdown source protection", () => {
     expect(protectedIndexes(node, source)).toEqual(
       Array.from({ length: node.value.length }, (_value, index) => index),
     );
+  });
+
+  it("leaves offset-free nodes independent of source coordinates", () => {
+    const node: Text = { type: "text", value: "[open](" };
+    const source = "\uFEFF&#91;open](";
+
+    expect(sourceForNode(node, source)).toBeUndefined();
+    expect(sourceProtectionForText(node, source)).toHaveLength(0);
   });
 });

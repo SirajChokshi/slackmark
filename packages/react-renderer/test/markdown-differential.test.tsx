@@ -47,7 +47,8 @@ describe("direct Markdown parser differential", () => {
     const referenceParser = new RemarkMarkdownParser();
 
     for (let index = 0; index < CORPUS_SIZE; index += 1) {
-      const source = randomizedDocument(index);
+      const generated = randomizedDocument(index);
+      const source = index % 2 === 0 ? `\uFEFF${generated}` : generated;
       const direct = parseMarkdown(source);
       const reference = await referenceParser.parse(source, {
         enableFrontmatter: false,

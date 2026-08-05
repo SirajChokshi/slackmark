@@ -4,11 +4,19 @@ import { decodeString } from "micromark-util-decode-string";
 const SOURCE_TRANSFORM_RE = /\\([!-/:-@[-`{-~])|&(#(?:\d{1,7}|x[\da-f]{1,6})|[\da-z]{1,31});/gi;
 
 const EMPTY_SOURCE_PROTECTION = new Uint32Array(0);
+const BYTE_ORDER_MARK = "\uFEFF";
 
 export function sourceForNode(node: Node, source: string): string | undefined {
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
-  return start === undefined || end === undefined ? undefined : source.slice(start, end);
+  if (start === undefined || end === undefined) {
+    return undefined;
+  }
+
+  // micromark consumes a leading BOM before tokenization, so every reported
+  // offset uses the BOM-stripped document while the caller retains exact input.
+  const sourceOffset = source.startsWith(BYTE_ORDER_MARK) ? 1 : 0;
+  return source.slice(start + sourceOffset, end + sourceOffset);
 }
 
 /**

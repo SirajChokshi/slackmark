@@ -189,8 +189,13 @@ describe("Markdown parser complexity", () => {
     expect(parseMarkdown(source)).toBeDefined();
   });
 
-  it("renders an exact visible fallback for over-limit delimiter density", () => {
-    const source = `😀 ${alternatingAttention(MARKDOWN_DELIMITER_SEQUENCE_MAX + 1)}\r\nliteral`;
+  it.each([
+    ["without a BOM", ""],
+    ["with a leading BOM", "\uFEFF"],
+  ])("renders an exact visible fallback %s", (_name, prefix) => {
+    const source = `${prefix}😀 ${alternatingAttention(
+      MARKDOWN_DELIMITER_SEQUENCE_MAX + 1,
+    )}\r\nliteral`;
     const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
 
     expect(html).toContain(source);
@@ -207,8 +212,8 @@ describe("Markdown parser complexity", () => {
   });
 
   it("keeps repeated protected-bracket recovery live and linear", () => {
-    const smallSource = recoveredAutolink(200);
-    const largeSource = recoveredAutolink(800);
+    const smallSource = `\uFEFF${recoveredAutolink(200)}`;
+    const largeSource = `\uFEFF${recoveredAutolink(800)}`;
     expect(largeSource.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
     const smallRoot = parseMarkdown(smallSource);
     const largeRoot = parseMarkdown(largeSource);

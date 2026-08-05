@@ -9,6 +9,20 @@ import {
   type BlockKitData,
 } from "../src/index.js";
 
+const MARKDOWN_SOURCE_CONTEXTS = [
+  { name: "root", template: "{{LINK}}" },
+  { name: "list", template: "- before\n  {{LINK}}\n  after" },
+  { name: "quote", template: "> before\n> {{LINK}}\n> after" },
+  {
+    name: "table",
+    template: "| before | {{LINK}} |\n| --- | --- |",
+  },
+  {
+    name: "code-adjacent list",
+    template: "- before `code`\n  {{LINK}}\n  after",
+  },
+] as const;
+
 describe("<BlockKit />", () => {
   it("renders the converter's deeply readonly output directly", async () => {
     const result = await convert("# Release **ready**\n\n- Build\n- Ship");
@@ -332,6 +346,48 @@ describe("<BlockKit />", () => {
     expect(block?.textContent).toBe(text);
     expect(links).toHaveLength(href === undefined ? 0 : 1);
     expect(links?.[0]?.getAttribute("href")).toBe(href);
+  });
+
+  it("keeps BOM and no-BOM source recovery exact across Markdown containers", () => {
+    for (const prefix of ["", "\uFEFF"]) {
+      for (const { name, template } of MARKDOWN_SOURCE_CONTEXTS) {
+        const cases = [
+          {
+            label: "one protected opener",
+            markdown: "&#91;literal](https://literal.example)",
+            href: undefined,
+          },
+          {
+            label: "repeated protected opener",
+            markdown: "&#91;closed] &#91;literal](https://literal.example)",
+            href: undefined,
+          },
+          {
+            label: "closed opener before a live autolink",
+            markdown: "&#91;closed] label](https://live.example)",
+            href: "https://live.example",
+          },
+        ] as const;
+
+        for (const testCase of cases) {
+          const source = `${prefix}${template.replace("{{LINK}}", testCase.markdown)}`;
+          const { container, unmount } = render(
+            <BlockKit data={[{ type: "markdown", text: source }]} />,
+          );
+          const block = container.querySelector('[data-block-type="markdown"]');
+          const links = block?.querySelectorAll("a");
+
+          expect(block?.textContent, `${name}: ${testCase.label}`).not.toContain("\uFEFF");
+          expect(links, `${name}: ${testCase.label}`).toHaveLength(
+            testCase.href === undefined ? 0 : 1,
+          );
+          expect(links?.[0]?.getAttribute("href"), `${name}: ${testCase.label}`).toBe(
+            testCase.href,
+          );
+          unmount();
+        }
+      }
+    }
   });
 
   it.each([
