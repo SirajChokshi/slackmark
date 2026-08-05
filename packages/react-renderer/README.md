@@ -1,14 +1,13 @@
 # react-blockkit
 
-React components that render Slack Block Kit JSON at Slack's measured pixel
-geometry, in both light and dark themes.
+React components for previewing Slack Block Kit JSON in light and dark themes.
+Known Slack blocks render as Slack-like UI; unknown block and element
+discriminators stay visible as labeled fallbacks. Rendering is deliberately
+tolerant, while the separate validation API enforces the package's strict
+payload contract.
 
-`react-blockkit` accepts any Block Kit payload; it is not coupled to a Markdown
-source or compiler. The package uses Slack's official `@slack/types`
-definitions, adds typed definitions for newer blocks not yet covered there,
-offers explicit runtime validators, and ships precompiled StyleX CSS.
-
-Compiling Markdown first? `react-blockkit` pairs perfectly with
+`react-blockkit` is not coupled to a Markdown compiler. To compile Markdown
+into Block Kit first, use
 [`slackmark`](https://github.com/SirajChokshi/slackmark/tree/main/packages/core).
 
 ## Install
@@ -17,13 +16,20 @@ Compiling Markdown first? `react-blockkit` pairs perfectly with
 pnpm add react-blockkit react react-dom
 ```
 
-Import the precompiled stylesheet once in your application:
+Import the precompiled stylesheet once from your application's global entry
+point or root layout:
 
 ```tsx
 import "react-blockkit/styles.css";
 ```
 
 Consumers do not need a StyleX plugin.
+
+The JavaScript entry does not install styles at runtime. Import the stylesheet
+after layered frameworks such as Tailwind so the layer order is correct.
+Unlayered host rules can override layered library CSS regardless of import
+order; scope those rules away from `[data-block-kit-root]` when visual fidelity
+matters.
 
 ## Render typed Block Kit
 
@@ -56,24 +62,40 @@ const data = {
 export function Preview() {
   return (
     <BlockKit
+      aria-label="Approval request preview"
       data={data}
       onAction={(action) => {
-        // Route the action to your preview tooling or app.
+        console.log(action.actionId, action.value);
       }}
     />
   );
 }
 ```
 
-`data` may also be a JSON string. It is parsed before blocks render:
+`data` accepts a payload object, a bare block array, or a JSON string:
 
 ```tsx
 <BlockKit data={jsonFromEditor} />
 ```
 
-Malformed JSON throws `BlockKitInvariantError` with a stable `code` and JSON
-`path`. Valid JSON with future or unusual block shapes renders a visible,
-human-readable fallback instead of crashing or silently dropping content.
+Rendering does not run strict validation. Unknown discriminators and malformed
+known shapes render a labeled fallback or the usable fields that remain.
+Malformed JSON strings throw `BlockKitInvariantError` with
+`code: "invalid_json"` and `path: "data"`.
+
+Validate separately when you need strict payload checks:
+
+```ts
+import { assertBlockKitData } from "react-blockkit";
+
+const payload: unknown = JSON.parse(jsonFromEditor);
+assertBlockKitData(payload, "message");
+// payload is now BlockKitData
+```
+
+See [Validation](https://slack.siraj.page/react-blockkit/docs/reference/validation)
+for limits, surface checks, the current message-input compatibility caveat,
+and portable error handling.
 
 ## Compose individual blocks
 
@@ -107,28 +129,35 @@ export function ComposedPreview() {
 }
 ```
 
-Standalone components use the same tolerant rendering behavior as
-`<BlockKit />`.
+Use the standalone components with their exported `…Data` types. Wrap them in
+`BlockKitProvider` when they need resolvers or `onAction`.
 
-## Themes and surfaces
+## Text formats
+
+Slack's text formats are not interchangeable:
+
+- `plain_text` is literal text.
+- `mrkdwn` text objects use Slack's `*bold*`, `<url|label>`, mention, emoji,
+  and date syntax.
+- A `markdown` block uses CommonMark and GFM, including `**bold**`, standard
+  links, lists, task lists, tables, and fenced code.
+- `rich_text` is already a structured element tree and is not reparsed.
+
+The renderer also recognizes Slack mentions and emoji in ordinary Markdown
+text, while respecting Markdown escapes and code spans. See
+[Markdown and mrkdwn](https://slack.siraj.page/react-blockkit/docs/guides/markdown-and-mrkdwn)
+before generating text programmatically.
+
+## Themes, surfaces, and resolvers
 
 ```tsx
 <BlockKit data={data} theme="dark" surface="message" />
 ```
 
-- `theme`: `light` or `dark`
-- `surface`: `message`, `modal`, or `home`
-
-Rendering does not reject payloads based on the selected surface. Pass the same
-surface to `assertBlockKitData` or `parseBlockKitData` when strict compatibility
-checks are required. Thirteen block types are surface-restricted: `alert` is
-modal-only, `input` is modal or home, and eleven message blocks (`card`,
-`carousel`, `container`, `context_actions`, `data_table`, `data_visualization`,
-`file`, `markdown`, `plan`, `table`, `task_card`) are message-only. The full
-table is in the
-[validation reference](https://slack.siraj.page/react-blockkit/docs/reference/validation).
-
-## Resolve workspace references
+`theme` controls presentation. `surface` only sets the root's `data-surface`
+attribute and the value exposed through `BlockKitProvider`; built-in blocks do
+not branch on it, and it does not invoke validation. Validation helpers accept
+a separate surface argument when you want the package's surface checks.
 
 Slack IDs can be mapped to human-readable labels without changing the payload:
 
@@ -145,71 +174,58 @@ Slack IDs can be mapped to human-readable labels without changing the payload:
 
 Resolvers may return any React node.
 
-## Runtime guarantees
+## Local interaction callbacks
 
-Rendering is total for valid block-shaped JSON: unknown blocks and elements,
-empty collections, and out-of-range presentation values degrade to bounded,
-visible output. Use the explicit validation API when strict Slack acceptance
-checks are required. Strict validation includes:
+`onAction` reports interactions to the host application. It does not send a
+Slack interactivity payload or perform network I/O. Elements emit only when
+they have an `action_id`; `workflow_button` is display-only. See
+[Handling actions](https://slack.siraj.page/react-blockkit/docs/guides/handling-actions)
+for the exact local event shape and preview limitations.
 
-- message/view block limits and duplicate `block_id` detection
-- required fields, discriminators, lengths, and per-block element limits
-- legal accessory/input/action element placement
-- rich-text nesting and preformatted/list constraints
-- table shape, cell types, row/column limits, and aggregate text budgets
-- data-table header, row width, page size, and row-header invariants
-- chart category/series/point consistency
-- card, carousel, container, task-card, and plan constraints
-- surface compatibility
+## Markdown safety fallbacks
 
-### Markdown work fallbacks
-
-Markdown blocks preserve source as visible text instead of entering parser work
-with poor worst-case scaling. The canonical parser falls back for a block
-above any of these thresholds:
+Markdown blocks preserve their source as visible, inert text when an input
+exceeds any of these parser or render bounds:
 
 - 12,000 source characters (Slack's cumulative markdown-block limit)
 - 1,024 attention or strikethrough delimiter sequences
 - 256 GFM table columns or 4,096 cumulative parsed table cells; the header and
   delimiter pair count as two rows
-- 64 canonical blockquote/list markers on one source line, counted together
+- 64 blockquote/list markers on one source line, counted together
+- 64 nested render levels
 
-Other parsed Markdown subtrees also preserve their source after 64 render
-levels. These safety fallbacks deterministically render exact source as inert
-text and are separate from the strict validation API.
+These safety fallbacks are separate from the strict validation API.
 
-Use the validation API without React:
+## SSR and accessibility
 
-```ts
-import {
-  assertBlockKitData,
-  parseBlockKitData,
-} from "react-blockkit";
+The renderer supports `renderToString` and static generation without browser
+globals. Interactive controls activate after hydration. In a React Server
+Components framework, render it through a client module because the package
+uses React context and hooks; keep the stylesheet import in the framework's
+global CSS entry. Date pickers do not read the current clock. A datetime
+picker's initial HTML uses the server's local time zone, suppresses the
+expected value mismatch, and updates to the viewer's local time after
+hydration. Render that control after mount only when its pre-hydration value
+must already use the viewer's zone.
 
-assertBlockKitData(unknownPayload, "message");
-const typed = parseBlockKitData(json, "message");
-```
+The root is a named `role="article"` (default label:
+`"Slack Block Kit preview"`). Set a specific `aria-label` when a page contains
+more than one preview. The renderer uses native lists, tables, links, form
+controls, image alternatives, and named chart images where the payload allows,
+but it is a preview—not a replacement for accessibility testing of the
+workflow around it. Current semantics and limitations are documented in
+[Accessibility](https://slack.siraj.page/react-blockkit/docs/guides/accessibility).
 
-The full block, element, and rich-text inventory, with the degradation
-behaviour for each, is in the
-[blocks and elements reference](https://slack.siraj.page/react-blockkit/docs/reference/blocks-and-elements).
+## API reference
 
-## Type source
-
-Classic and current SDK-supported shapes come directly from `@slack/types`.
-The package locally augments:
-
-- `header.level`
-- `rich_text_list.offset` and `rich_text_preformatted.language`
-- `raw_number` table cells
-- `card.subtext` and `card.slack_icon`
-- `container`
-- `data_table`
-- `data_visualization`
-
-Each is a stopgap for a shape `@slack/types` does not define.
+- [BlockKit and standalone components](https://slack.siraj.page/react-blockkit/docs/reference/blockkit)
+- [Blocks, elements, and text behavior](https://slack.siraj.page/react-blockkit/docs/reference/blocks-and-elements)
+- [Exported types](https://slack.siraj.page/react-blockkit/docs/reference/types)
+- [Validation and errors](https://slack.siraj.page/react-blockkit/docs/reference/validation)
 
 ## Development
+
+From the Slackmark monorepo root:
 
 ```bash
 pnpm --filter react-blockkit typecheck
@@ -217,9 +233,4 @@ pnpm --filter react-blockkit test
 pnpm --filter react-blockkit build
 ```
 
-The build emits ESM, CJS, declarations, source maps, and a single
-`dist/styles.css` containing the compiled StyleX atoms and theme variables.
-
-The measured Slack Block Kit Builder values this renderer reproduces, covering
-typography, block geometry, and per-control metrics in both themes, are in
-[`docs/slack-style-baseline.md`](./docs/slack-style-baseline.md).
+The build emits ESM, CJS, declarations, source maps, and `dist/styles.css`.

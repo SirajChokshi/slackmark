@@ -10,8 +10,8 @@ import { THEME_DEMO } from "../../../components/theme-demo-payload.js";
 
 # Theming
 
-The renderer ships two themes, styled to match Slack's light and dark
-appearances. Switch with the `theme` prop:
+The renderer ships Slack-like light and dark themes. Switch with the `theme`
+prop:
 
 ```tsx
 import { BlockKit, type BlockKitInput } from "react-blockkit";
@@ -21,8 +21,8 @@ export function Preview({ data }: { data: BlockKitInput }) {
 }
 ```
 
-`theme` is `"light"` (default) or `"dark"`. It controls every color in the
-render: text, surfaces, borders, buttons, chart palettes. It also sets
+`theme` is `"light"` (default) or `"dark"`. It controls the renderer palette:
+text, surfaces, borders, buttons, and charts. It also sets
 `color-scheme` so native form controls (selects, date pickers, scrollbars)
 follow along.
 
@@ -45,9 +45,10 @@ All theme variables live in the one precompiled stylesheet:
 import "react-blockkit/styles.css";
 ```
 
-Import it once, after any global reset (Tailwind preflight, normalize). The
-renderer's rules must come later in the cascade, or resets like button and list
-normalization will override them.
+Import it once, after layered frameworks such as Tailwind so the CSS layer
+order is correct. Unlayered host selectors can override layered library styles
+regardless of import order; scope those rules away from
+`[data-block-kit-root]` when visual fidelity matters.
 
 ## Styling the root
 

@@ -1,7 +1,7 @@
 {
   "name": "react-blockkit",
   "version": "0.5.1",
-  "description": "React components that render Slack Block Kit JSON exactly as Slack does.",
+  "description": "React components for previewing Slack Block Kit JSON in light and dark themes.",
   "keywords": [
     "block kit",
     "blockkit",

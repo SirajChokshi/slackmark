@@ -8,42 +8,41 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Blocks and elements
 
-Every block and element type in `@slack/types` 3.0.0 renders, as do the newer
-message-surface blocks Slack has documented but not yet typed (`container`,
-`data_table`, and `data_visualization`). Anything outside that inventory still
-renders as a visible, labeled fallback (see
+Every block and element type in `@slack/types` 3.0.0 renders, plus the extended
+message blocks `container`, `data_table`, and `data_visualization`.
+Anything outside that inventory still renders as a visible, labeled fallback (see
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)).
 
 ## Blocks
 
-| Block type           | Notes                                                                                                                               |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                                   |
-| `rich_text`          | Full container and inline inventory; see below                                                                                      |
-| `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                                 |
-| `context`            | Text and image elements                                                                                                             |
-| `divider`            | —                                                                                                                                   |
-| `image`              | URL images render; `slack_file` IDs render an alt-labeled placeholder (a file ID has no fetchable URL)                              |
-| `actions`            | All interactive elements below                                                                                                      |
-| `input`              | Labels, hints, and all input elements below                                                                                         |
-| `markdown`           | Minimal Markdown subset: headings, paragraphs, quotes, lists (including task lists), fenced code, tables, dividers, inline emphasis |
-| `table`              | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics      |
-| `data_table`         | Caption, header/row semantics, pagination; renders safely with empty rows                                                           |
-| `data_visualization` | `pie`, `bar`, `line`, and `area` charts with legends; a zero-total pie renders a labeled no-data state                              |
-| `container`          | Legal Slack child blocks, collapsible state, header/subtitle/icon                                                                   |
-| `card`               | Title, subtitle, body, hero image, icon, actions                                                                                    |
-| `carousel`           | Card elements                                                                                                                       |
-| `alert`              | Info/warning/error/success levels (modal surface in Slack)                                                                          |
-| `context_actions`    | —                                                                                                                                   |
-| `file`               | —                                                                                                                                   |
-| `plan`               | Title and task cards                                                                                                                |
-| `task_card`          | —                                                                                                                                   |
-| `video`              | —                                                                                                                                   |
+| Block type           | Notes                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `section`            | Text, up to 10 `fields`, and any accessory; unknown accessories fall back visibly                                              |
+| `rich_text`          | Full container and inline inventory; see below                                                                                 |
+| `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                            |
+| `context`            | Text and image elements                                                                                                        |
+| `divider`            | —                                                                                                                              |
+| `image`              | HTTP(S) images render; missing or unusable sources and `slack_file` IDs without URLs render a named placeholder                |
+| `actions`            | All interactive elements below                                                                                                 |
+| `input`              | Labels, hints, and all input elements below; renders on message, modal, and home surfaces                                      |
+| `markdown`           | CommonMark + GFM: paragraphs, headings, quotes, links, lists and task lists, code, tables, dividers, and inline formatting     |
+| `table`              | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics |
+| `data_table`         | Caption, header/row semantics, pagination; renders safely with empty rows                                                      |
+| `data_visualization` | `pie`, `bar`, `line`, and `area` charts with legends; a zero-total pie renders a labeled no-data state                         |
+| `container`          | Legal Slack child blocks, collapsible state, header/subtitle/icon                                                              |
+| `card`               | Title, subtitle, body, hero image, icon, actions                                                                               |
+| `carousel`           | Card elements                                                                                                                  |
+| `alert`              | Info/warning/error/success levels (modal surface in Slack)                                                                     |
+| `context_actions`    | —                                                                                                                              |
+| `file`               | —                                                                                                                              |
+| `plan`               | Title and task cards                                                                                                           |
+| `task_card`          | —                                                                                                                              |
+| `video`              | —                                                                                                                              |
 
-### The newer message blocks
+### Extended message blocks
 
-Slack's recent additions are the ones most likely to decide whether this renderer covers
-what you need, and they are hard to picture from a table row. `card` and `carousel`:
+These richer blocks are hard to picture from a table row. `card` and
+`carousel`:
 
 <BlockKitExample
   data={{
@@ -162,7 +161,9 @@ A collapsible `container`, a paginated `data_table`, and a `bar` chart:
   }}
 />
 
-`alert` is a modal block, so it renders here on the modal surface:
+These `alert` examples use `surface="modal"` to record their intended
+placement. The prop only sets metadata and context; it does not affect whether
+or how a block renders:
 
 <BlockKitExample
   surface="modal"
@@ -219,23 +220,20 @@ Apart from `workflow_button` and `image`, all of these report through
 `onAction` when they carry an `action_id`. See
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
 
-## Mrkdwn formatting
+An `icon_button` uses its `accessibility_label` or visible text as its
+accessible name. The positive and negative feedback buttons use
+`positive_button.text.text` and `negative_button.text.text`, respectively.
 
-Mrkdwn text (`section` text, `fields`, `context` elements) supports:
+## Text formats
 
-| Syntax                                 | Rendering                                                             |
-| -------------------------------------- | --------------------------------------------------------------------- |
-| `*bold*`, `_italic_`, `~strike~`       | Semantic `strong`/`em`/`s`, nesting allowed                           |
-| `` `code` `` and ` ``` ` fenced blocks | Inline code and preformatted blocks                                   |
-| `<https://…\|label>`                   | Protocol-checked links; bare `http(s)`/`mailto` URLs auto-link        |
-| `<@U…>`, `<#C…>`, `<!subteam^S…>`      | Mentions, with resolver and payload-label fallbacks                   |
-| `<!here>`, `<!channel>`, `<!everyone>` | Broadcast mentions                                                    |
-| `<!date^ts^{token}\|fallback>`         | Deterministic UTC date formatting; fallback for relative tokens       |
-| `:shortcode:`                          | Emoji: 36 built-in glyphs, literal `:name:` for every other shortcode |
-| `&amp;` `&lt;` `&gt;`                  | Decoded everywhere, including links, labels, and code                 |
+Mrkdwn text objects in sections, fields, and context blocks support Slack
+formatting, links, mentions, broadcasts, dates, and emoji. A `markdown` block
+instead uses CommonMark and GFM; `rich_text` consumes its structured element
+tree without reparsing strings.
 
-Emoji shortcodes require token boundaries, so times and ratios like
-`12:30:45` stay literal text.
+These formats use different bold, link, escape, and block-structure rules.
+See [Markdown and mrkdwn](/react-blockkit/docs/guides/markdown-and-mrkdwn)
+before constructing text programmatically.
 
 The exact TypeScript shape of every block and element is on
 [Exported types](/react-blockkit/docs/reference/types).
