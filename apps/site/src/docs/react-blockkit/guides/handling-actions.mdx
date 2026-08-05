@@ -33,8 +33,11 @@ interactivity payload Slack POSTs to an app. Nothing is sent to Slack.
 whether to update local state or call its own backend. The callback receives no
 DOM event and cannot cancel a URL button's navigation.
 
-Callbacks run synchronously in the browser. An exception thrown by your
-callback propagates to the host React tree.
+`react-blockkit` calls `onAction` from a React event handler and does not catch
+or translate callback failures. React and the browser host decide how an
+uncaught event-handler error is reported; it does not become a
+`BlockKitInvariantError`. Handle synchronous errors and rejected async work
+inside your callback when the application needs controlled recovery.
 
 ## The `BlockKitAction` shape
 
@@ -52,20 +55,20 @@ rather than set to `undefined`.
 
 ## What each element emits
 
-| Element                      | Fires on         | Payload                                                                                 |
-| ---------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
-| Button                       | Click            | `value` when the button declares one; URL buttons render as links and still emit        |
-| Overflow menu                | Click            | `actionId` and `type` only; the ellipsis button opens no menu, so no option is reported |
-| Select (all variants)        | Selection change | `value`, or `values` for `multi_*` variants                                             |
-| Checkboxes                   | Toggle           | `values`: every currently checked option                                                |
-| Radio buttons                | Selection        | `value` of the chosen option                                                            |
-| Text/email/URL/number inputs | Each change      | `value`: the current text                                                               |
-| Rich text input              | Each change      | `value`: the editor's plain text                                                        |
-| File input                   | Selection        | `value`: the first selected file's name                                                 |
-| Date picker                  | Click            | `value`: the `initial_date`, or an empty string (renders as a button)                   |
-| Time and datetime pickers    | Each change      | `value`: the control's current value                                                    |
-| Icon button                  | Click            | `value` when the element declares one                                                   |
-| Feedback buttons             | Click            | `value` from the pressed button's `positive_button.value` or `negative_button.value`    |
+| Element                      | Fires on         | Payload                                                                                    |
+| ---------------------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| Button                       | Click            | `value` when the button declares one; URL buttons render as links and still emit           |
+| Overflow menu                | Click            | `actionId` and `type` only; the ellipsis button opens no menu, so no option is reported    |
+| Select (all variants)        | Selection change | `value`, or `values` for `multi_*` variants                                                |
+| Checkboxes                   | Toggle           | `values`: every currently checked option                                                   |
+| Radio buttons                | Selection        | `value` of the chosen option                                                               |
+| Text/email/URL/number inputs | Each change      | `value`: the current text                                                                  |
+| Rich text input              | Each change      | `value`: the editor's plain text                                                           |
+| File input                   | Selection        | `value`: the first selected file's name                                                    |
+| Date picker                  | Click            | `value`: the `initial_date`, or an empty string (renders as a button)                      |
+| Time and datetime pickers    | Each change      | `value`: the control's current value                                                       |
+| Icon button                  | Click            | `value` when the element declares one                                                      |
+| Feedback buttons             | Click            | Accessible name and `value` from the pressed nested `positive_button` or `negative_button` |
 
 These controls are preview approximations. Overflow does not open a menu,
 external and workspace-backed selects do not fetch options, datepicker emits
@@ -73,6 +76,10 @@ its initial value on click, and `workflow_button` is display-only. The
 renderer also does not reproduce Slack focus management or keyboard
 shortcuts. See [Accessibility](/react-blockkit/docs/guides/accessibility) when
 the preview itself is user-facing.
+
+For feedback controls, the positive button is named from
+`positive_button.text.text` and the negative button from
+`negative_button.text.text`. The parent does not supply those two labels.
 
 ## Try it
 

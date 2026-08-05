@@ -42,7 +42,7 @@ See
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)
 for the degradation behavior, and the
 [validation reference](/react-blockkit/docs/reference/validation) for strict
-Slack-acceptance checks.
+package checks and known compatibility limitations.
 
 ## A fuller message
 
@@ -86,28 +86,38 @@ export function Preview({ data }: { data: BlockKitInput }) {
 ```
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. It sets the root's
-`data-surface` attribute and provider context, but rendering does not reject a
-block on a mismatched surface. This payload carries an `input` block, which
-Slack accepts only in modals and home tabs, and the message surface still
-renders it:
+`data-surface` attribute and provider context. The prop does not validate,
+filter, or restyle blocks. This message example includes an `input` block,
+which both Slack's current message surface and the renderer support:
 
 <BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
 
-The built-in block presentation does not change when you switch surfaces. Run
-the validator when you need Slack surface compatibility:
+The built-in block presentation does not change when you switch surfaces.
+Validation helpers have their own, separate surface argument:
 
 ```ts
 import { assertBlockKitData } from "react-blockkit";
 
-// Throws BlockKitInvariantError, code "surface_mismatch", at
-// data.blocks[2]: "input blocks are only legal on modal and home surfaces".
-assertBlockKitData(payload, "message");
+const modalOnly = {
+  blocks: [
+    {
+      type: "alert",
+      level: "info",
+      text: { type: "plain_text", text: "Heads up" },
+    },
+  ],
+} as const;
+
+// Throws BlockKitInvariantError with code "surface_mismatch".
+assertBlockKitData(modalOnly, "message");
 ```
 
-Pass the same surface to
+Pass the intended surface directly to
 [`parseBlockKitData` or `assertBlockKitData`](/react-blockkit/docs/reference/validation)
-whenever you need strict surface compatibility. That page lists every
-surface-restricted block.
+when you need the package's strict surface checks. The current validator
+applies a modal/home-only rule to `input` blocks and therefore rejects them for
+`"message"` even though Slack and the renderer support them there. The
+validation reference documents that compatibility limitation.
 
 ## Compose individual blocks
 

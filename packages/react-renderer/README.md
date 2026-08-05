@@ -3,8 +3,8 @@
 React components for previewing Slack Block Kit JSON in light and dark themes.
 Known Slack blocks render as Slack-like UI; unknown block and element
 discriminators stay visible as labeled fallbacks. Rendering is deliberately
-tolerant, while the separate validation API enforces Slack's documented
-acceptance rules.
+tolerant, while the separate validation API enforces the package's strict
+payload contract.
 
 `react-blockkit` is not coupled to a Markdown compiler. To compile Markdown
 into Block Kit first, use
@@ -83,7 +83,7 @@ known shapes render a labeled fallback or the usable fields that remain.
 Malformed JSON strings throw `BlockKitInvariantError` with
 `code: "invalid_json"` and `path: "data"`.
 
-Validate separately when Slack must accept the payload:
+Validate separately when you need strict payload checks:
 
 ```ts
 import { assertBlockKitData } from "react-blockkit";
@@ -94,7 +94,8 @@ assertBlockKitData(payload, "message");
 ```
 
 See [Validation](https://slack.siraj.page/react-blockkit/docs/reference/validation)
-for limits, surface checks, and portable error handling.
+for limits, surface checks, the current message-input compatibility caveat,
+and portable error handling.
 
 ## Compose individual blocks
 
@@ -153,10 +154,10 @@ before generating text programmatically.
 <BlockKit data={data} theme="dark" surface="message" />
 ```
 
-`theme` controls presentation. `surface` is metadata used by composed
-components and strict validation; it does not reject blocks during rendering.
-Pass the same surface to `assertBlockKitData` or `parseBlockKitData` when
-checking Slack compatibility.
+`theme` controls presentation. `surface` only sets the root's `data-surface`
+attribute and the value exposed through `BlockKitProvider`; built-in blocks do
+not branch on it, and it does not invoke validation. Validation helpers accept
+a separate surface argument when you want the package's surface checks.
 
 Slack IDs can be mapped to human-readable labels without changing the payload:
 
@@ -201,9 +202,11 @@ The renderer supports `renderToString` and static generation without browser
 globals. Interactive controls activate after hydration. In a React Server
 Components framework, render it through a client module because the package
 uses React context and hooks; keep the stylesheet import in the framework's
-global CSS entry. Date and datetime controls use the rendering environment's
-current date and local time zone, so defer those previews until mount when the
-server and browser must produce identical markup across zones.
+global CSS entry. Date pickers do not read the current clock. A datetime
+picker's initial HTML uses the server's local time zone, suppresses the
+expected value mismatch, and updates to the viewer's local time after
+hydration. Render that control after mount only when its pre-hydration value
+must already use the viewer's zone.
 
 The root is a named `role="article"` (default label:
 `"Slack Block Kit preview"`). Set a specific `aria-label` when a page contains

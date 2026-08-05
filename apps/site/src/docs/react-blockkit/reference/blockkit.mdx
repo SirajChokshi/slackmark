@@ -34,7 +34,7 @@ export function Preview({ payload }: { payload: BlockKitInput }) {
 | ------------ | ---------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `data`       | `BlockKitInput`                    | required                    | Payload object, block array, or JSON string; rendering does not run strict validation                                |
 | `theme`      | `"light" \| "dark"`                | `"light"`                   | Color theme; also sets `color-scheme` for native controls                                                            |
-| `surface`    | `"message" \| "modal" \| "home"`   | `"message"`                 | Surface passed to context; never rejects a payload                                                                   |
+| `surface`    | `"message" \| "modal" \| "home"`   | `"message"`                 | Metadata for `data-surface` and context; does not validate, filter, or restyle blocks                                |
 | `onAction`   | `(action: BlockKitAction) => void` | —                           | Receives local interactions from supported elements with an `action_id`; `workflow_button` renders but does not emit |
 | `resolvers`  | `BlockKitResolvers`                | —                           | Maps user/channel/usergroup/team IDs, emoji, and dates to display values                                             |
 | `className`  | `string`                           | —                           | Appended to the root element's class list                                                                            |
@@ -59,7 +59,8 @@ element components directly.
 
 There is no `theme` prop here. Theming belongs to the `<BlockKit />` root.
 The `useBlockKitContext()` hook exposes the current context value to custom
-components.
+components. Built-in block components do not branch on the context's
+`surface`.
 
 ## Block components
 
@@ -89,7 +90,7 @@ export type SectionProps = BlockComponentProps<SectionBlockData>;
 | `FileBlock`              | `file`                                                                    |
 | `HeaderBlock`            | `header` (semantic `h1`–`h4` via `level`)                                 |
 | `ImageBlock`             | `image`                                                                   |
-| `InputBlock`             | `input`                                                                   |
+| `InputBlock`             | `input`, including message-surface previews                               |
 | `MarkdownBlock`          | `markdown`                                                                |
 | `PlanBlock`              | `plan`                                                                    |
 | `RichTextBlock`          | `rich_text`                                                               |

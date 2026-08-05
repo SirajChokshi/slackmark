@@ -8,8 +8,8 @@ import { BlockKitExample } from "../../components/block-kit-example.js";
 
 # Getting started
 
-`react-blockkit` renders Slack Block Kit JSON as React components, styled to
-match Slack. Pass it a payload object, a block array, or a JSON string.
+`react-blockkit` renders Slack Block Kit JSON as a Slack-like React preview.
+Pass it a payload object, a block array, or a JSON string.
 
 ## Install
 
@@ -90,9 +90,11 @@ export function BlockKitPreview({ data }: { data: BlockKitInput }) {
 Keep `react-blockkit/styles.css` in the framework's global CSS entry rather
 than importing it from every client component.
 
-Date and datetime preview controls use the rendering environment's current
-date and local time zone. If the server and browser can differ, render those
-controls after mount when exact hydration parity is required.
+Date pickers do not read the current clock. A datetime picker's server markup
+uses the server's local time zone; hydration suppresses that expected value
+mismatch and then updates the control to the viewer's local time. Render that
+control after mount only when its pre-hydration value must already use the
+viewer's zone.
 
 ## Next
 

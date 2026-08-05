@@ -36,14 +36,20 @@ and `surface` do not change that accessible name.
   task markers are disabled, named checkboxes.
 - Table and data-table blocks use table, row, column-header, and row-header
   semantics. Data-table captions are available to assistive technology.
-- Safe links use anchors. Unsafe protocols remain readable text instead of
-  becoming links.
-- Image URLs use the payload's `alt_text`. An image that cannot be fetched from
-  its payload renders a named image placeholder.
+- HTTP(S) and `mailto:` links use anchors. Unsupported schemes and
+  control-bearing URLs remain readable text instead of becoming links.
+- Images use a nonblank `alt_text`, then an available title, then `"Image
+without description"` as their accessible name. A missing, unusable, or
+  non-HTTP(S) source renders a named placeholder. A valid URL that later fails
+  to load remains the browser's failed `<img>`; the renderer does not replace
+  network failures with its placeholder.
 - Charts expose their title as a named `role="img"` and keep legends visible.
 - Buttons, selects, choice groups, and inputs use native controls where the
-  preview behavior maps to one. Slack `accessibility_label` is used by button
-  elements when supplied; icon-only controls have renderer-provided names.
+  preview behavior maps to one. An input block's visible label names its
+  control, including a control-specific fallback when that label is blank.
+- Button elements use `accessibility_label` when supplied. Icon buttons use
+  their `accessibility_label` or text; the two feedback buttons are named from
+  `positive_button.text.text` and `negative_button.text.text`.
 - Decorative icons are hidden from assistive technology.
 - Unknown whole blocks render as `role="note"` fallbacks. Stable
   `data-unhandled-*` attributes identify fallback content for tests.
@@ -53,9 +59,9 @@ and `surface` do not change that accessible name.
 - Headings inside a `markdown` block are visually styled but are not HTML
   heading elements. Use a `header` block when heading navigation matters in
   the preview.
-- An `input` block's visible label and hint are not currently associated with
-  its native control through `<label>` or `aria-describedby`. Do not use the
-  preview as the only form UI for a production workflow.
+- An input block's hint is visible but is not associated with its control
+  through `aria-describedby`. Do not use the preview as the only form UI for a
+  production workflow.
 - Chart graphics have a title-level accessible name, not a full textual
   description of every plotted value. Provide adjacent data or a table when
   users must inspect exact values.

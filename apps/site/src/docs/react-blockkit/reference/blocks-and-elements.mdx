@@ -8,10 +8,9 @@ import { BlockKitExample } from "../../../components/block-kit-example.js";
 
 # Blocks and elements
 
-Every block and element type in `@slack/types` 3.0.0 renders, as do the newer
-message-surface blocks Slack has documented but not yet typed (`container`,
-`data_table`, and `data_visualization`). Anything outside that inventory still
-renders as a visible, labeled fallback (see
+Every block and element type in `@slack/types` 3.0.0 renders, plus the extended
+message blocks `container`, `data_table`, and `data_visualization`.
+Anything outside that inventory still renders as a visible, labeled fallback (see
 [Unknown blocks and fallbacks](/react-blockkit/docs/guides/unknown-blocks-and-fallbacks)).
 
 ## Blocks
@@ -23,9 +22,9 @@ renders as a visible, labeled fallback (see
 | `header`             | Semantic `h1`–`h4` via the `level` field; out-of-range levels clamp                                                            |
 | `context`            | Text and image elements                                                                                                        |
 | `divider`            | —                                                                                                                              |
-| `image`              | URL images render; `slack_file` IDs render an alt-labeled placeholder (a file ID has no fetchable URL)                         |
+| `image`              | HTTP(S) images render; missing or unusable sources and `slack_file` IDs without URLs render a named placeholder                |
 | `actions`            | All interactive elements below                                                                                                 |
-| `input`              | Labels, hints, and all input elements below                                                                                    |
+| `input`              | Labels, hints, and all input elements below; renders on message, modal, and home surfaces                                      |
 | `markdown`           | CommonMark + GFM: paragraphs, headings, quotes, links, lists and task lists, code, tables, dividers, and inline formatting     |
 | `table`              | `raw_text`, `raw_number`, and `rich_text` cells; column alignment and wrapping; first row renders with column-header semantics |
 | `data_table`         | Caption, header/row semantics, pagination; renders safely with empty rows                                                      |
@@ -40,10 +39,10 @@ renders as a visible, labeled fallback (see
 | `task_card`          | —                                                                                                                              |
 | `video`              | —                                                                                                                              |
 
-### The newer message blocks
+### Extended message blocks
 
-Slack's recent additions are the ones most likely to decide whether this renderer covers
-what you need, and they are hard to picture from a table row. `card` and `carousel`:
+These richer blocks are hard to picture from a table row. `card` and
+`carousel`:
 
 <BlockKitExample
   data={{
@@ -218,6 +217,10 @@ types render a visible fallback.
 Apart from `workflow_button` and `image`, all of these report through
 `onAction` when they carry an `action_id`. See
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
+
+An `icon_button` uses its `accessibility_label` or visible text as its
+accessible name. The positive and negative feedback buttons use
+`positive_button.text.text` and `negative_button.text.text`, respectively.
 
 ## Text formats
 

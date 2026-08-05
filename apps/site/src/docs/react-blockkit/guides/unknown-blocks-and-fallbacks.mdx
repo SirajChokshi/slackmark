@@ -77,6 +77,7 @@ Fallbacks below the block level carry their own attributes:
 | Unknown rich-text container or inline element             | Visible text/reference fallback inside the rich text                                                    |
 | Out-of-range presentation values (e.g. `header.level: 9`) | Clamped to the legal range                                                                              |
 | `image` with a `slack_file` ID                            | Alt-labeled placeholder, because a file ID has no renderable URL                                        |
+| Image with a missing, unusable, or non-HTTP(S) source     | Named placeholder; a valid URL that fails during browser loading remains a failed `<img>`               |
 | Unresolved mentions and custom emoji                      | ID or `:shortcode:` stays visible (see [Resolvers](/react-blockkit/docs/guides/resolvers-and-mentions)) |
 | Empty collections (no rows, no chart data)                | Render safely; a zero-total pie chart shows a labeled "No chart data" state                             |
 
@@ -86,13 +87,16 @@ Passing a string that fails `JSON.parse` throws `BlockKitInvariantError` with
 `code: "invalid_json"`. Strict validators throw the same error class for
 invalid payloads; rendering itself does not call them.
 
-Resolver and `onAction` functions are host application code. If one of those
-functions throws, the error is not swallowed by the renderer.
+Resolver and `onAction` functions are host application code. The renderer does
+not catch their errors or convert them to `BlockKitInvariantError`. Resolver
+failures occur while React renders; `onAction` failures occur in React event
+handlers and are reported according to the host's event-error handling. Catch
+failures in the callback when the application needs controlled recovery.
 
 ## When you want strictness
 
-Tolerant rendering shows the payload as-is. For Slack acceptance checks, run
-the validators before rendering:
+Tolerant rendering shows the payload as-is. For the package's strict checks,
+run the validators before rendering:
 
 ```ts
 import { parseBlockKitData } from "react-blockkit";
@@ -101,7 +105,7 @@ const json = '{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"hi"}}
 const typed = parseBlockKitData(json, "message");
 ```
 
-Validation enforces Slack's documented limits (block counts, text lengths,
+Validation enforces the package's strict limits (block counts, text lengths,
 element placement, nesting), which the renderer deliberately does not. The
-full rule inventory is in the
+full rule inventory and the message-input compatibility caveat are in the
 [validation reference](/react-blockkit/docs/reference/validation).

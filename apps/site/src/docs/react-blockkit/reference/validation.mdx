@@ -7,8 +7,8 @@ description: parseBlockKitData, assertBlockKitData, and the BlockKitInvariantErr
 # Validation
 
 Rendering is deliberately tolerant; validation is deliberately strict. The
-validators check a payload against Slack's documented acceptance rules (limits,
-required fields, element placement, nesting) and throw a
+validators check a payload against the package's strict contract (limits,
+required fields, element placement, nesting, and surface rules) and throw a
 `BlockKitInvariantError` pointing at the first violation. They run without
 React, so they work in Node scripts, tests, and server code:
 
@@ -38,7 +38,9 @@ const typed = parseBlockKitData(json, "message");
 
 `surface` defaults to `"message"` and `path` to a sensible root (`"data"`,
 `"block"`, `"element"`, `"text"`). The path parameter only affects error
-messages. Pass your own when validating a fragment of a larger document.
+messages. Pass your own when validating a fragment of a larger document. This
+function argument is separate from `<BlockKit surface>`:
+rendering with that prop never invokes a validator.
 
 ## What gets checked
 
@@ -51,22 +53,24 @@ messages. Pass your own when validating a fragment of a larger document.
 - Data-table header, row width, page size, and row-header invariants
 - Chart category/series/point consistency
 - Card, carousel, container, task-card, and plan constraints
-- Surface compatibility, listed in full below
+- The validator's surface rules, listed in full below
 
-## Surface compatibility
+## Validator surface rules
 
-Thirteen block types are legal on some surfaces and not others.
-`assertBlockKitData` throws `surface_mismatch` when one appears on the wrong
-surface:
+The validator applies surface restrictions to thirteen block types and throws
+`surface_mismatch` when one appears outside the listed surface:
 
-| Legal surface     | Blocks                                                                                                                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `message` only    | `card`, `carousel`, `container`, `context_actions`, `data_table`, `data_visualization`, `file`, `markdown`, `plan`, `table`, `task_card` |
-| `modal` only      | `alert`                                                                                                                                  |
-| `modal` or `home` | `input`                                                                                                                                  |
+| Validator accepts on | Blocks                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `message` only       | `card`, `carousel`, `container`, `context_actions`, `data_table`, `data_visualization`, `file`, `markdown`, `plan`, `table`, `task_card` |
+| `modal` only         | `alert`                                                                                                                                  |
+| `modal` or `home`    | `input`                                                                                                                                  |
 
-Every other block validates on all three surfaces. Rendering records the
-selected surface but does not enforce compatibility; see
+Known compatibility limitation: Slack and the renderer support `input` blocks
+in messages, but the current validator rejects that combination with
+`surface_mismatch`. Do not treat that rejection as evidence that Slack rejects
+the payload. Every other block validates on all three surfaces. Rendering only
+records the selected surface; see
 [Rendering messages](/react-blockkit/docs/guides/rendering-messages).
 
 ## `BlockKitInvariantError`

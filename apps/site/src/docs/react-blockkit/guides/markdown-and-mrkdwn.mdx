@@ -53,7 +53,7 @@ In particular:
 The `markdown` block renderer uses CommonMark and GFM parsing. It renders
 emphasis, deletion, links and autolinks, blockquotes, ordered and unordered
 lists, task lists, tables, thematic breaks, and inline or fenced code. Unsafe
-link protocols lose the link while retaining readable text.
+schemes and control-bearing URLs lose the link while retaining readable text.
 
 Raw HTML is displayed as text; it is never injected into the DOM. Markdown
 image syntax is also rendered as readable alt/link text rather than fetching
@@ -61,12 +61,14 @@ and embedding an image.
 
 Slack entities remain useful inside Markdown. In ordinary Markdown text,
 `<@U123>`, `<#C123>`, `<!date^…>`, and `:shortcode:` use the same resolvers and
-fallbacks as mrkdwn. Escaped or character-encoded syntax stays literal, and
-syntax inside code spans or code blocks is not activated.
+fallbacks as mrkdwn. Backslash-escaped or character-encoded mention and emoji
+markers stay literal, as do escaped or encoded `[` link openers. Syntax inside
+code spans or code blocks is not activated.
 
 The strict validator applies Slack's aggregate Markdown text budget. Tolerant
-rendering does not run that validator; when the parser's work budget is
-exceeded, the original source remains visible as plain text.
+rendering does not run that validator. A Markdown block that exceeds the
+12,000-character, delimiter, table-size, structural-marker, or nesting safety
+bounds keeps its affected source visible as inert text.
 
 ## Public text components
 
