@@ -3,7 +3,7 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { isSlackRichTextColor } from "../rich-text-color.js";
-import { discriminator, fallbackLabel, isRecord } from "../runtime.js";
+import { discriminator, fallbackLabel, isOptionalString, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -98,10 +98,6 @@ function inlineStyle(element: RichTextInlineElementData): InlineStyle | undefine
   return assertNever(element);
 }
 
-function hasOptionalStringField(value: Readonly<Record<string, unknown>>, field: string): boolean {
-  return value[field] === undefined || typeof value[field] === "string";
-}
-
 function hasOptionalFiniteNumberField(
   value: Readonly<Record<string, unknown>>,
   field: string,
@@ -111,7 +107,7 @@ function hasOptionalFiniteNumberField(
 
 function hasValidReferenceLabels(value: Readonly<Record<string, unknown>>): boolean {
   for (const field of REFERENCE_LABEL_FIELDS) {
-    if (!hasOptionalStringField(value, field)) {
+    if (!isOptionalString(value[field])) {
       return false;
     }
   }
@@ -127,9 +123,9 @@ function isKnownInlineElement(value: unknown): value is RichTextInlineElementDat
     case "text":
       return typeof value["text"] === "string";
     case "link":
-      return typeof value["url"] === "string" && hasOptionalStringField(value, "text");
+      return typeof value["url"] === "string" && isOptionalString(value["text"]);
     case "emoji":
-      return typeof value["name"] === "string" && hasOptionalStringField(value, "unicode");
+      return typeof value["name"] === "string" && isOptionalString(value["unicode"]);
     case "user":
       return typeof value["user_id"] === "string";
     case "usergroup":
@@ -144,13 +140,13 @@ function isKnownInlineElement(value: unknown): value is RichTextInlineElementDat
       return (
         Number.isFinite(value["timestamp"]) &&
         typeof value["format"] === "string" &&
-        hasOptionalStringField(value, "fallback") &&
-        hasOptionalStringField(value, "url")
+        isOptionalString(value["fallback"]) &&
+        isOptionalString(value["url"])
       );
     case "color":
       return isSlackRichTextColor(value["value"]);
     case "citation":
-      return hasOptionalFiniteNumberField(value, "index") && hasOptionalStringField(value, "text");
+      return hasOptionalFiniteNumberField(value, "index") && isOptionalString(value["text"]);
     case "attachment_mention":
     case "canvas":
     case "canvas_message_unfurl":
@@ -184,9 +180,7 @@ function isKnownContainerElement(value: unknown): value is RichTextBlockElementD
     case "rich_text_quote":
       return hasOptionalFiniteNumberField(value, "border");
     case "rich_text_preformatted":
-      return (
-        hasOptionalFiniteNumberField(value, "border") && hasOptionalStringField(value, "language")
-      );
+      return hasOptionalFiniteNumberField(value, "border") && isOptionalString(value["language"]);
     case "rich_text_list":
       return (
         (value["style"] === "bullet" || value["style"] === "ordered") &&

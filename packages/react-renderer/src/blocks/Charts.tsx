@@ -531,7 +531,7 @@ function isCartesianChart(value: unknown): value is CartesianChartData {
     return false;
   }
   const type = value["type"];
-  if (typeof type !== "string" || !(type in CARTESIAN_CHART_TYPES)) {
+  if (typeof type !== "string" || !Object.hasOwn(CARTESIAN_CHART_TYPES, type)) {
     return false;
   }
   const axisConfig = value["axis_config"];

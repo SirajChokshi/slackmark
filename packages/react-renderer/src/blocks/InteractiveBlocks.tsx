@@ -2,11 +2,12 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
-import { SLACK_ICON_COMPONENTS, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
+import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
   fallbackLabel,
+  isOptionalString,
   isRecord,
   textObjectText,
 } from "../runtime.js";
@@ -37,11 +38,22 @@ function hasButtonText(value: unknown): boolean {
  * feedback shape instead of assuming every non-icon entry is feedback.
  */
 function isFeedbackButtons(value: unknown): value is FeedbackButtonsData {
+  if (
+    !isRecord(value) ||
+    value["type"] !== "feedback_buttons" ||
+    !isOptionalString(value["action_id"])
+  ) {
+    return false;
+  }
+  const positiveButton = value["positive_button"];
+  const negativeButton = value["negative_button"];
   return (
-    isRecord(value) &&
-    value["type"] === "feedback_buttons" &&
-    hasButtonText(value["positive_button"]) &&
-    hasButtonText(value["negative_button"])
+    isRecord(positiveButton) &&
+    hasButtonText(positiveButton) &&
+    typeof positiveButton["value"] === "string" &&
+    isRecord(negativeButton) &&
+    hasButtonText(negativeButton) &&
+    typeof negativeButton["value"] === "string"
   );
 }
 
@@ -50,6 +62,9 @@ function isIconButton(value: unknown): value is IconButtonData {
     isRecord(value) &&
     value["type"] === "icon_button" &&
     hasButtonText(value) &&
+    isOptionalString(value["accessibility_label"]) &&
+    isOptionalString(value["action_id"]) &&
+    isOptionalString(value["value"]) &&
     // The unknown-icon fallback renders the raw name as a text node.
     typeof value["icon"] === "string"
   );
@@ -71,7 +86,7 @@ export function ActionsBlock({
     >
       {elements.map((element, index) => (
         <InteractiveElement
-          blockId={block.block_id}
+          blockId={blockIdentifier(block)}
           element={element}
           key={`${discriminator(element) ?? "unknown"}-${
             isRecord(element) && typeof element["action_id"] === "string"
@@ -108,7 +123,7 @@ export function InputBlock({
         )}
       </div>
       <InteractiveElement
-        blockId={block.block_id}
+        blockId={blockIdentifier(block)}
         element={block.element}
         path={`${path}.element`}
       />
@@ -128,6 +143,7 @@ export function ContextActionsBlock({
   const { onAction } = useBlockKitContext();
   const sx = stylex.props(styles.block, styles.actions);
   const elements: unknown = block.elements;
+  const blockId = blockIdentifier(block);
   return (
     <div
       {...sx}
@@ -141,7 +157,7 @@ export function ContextActionsBlock({
             const buttonSx = stylex.props(styles.button, styles.iconButton);
             // Known Slack icon names render a glyph; unknown names keep the
             // pre-existing readable fallback (the raw icon name).
-            const IconGlyph = SLACK_ICON_COMPONENTS[element.icon];
+            const IconGlyph = getSlackIconComponent(element.icon);
             return (
               <button
                 {...buttonSx}
@@ -152,7 +168,7 @@ export function ContextActionsBlock({
                     onAction?.({
                       actionId: element.action_id,
                       type: element.type,
-                      ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
+                      ...(blockId === undefined ? {} : { blockId }),
                       ...(element.value === undefined ? {} : { value: element.value }),
                     });
                   }
@@ -188,7 +204,7 @@ export function ContextActionsBlock({
                       actionId: element.action_id,
                       type: element.type,
                       value: element.positive_button.value,
-                      ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
+                      ...(blockId === undefined ? {} : { blockId }),
                     });
                   }
                 }}
@@ -205,7 +221,7 @@ export function ContextActionsBlock({
                       actionId: element.action_id,
                       type: element.type,
                       value: element.negative_button.value,
-                      ...(block.block_id === undefined ? {} : { blockId: block.block_id }),
+                      ...(blockId === undefined ? {} : { blockId }),
                     });
                   }
                 }}
