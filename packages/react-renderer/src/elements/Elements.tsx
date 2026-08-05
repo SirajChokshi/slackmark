@@ -18,7 +18,7 @@ import {
   isRecord,
 } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
-import { safeHref } from "../safe-url.js";
+import { safeHref, safeImageSrc } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   ButtonElementData,
@@ -282,7 +282,7 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
   );
   const value: unknown = element;
   const altText = imageAccessibleName(value) ?? IMAGE_FALLBACK_LABEL;
-  const source = imageSource(element);
+  const source = safeImageSrc(imageSource(element));
   if (source === undefined) {
     const placeholderSx = stylex.props(
       styles.image,

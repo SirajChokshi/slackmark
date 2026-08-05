@@ -4,7 +4,7 @@ import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { isSlackRichTextColor } from "../rich-text-color.js";
 import { discriminator, fallbackLabel, isOptionalString, isRecord } from "../runtime.js";
-import { safeHref } from "../safe-url.js";
+import { safeHref, visibleLinkText } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   RichTextBlockData,
@@ -262,7 +262,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
       return styledInline(element.text, richStyle);
     case "link": {
       const href = safeHref(element.url);
-      const label = element.text ?? element.url;
+      const label = visibleLinkText(element.text, element.url);
       return href === undefined ? (
         styledInline(label, richStyle)
       ) : (
@@ -388,7 +388,7 @@ function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
       case "text":
         return element.text;
       case "link":
-        return element.text ?? element.url;
+        return visibleLinkText(element.text, element.url);
       case "user":
         return <>@{resolvers.user?.(element.user_id) ?? element.user_id}</>;
       case "usergroup":

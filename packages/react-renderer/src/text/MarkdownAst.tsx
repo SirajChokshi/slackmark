@@ -21,7 +21,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { assertNever } from "../assert-never.js";
 import { MARKDOWN_STRUCTURE_DEPTH_MAX } from "../constants.js";
-import { safeHref } from "../safe-url.js";
+import { safeHref, visibleLinkText } from "../safe-url.js";
 import { styles } from "../styles.js";
 import { sourceForNode, sourceProtectionForText } from "./markdown-source-protection.js";
 import { MrkdwnTokenView, tokenizeSlackText } from "./Mrkdwn.js";
@@ -214,13 +214,13 @@ function isProtectedLinkAutolink(
   const node = nodes[index];
   const previous = nodes[index - 1];
   const next = nodes[index + 1];
-  if (
-    node?.type !== "link" ||
-    previous?.type !== "text" ||
-    next?.type !== "text" ||
-    !previous.value.endsWith("](") ||
-    !next.value.startsWith(")")
-  ) {
+  if (node?.type !== "link" || previous?.type !== "text" || !previous.value.endsWith("](")) {
+    return false;
+  }
+  // Inside `<…>`, GFM can absorb the Markdown `)>` into the destination
+  // autolink, so that raw suffix is the same closer shape as a following node.
+  const raw = sourceForNode(node, context.source);
+  if (!(next?.type === "text" && next.value.startsWith(")")) && !raw?.endsWith(")>")) {
     return false;
   }
 
@@ -274,7 +274,12 @@ function renderLink(
   const href =
     slackAutolink?.href ??
     (node.type === "link" ? node.url : (context.definitions.get(node.identifier)?.url ?? ""));
-  const content = slackAutolink?.label ?? renderPhrasing(node.children, context, depth + 1, true);
+  const plainLabel = slackAutolink?.label ?? fallbackText(node);
+  const visibleLabel = visibleLinkText(plainLabel, href);
+  const content =
+    slackAutolink !== undefined || visibleLabel !== plainLabel
+      ? visibleLabel
+      : renderPhrasing(node.children, context, depth + 1, true);
   const safe = suppressLinks ? undefined : safeHref(href);
   return safe === undefined ? (
     content

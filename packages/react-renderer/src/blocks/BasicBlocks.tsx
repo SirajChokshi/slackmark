@@ -10,7 +10,7 @@ import {
   imageAccessibleName,
   isRecord,
 } from "../runtime.js";
-import { safeHref } from "../safe-url.js";
+import { safeHref, safeImageSrc } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { Markdown } from "../text/Markdown.js";
 import { RichText } from "../text/RichText.js";
@@ -292,7 +292,9 @@ export function VideoBlock({
       ? description["text"]
       : undefined;
   const altText = imageAccessibleName(block) ?? IMAGE_FALLBACK_LABEL;
-  const thumbnailUrl = typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined;
+  const thumbnailUrl = safeImageSrc(
+    typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined,
+  );
   const content: ReactNode = (
     <>
       {thumbnailUrl === undefined ? null : (
