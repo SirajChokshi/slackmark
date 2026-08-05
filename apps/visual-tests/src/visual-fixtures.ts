@@ -950,9 +950,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
       blocks: [
         {
           type: "markdown",
-          text: ["- [ ] Parent task", "", "  > Quote context", "  >", "  > - [x] Child task"].join(
-            "\n",
-          ),
+          text: [
+            "- [ ] Parent task",
+            "",
+            "  > **Be**fore",
+            "  >",
+            "  > Af*ter*",
+            "  >",
+            "  > - [x] Child task",
+          ].join("\n"),
         },
       ],
     },

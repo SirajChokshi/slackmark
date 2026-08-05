@@ -36,7 +36,15 @@ const TASK_LABEL_WHITESPACE_RE = /\s+/g;
 
 type TextTraversal = (node: RootContent) => boolean;
 
+const PROJECTED_BLOCK_SEPARATOR = Symbol("projected block separator");
 const traverseAllTextChildren: TextTraversal = () => true;
+const separateNoTextChildren: TextTraversal = () => false;
+const separateTaskBlockChildren: TextTraversal = (node) =>
+  node.type === "blockquote" ||
+  node.type === "footnoteDefinition" ||
+  node.type === "listItem" ||
+  node.type === "table" ||
+  node.type === "tableRow";
 const traverseTaskTextChildren: TextTraversal = (node) => node.type !== "list";
 
 function nodeKey(node: Node, index: number): string {
@@ -51,12 +59,20 @@ function renderDepthFallback(node: RootContent, context: MarkdownRenderContext):
   );
 }
 
-function projectText(node: RootContent, traverseChildren: TextTraversal): string {
+function projectText(
+  node: RootContent,
+  traverseChildren: TextTraversal,
+  separateChildren: TextTraversal,
+): string {
   const parts: string[] = [];
-  const pending: RootContent[] = [node];
+  const pending: Array<RootContent | typeof PROJECTED_BLOCK_SEPARATOR> = [node];
   while (pending.length > 0) {
     const current = pending.pop();
     if (current === undefined) {
+      continue;
+    }
+    if (current === PROJECTED_BLOCK_SEPARATOR) {
+      parts.push(" ");
       continue;
     }
     switch (current.type) {
@@ -104,6 +120,9 @@ function projectText(node: RootContent, traverseChildren: TextTraversal): string
         const child = current.children[index];
         if (child !== undefined) {
           pending.push(child);
+          if (index > 0 && separateChildren(current)) {
+            pending.push(PROJECTED_BLOCK_SEPARATOR);
+          }
         }
       }
     }
@@ -112,7 +131,7 @@ function projectText(node: RootContent, traverseChildren: TextTraversal): string
 }
 
 function fallbackText(node: RootContent): string {
-  return projectText(node, traverseAllTextChildren);
+  return projectText(node, traverseAllTextChildren, separateNoTextChildren);
 }
 
 function taskAccessibleName(node: ListItem): string {
@@ -121,7 +140,7 @@ function taskAccessibleName(node: ListItem): string {
     if (child.type === "list") {
       continue;
     }
-    const part = projectText(child, traverseTaskTextChildren)
+    const part = projectText(child, traverseTaskTextChildren, separateTaskBlockChildren)
       .replace(TASK_LABEL_WHITESPACE_RE, " ")
       .trim();
     if (part !== "") {

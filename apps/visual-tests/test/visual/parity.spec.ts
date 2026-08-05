@@ -10,15 +10,17 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("markdown nested blockquote task has isolated label geometry", async ({ page }) => {
+test("markdown blockquote paragraphs space labels without changing nested geometry", async ({
+  page,
+}) => {
   const fixture = page.locator('[data-fixture="markdown-task-layout-light"]');
   const checkboxes = fixture.locator('input[type="checkbox"]');
   await expect(checkboxes).toHaveCount(2);
-  await expect(checkboxes.nth(0)).toHaveAttribute("aria-label", "Parent task Quote context");
+  await expect(checkboxes.nth(0)).toHaveAttribute("aria-label", "Parent task Before After");
   await expect(checkboxes.nth(1)).toHaveAttribute("aria-label", "Child task");
 
   const parentTask = fixture.locator(
-    'li:has(> span > input[aria-label="Parent task Quote context"])',
+    'li:has(> span > input[aria-label="Parent task Before After"])',
   );
   const geometry = await parentTask.evaluate((item) => {
     const parentCheckbox = item.querySelector<HTMLInputElement>(
@@ -27,7 +29,9 @@ test("markdown nested blockquote task has isolated label geometry", async ({ pag
     const content = item.querySelector<HTMLElement>(":scope > div");
     const parentParagraph = content?.querySelector<HTMLElement>(":scope > div");
     const quote = content?.querySelector<HTMLElement>(":scope > blockquote");
-    const quoteParagraph = quote?.querySelector<HTMLElement>(":scope > div");
+    const quoteParagraphs = quote?.querySelectorAll<HTMLElement>(":scope > div");
+    const beforeParagraph = quoteParagraphs?.item(0);
+    const afterParagraph = quoteParagraphs?.item(1);
     const childItem = quote?.querySelector<HTMLElement>(":scope > ul > li");
     const childCheckbox = childItem?.querySelector<HTMLInputElement>(
       ':scope > span > input[type="checkbox"]',
@@ -39,8 +43,10 @@ test("markdown nested blockquote task has isolated label geometry", async ({ pag
       parentParagraph === null ||
       parentParagraph === undefined ||
       quote === null ||
-      quoteParagraph === null ||
-      quoteParagraph === undefined ||
+      beforeParagraph === null ||
+      beforeParagraph === undefined ||
+      afterParagraph === null ||
+      afterParagraph === undefined ||
       childItem === null ||
       childCheckbox === null ||
       childCheckbox === undefined ||
@@ -64,11 +70,12 @@ test("markdown nested blockquote task has isolated label geometry", async ({ pag
       childCheckbox: bounds(childCheckbox),
       childItem: bounds(childItem),
       childLabel: bounds(childLabel),
+      afterParagraph: bounds(afterParagraph),
+      beforeParagraph: bounds(beforeParagraph),
       parentCheckbox: bounds(parentCheckbox),
       parentItem: bounds(item),
       parentParagraph: bounds(parentParagraph),
       quote: bounds(quote),
-      quoteParagraph: bounds(quoteParagraph),
     };
   });
 
@@ -80,9 +87,11 @@ test("markdown nested blockquote task has isolated label geometry", async ({ pag
   expect(geometry.parentCheckbox.y).toBeLessThan(geometry.parentParagraph.bottom);
   expect(geometry.parentCheckbox.bottom).toBeGreaterThan(geometry.parentParagraph.y);
   expect(geometry.quote.y).toBeGreaterThanOrEqual(geometry.parentParagraph.bottom);
-  expect(geometry.quoteParagraph.x).toBeGreaterThan(geometry.parentParagraph.x);
-  expect(geometry.childItem.x).toBeGreaterThan(geometry.quoteParagraph.x);
-  expect(geometry.childItem.y).toBeGreaterThanOrEqual(geometry.quoteParagraph.bottom);
+  expect(geometry.beforeParagraph.x).toBeGreaterThan(geometry.parentParagraph.x);
+  expect(geometry.afterParagraph.x).toBe(geometry.beforeParagraph.x);
+  expect(geometry.afterParagraph.y).toBeGreaterThanOrEqual(geometry.beforeParagraph.bottom);
+  expect(geometry.childItem.x).toBeGreaterThan(geometry.afterParagraph.x);
+  expect(geometry.childItem.y).toBeGreaterThanOrEqual(geometry.afterParagraph.bottom);
   expect(geometry.childCheckbox.x).toBeGreaterThan(geometry.parentCheckbox.x);
   expect(geometry.childCheckbox.right).toBeLessThanOrEqual(geometry.childLabel.x);
   expect(geometry.childCheckbox.y).toBeLessThan(geometry.childLabel.bottom);

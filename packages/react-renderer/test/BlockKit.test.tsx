@@ -152,7 +152,7 @@ describe("<BlockKit />", () => {
     expect(checkbox.getAttribute("aria-label")).not.toContain("Nested item");
   });
 
-  it("keeps a blockquote's nested task out of its parent task name", () => {
+  it("spaces blockquote paragraphs without adding its nested task to the parent name", () => {
     render(
       <BlockKit
         data={[
@@ -161,7 +161,9 @@ describe("<BlockKit />", () => {
             text: [
               "- [ ] Parent task",
               "",
-              "  > Quote context",
+              "  > **Be**fore",
+              "  >",
+              "  > Af*ter*",
               "  >",
               "  > - [x] Child task",
             ].join("\n"),
@@ -170,7 +172,7 @@ describe("<BlockKit />", () => {
       />,
     );
     const parent = screen.getByRole("checkbox", {
-      name: "Parent task Quote context",
+      name: "Parent task Before After",
     }) as HTMLInputElement;
     const child = screen.getByRole("checkbox", { name: "Child task" }) as HTMLInputElement;
 
@@ -183,7 +185,7 @@ describe("<BlockKit />", () => {
     expect(child.closest("blockquote")).toBeTruthy();
     expect(
       screen.queryByRole("checkbox", {
-        name: "Parent task Quote context Child task",
+        name: "Parent task Before After Child task",
       }),
     ).toBeNull();
   });

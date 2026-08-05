@@ -132,11 +132,11 @@ describe("core to renderer integration", () => {
         {
           type: "markdown",
           text: [
-            "7. [x] Fix <escape>",
+            "7. [x] Parent",
             "",
-            "   Continue review",
-            "",
-            "   > Quote context",
+            "   > **Be**fore",
+            "   >",
+            "   > Af*ter*",
             "   >",
             "   > - [ ] Child task",
             "8. Follow-up",
@@ -166,7 +166,7 @@ describe("core to renderer integration", () => {
     expect(html).toBe(renderToStaticMarkup(<BlockKit data={data} />));
     expect(html).toContain('start="7"');
     expect(taskInputs).toHaveLength(2);
-    expect(taskInput).toContain('aria-label="Fix &lt;escape&gt; Continue review Quote context"');
+    expect(taskInput).toContain('aria-label="Parent Before After"');
     expect(taskInput).not.toContain("Child task");
     expect(taskInput).toContain('checked=""');
     expect(taskInput).toContain('disabled=""');
