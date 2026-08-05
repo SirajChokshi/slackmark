@@ -82,6 +82,12 @@ function recoveredAutolink(pairCount: number): string {
   return `${"&#91;closed] ".repeat(pairCount)}label](https://live.example)`;
 }
 
+function angleWrappedLinkCorpus(groupCount: number): string {
+  const group =
+    "<[label](https://e.test)> <[](javascript:alert(1))> <&#91;blocked](https://blocked.test)> ";
+  return `\uFEFF${group.repeat(groupCount)}`;
+}
+
 describe("Markdown parser complexity", () => {
   it.each([
     ["asterisk attention", "*"],
@@ -226,6 +232,41 @@ describe("Markdown parser complexity", () => {
     expect(
       renderToStaticMarkup(<MarkdownDocumentView root={largeRoot} source={largeSource} />),
     ).toContain('href="https://live.example"');
+
+    const renderBatch = (root: typeof smallRoot, source: string): number => {
+      const start = performance.now();
+      for (let repetition = 0; repetition < 6; repetition += 1) {
+        renderToStaticMarkup(<MarkdownDocumentView root={root} source={source} />);
+      }
+      return performance.now() - start;
+    };
+    const smallest = renderBatch(smallRoot, smallSource);
+    const largest = renderBatch(largeRoot, largeSource);
+
+    expect(largest).toBeLessThan(smallest * 8);
+  });
+
+  it("keeps mixed angle-wrapped link rendering live and linear", () => {
+    const smallSource = angleWrappedLinkCorpus(25);
+    const largeSource = angleWrappedLinkCorpus(100);
+    expect(largeSource.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
+    const smallRoot = parseMarkdown(smallSource);
+    const largeRoot = parseMarkdown(largeSource);
+    if (smallRoot === undefined || largeRoot === undefined) {
+      throw new Error("Expected angle-wrapped link growth fixtures to parse");
+    }
+
+    const smallHtml = renderToStaticMarkup(
+      <MarkdownDocumentView root={smallRoot} source={smallSource} />,
+    );
+    const largeHtml = renderToStaticMarkup(
+      <MarkdownDocumentView root={largeRoot} source={largeSource} />,
+    );
+    expect(smallHtml.match(/href="https:\/\/e\.test"/g)).toHaveLength(25);
+    expect(largeHtml.match(/href="https:\/\/e\.test"/g)).toHaveLength(100);
+    expect(largeHtml).not.toContain('href="javascript:');
+    expect(largeHtml).not.toContain('href="https://blocked.test"');
+    expect(largeHtml).toContain("javascript:alert(1)");
 
     const renderBatch = (root: typeof smallRoot, source: string): number => {
       const start = performance.now();

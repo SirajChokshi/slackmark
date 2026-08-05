@@ -127,6 +127,17 @@ function emptyLinkLabelData(): readonly unknown[] {
   ];
 }
 
+function angleWrappedLinkSource(prefix = ""): string {
+  return [
+    `${prefix}<[label](https://example.test/labeled)>`,
+    "<[**nested**](https://example.test/nested)>",
+    "&lt;[encoded](https://example.test/encoded)&gt;",
+    "<[<https://inner.example|inner>](https://example.test/outer)>",
+    "<&#91;protected](https://example.test/protected)>",
+    "<[](javascript:alert(9))>",
+  ].join(" ");
+}
+
 describe("rendered URL safety", () => {
   it("keeps every safe link and image source constrained to inert attributes", () => {
     const { container } = render(<BlockKit data={urlSurfaceData(SAFE_URL)} />);
@@ -220,6 +231,30 @@ describe("rendered URL safety", () => {
     expect(container.textContent).toContain("<https://escaped.example|escaped>");
   });
 
+  it.each([
+    ["without a BOM", ""],
+    ["with a leading BOM", "\uFEFF"],
+  ])("keeps exact angle-wrapped labeled links active %s", (_name, prefix) => {
+    const { container } = render(
+      <BlockKit data={[{ type: "markdown", text: angleWrappedLinkSource(prefix) }]} />,
+    );
+    const links = [...container.querySelectorAll("a")];
+
+    expect(links.map((link) => [link.getAttribute("href"), link.textContent])).toEqual([
+      ["https://example.test/labeled", "label"],
+      ["https://example.test/nested", "nested"],
+      ["https://example.test/encoded", "encoded"],
+      ["https://example.test/outer", "inner"],
+    ]);
+    expect(links[1]?.querySelector("strong")?.textContent).toBe("nested");
+    expect(links[3]?.querySelector("a")).toBeNull();
+    expect(container.querySelector('a[href="https://example.test/protected"]')).toBeNull();
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(container.textContent).toContain("<[protected](https://example.test/protected)>");
+    expect(container.textContent).toContain("<javascript:alert(9)>");
+    expect(container.textContent).not.toContain("\uFEFF");
+  });
+
   it("keeps empty and malformed link labels visible without restoring unsafe hrefs", () => {
     const { container } = render(<BlockKit data={emptyLinkLabelData()} />);
     const links = [...container.querySelectorAll("a")];
@@ -251,6 +286,21 @@ describe("rendered URL safety", () => {
     expect(html).toContain("data:text/html,mrkdwn");
     expect(html).toContain("vbscript:msgbox(1)");
     expect(html).not.toMatch(/href="(?:javascript|data|vbscript):/);
+    expect(html).not.toMatch(/<a\b[^>]*>\s*<\/a>/);
+  });
+
+  it("server-renders angle-wrapped labeled links without activating protected or unsafe URLs", () => {
+    const html = renderToStaticMarkup(
+      <BlockKit data={[{ type: "markdown", text: angleWrappedLinkSource("\uFEFF") }]} />,
+    );
+
+    expect(html.match(/<a\b/g)).toHaveLength(4);
+    expect(html).toContain('href="https://example.test/labeled"');
+    expect(html).toContain('href="https://example.test/nested"');
+    expect(html).toContain('href="https://example.test/encoded"');
+    expect(html).toContain('href="https://example.test/outer"');
+    expect(html).not.toContain('href="https://example.test/protected"');
+    expect(html).not.toContain('href="javascript:');
     expect(html).not.toMatch(/<a\b[^>]*>\s*<\/a>/);
   });
 
@@ -356,6 +406,41 @@ describe("rendered URL safety", () => {
     );
     expect(container.textContent).toContain("javascript:alert(1)");
     expect(container.textContent).toContain("data:text/html,mrkdwn");
+    expect(recoverableErrors).toEqual([]);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("hydrates angle-wrapped labeled links without nested anchors or recovery", async () => {
+    const element = (
+      <BlockKit data={[{ type: "markdown", text: angleWrappedLinkSource("\uFEFF") }]} />
+    );
+    const container = document.createElement("div");
+    const recoverableErrors: unknown[] = [];
+    container.innerHTML = renderToString(element);
+
+    const root = hydrateRoot(container, element, {
+      onRecoverableError(error) {
+        recoverableErrors.push(error);
+      },
+    });
+    await act(async () => {});
+
+    expect(
+      [...container.querySelectorAll("a")].map((link) => [
+        link.getAttribute("href"),
+        link.textContent,
+      ]),
+    ).toEqual([
+      ["https://example.test/labeled", "label"],
+      ["https://example.test/nested", "nested"],
+      ["https://example.test/encoded", "encoded"],
+      ["https://example.test/outer", "inner"],
+    ]);
+    expect(container.querySelector('a[href="https://example.test/protected"]')).toBeNull();
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
     expect(recoverableErrors).toEqual([]);
 
     await act(async () => {
