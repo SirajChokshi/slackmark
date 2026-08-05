@@ -9,6 +9,7 @@ import {
   MARKDOWN_STRUCTURE_DEPTH_MAX,
 } from "../src/constants.js";
 import { BlockKit } from "../src/index.js";
+import { MarkdownDocumentView } from "../src/text/MarkdownAst.js";
 import { parseMarkdown } from "../src/text/markdown-parser.js";
 
 function renderMarkdown(markdown: string): number {
@@ -209,22 +210,27 @@ describe("Markdown parser complexity", () => {
     const smallSource = recoveredAutolink(200);
     const largeSource = recoveredAutolink(800);
     expect(largeSource.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
+    const smallRoot = parseMarkdown(smallSource);
+    const largeRoot = parseMarkdown(largeSource);
+    if (smallRoot === undefined || largeRoot === undefined) {
+      throw new Error("Expected protected-bracket growth fixtures to parse");
+    }
     expect(
-      renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: smallSource }]} />),
+      renderToStaticMarkup(<MarkdownDocumentView root={smallRoot} source={smallSource} />),
     ).toContain('href="https://live.example"');
     expect(
-      renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: largeSource }]} />),
+      renderToStaticMarkup(<MarkdownDocumentView root={largeRoot} source={largeSource} />),
     ).toContain('href="https://live.example"');
 
-    const renderBatch = (source: string): number => {
+    const renderBatch = (root: typeof smallRoot, source: string): number => {
       const start = performance.now();
       for (let repetition = 0; repetition < 6; repetition += 1) {
-        renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+        renderToStaticMarkup(<MarkdownDocumentView root={root} source={source} />);
       }
       return performance.now() - start;
     };
-    const smallest = renderBatch(smallSource);
-    const largest = renderBatch(largeSource);
+    const smallest = renderBatch(smallRoot, smallSource);
+    const largest = renderBatch(largeRoot, largeSource);
 
     expect(largest).toBeLessThan(smallest * 8);
   });
