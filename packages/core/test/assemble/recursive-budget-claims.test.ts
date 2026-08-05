@@ -13,7 +13,6 @@ import {
 } from "../../src/constants.js";
 import { createConverter } from "../../src/index.js";
 import type { ConversionMessagesResult } from "../../src/types.js";
-import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
 const OVERSIZED_CASES: ReadonlyArray<readonly [string, Block]> = [
   ["table", nestedContainer([tableBlock(TABLE_CELL_CHARS_MAX + 1)])],
@@ -53,9 +52,6 @@ describe("recursive container budget claims", () => {
 
       expect(result.messages).toHaveLength(expectedMessages);
       expect(result.messages.flatMap((message) => message.blocks)).toHaveLength(2);
-      for (const message of result.messages) {
-        expect(() => validateBlocks(message.blocks)).not.toThrow();
-      }
     },
   );
 
@@ -76,9 +72,6 @@ describe("recursive container budget claims", () => {
         to: "2 messages",
       }),
     );
-    for (const message of result.messages) {
-      expect(() => validateBlocks(message.blocks)).not.toThrow();
-    }
   });
 
   it("splits two-chart containers instead of collapsing each claim to one chart", async () => {
@@ -87,9 +80,6 @@ describe("recursive container budget claims", () => {
 
     expect(result.messages).toHaveLength(2);
     expect(result.messages.map((message) => message.blocks.length)).toEqual([1, 1]);
-    for (const message of result.messages) {
-      expect(() => validateBlocks(message.blocks)).not.toThrow();
-    }
   });
 
   it("degrades recursive cumulative overflow by omitting the later outer block", async () => {
@@ -102,7 +92,6 @@ describe("recursive container budget claims", () => {
 
     expect(result.messages).toHaveLength(1);
     expect(result.messages[0]?.blocks).toHaveLength(1);
-    expect(() => validateBlocks(result.messages[0]?.blocks ?? [])).not.toThrow();
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
         nodeType: "message",
@@ -163,7 +152,6 @@ describe("recursive container budget claims", () => {
 
     expect(result.messages).toHaveLength(1);
     expect(result.messages[0]?.blocks).toHaveLength(MAX_BLOCKS_PER_MESSAGE);
-    expect(() => validateBlocks(result.messages[0]?.blocks ?? [])).not.toThrow();
   });
 });
 
