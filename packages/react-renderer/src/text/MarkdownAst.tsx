@@ -186,6 +186,26 @@ function collectDefinitions(root: Root): ReadonlyMap<string, Definition> {
   return definitions;
 }
 
+function matchingLinkLabelOpener(value: string, closeIndex: number): number | undefined {
+  let depth = 0;
+  for (let index = closeIndex; index >= 0; index -= 1) {
+    const character = value[index];
+    if (character === "]") {
+      depth += 1;
+    } else if (character === "[") {
+      depth -= 1;
+      if (depth === 0) {
+        return index;
+      }
+    }
+  }
+  return undefined;
+}
+
+function isSourceProtected(protection: Uint32Array, index: number): boolean {
+  return protection.length > index + 1 && protection[index + 1] !== protection[index];
+}
+
 function isProtectedLinkAutolink(
   nodes: ReadonlyArray<PhrasingContent>,
   index: number,
@@ -205,14 +225,13 @@ function isProtectedLinkAutolink(
   }
 
   const protection = sourceProtectionForText(previous, context.source);
-  let opener = previous.value.lastIndexOf("[", previous.value.length - 2);
-  while (opener >= 0) {
-    if (protection[opener + 1] !== protection[opener]) {
-      return true;
-    }
-    opener = previous.value.lastIndexOf("[", opener - 1);
-  }
-  return false;
+  const closeIndex = previous.value.length - 2;
+  const opener = matchingLinkLabelOpener(previous.value, closeIndex);
+  return (
+    opener !== undefined &&
+    isSourceProtected(protection, opener) &&
+    !isSourceProtected(protection, closeIndex)
+  );
 }
 
 function renderText(node: Text, context: MarkdownRenderContext, suppressLinks: boolean): ReactNode {

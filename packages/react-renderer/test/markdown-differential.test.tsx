@@ -36,6 +36,8 @@ const FRAGMENTS = [
   "**&lt;@ENC>\r\n<@LIVE>**",
   "[\\<@ESC>\r<@LIVE>](https://example.com)",
   "`&lt;@CODE>\r\n<@CODE2>`",
+  "&#91;closed] separated label](https://live.example)",
+  "&#91;closed] &#91;literal](https://literal.example)",
 ] as const;
 
 const GENERATED_FRAGMENT_VARIANTS = 8;

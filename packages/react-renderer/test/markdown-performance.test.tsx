@@ -77,6 +77,10 @@ function table(columns: number, bodyRows = 0): string {
   return [header, delimiter, ...Array.from({ length: bodyRows }, () => row)].join("\n");
 }
 
+function recoveredAutolink(pairCount: number): string {
+  return `${"&#91;closed] ".repeat(pairCount)}label](https://live.example)`;
+}
+
 describe("Markdown parser complexity", () => {
   it.each([
     ["asterisk attention", "*"],
@@ -199,6 +203,30 @@ describe("Markdown parser complexity", () => {
     const largest = samples[2] ?? Number.POSITIVE_INFINITY;
 
     expect(largest).toBeLessThan(smallest * 6 + 100);
+  });
+
+  it("keeps repeated protected-bracket recovery live and linear", () => {
+    const smallSource = recoveredAutolink(256);
+    const largeSource = recoveredAutolink(1_024);
+    expect(largeSource.length).toBeLessThan(MARKDOWN_CUMULATIVE_MAX_CHARS);
+    expect(
+      renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: smallSource }]} />),
+    ).toContain('href="https://live.example"');
+    expect(
+      renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: largeSource }]} />),
+    ).toContain('href="https://live.example"');
+
+    const renderBatch = (source: string): number => {
+      const start = performance.now();
+      for (let repetition = 0; repetition < 6; repetition += 1) {
+        renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
+      }
+      return performance.now() - start;
+    };
+    const smallest = renderBatch(smallSource);
+    const largest = renderBatch(largeSource);
+
+    expect(largest).toBeLessThan(smallest * 8);
   });
 
   it.each(STRUCTURAL_SOURCES)("bounds deeply nested %s fallback growth", (_name, source) => {

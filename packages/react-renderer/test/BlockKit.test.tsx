@@ -301,6 +301,41 @@ describe("<BlockKit />", () => {
 
   it.each([
     {
+      name: "closed encoded opener",
+      source: "&#91;closed] separated label](https://live.example)",
+      text: "[closed] separated label](https://live.example)",
+      href: "https://live.example",
+    },
+    {
+      name: "encoded bracket pair",
+      source: "&#91;closed&#93; separated label](https://live.example)",
+      text: "[closed] separated label](https://live.example)",
+      href: "https://live.example",
+    },
+    {
+      name: "nested closed brackets",
+      source: "&#91;outer [inner]] separated label](https://live.example)",
+      text: "[outer [inner]] separated label](https://live.example)",
+      href: "https://live.example",
+    },
+    {
+      name: "nearest repeated protected opener",
+      source: "&#91;closed] &#91;literal](https://literal.example)",
+      text: "[closed] [literal](https://literal.example)",
+      href: undefined,
+    },
+  ])("recovers autolink state after a $name", ({ href, source, text }) => {
+    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
+    const block = container.querySelector('[data-block-type="markdown"]');
+    const links = block?.querySelectorAll("a");
+
+    expect(block?.textContent).toBe(text);
+    expect(links).toHaveLength(href === undefined ? 0 : 1);
+    expect(links?.[0]?.getAttribute("href")).toBe(href);
+  });
+
+  it.each([
+    {
       name: "continued list item",
       source: "- before\n  <@LIST> &#91;open](https://example.test)\n  after",
       selector: "li",

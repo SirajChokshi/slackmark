@@ -30,7 +30,7 @@ const NESTED_MARKDOWN_CONTEXTS = [
   "| left | right |\n| --- | ---: |\n| `code` | <@TABLE> {{LINK}} |",
   "- before `inline code`\n  <@CODE> {{LINK}}\n  continuation",
 ] as const;
-const PROTECTED_LINK_OPENERS = ["&#91;", "&#x5b;", "&lbrack;"] as const;
+const PROTECTED_LINK_OPENERS = [String.raw`\[`, "&#91;", "&#x5b;", "&lbrack;"] as const;
 
 function visibleText(html: string): string {
   return html
@@ -82,6 +82,41 @@ describe("core to renderer integration", () => {
 
         expect(actual, `seed ${String(seed)}, opener ${opener}`).toBe(expected);
       }
+    }
+  });
+
+  it("recovers locally across repeated protected brackets in nested documents", () => {
+    for (let seed = 0; seed < 128; seed += 1) {
+      const opener = PROTECTED_LINK_OPENERS[seed % PROTECTED_LINK_OPENERS.length] ?? "\\[";
+      const template =
+        NESTED_MARKDOWN_CONTEXTS[seed % NESTED_MARKDOWN_CONTEXTS.length] ?? "{{LINK}}";
+      const prefix = `${opener}closed-${String(seed)}] `.repeat(1 + (seed % 8));
+      const destination = `https://live.example/${String(seed)}`;
+      const liveSource = template.replace(
+        "{{LINK}}",
+        `${prefix}label-${String(seed)}](${destination})`,
+      );
+      const liveHtml = renderToStaticMarkup(
+        <BlockKit data={[{ type: "markdown", text: liveSource }]} />,
+      );
+
+      expect(liveHtml, `seed ${String(seed)} lost its later autolink`).toContain(
+        `href="${destination}"`,
+      );
+      expect(liveHtml, `seed ${String(seed)} lost its nested mention`).not.toContain("&lt;@");
+
+      const literalDestination = `https://literal.example/${String(seed)}`;
+      const literalSource = template.replace(
+        "{{LINK}}",
+        `${prefix}${opener}literal-${String(seed)}](${literalDestination})`,
+      );
+      const literalHtml = renderToStaticMarkup(
+        <BlockKit data={[{ type: "markdown", text: literalSource }]} />,
+      );
+
+      expect(literalHtml, `seed ${String(seed)} linked its nearest protected opener`).not.toContain(
+        `href="${literalDestination}"`,
+      );
     }
   });
 
