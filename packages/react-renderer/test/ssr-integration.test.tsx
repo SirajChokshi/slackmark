@@ -126,6 +126,60 @@ describe("core to renderer integration", () => {
     expect(html).not.toContain("discarded");
   });
 
+  it("server-renders named task state and malformed rich-list fallbacks deterministically", () => {
+    const data: { readonly blocks: readonly unknown[] } = {
+      blocks: [
+        {
+          type: "markdown",
+          text: [
+            "7. [x] Parent",
+            "",
+            "   > **Be**fore",
+            "   >",
+            "   > Af*ter*",
+            "   >",
+            "   > - [ ] Child task",
+            "8. Follow-up",
+            "",
+            "| left | right |",
+            "| :--- | ---: |",
+            "| short |",
+          ].join("\n"),
+        },
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_list",
+              style: "ordered",
+              elements: [{ type: "rich_text_section", elements: null }],
+            },
+          ],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<BlockKit data={data} />);
+    const taskInputs = html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
+    const taskInput = taskInputs[0];
+    const childTaskInput = taskInputs[1];
+
+    expect(html).toBe(renderToStaticMarkup(<BlockKit data={data} />));
+    expect(html).toContain('start="7"');
+    expect(taskInputs).toHaveLength(2);
+    expect(taskInput).toContain('aria-label="Parent Before After"');
+    expect(taskInput).not.toContain("Child task");
+    expect(taskInput).toContain('checked=""');
+    expect(taskInput).toContain('disabled=""');
+    expect(childTaskInput).toContain('aria-label="Child task"');
+    expect(childTaskInput).not.toContain('checked=""');
+    expect(childTaskInput).toContain('disabled=""');
+    expect(html).toContain('style="text-align:left"');
+    expect(html).toContain('style="text-align:right"');
+    expect(html.match(/<td/g)).toHaveLength(2);
+    expect(html).toContain('data-unhandled-rich-text-container="rich_text_list"');
+    expect(html).not.toContain("[object Object]");
+  });
+
   it("server-renders the core hostile corpus without dropping block types", async () => {
     for (const markdown of HOSTILE_MARKDOWN) {
       const result = await convert(markdown);

@@ -97,8 +97,22 @@ describe("<BlockKit />", () => {
     expect((tasks[3] as HTMLInputElement).checked).toBe(false);
     expect(tasks[2]?.closest("ol > li ul > li")).toBeTruthy();
     expect(tasks[3]?.closest("li")?.textContent).toContain("Multiline task\ncontinuation");
-    expect(screen.getAllByRole("checkbox", { name: "Completed task" })).toHaveLength(2);
-    expect(screen.getAllByRole("checkbox", { name: "Incomplete task" })).toHaveLength(2);
+    expect(
+      (screen.getByRole("checkbox", { name: "Ordered done" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("checkbox", { name: "Ordered pending" }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(
+      (screen.getByRole("checkbox", { name: "Nested done" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("checkbox", {
+          name: "Multiline task continuation",
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
   });
 
   it("renders loose list paragraphs as spaced blocks", () => {
@@ -111,6 +125,69 @@ describe("<BlockKit />", () => {
     expect(paragraphs).toHaveLength(2);
     expect(paragraphs?.[0]?.textContent).toBe("first paragraph");
     expect(paragraphs?.[1]?.textContent).toBe("second paragraph");
+  });
+
+  it("names loose tasks from direct content without nested list text", () => {
+    render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: ["- [ ] First paragraph", "", "  Second paragraph", "", "  - Nested item"].join(
+              "\n",
+            ),
+          },
+        ]}
+      />,
+    );
+    const checkbox = screen.getByRole("checkbox", {
+      name: "First paragraph Second paragraph",
+    }) as HTMLInputElement;
+    const item = checkbox.closest("li");
+
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
+    expect(item?.querySelectorAll(":scope > div > div")).toHaveLength(2);
+    expect(item?.querySelector(":scope > div > ul > li")?.textContent).toBe("Nested item");
+    expect(checkbox.getAttribute("aria-label")).not.toContain("Nested item");
+  });
+
+  it("spaces blockquote paragraphs without adding its nested task to the parent name", () => {
+    render(
+      <BlockKit
+        data={[
+          {
+            type: "markdown",
+            text: [
+              "- [ ] Parent task",
+              "",
+              "  > **Be**fore",
+              "  >",
+              "  > Af*ter*",
+              "  >",
+              "  > - [x] Child task",
+            ].join("\n"),
+          },
+        ]}
+      />,
+    );
+    const parent = screen.getByRole("checkbox", {
+      name: "Parent task Before After",
+    }) as HTMLInputElement;
+    const child = screen.getByRole("checkbox", { name: "Child task" }) as HTMLInputElement;
+
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(parent.checked).toBe(false);
+    expect(child.checked).toBe(true);
+    expect(parent.disabled).toBe(true);
+    expect(child.disabled).toBe(true);
+    expect(parent.closest("li")?.contains(child)).toBe(true);
+    expect(child.closest("blockquote")).toBeTruthy();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Parent task Before After Child task",
+      }),
+    ).toBeNull();
   });
 
   it("honors Markdown escapes without hiding real inline formatting", () => {

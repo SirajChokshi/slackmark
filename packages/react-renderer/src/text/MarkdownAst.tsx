@@ -32,6 +32,20 @@ interface MarkdownRenderContext {
 }
 
 const SLACK_AUTOLINK_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
+const TASK_LABEL_WHITESPACE_RE = /\s+/g;
+
+type TextTraversal = (node: RootContent) => boolean;
+
+const PROJECTED_BLOCK_SEPARATOR = Symbol("projected block separator");
+const traverseAllTextChildren: TextTraversal = () => true;
+const separateNoTextChildren: TextTraversal = () => false;
+const separateTaskBlockChildren: TextTraversal = (node) =>
+  node.type === "blockquote" ||
+  node.type === "footnoteDefinition" ||
+  node.type === "listItem" ||
+  node.type === "table" ||
+  node.type === "tableRow";
+const traverseTaskTextChildren: TextTraversal = (node) => node.type !== "list";
 
 function nodeKey(node: Node, index: number): string {
   return `${node.type}-${String(node.position?.start.offset ?? index)}`;
@@ -45,12 +59,20 @@ function renderDepthFallback(node: RootContent, context: MarkdownRenderContext):
   );
 }
 
-function fallbackText(node: RootContent): string {
+function projectText(
+  node: RootContent,
+  traverseChildren: TextTraversal,
+  separateChildren: TextTraversal,
+): string {
   const parts: string[] = [];
-  const pending: RootContent[] = [node];
+  const pending: Array<RootContent | typeof PROJECTED_BLOCK_SEPARATOR> = [node];
   while (pending.length > 0) {
     const current = pending.pop();
     if (current === undefined) {
+      continue;
+    }
+    if (current === PROJECTED_BLOCK_SEPARATOR) {
+      parts.push(" ");
       continue;
     }
     switch (current.type) {
@@ -93,16 +115,42 @@ function fallbackText(node: RootContent): string {
       default:
         return assertNever(current);
     }
-    if ("children" in current) {
+    if ("children" in current && traverseChildren(current)) {
       for (let index = current.children.length - 1; index >= 0; index -= 1) {
         const child = current.children[index];
         if (child !== undefined) {
           pending.push(child);
+          if (index > 0 && separateChildren(current)) {
+            pending.push(PROJECTED_BLOCK_SEPARATOR);
+          }
         }
       }
     }
   }
   return parts.join("");
+}
+
+function fallbackText(node: RootContent): string {
+  return projectText(node, traverseAllTextChildren, separateNoTextChildren);
+}
+
+function taskAccessibleName(node: ListItem): string {
+  const parts: string[] = [];
+  for (const child of node.children) {
+    if (child.type === "list") {
+      continue;
+    }
+    const part = projectText(child, traverseTaskTextChildren, separateTaskBlockChildren)
+      .replace(TASK_LABEL_WHITESPACE_RE, " ")
+      .trim();
+    if (part !== "") {
+      parts.push(part);
+    }
+  }
+  if (parts.length > 0) {
+    return parts.join(" ");
+  }
+  return node.checked === true ? "Completed task" : "Incomplete task";
 }
 
 function headingStyle(level: number): stylex.StyleXStyles {
@@ -378,7 +426,7 @@ function renderListItem(
       {task ? (
         <span {...stylex.props(styles.listTaskCheckbox)}>
           <input
-            aria-label={node.checked === true ? "Completed task" : "Incomplete task"}
+            aria-label={taskAccessibleName(node)}
             checked={node.checked === true}
             disabled
             readOnly
