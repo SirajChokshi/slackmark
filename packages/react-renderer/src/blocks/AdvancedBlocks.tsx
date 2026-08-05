@@ -500,11 +500,7 @@ export function CarouselBlock({
                   path={`${path}.elements[${String(index)}]`}
                 />
               ) : (
-                <UnhandledNestedBlock
-                  category="carousel card"
-                  key={keys[index]}
-                  value={card}
-                />
+                <UnhandledNestedBlock category="carousel card" key={keys[index]} value={card} />
               ),
             )
           : null}
