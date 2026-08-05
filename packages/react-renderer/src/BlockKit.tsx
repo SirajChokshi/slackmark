@@ -1,9 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { RuntimeBlock } from "./Block.js";
 import { BlockKitProvider } from "./context.js";
 import { BlockKitInvariantError } from "./errors.js";
-import { blockIdentifier, discriminator, isRecord } from "./runtime.js";
+import { blockKeys, isRecord } from "./runtime.js";
 import { joinClassNames, styles } from "./styles.js";
 import { darkTheme, lightTheme } from "./tokens.stylex.js";
 import type {
@@ -59,7 +59,8 @@ export function BlockKit({
   surface = "message",
   theme = "light",
 }: BlockKitProps): ReactElement {
-  const parsed = useMemo(() => parseRenderInput(data), [data]);
+  const parsed = parseRenderInput(data);
+  const keys = blockKeys(parsed.blocks);
   const sx = stylex.props(
     theme === "dark" ? darkTheme : lightTheme,
     styles.root,
@@ -80,9 +81,7 @@ export function BlockKit({
         {parsed.blocks.map((block, index) => (
           <RuntimeBlock
             block={block}
-            key={`${discriminator(block) ?? "unknown"}-${
-              blockIdentifier(block) ?? "block"
-            }-${String(index)}`}
+            key={keys[index]}
             path={`${parsed.blockListPath}[${String(index)}]`}
           />
         ))}

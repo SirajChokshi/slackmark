@@ -16,7 +16,7 @@ import {
   SLACK_ICON_COMPONENTS,
   TriangleAlertIcon,
 } from "../icons.js";
-import { blockIdentifier, fallbackLabel, isRecord } from "../runtime.js";
+import { blockKeys, fallbackLabel, isRecord } from "../runtime.js";
 import { safeHref } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
@@ -460,6 +460,7 @@ export function CarouselBlock({
   path = "block",
 }: BlockComponentProps<CarouselBlockData>): ReactElement {
   const elements: unknown = block.elements;
+  const keys = Array.isArray(elements) ? blockKeys(elements) : [];
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.carousel)}>
@@ -469,15 +470,11 @@ export function CarouselBlock({
                 <CardBlock
                   block={card}
                   className={stylex.props(styles.carouselCard).className}
-                  key={`${blockIdentifier(card) ?? "card"}-${String(index)}`}
+                  key={keys[index]}
                   path={`${path}.elements[${String(index)}]`}
                 />
               ) : (
-                <div
-                  {...stylex.props(styles.unhandled)}
-                  data-unhandled-block
-                  key={`unknown-${String(index)}`}
-                >
+                <div {...stylex.props(styles.unhandled)} data-unhandled-block key={keys[index]}>
                   {fallbackLabel(card, "carousel card")}
                 </div>
               ),
