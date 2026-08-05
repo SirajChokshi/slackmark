@@ -202,3 +202,67 @@ export function generateMarkdown(rng: Rng): string {
   }
   return parts.join("\n\n");
 }
+
+/**
+ * A root-level mix sized around message boundaries. Unlike the general grammar
+ * generator, this always crosses the 50-block planning range and includes a
+ * referenced footnote so split/footer assembly is exercised on every seed.
+ */
+const BUDGET_BLOCK_KINDS = [
+  "heading",
+  "paragraph",
+  "divider",
+  "quote",
+  "task",
+  "table",
+  "code",
+  "chart",
+  "footnote",
+] as const;
+
+export function generateBudgetMarkdown(rng: Rng): string {
+  const parts: string[] = [];
+  const count = int(rng, 55, 80);
+  for (let i = 0; i < count; i += 1) {
+    const token = `budget-${String(i)}`;
+    const kind =
+      i < BUDGET_BLOCK_KINDS.length
+        ? (BUDGET_BLOCK_KINDS[i] ?? "heading")
+        : pick(rng, BUDGET_BLOCK_KINDS);
+    switch (kind) {
+      case "heading":
+        parts.push(`## ${token} ${inlineRun(rng, 1)}`);
+        break;
+      case "paragraph":
+        parts.push(`${token} ${inlineRun(rng, 2)}`);
+        break;
+      case "divider":
+        parts.push("---");
+        break;
+      case "quote":
+        parts.push(`> ${token} ${inlineRun(rng, 1)}`);
+        break;
+      case "task":
+        parts.push(`- [ ] ${token} ${inlineRun(rng, 1)}`);
+        break;
+      case "table":
+        parts.push(`| key | value |\n| --- | --- |\n| ${token} | ${inlineRun(rng, 1)} |`);
+        break;
+      case "code":
+        parts.push(`\`\`\`\n${token} ${inlineRun(rng, 0)}\n\`\`\``);
+        break;
+      case "chart":
+        parts.push(`\`\`\`mermaid\npie title ${token}\n"A" : 1\n"B" : 2\n\`\`\``);
+        break;
+      case "footnote":
+        parts.push(`${token} footnote[^budget-note]`);
+        break;
+      default: {
+        const exhaustive: never = kind;
+        void exhaustive;
+      }
+    }
+  }
+  parts.push(`[^budget-note]: ${inlineRun(rng, 2)}`);
+  return parts.join("\n\n");
+}

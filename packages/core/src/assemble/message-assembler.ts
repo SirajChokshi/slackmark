@@ -56,7 +56,7 @@ export class MessageAssembler {
     const coalesced = coalesceRichText(blocks);
 
     if (ctx.config.overflow === Overflow.Split) {
-      return this.splitMessages([...coalesced, ...footnoteBlocks], ctx);
+      return this.splitMessages(coalesced, footnoteBlocks, ctx);
     }
 
     // Degrade: reserve trailing slots for footnotes so they are not sliced off.
@@ -93,12 +93,15 @@ export class MessageAssembler {
   }
 
   private splitMessages(
-    blocks: ReadonlyArray<Block>,
+    bodyBlocks: ReadonlyArray<Block>,
+    footnoteBlocks: ReadonlyArray<Block>,
     ctx: ConversionContext,
   ): ReadonlyArray<ConversionMessage> {
     const messages: ConversionMessage[] = [];
     let current: Block[] = [];
     let ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
+    const blocks = [...bodyBlocks, ...footnoteBlocks];
+    const footnoteReservation = Math.min(footnoteBlocks.length, MAX_BLOCKS_PER_MESSAGE);
 
     const flush = (): void => {
       if (current.length === 0) {
@@ -109,7 +112,16 @@ export class MessageAssembler {
       ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
     };
 
-    for (const block of blocks) {
+    for (const [index, block] of blocks.entries()) {
+      // Keep the footnote divider with its first context block. If all notes fit
+      // in one message, keep the complete footer together.
+      if (
+        index === bodyBlocks.length &&
+        current.length > 0 &&
+        current.length + footnoteReservation > MAX_BLOCKS_PER_MESSAGE
+      ) {
+        flush();
+      }
       const collected = collectBlockClaim(block);
       if (!collected.ok) {
         recordClaimTraversalOmission(block, collected.reason, ctx);
