@@ -1,5 +1,36 @@
 # slackmark
 
+## 0.6.4
+
+### Patch Changes
+
+- [#155](https://github.com/SirajChokshi/slackmark/pull/155) [`37a3a3c`](https://github.com/SirajChokshi/slackmark/commit/37a3a3c41cd7f568f2fb0bd219ab62f7ccacb1f0) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Export the dependency and options types used by public class constructors.
+
+- [#158](https://github.com/SirajChokshi/slackmark/pull/158) [`28d598c`](https://github.com/SirajChokshi/slackmark/commit/28d598c7b6e4c5ddad52220758f57eca41460549) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep a footnote divider with its context when splitting output across Slack messages.
+
+- [#150](https://github.com/SirajChokshi/slackmark/pull/150) [`1ff80e3`](https://github.com/SirajChokshi/slackmark/commit/1ff80e34a74ab0d1d41150c03b33f93cd39b0381) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve ordered numbering and nested indentation in notification text for rich-text lists.
+
+- [#174](https://github.com/SirajChokshi/slackmark/pull/174) [`80f4bc8`](https://github.com/SirajChokshi/slackmark/commit/80f4bc891c302b1273f161c36b9d31474fa77f65) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Reject malformed and future Block Kit shapes deterministically, and keep link,
+  date, context-image, and renderer URL emission aligned with `validateBlocks` so
+  invalid destinations cannot reach Slack.
+
+- [#152](https://github.com/SirajChokshi/slackmark/pull/152) [`1093438`](https://github.com/SirajChokshi/slackmark/commit/1093438207f2f76c9fd376c8d8c8444ac9377763) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Report reference-style link and image URL losses across list, task-list, blockquote, and footnote flattening fallbacks.
+
+- [#164](https://github.com/SirajChokshi/slackmark/pull/164) [`1392ab5`](https://github.com/SirajChokshi/slackmark/commit/1392ab5f4e8368ac744405c6da7e8938b8ccaf2a) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve every upload receipt exposed by a failed uploader attempt instead of
+  retaining only the first receipt.
+
+- [#168](https://github.com/SirajChokshi/slackmark/pull/168) [`00779d5`](https://github.com/SirajChokshi/slackmark/commit/00779d5ddf4551dd5e88090dda0d7a1a476b9326) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve semantic whitespace in task-list Markdown notification text, including code and link or image labels.
+
+- [#173](https://github.com/SirajChokshi/slackmark/pull/173) [`401e3a3`](https://github.com/SirajChokshi/slackmark/commit/401e3a30ac6aec576a97f76a4c97f31cc2152aae) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep custom parser root traversal bounded when AST children use hostile accessors
+  or proxy iterators.
+
+- [#163](https://github.com/SirajChokshi/slackmark/pull/163) [`e32ac7d`](https://github.com/SirajChokshi/slackmark/commit/e32ac7da5b51971db9b9dbeb330084befcab716c) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Generate byte-identical Kroki and Mermaid Ink renderer URLs across JavaScript runtimes.
+
+- [#144](https://github.com/SirajChokshi/slackmark/pull/144) [`948c99f`](https://github.com/SirajChokshi/slackmark/commit/948c99f1a7c4bff8b0e941ee8a9325faea22f2b0) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Preserve escaped Markdown punctuation in task-list notification text.
+
+- [#161](https://github.com/SirajChokshi/slackmark/pull/161) [`c4b38e7`](https://github.com/SirajChokshi/slackmark/commit/c4b38e74310517b3d4cca1212494e368878e263f) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Recursively enforce table, data-table, Markdown, and chart budgets for container
+  descendants when splitting or degrading messages, including aggregate chart claims.
+
 ## 0.6.3
 
 ### Patch Changes
