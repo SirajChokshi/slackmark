@@ -1,5 +1,11 @@
 # slackmark
 
+## 0.6.5
+
+### Patch Changes
+
+- [#179](https://github.com/SirajChokshi/slackmark/pull/179) [`01196c2`](https://github.com/SirajChokshi/slackmark/commit/01196c2cd529bf6cedad3091d5d9a9dc9175cd3f) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep native table output safe to post: omit unused column settings, use object placeholders before configured columns, and conservatively preserve legacy-table numeric content as `raw_text`. Data tables retain finite, JSON-roundtrippable `raw_number` values and fall back to exact lexical `raw_text` with structured degradations for non-finite or unsafe numbers.
+
 ## 0.6.4
 
 ### Patch Changes

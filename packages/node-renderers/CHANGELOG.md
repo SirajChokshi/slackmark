@@ -1,5 +1,12 @@
 # slackmark-node
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [[`01196c2`](https://github.com/SirajChokshi/slackmark/commit/01196c2cd529bf6cedad3091d5d9a9dc9175cd3f)]:
+  - slackmark@0.6.5
+
 ## 0.1.5
 
 ### Patch Changes
