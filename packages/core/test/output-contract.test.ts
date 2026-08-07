@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import type { Root, RootContent } from "mdast";
 import { toString } from "mdast-util-to-string";
@@ -351,9 +352,9 @@ describe("outbound output contract", () => {
 
   it("terminates the late-stalling x-axis range under a child-process watchdog", () => {
     const child = spawnSync(
-      "node_modules/.bin/unrun",
-      ["test/mermaid/xychart-watchdog.fixture.ts"],
-      { cwd: "packages/core", encoding: "utf8", timeout: 2_000 },
+      fileURLToPath(new URL("../node_modules/.bin/unrun", import.meta.url)),
+      [fileURLToPath(new URL("./mermaid/xychart-watchdog.fixture.ts", import.meta.url))],
+      { encoding: "utf8", timeout: 2_000 },
     );
 
     expect(child.error).toBeUndefined();
