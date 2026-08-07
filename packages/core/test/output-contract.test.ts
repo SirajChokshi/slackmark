@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Root, RootContent } from "mdast";
@@ -228,18 +229,16 @@ const WIRE_MUTATIONS: ReadonlyArray<WireMutation> = [
 ];
 
 describe("outbound output contract", () => {
-  it.each(Object.entries(EMITTED_SHAPES))(
-    "accepts emitted %s",
-    async (expected, { markdown, capabilities }) => {
-      const result = await convert(
-        markdown,
-        capabilities === undefined ? undefined : { capabilities },
-      );
+  it.each(Object.entries(EMITTED_SHAPES))("accepts emitted %s", async (expected, shape) => {
+    const { markdown, capabilities } = shape as EmittedShapeCase;
+    const result = await convert(
+      markdown,
+      capabilities === undefined ? undefined : { capabilities },
+    );
 
-      expect(result.blocks.some((block) => block.type === expected)).toBe(true);
-      assertResult(result);
-    },
-  );
+    expect(result.blocks.some((block) => block.type === expected)).toBe(true);
+    assertResult(result);
+  });
 
   it.each(Object.keys(CAPABILITY_PRESETS) as CapabilityPresetName[])(
     "accepts the boundary corpus under %s",
@@ -351,9 +350,10 @@ describe("outbound output contract", () => {
   });
 
   it("terminates the late-stalling x-axis range under a child-process watchdog", () => {
+    const testDirectory = dirname(fileURLToPath(import.meta.url));
     const child = spawnSync(
-      fileURLToPath(new URL("../node_modules/.bin/unrun", import.meta.url)),
-      [fileURLToPath(new URL("./mermaid/xychart-watchdog.fixture.ts", import.meta.url))],
+      resolve(testDirectory, "../node_modules/.bin/unrun"),
+      [resolve(testDirectory, "mermaid/xychart-watchdog.fixture.ts")],
       { encoding: "utf8", timeout: 2_000 },
     );
 
