@@ -16,7 +16,7 @@ const DEFAULT_CORE_ENTRY = path.join(ROOT, "packages/core/dist/index.js");
 const BLOCKS_VALIDATE_URL = "https://slack.com/api/blocks.validate";
 const SLACK_API_URL = "https://slack.com/api";
 const REQUEST_TIMEOUT_MS = 10_000;
-const REQUEST_MAX_ATTEMPTS = 5;
+const REQUEST_MAX_ATTEMPTS = 3;
 const REQUEST_MAX_RETRY_AFTER_MS = 60_000;
 const REQUEST_PACE_MS = 1_000;
 
