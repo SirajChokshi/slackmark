@@ -72,8 +72,14 @@ run npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedA
   --module ESNext --moduleResolution Bundler --target ES2023 --lib ES2023,DOM index.mts
 run npx esbuild index.mts --bundle --format=esm --platform=browser \
   --target=es2023 --outfile=dist/index.js
+cat > smoke-entry.mjs <<'EOF'
+export * from "slackmark";
+EOF
+slackmark_version=$(node -p 'require(process.argv[1]).version' \
+  "$TEMP/core-consumer/node_modules/slackmark/package.json")
 smoke_args=(
-  --core-entry "$TEMP/core-consumer/node_modules/slackmark/dist/index.js"
+  --core-entry "$TEMP/core-consumer/smoke-entry.mjs"
+  --artifact-label "slackmark@$slackmark_version"
 )
 if [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} == 1 ]]; then
   smoke_args+=(--validate-live)
