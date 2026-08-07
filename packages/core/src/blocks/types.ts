@@ -200,7 +200,15 @@ interface RawNumberCell {
   readonly text: string;
 }
 
-export type TableCell = RawTextCell | RawNumberCell | RichTextBlock;
+/**
+ * `chat.postMessage` accepts only text and rich-text cells in legacy table
+ * blocks. Slack may return `raw_number` cells when reading pasted tables, and
+ * data_table accepts them, so the broader {@link TableCell} union retains that
+ * receive/data-table shape.
+ */
+export type PostableTableCell = RawTextCell | RichTextBlock;
+
+export type TableCell = PostableTableCell | RawNumberCell;
 
 export interface TableColumnSetting {
   readonly align?: "left" | "center" | "right" | undefined;
@@ -209,8 +217,8 @@ export interface TableColumnSetting {
 
 export interface TableBlock {
   readonly type: "table";
-  readonly rows: ReadonlyArray<ReadonlyArray<TableCell>>;
-  readonly column_settings?: ReadonlyArray<TableColumnSetting | null> | undefined;
+  readonly rows: ReadonlyArray<ReadonlyArray<PostableTableCell>>;
+  readonly column_settings?: ReadonlyArray<TableColumnSetting> | undefined;
   readonly block_id?: string | undefined;
 }
 

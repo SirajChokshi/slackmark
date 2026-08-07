@@ -4,6 +4,7 @@ import { toString } from "mdast-util-to-string";
 import type {
   Block,
   DataTableBlock,
+  PostableTableCell,
   RichTextBlock,
   TableBlock,
   TableCell,
@@ -230,14 +231,22 @@ function buildTableBlocks(table: Table, ctx: ConversionContext): ReadonlyArray<B
 function buildRows(
   table: Table,
   ctx: ConversionContext,
+  mode: "table",
+): EmittedRows<PostableTableCell>;
+function buildRows(
+  table: Table,
+  ctx: ConversionContext,
+  mode: "data_table",
+): EmittedRows<TableCell>;
+function buildRows(
+  table: Table,
+  ctx: ConversionContext,
   mode: "table" | "data_table",
-): {
-  readonly rows: ReadonlyArray<ReadonlyArray<TableCell>>;
-  readonly hoistedImages: ReadonlyArray<HoistedImage>;
-} {
+): EmittedRows<TableCell> {
   let padded = 0;
+  let numericTextFallbacks = 0;
   const hoistedImages: HoistedImage[] = [];
-  const rows = table.children.map((row, rowIndex) =>
+  const rows: TableCell[][] = table.children.map((row, rowIndex) =>
     row.children.map((cell) => {
       if (mode === "data_table" && rowIndex === 0) {
         flagDataTableHeaderUrlLosses(cell, ctx);
@@ -245,8 +254,11 @@ function buildRows(
       const emitted =
         mode === "data_table"
           ? cellForDataTable(cell, ctx, rowIndex)
-          : cellToSlack(cell, ctx, rowIndex === 0);
+          : cellToSlack(cell, ctx, rowIndex === 0, "table");
       hoistedImages.push(...emitted.hoistedImages);
+      if (emitted.numericTextFallback) {
+        numericTextFallbacks += 1;
+      }
       if (emitted.cell.type === "raw_text" && emitted.cell.text === EMPTY_CELL_TEXT) {
         padded += 1;
       }
@@ -262,7 +274,21 @@ function buildRows(
       path: ctx.path,
     });
   }
+  if (numericTextFallbacks > 0) {
+    ctx.degradations.add({
+      nodeType: "table",
+      from: `${String(numericTextFallbacks)} raw_number cells`,
+      to: "raw_text cells",
+      reason: "chat.postMessage rejects raw_number in table blocks; numeric text preserved",
+      path: ctx.path,
+    });
+  }
   return { rows, hoistedImages };
+}
+
+interface EmittedRows<TCell extends TableCell> {
+  readonly rows: ReadonlyArray<ReadonlyArray<TCell>>;
+  readonly hoistedImages: ReadonlyArray<HoistedImage>;
 }
 
 function buildDataTableBlocks(table: Table, ctx: ConversionContext): ReadonlyArray<Block> {
@@ -307,31 +333,47 @@ function cellForDataTable(
   cell: MdastTableCell,
   ctx: ConversionContext,
   rowIndex: number,
-): EmittedTableCell {
+): EmittedTableCell<TableCell> {
   if (rowIndex === 0) {
     const inline = emitPhrasing(cell.children, ctx);
     return {
       cell: { type: "raw_text", text: cellText(toString(cell)) },
       hoistedImages: inline.hoistedImages,
+      numericTextFallback: false,
     };
   }
-  return cellToSlack(cell, ctx, false);
+  return cellToSlack(cell, ctx, false, "data_table");
 }
 
-interface EmittedTableCell {
-  readonly cell: TableCell;
+interface EmittedTableCell<TCell extends TableCell> {
+  readonly cell: TCell;
   readonly hoistedImages: ReadonlyArray<HoistedImage>;
+  readonly numericTextFallback: boolean;
 }
 
 function cellToSlack(
   cell: MdastTableCell,
   ctx: ConversionContext,
   header: boolean,
-): EmittedTableCell {
+  mode: "table",
+): EmittedTableCell<PostableTableCell>;
+function cellToSlack(
+  cell: MdastTableCell,
+  ctx: ConversionContext,
+  header: boolean,
+  mode: "data_table",
+): EmittedTableCell<TableCell>;
+function cellToSlack(
+  cell: MdastTableCell,
+  ctx: ConversionContext,
+  header: boolean,
+  mode: "table" | "data_table",
+): EmittedTableCell<TableCell> {
   // Emit the cell through the shared inline pipeline so Slack entity tokens
   // (<@U…>, <!here>), emoji shortcodes, mention resolvers, and labeled links
   // are converted instead of landing in raw_text as literal source text. A
-  // cell that reduces to one unstyled text element stays raw_text/raw_number.
+  // cell that reduces to one unstyled text element stays raw_text, or
+  // raw_number where data_table supports posting it.
   const inline = emitPhrasing(cell.children, ctx);
   const single = inline.elements.length === 1 ? inline.elements[0] : undefined;
   const isEmpty = inline.elements.length === 0;
@@ -341,14 +383,23 @@ function cellToSlack(
     // Header row titles must stay text — numeric-looking labels like "2024" are not values.
     const trimmed = plainText.trim();
     if (!header && /^-?\d+(\.\d+)?$/.test(trimmed)) {
+      if (mode === "table") {
+        return {
+          cell: { type: "raw_text", text: trimmed },
+          hoistedImages: inline.hoistedImages,
+          numericTextFallback: true,
+        };
+      }
       return {
         cell: { type: "raw_number", value: Number(trimmed), text: trimmed },
         hoistedImages: inline.hoistedImages,
+        numericTextFallback: false,
       };
     }
     return {
       cell: { type: "raw_text", text: cellText(plainText) },
       hoistedImages: inline.hoistedImages,
+      numericTextFallback: false,
     };
   }
   const rich: RichTextBlock = {
@@ -360,13 +411,14 @@ function cellToSlack(
       },
     ],
   };
-  return { cell: rich, hoistedImages: inline.hoistedImages };
+  return { cell: rich, hoistedImages: inline.hoistedImages, numericTextFallback: false };
 }
 
-function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> {
+function columnSettings(table: Table): ReadonlyArray<TableColumnSetting> | undefined {
   const align = table.align ?? [];
   const colCount = table.children[0]?.children.length ?? 0;
-  const settings: Array<TableColumnSetting | null> = [];
+  const settings: TableColumnSetting[] = [];
+  let lastConfigured = -1;
   for (let i = 0; i < colCount; i += 1) {
     const a = align[i] as AlignType | null | undefined;
     const long = table.children.some(
@@ -374,16 +426,15 @@ function columnSettings(table: Table): ReadonlyArray<TableColumnSetting | null> 
         toString(row.children[i] ?? { type: "text", value: "" }).length > TABLE_CELL_WRAP_THRESHOLD,
     );
     const alignVal = a === "left" || a === "center" || a === "right" ? a : undefined;
-    if (alignVal === undefined && !long) {
-      settings.push(null);
-    } else {
-      settings.push({
-        align: alignVal,
-        is_wrapped: long ? true : undefined,
-      });
+    settings.push({
+      align: alignVal,
+      is_wrapped: long ? true : undefined,
+    });
+    if (alignVal !== undefined || long) {
+      lastConfigured = i;
     }
   }
-  return settings;
+  return lastConfigured < 0 ? undefined : settings.slice(0, lastConfigured + 1);
 }
 
 function countEmittedCellChars(
@@ -398,7 +449,7 @@ function countEmittedCellChars(
       const emitted =
         mode === "data_table"
           ? cellForDataTable(cell, probe, rowIndex)
-          : cellToSlack(cell, probe, rowIndex === 0);
+          : cellToSlack(cell, probe, rowIndex === 0, "table");
       n += tableCellCharCount(emitted.cell);
     }
   }

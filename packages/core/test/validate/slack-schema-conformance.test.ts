@@ -68,3 +68,35 @@ describe("table cells never emit empty text", () => {
     ).toThrow(/empty/i);
   });
 });
+
+/**
+ * Slack's live validator rejects null column settings, despite the table docs
+ * still recommending null placeholders. chat.postMessage also accepts only
+ * raw_text and rich_text for legacy table input; raw_number remains valid in
+ * data_table.
+ */
+describe("postable legacy table shapes", () => {
+  it("rejects null column settings and accepts object placeholders", () => {
+    const rows = [[{ type: "raw_text", text: "value" }]];
+    expect(() => validateBlocks([{ type: "table", rows, column_settings: [null] }])).toThrow(
+      /column_settings\[0\].*expected object/u,
+    );
+    expect(() => validateBlocks([{ type: "table", rows, column_settings: [{}] }])).not.toThrow();
+  });
+
+  it("rejects raw_number in table blocks but accepts it in data_table", () => {
+    const numeric = { type: "raw_number", value: 42, text: "42" };
+    expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).toThrow(
+      /unsupported table cell "raw_number"/u,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_table",
+          caption: "Numbers",
+          rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
+        },
+      ]),
+    ).not.toThrow();
+  });
+});

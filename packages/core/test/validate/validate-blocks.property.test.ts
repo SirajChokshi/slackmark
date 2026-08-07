@@ -359,13 +359,11 @@ function completeValidBlocks(): Block[] {
       rows: [
         [
           { type: "raw_text", text: "text" },
-          { type: "raw_number", value: 1.5, text: "1.5" },
           { type: "rich_text", elements: [richSection()] },
         ],
       ],
       column_settings: [
         { align: "left", is_wrapped: true },
-        null,
         { align: "right", is_wrapped: false },
       ],
     },
@@ -373,7 +371,10 @@ function completeValidBlocks(): Block[] {
       type: "data_table",
       block_id: "data-table",
       caption: "caption",
-      rows: [[{ type: "raw_text", text: "text" }]],
+      rows: [
+        [{ type: "raw_text", text: "text" }],
+        [{ type: "raw_number", value: 1.5, text: "1.5" }],
+      ],
       page_size: 5,
       row_header_column_index: 0,
     },

@@ -68,9 +68,16 @@ describe("table fallbacks", () => {
     expect(JSON.stringify(table)).not.toContain("<@U12345>");
     expect(JSON.stringify(table)).not.toContain("<!here>");
 
-    // Plain cells keep the compact raw shapes.
+    // Legacy table posting accepts raw_text, but not raw_number.
     expect(table.rows[2]?.[0]).toEqual({ type: "raw_text", text: "plain" });
-    expect(table.rows[2]?.[1]).toEqual({ type: "raw_number", value: 42, text: "42" });
+    expect(table.rows[2]?.[1]).toEqual({ type: "raw_text", text: "42" });
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "table",
+        from: "1 raw_number cells",
+        to: "raw_text cells",
+      }),
+    );
   });
 
   it("converts known emoji shortcodes in table cells", async () => {
@@ -186,7 +193,19 @@ describe("table fallbacks", () => {
       expect(header.text).toContain("2024");
     }
     const value = table.rows[1]?.[0];
-    expect(value?.type).toBe("raw_number");
+    expect(value).toEqual({ type: "raw_text", text: "100" });
+  });
+
+  it("keeps raw_number cells in data_table blocks", async () => {
+    const body = Array.from({ length: 55 }, (_, index) => `| ${String(index)} |`).join("\n");
+    const result = await convert(`| Value |\n| ---: |\n${body}`);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((block) => block.type === "data_table");
+    if (table?.type !== "data_table") throw new Error("expected data_table");
+    expect(table.rows[1]?.[0]).toEqual({ type: "raw_number", value: 0, text: "0" });
+    expect(result.degradations).not.toContainEqual(
+      expect.objectContaining({ to: "raw_text cells" }),
+    );
   });
 
   it("pads rows with fewer cells than the header to the header width", async () => {
@@ -201,12 +220,73 @@ describe("table fallbacks", () => {
     expect(table.rows.map((row) => row.length)).toEqual([3, 3, 3]);
     // Padding cells carry a single space: Slack rejects empty `raw_text` text.
     expect(table.rows[1]).toEqual([
-      { type: "raw_number", value: 1, text: "1" },
+      { type: "raw_text", text: "1" },
       { type: "raw_text", text: " " },
       { type: "raw_text", text: " " },
     ]);
-    expect(table.column_settings?.length).toBe(3);
+    expect(table.column_settings).toBeUndefined();
     expect(result.degradations.some((d) => d.reason.includes("empty table cell text"))).toBe(true);
+  });
+
+  it("emits postable cells and object-only column settings for a mixed table", async () => {
+    const markdown = `| Metric | Value | Evidence |
+| --- | ---: | --- |
+| Attempts | 12 | [Runbook](https://example.com/runbook) |
+| Failure rate | 3.14 | [https://example.com/logs](https://example.com/logs) |`;
+    const result = await convert(markdown);
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((block) => block.type === "table");
+    if (table?.type !== "table") throw new Error("expected table");
+
+    expect(JSON.parse(JSON.stringify(table))).toEqual({
+      type: "table",
+      rows: [
+        [
+          { type: "raw_text", text: "Metric" },
+          { type: "raw_text", text: "Value" },
+          { type: "raw_text", text: "Evidence" },
+        ],
+        [
+          { type: "raw_text", text: "Attempts" },
+          { type: "raw_text", text: "12" },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "link", url: "https://example.com/runbook", text: "Runbook" }],
+              },
+            ],
+          },
+        ],
+        [
+          { type: "raw_text", text: "Failure rate" },
+          { type: "raw_text", text: "3.14" },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [
+                  {
+                    type: "link",
+                    url: "https://example.com/logs",
+                    text: "https://example.com/logs",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      ],
+      column_settings: [{}, { align: "right" }],
+    });
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        from: "2 raw_number cells",
+        to: "raw_text cells",
+      }),
+    );
   });
 
   it("drops cells beyond the header column count with a degradation", async () => {
