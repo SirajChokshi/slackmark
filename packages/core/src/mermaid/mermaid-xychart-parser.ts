@@ -235,10 +235,6 @@ function skipWhitespace(value: string, start: number): number {
 }
 
 function parseFiniteNumberList(inner: string): number[] | undefined {
-  const values = inner
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((s) => Number(s));
+  const values = inner.split(",").map((value) => Number(value.trim()));
   return values.every((value) => Number.isFinite(value)) ? values : undefined;
 }

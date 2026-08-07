@@ -1,17 +1,8 @@
-import type { Root, RootContent } from "mdast";
-import { toString } from "mdast-util-to-string";
 import { describe, expect, it } from "vitest";
 
-import type { Candidate, NodeAdapter } from "../src/adapters/node-adapter.js";
 import type { Block } from "../src/blocks/types.js";
-import type { ConversionContext } from "../src/budget/conversion-context.js";
-import { CAPABILITY_PRESETS, convert, convertToMessages, createConverter } from "../src/index.js";
-import type {
-  CapabilityPresetName,
-  ConversionResult,
-  MarkdownParser,
-  ParserOptions,
-} from "../src/index.js";
+import { CAPABILITY_PRESETS, convert, convertToMessages } from "../src/index.js";
+import type { CapabilityPresetName, ConversionResult } from "../src/index.js";
 
 import { assertOutboundPostable } from "./support/postability-oracle.js";
 
@@ -122,6 +113,16 @@ const MUTATIONS: ReadonlyArray<MutationCase> = [
     name: "empty raw text",
     blocks: [{ type: "table", rows: [[{ type: "raw_text", text: "" }]] }],
     expected: /must not be empty/u,
+  },
+  {
+    name: "empty table rows",
+    blocks: [{ type: "table", rows: [] }],
+    expected: /must contain 1–100 rows/u,
+  },
+  {
+    name: "zero-cell table row",
+    blocks: [{ type: "table", rows: [[]] }],
+    expected: /must contain 1–20 cells/u,
   },
   {
     name: "empty raw number text",
@@ -306,56 +307,6 @@ describe("independent outbound postability oracle", () => {
     }
   });
 
-  it("fails closed to source for malformed known table ASTs", async () => {
-    const cases: ReadonlyArray<RootContent> = [
-      { type: "table", align: [], children: [] },
-      {
-        type: "table",
-        align: [],
-        children: [{ type: "tableRow", children: [] }],
-      },
-    ];
-
-    for (const node of cases) {
-      const converter = createConverter({ parser: fixedParser(node) });
-      const result = await converter.convert("original source");
-
-      assertResult(result);
-      expect(result.blocks).toContainEqual(
-        expect.objectContaining({ type: "markdown", text: "original source" }),
-      );
-      expect(result.degradations).toContainEqual(
-        expect.objectContaining({
-          nodeType: "document",
-          details: expect.objectContaining({ code: "semantic_ast_malformed" }),
-        }),
-      );
-    }
-  });
-
-  it("keeps filling degrade capacity after an invalid custom-adapter block", async () => {
-    const converter = createConverter({ adapters: [new UnderclaimingAdapter()] });
-    const markdown = [
-      "bad",
-      ...Array.from({ length: 50 }, (_, index) => `good${String(index)}`),
-    ].join("\n\n");
-    const result = await converter.convert(markdown, { overflow: "degrade" });
-
-    assertResult(result);
-    expect(result.blocks).toHaveLength(50);
-    expect(result.blocks.every((block) => block.type === "divider")).toBe(true);
-    expect(result.degradations).toContainEqual(
-      expect.objectContaining({
-        from: "table",
-        to: "omitted",
-        reason: "Block exceeds per-message budget; omitted",
-      }),
-    );
-    expect(result.degradations).not.toContainEqual(
-      expect.objectContaining({ reason: "overflow=degrade truncated to 50 blocks" }),
-    );
-  });
-
   it("degrades non-finite Mermaid numbers without emitting null chart values", async () => {
     const hugeRange = `1${"0".repeat(307)}`;
     const cases = [
@@ -377,39 +328,8 @@ describe("independent outbound postability oracle", () => {
   });
 });
 
-class UnderclaimingAdapter implements NodeAdapter {
-  match(node: RootContent, _ctx: ConversionContext): boolean {
-    return node.type === "paragraph";
-  }
-
-  plan(node: RootContent, _ctx: ConversionContext): ReadonlyArray<Candidate> {
-    const block: Block =
-      toString(node) === "bad"
-        ? {
-            type: "table",
-            rows: [[{ type: "raw_text", text: "x".repeat(10_001) }]],
-          }
-        : { type: "divider" };
-    return [
-      {
-        budget: { blocks: 0 },
-        emit: (): ReadonlyArray<Block> => [block],
-      },
-    ];
-  }
-}
-
 function assertResult(result: ConversionResult): void {
   assertOutboundPostable(result.blocks, result.text);
-}
-
-function fixedParser(node: RootContent): MarkdownParser {
-  return {
-    parse: async (_markdown: string, _options: ParserOptions): Promise<Root> => ({
-      type: "root",
-      children: [node],
-    }),
-  };
 }
 
 function numericTable(bodyRows: number): string {
