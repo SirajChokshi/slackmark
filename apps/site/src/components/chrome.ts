@@ -3,6 +3,10 @@
 /** Centered page gutters — header inner row and main content share this recipe. */
 export const siteContainerClass = "mx-auto w-full max-w-7xl px-5";
 
+/** Shared Base UI popup shell; control-specific sizing and semantics stay with each caller. */
+export const popupChromeClass: string =
+  "origin-[var(--transform-origin)] overflow-hidden rounded-xl border border-line bg-white text-ink shadow-[0_10px_28px_rgba(29,28,29,0.12)] outline-none transition-[transform,opacity] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0";
+
 /**
  * Sticky site header shell: stays in document flow, pins to the viewport top,
  * and keeps an opaque white row so scrolling content never bleeds through.

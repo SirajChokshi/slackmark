@@ -4,6 +4,7 @@ import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import type { ReactElement } from "react";
+import { popupChromeClass } from "../chrome.js";
 
 interface SelectOption {
   readonly label: string;
@@ -57,7 +58,9 @@ export function Select({
           side="bottom"
           sideOffset={6}
         >
-          <BaseSelect.Popup className="min-w-[max(var(--anchor-width),220px)] origin-[var(--transform-origin)] overflow-hidden rounded-xl border border-line bg-white py-1 text-ink shadow-[0_10px_28px_rgba(29,28,29,0.12)] outline-none transition-[transform,opacity] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
+          <BaseSelect.Popup
+            className={`min-w-[max(var(--anchor-width),220px)] ${popupChromeClass}`}
+          >
             <BaseSelect.List className="max-h-[min(320px,var(--available-height))] overflow-y-auto">
               {options.map((option) => (
                 <BaseSelect.Item
