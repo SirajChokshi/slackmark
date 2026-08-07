@@ -125,7 +125,11 @@ test("package menu keeps keyboard, outside-dismissal, and link behavior", async 
   const trigger = page.getByRole("button", { name: "Switch package", exact: true });
   const menu = page.getByRole("menu", { name: "Switch package", exact: true });
 
-  await trigger.focus();
+  await openPackageMenu(page, useTouch);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+
   await trigger.press("Enter");
   await expect(menu).toBeVisible();
   await page.keyboard.press("ArrowDown");
