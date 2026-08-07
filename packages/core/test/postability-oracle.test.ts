@@ -173,7 +173,7 @@ const MUTATIONS: ReadonlyArray<MutationCase> = [
   {
     name: "51 blocks",
     blocks: Array.from({ length: 51 }, () => ({ type: "divider" })),
-    expected: /at most 50 blocks/u,
+    expected: /blocks exceed 50/u,
   },
   {
     name: "legacy table character overflow",
@@ -279,7 +279,7 @@ describe("independent outbound postability oracle", () => {
     async (capabilities) => {
       const result = await convert(boundaryCorpus(), { capabilities });
 
-      assertResult(result);
+      expect(() => assertResult(result)).not.toThrow();
     },
   );
 
@@ -298,11 +298,11 @@ describe("independent outbound postability oracle", () => {
       { overflow: "split" },
     );
 
-    assertResult(atTableLimit);
-    assertResult(twentyColumns);
-    assertResult(ragged);
+    expect(() => assertResult(atTableLimit)).not.toThrow();
+    expect(() => assertResult(twentyColumns)).not.toThrow();
+    expect(() => assertResult(ragged)).not.toThrow();
     for (const message of split.messages) {
-      assertOutboundPostable(message.blocks, message.text);
+      expect(() => assertOutboundPostable(message.blocks, message.text)).not.toThrow();
     }
   });
 

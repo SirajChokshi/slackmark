@@ -47,7 +47,7 @@ const CONTAINER_CHILD_TYPES = new Set([
   "table",
 ]);
 const HTTP_URL_RE = /^https?:\/\/[^/]/iu;
-const URL_FORBIDDEN_RE = /[\s<>|\u0000-\u001f\u007f]/u;
+const WHITESPACE_RE = /\s/u;
 
 type BlockType = keyof typeof BLOCK_KEYS;
 type UnknownRecord = Readonly<Record<string, unknown>>;
@@ -231,7 +231,7 @@ function assertCell(value: unknown, path: string, legacy: boolean, dataHeader: b
       nonEmpty(cell["elements"], `${path}.elements`);
       return JSON.stringify(cell).length;
     default:
-      fail(`${path}.type`, "unsupported table cell");
+      return fail(`${path}.type`, "unsupported table cell");
   }
 }
 
@@ -307,7 +307,19 @@ function httpUrl(value: unknown, path: string): void {
 
 function parsedUrl(value: unknown, path: string): URL {
   const text = assertText(value, path, 1, 3_000);
-  if (URL_FORBIDDEN_RE.test(text)) fail(path, "contains forbidden URL characters");
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (
+      character === "<" ||
+      character === ">" ||
+      character === "|" ||
+      WHITESPACE_RE.test(character) ||
+      codePoint <= 31 ||
+      codePoint === 127
+    ) {
+      fail(path, "contains forbidden URL characters");
+    }
+  }
   try {
     return new URL(text);
   } catch {
