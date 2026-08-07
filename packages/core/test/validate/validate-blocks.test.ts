@@ -400,3 +400,34 @@ describe("validateBlocks — table receive contract", () => {
     }
   });
 });
+
+describe("validateBlocks — exact object fields", () => {
+  it("rejects unknown block, composition, and table-cell properties", () => {
+    expect(() => validateBlocks([{ type: "divider", unexpected: true }])).toThrow(
+      /\$\[0\]\.unexpected.*unsupported property/u,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "header",
+          text: { type: "plain_text", text: "x", verbatim: true },
+        },
+      ]),
+    ).toThrow(/\$\[0\]\.text\.verbatim.*unsupported property/u);
+    expect(() =>
+      validateBlocks([
+        {
+          type: "table",
+          rows: [[{ type: "raw_text", text: "x", value: 1 }]],
+        },
+      ]),
+    ).toThrow(/\$\[0\]\.rows\[0\]\[0\]\.value.*unsupported property/u);
+  });
+
+  it("enforces the 255-character block_id boundary", () => {
+    expect(() => validateBlocks([{ type: "divider", block_id: "x".repeat(255) }])).not.toThrow();
+    expect(() => validateBlocks([{ type: "divider", block_id: "x".repeat(256) }])).toThrow(
+      /blocks\[0\]\.block_id.*block_id > 255/u,
+    );
+  });
+});

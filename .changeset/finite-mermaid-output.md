@@ -2,4 +2,4 @@
 "slackmark": patch
 ---
 
-Keep outbound Block Kit JSON finite and postable across Mermaid charts. Oversized Mermaid numbers now fall back to source instead of serializing as `null`, and non-progressing x-axis ranges are rejected.
+Reject non-finite Mermaid numeric tokens before chart emission so outbound JSON remains finite. Oversized numbers fall back to source instead of serializing as `null`, and unsafe integer x-axis ranges are rejected before category generation.

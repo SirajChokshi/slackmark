@@ -6,6 +6,9 @@
 /** https://docs.slack.dev/block-kit */
 export const MAX_BLOCKS_PER_MESSAGE = 50;
 
+/** https://docs.slack.dev/reference/block-kit/blocks */
+export const BLOCK_ID_MAX_CHARS = 255;
+
 /** https://docs.slack.dev/reference/block-kit/blocks/section-block */
 export const SECTION_TEXT_MAX_CHARS = 3000;
 

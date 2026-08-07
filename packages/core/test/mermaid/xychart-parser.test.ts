@@ -124,6 +124,15 @@ bar [1]
     expect(result.ok).toBe(false);
   });
 
+  it("rejects ranges that would stop advancing after the first increment", () => {
+    const result = parser.parse(`xychart-beta
+x-axis 9007199254740991 --> 9007199254740994
+bar [1, 2, 3, 4]
+`);
+
+    expect(result.ok).toBe(false);
+  });
+
   it("rejects non-finite bar and line series", () => {
     const value = "9".repeat(309);
 
