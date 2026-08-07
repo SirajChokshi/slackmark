@@ -27,6 +27,7 @@ import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 import { DOCS_PACKAGES, groupDocsPages, selectFirstDocsPage } from "../src/lib/docs-metadata.ts";
 import { findDocsFiles } from "./docs-files.mjs";
+import { finalizeVercelOutput } from "./finalize-vercel-output.mjs";
 
 const SITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_ROOT = path.join(SITE_ROOT, "src/docs");
@@ -563,8 +564,14 @@ const llmsFullTxt = buildLlmsFullTxt(ordered);
 await writeFile(path.join(OUT_ROOT, "llms.txt"), llmsTxt, "utf8");
 await writeFile(path.join(OUT_ROOT, "llms-full.txt"), llmsFullTxt, "utf8");
 
+const finalizedVercelOutput = await finalizeVercelOutput({
+  siteRoot: SITE_ROOT,
+  required: process.env["VERCEL"] !== undefined,
+});
+
 process.stdout.write(
   `generate-llms-markdown: ${String(ordered.length)} pages ` +
     `(${String(Math.round(bytes / 1024))} kB), llms.txt ${String(Math.round(llmsTxt.length / 1024))} kB, ` +
-    `llms-full.txt ${String(Math.round(llmsFullTxt.length / 1024))} kB\n`,
+    `llms-full.txt ${String(Math.round(llmsFullTxt.length / 1024))} kB` +
+    `${finalizedVercelOutput ? ", Vercel output synchronized" : ""}\n`,
 );
