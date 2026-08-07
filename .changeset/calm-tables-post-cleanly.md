@@ -2,4 +2,4 @@
 "slackmark": patch
 ---
 
-Keep native table output postable through `chat.postMessage`: omit unused column settings, use object placeholders before configured columns, and preserve numeric content as `raw_text` where legacy table blocks reject `raw_number`. Numeric `data_table` cells remain `raw_number`, and table numeric substitutions are reported as structured degradations.
+Keep native table output safe to post: omit unused column settings, use object placeholders before configured columns, and conservatively preserve legacy-table numeric content as `raw_text`. Data tables retain finite, JSON-roundtrippable `raw_number` values and fall back to exact lexical `raw_text` with structured degradations for non-finite or unsafe numbers.

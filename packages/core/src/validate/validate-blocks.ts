@@ -338,27 +338,20 @@ const RAW_NUMBER_CELL_SCHEMA = taggedSchema("raw_number", {
   value: FINITE_NUMBER,
   text: STRING,
 });
-const POSTABLE_TABLE_CELL_SCHEMA = unionSchema(
-  {
-    raw_text: RAW_TEXT_CELL_SCHEMA,
-    rich_text: RICH_TEXT_BLOCK_SCHEMA,
-  },
-  "unsupported table cell",
-);
-const DATA_TABLE_CELL_SCHEMA = unionSchema(
+const TABLE_CELL_SCHEMA = unionSchema(
   {
     raw_text: RAW_TEXT_CELL_SCHEMA,
     raw_number: RAW_NUMBER_CELL_SCHEMA,
     rich_text: RICH_TEXT_BLOCK_SCHEMA,
   },
-  "unsupported data_table cell",
+  "unsupported table cell",
 );
 const TABLE_COLUMN_SETTING_SCHEMA = objectSchema({
   align: optional(stringSchema(["left", "center", "right"])),
   is_wrapped: optional(BOOLEAN),
 });
 const TABLE_SCHEMA = blockSchema("table", {
-  rows: tableRowsSchema(POSTABLE_TABLE_CELL_SCHEMA, TABLE_MAX_ROWS, "table"),
+  rows: tableRowsSchema(TABLE_CELL_SCHEMA, TABLE_MAX_ROWS, "table"),
   column_settings: optional(
     arraySchema(
       TABLE_COLUMN_SETTING_SCHEMA,
@@ -371,7 +364,7 @@ const TABLE_SCHEMA = blockSchema("table", {
 });
 const DATA_TABLE_SCHEMA = blockSchema("data_table", {
   caption: STRING,
-  rows: tableRowsSchema(DATA_TABLE_CELL_SCHEMA, DATA_TABLE_MAX_DATA_ROWS + 1, "data_table"),
+  rows: tableRowsSchema(TABLE_CELL_SCHEMA, DATA_TABLE_MAX_DATA_ROWS + 1, "data_table"),
   page_size: optional(numberSchema(true, 1, Number.MAX_SAFE_INTEGER)),
   row_header_column_index: optional(numberSchema(true, 0, TABLE_MAX_COLS - 1)),
 });

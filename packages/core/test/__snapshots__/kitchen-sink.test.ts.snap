@@ -397,10 +397,10 @@ exports[`kitchen sink snapshot > converts comprehensively 1`] = `
       "to": "skip",
     },
     {
-      "from": "1 raw_number cells",
+      "from": "1 numeric-looking table cells",
       "nodeType": "table",
       "path": "root[10]",
-      "reason": "chat.postMessage rejects raw_number in table blocks; numeric text preserved",
+      "reason": "Using conservative legacy-table posting shape; exact numeric text preserved",
       "to": "raw_text cells",
     },
     {

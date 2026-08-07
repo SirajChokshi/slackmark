@@ -359,11 +359,13 @@ function completeValidBlocks(): Block[] {
       rows: [
         [
           { type: "raw_text", text: "text" },
+          { type: "raw_number", value: 1.5, text: "1.5" },
           { type: "rich_text", elements: [richSection()] },
         ],
       ],
       column_settings: [
         { align: "left", is_wrapped: true },
+        {},
         { align: "right", is_wrapped: false },
       ],
     },

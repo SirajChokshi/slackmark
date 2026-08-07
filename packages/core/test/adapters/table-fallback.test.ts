@@ -74,7 +74,7 @@ describe("table fallbacks", () => {
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
         nodeType: "table",
-        from: "1 raw_number cells",
+        from: "1 numeric-looking table cells",
         to: "raw_text cells",
       }),
     );
@@ -283,7 +283,7 @@ describe("table fallbacks", () => {
     });
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
-        from: "2 raw_number cells",
+        from: "2 numeric-looking table cells",
         to: "raw_text cells",
       }),
     );
