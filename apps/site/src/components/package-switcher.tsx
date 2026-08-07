@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Menu } from "@base-ui/react/menu";
 import type { ReactElement } from "react";
 import { requireSitePackage, SITE_PACKAGES, type SitePackageId } from "../lib/site-packages.js";
+import { popupChromeClass } from "./chrome.js";
 
 export interface PackageSwitcherProps {
   readonly packageId: SitePackageId;
@@ -38,7 +39,7 @@ export function PackageSwitcher({ packageId }: PackageSwitcherProps): ReactEleme
           side="bottom"
           sideOffset={6}
         >
-          <Menu.Popup className="min-w-[240px] origin-[var(--transform-origin)] overflow-hidden rounded-xl border border-line bg-white text-ink shadow-[0_10px_28px_rgba(29,28,29,0.12)] outline-none transition-[transform,opacity] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
+          <Menu.Popup className={`min-w-[240px] ${popupChromeClass}`}>
             {SITE_PACKAGES.map((pkg) => {
               const active = pkg.id === packageId;
               return (
