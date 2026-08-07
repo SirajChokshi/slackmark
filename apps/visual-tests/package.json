@@ -7,7 +7,6 @@
     "dev": "pnpm --workspace-root run prepare:packages && waku dev --host 127.0.0.1 --port 3011",
     "build": "waku build",
     "start": "waku start",
-    "test:site": "playwright test --config playwright.site.config.ts",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots",
     "typecheck": "tsc -p tsconfig.json --noEmit"
