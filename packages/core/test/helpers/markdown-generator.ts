@@ -62,6 +62,18 @@ const WORDS: ReadonlyArray<string> = [
   "עברית",
 ];
 
+const NUMERIC_LEXEMES: ReadonlyArray<string> = [
+  "0",
+  "-0",
+  "1",
+  "1.0",
+  "9007199254740993",
+  "1e309",
+  "1e-9999",
+  "9".repeat(309),
+];
+const LEAF_WORDS: ReadonlyArray<string> = [...WORDS, ...NUMERIC_LEXEMES];
+
 function inline(rng: Rng, depth: number): string {
   if (depth <= 0) {
     return leaf(rng);
@@ -82,7 +94,7 @@ function inline(rng: Rng, depth: number): string {
 
 function leaf(rng: Rng): string {
   const r = rng();
-  if (r < 0.25) return pick(rng, WORDS);
+  if (r < 0.25) return pick(rng, LEAF_WORDS);
   if (r < 0.4) return pick(rng, UNICODE);
   if (r < 0.5) return `:${pick(rng, ["wave", "not_a_real_emoji_zzz", "+1"])}:`;
   if (r < 0.58) return `<@U${String(int(rng, 1000, 9999))}>`;
@@ -186,6 +198,26 @@ const PATHOLOGICAL: ReadonlyArray<() => string> = [
   () => `${"> ".repeat(80)}deeply quoted`,
   () => Array.from({ length: 200 }, (_, i) => `# H${String(i)}`).join("\n\n"),
   () => "\u{1F600}".repeat(5000),
+  () => {
+    const values = [
+      "9".repeat(309),
+      "1e309",
+      "1e-9999",
+      "9007199254740993",
+      "-0",
+      ...Array.from({ length: 50 }, (_, index) => String(index)),
+    ];
+    return `| Value |\n| ---: |\n${values.map((value) => `| ${value} |`).join("\n")}`;
+  },
+  () => {
+    const value = `1${"0".repeat(307)}`;
+    return `\`\`\`mermaid\nxychart-beta\nx-axis ${value} --> ${value}\nbar [1]\n\`\`\``;
+  },
+  () => {
+    const headers = Array.from({ length: 20 }, (_, index) => `H${String(index)}`);
+    const separators = [...Array.from({ length: 19 }, () => "---"), "---:"];
+    return `| ${headers.join(" | ")} |\n| ${separators.join(" | ")} |\n| value |`;
+  },
 ];
 
 /** One pseudo-random SlackMark document for the given PRNG. */

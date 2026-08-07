@@ -355,3 +355,48 @@ describe("validateBlocks — container child recursion", () => {
     expect(() => validateBlocks(nested)).toThrow(/table chars .* > 10000/);
   });
 });
+
+describe("validateBlocks — table receive contract", () => {
+  it("rejects null column settings and empty cell text", () => {
+    const rows = [[{ type: "raw_text", text: "value" }]];
+    expect(() => validateBlocks([{ type: "table", rows, column_settings: [null] }])).toThrow(
+      /column_settings\[0\].*expected object/u,
+    );
+    expect(() => validateBlocks([{ type: "table", rows, column_settings: [{}] }])).not.toThrow();
+    expect(() =>
+      validateBlocks([{ type: "table", rows: [[{ type: "raw_text", text: "" }]] }]),
+    ).toThrow(/table cell text is empty/u);
+  });
+
+  it("accepts finite raw_number cells in table and data_table receive shapes", () => {
+    const numeric = { type: "raw_number", value: 42, text: "42" };
+    expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).not.toThrow();
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_table",
+          caption: "Numbers",
+          rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
+        },
+      ]),
+    ).not.toThrow();
+  });
+
+  it("rejects non-finite raw_number cells in both receive shapes", () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const numeric = { type: "raw_number", value, text: String(value) };
+      expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).toThrow(
+        /expected finite number/u,
+      );
+      expect(() =>
+        validateBlocks([
+          {
+            type: "data_table",
+            caption: "Numbers",
+            rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
+          },
+        ]),
+      ).toThrow(/expected finite number/u);
+    }
+  });
+});

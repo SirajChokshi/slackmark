@@ -46,7 +46,7 @@ export class MermaidPieParser implements MermaidChartParser {
       }
       const label = em[1] ?? "";
       const value = Number(em[2]);
-      if (!(value > 0)) {
+      if (!Number.isFinite(value) || !(value > 0)) {
         return { ok: false, reason: `Pie values must be > 0 (got ${String(value)})` };
       }
       segments.push({ label, value });
