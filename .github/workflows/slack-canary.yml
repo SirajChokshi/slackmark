@@ -1,0 +1,71 @@
+name: Slack output canary
+
+on:
+  schedule:
+    - cron: "23 7 * * 2,5"
+  workflow_dispatch:
+    inputs:
+      authenticated:
+        description: Post fixtures to the protected Slack scratch channel, then delete them
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: slack-output-canary
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  public:
+    name: packed artifact + blocks.validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Validate packed output against public Slack
+        env:
+          SLACKMARK_BLOCKS_VALIDATE: "1"
+        run: bash scripts/check-packed-packages.sh
+
+  authenticated:
+    name: optional scratch-channel post/delete
+    if: github.event_name == 'workflow_dispatch' && inputs.authenticated
+    needs: public
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: slack-canary
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Post and delete packed canary output
+        env:
+          SLACKMARK_CHAT_POST: "1"
+          SLACK_CANARY_BOT_TOKEN: ${{ secrets.SLACK_CANARY_BOT_TOKEN }}
+          SLACK_CANARY_CHANNEL_ID: ${{ secrets.SLACK_CANARY_CHANNEL_ID }}
+        run: bash scripts/check-packed-packages.sh
