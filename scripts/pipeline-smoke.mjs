@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SlackMark → Slack Block Kit pipeline smoke test (offline validate + optional live post).
+ * SlackMark → Block Kit smoke test (offline, public validation, optional scratch post).
  *
  * Requires a built `slackmark` package first:
  *   pnpm -r build
@@ -12,40 +12,69 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const FIXTURES_DIR = path.join(__dirname, "fixtures");
-const CORE_DIST = path.join(ROOT, "packages/core/dist/index.js");
+const DEFAULT_CORE_ENTRY = path.join(ROOT, "packages/core/dist/index.js");
+const BLOCKS_VALIDATE_URL = "https://slack.com/api/blocks.validate";
+const SLACK_API_URL = "https://slack.com/api";
+const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_MAX_ATTEMPTS = 5;
+const REQUEST_MAX_RETRY_AFTER_MS = 60_000;
+const REQUEST_PACE_MS = 1_000;
 
 const FIXTURE_NAMES = ["kitchen-sink.md", "huge-split.md", "hostile.md"];
 
-const HELP = `pipeline-smoke.mjs — offline Block Kit validation + optional live Slack post
+const HELP = `pipeline-smoke.mjs — offline, public, and optional authenticated Slack validation
 
 Usage:
-  node scripts/pipeline-smoke.mjs              Offline: convert fixtures, validate blocks
-  node scripts/pipeline-smoke.mjs --post         Also post each fixture to Slack (needs env)
-  node scripts/pipeline-smoke.mjs --post --dry-run  Post path without network (no token needed)
+  node scripts/pipeline-smoke.mjs
+      Convert fixtures and representative canaries; validate offline.
+  node scripts/pipeline-smoke.mjs --validate-live
+      Also call public blocks.validate with bounded backoff.
+  node scripts/pipeline-smoke.mjs --post
+      Publicly validate, post canaries to a scratch channel, then delete them.
+  node scripts/pipeline-smoke.mjs --post --dry-run
+      Exercise authenticated canary preparation without network or credentials.
+  node scripts/pipeline-smoke.mjs --core-entry /path/to/dist/index.js
+      Run the same checks against an installed packed artifact.
 
 Environment (--post only, unless --dry-run):
-  SLACK_BOT_TOKEN   Bot token with chat:write scope
-  SLACK_CHANNEL_ID  Channel ID to post into
+  SLACK_CANARY_BOT_TOKEN   Scratch-app bot token with chat:write
+  SLACK_CANARY_CHANNEL_ID  Scratch channel containing that bot
 
 Exit status:
-  Non-zero when offline validation fails OR (with --post) when any live
-  fixture post fails. The chart-cap and emoji-fallback probes are
-  exploratory and never affect the exit status.
+  Non-zero on conversion, offline validation, public validation, post, or
+  cleanup failure. Tokens and channel IDs are never logged.
 
 Build first:
   pnpm -r build
 `;
 
 function parseArgs(argv) {
-  const flags = { post: false, dryRun: false, help: false };
-  for (const arg of argv) {
-    if (arg === "--help" || arg === "-h") flags.help = true;
-    else if (arg === "--post") flags.post = true;
-    else if (arg === "--dry-run") flags.dryRun = true;
-    else {
-      console.error(`Unknown argument: ${arg}`);
-      console.error("Run with --help for usage.");
-      process.exit(2);
+  const flags = {
+    post: false,
+    dryRun: false,
+    validateLive: false,
+    help: false,
+    coreEntry: DEFAULT_CORE_ENTRY,
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--help" || arg === "-h") {
+      flags.help = true;
+    } else if (arg === "--post") {
+      flags.post = true;
+    } else if (arg === "--dry-run") {
+      flags.dryRun = true;
+    } else if (arg === "--validate-live") {
+      flags.validateLive = true;
+    } else if (arg === "--core-entry") {
+      const entry = argv[index + 1];
+      if (entry === undefined || entry.startsWith("-")) {
+        throw new Error("--core-entry requires a file path");
+      }
+      flags.coreEntry = path.resolve(entry);
+      index += 1;
+    } else {
+      throw new Error(`Unknown argument: ${String(arg)}. Run with --help for usage.`);
     }
   }
   return flags;
@@ -57,20 +86,18 @@ function sleep(ms) {
   });
 }
 
-async function assertCoreBuilt() {
+async function assertCoreBuilt(coreEntry) {
   try {
-    await access(CORE_DIST);
+    await access(coreEntry);
   } catch {
-    console.error("The slackmark build output at packages/core/dist is missing.");
-    console.error("Build the workspace first:  pnpm -r build");
-    process.exit(1);
+    throw new Error(`The slackmark entry is missing: ${coreEntry}`);
   }
 }
 
-async function loadCore() {
+async function loadCore(coreEntry) {
   // Windows absolute paths (C:\...) are not valid ESM specifiers — dynamic
   // import needs a file:// URL there; harmless everywhere else.
-  return import(pathToFileURL(CORE_DIST).href);
+  return import(pathToFileURL(coreEntry).href);
 }
 
 async function loadFixtures() {
@@ -153,60 +180,188 @@ function validateBlocksSafe(blocks, validateBlocks) {
   }
 }
 
-function makePieChartBlock(title) {
-  return {
-    type: "data_visualization",
-    title,
-    chart: {
-      type: "pie",
-      segments: [
-        { label: "A", value: 1 },
-        { label: "B", value: 2 },
+async function buildCanaryCases(core) {
+  const { convert } = core;
+  const nativeTableMarkdown = `| Name | Score | Guide |
+| --- | ---: | --- |
+| Ada | 10 | [Slack guide](https://example.com/slack-guide) |`;
+  const dataValues = [
+    "9".repeat(309),
+    "1e309",
+    "1e-9999",
+    "1",
+    "1.0",
+    "-0",
+    ...Array.from({ length: 49 }, () => "2"),
+  ];
+  const dataTableMarkdown = `| Value |
+| ---: |
+${dataValues.map((value) => `| ${value} |`).join("\n")}`;
+
+  const nativeTable = await convert(nativeTableMarkdown);
+  const dataTable = await convert(dataTableMarkdown);
+  const chart = await convert(`\`\`\`mermaid
+pie title Canary
+"A" : 1
+"B" : 2
+\`\`\``);
+  const markdown = await convert("# Canary\n\n**Markdown block**", {
+    strategy: "markdown-block",
+  });
+  const fallback = await convert(nativeTableMarkdown, { capabilities: "conservative" });
+
+  return [
+    {
+      name: "legacy-raw-number",
+      blocks: [
+        {
+          type: "table",
+          rows: [
+            [
+              { type: "raw_text", text: "Label" },
+              { type: "raw_text", text: "Value" },
+            ],
+            [
+              { type: "raw_text", text: "finite" },
+              { type: "raw_number", value: 42, text: "42" },
+            ],
+          ],
+          column_settings: [{}, { align: "right" }],
+        },
       ],
+      text: "Slackmark canary: finite raw number",
     },
+    canaryFromResult("native-table-links-settings", nativeTable, "table"),
+    canaryFromResult("data-table-numeric-boundaries", dataTable, "data_table"),
+    canaryFromResult("native-chart", chart, "data_visualization"),
+    canaryFromResult("markdown-block", markdown, "markdown"),
+    canaryFromResult("conservative-fallback", fallback, "rich_text", ["table", "markdown"]),
+  ];
+}
+
+function canaryFromResult(name, result, requiredType, forbiddenTypes = []) {
+  const types = result.blocks.map((block) => block.type);
+  if (!types.includes(requiredType) || forbiddenTypes.some((type) => types.includes(type))) {
+    throw new Error(
+      `${name} emitted unexpected block types: ${types.length > 0 ? types.join(", ") : "(none)"}`,
+    );
+  }
+  return { name, blocks: result.blocks, text: result.text };
+}
+
+function wireBlocks(blocks) {
+  const pending = [...blocks];
+  const visited = new Set();
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error("Canary payload contains a non-finite number");
+    }
+    if (typeof value !== "object" || value === null || visited.has(value)) {
+      continue;
+    }
+    visited.add(value);
+    if (Array.isArray(value)) {
+      pending.push(...value);
+    } else {
+      pending.push(...Object.values(value));
+    }
+  }
+  return JSON.parse(JSON.stringify(blocks));
+}
+
+function requireCanaryEnv() {
+  return {
+    token: requiredEnvironment("SLACK_CANARY_BOT_TOKEN"),
+    channel: requiredEnvironment("SLACK_CANARY_CHANNEL_ID"),
   };
 }
 
-function chartCapProbeBlocks() {
-  return [makePieChartBlock("Probe 1"), makePieChartBlock("Probe 2"), makePieChartBlock("Probe 3")];
-}
-
-function requireSlackEnv() {
-  const token = process.env["SLACK_BOT_TOKEN"];
-  const channel = process.env["SLACK_CHANNEL_ID"];
-  if (!token || !channel) {
-    console.error("Live post mode requires SLACK_BOT_TOKEN and SLACK_CHANNEL_ID.");
-    console.error("The bot token must include the chat:write scope.");
-    process.exit(1);
+function requiredEnvironment(name) {
+  const value = process.env[name];
+  if (value === undefined || value.trim().length === 0) {
+    throw new Error(`${name} is required`);
   }
-  return { token, channel };
+  if (value !== value.trim()) {
+    throw new Error(`${name} must not include surrounding whitespace`);
+  }
+  return value;
 }
 
-/**
- * @param {{ token: string, channel: string }} creds
- * @param {{ blocks: unknown[], text: string, label: string }} payload
- */
-async function slackPostMessage(creds, payload) {
-  const res = await fetch("https://slack.com/api/chat.postMessage", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${creds.token}`,
-      "Content-Type": "application/json; charset=utf-8",
-    },
-    body: JSON.stringify({
-      channel: creds.channel,
-      blocks: payload.blocks,
-      text: payload.text,
-    }),
-  });
-  const body = await res.json();
-  return body;
-}
-
-function blockTypesFromBlocks(blocks) {
-  return blocks.map((b) =>
-    typeof b === "object" && b !== null && "type" in b ? String(b.type) : "?",
+async function slackRequest(url, init, retryPolicy = "safe") {
+  let lastNetworkError;
+  for (let attempt = 1; attempt <= REQUEST_MAX_ATTEMPTS; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      lastNetworkError = error;
+      if (retryPolicy === "rate-limit-only") {
+        throw new Error(`Slack request outcome is ambiguous: ${networkErrorName(error)}`);
+      }
+      if (attempt === REQUEST_MAX_ATTEMPTS) {
+        break;
+      }
+      await sleep(defaultBackoffMs(attempt));
+      continue;
+    }
+    const body = await readSlackBody(response);
+    const rateLimited =
+      response.status === 429 || (isRecord(body) && body["error"] === "ratelimited");
+    const transient = rateLimited || (retryPolicy === "safe" && response.status >= 500);
+    if (!transient || attempt === REQUEST_MAX_ATTEMPTS) {
+      return { status: response.status, body };
+    }
+    await sleep(retryDelayMs(response, attempt));
+  }
+  throw new Error(
+    `Slack request failed after ${String(REQUEST_MAX_ATTEMPTS)} attempts: ${networkErrorName(lastNetworkError)}`,
   );
+}
+
+async function readSlackBody(response) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { ok: false, error: "non_json_response", status: response.status };
+  }
+}
+
+function retryDelayMs(response, attempt) {
+  const header = response.headers.get("retry-after");
+  if (header !== null) {
+    const seconds = Number(header);
+    const milliseconds = seconds * 1_000;
+    if (
+      Number.isFinite(milliseconds) &&
+      milliseconds >= 0 &&
+      milliseconds <= REQUEST_MAX_RETRY_AFTER_MS
+    ) {
+      return milliseconds;
+    }
+    throw new Error("Slack Retry-After exceeded the bounded canary wait");
+  }
+  return defaultBackoffMs(attempt);
+}
+
+function defaultBackoffMs(attempt) {
+  return Math.min(2 ** attempt * 1_000, 16_000);
+}
+
+function networkErrorName(error) {
+  return error instanceof Error ? error.name : "unknown network error";
+}
+
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSlackOk(value) {
+  return isRecord(value) && value["ok"] === true;
 }
 
 async function runFixtureOffline(fixture, core) {
@@ -268,7 +423,6 @@ async function runFixtureOffline(fixture, core) {
     validationIssues: allIssues,
     convertError,
     multiError,
-    messages,
     failed,
   };
 }
@@ -300,110 +454,137 @@ function printFixtureReport(report) {
   console.log("");
 }
 
-/**
- * Posts every message of a fixture report. Returns the number of FAILED
- * posts so live mode can gate the process exit status on them.
- */
-async function postFixtureMessages(creds, report, dryRun) {
-  let failures = 0;
-  for (let i = 0; i < report.messages.length; i++) {
-    const msg = report.messages[i];
-    if (!msg) continue;
-    const label = `${report.name} #${String(i + 1)}`;
-    if (dryRun) {
-      console.log(`  [dry-run] would post ${label} (${String(msg.blocks.length)} blocks)`);
-    } else {
-      const body = await slackPostMessage(creds, {
-        blocks: msg.blocks,
-        text: msg.text,
-        label,
-      });
-      const ok = body.ok === true;
-      console.log(`  post ${label}: ok=${String(ok)} ts=${String(body.ts ?? "—")}`);
-      if (!ok) {
-        failures += 1;
-        console.log("  Slack error payload:");
-        console.log(JSON.stringify(body, null, 2));
-        console.log(`  block types: ${blockTypesFromBlocks(msg.blocks).join(", ")}`);
-      }
-      await sleep(1000);
+function runCanariesOffline(cases, validateBlocks) {
+  const failures = [];
+  for (const canary of cases) {
+    try {
+      const blocks = wireBlocks(canary.blocks);
+      validateBlocks(blocks);
+      console.log(`  ${canary.name}: ok`);
+    } catch (error) {
+      failures.push(`${canary.name}: ${errorMessage(error)}`);
+      console.log(`  ${canary.name}: FAILED`);
     }
   }
   return failures;
 }
 
-async function runChartCapProbe(creds, dryRun) {
-  console.log("--- chart-cap probe (3 data_visualization pie blocks in one message) ---");
-  const blocks = chartCapProbeBlocks();
-  const text = "Chart cap probe: three pie charts in one message";
-  if (dryRun) {
-    console.log("  [dry-run] would post chart-cap probe (3 data_visualization blocks)");
-    console.log("  Outcome: unknown (dry-run — run --post without --dry-run against a workspace)");
-    console.log("");
-    return { ok: true, dryRun: true };
-  }
-  const body = await slackPostMessage(creds, { blocks, text, label: "chart-cap-probe" });
-  const chartCount = blocks.filter((b) => b.type === "data_visualization").length;
-  console.log(`  posted ${String(chartCount)} chart blocks; Slack ok=${String(body.ok === true)}`);
-  if (body.ok === true) {
-    console.log(
-      `  Outcome: Slack ACCEPTED ${String(chartCount)} charts in one message (ts=${String(body.ts ?? "—")})`,
-    );
-    console.log("  Note: community cap-of-2 claim NOT reproduced on this workspace/message.");
-  } else {
-    console.log("  Slack error payload:");
-    console.log(JSON.stringify(body, null, 2));
-    console.log(`  block types in probe: ${blockTypesFromBlocks(blocks).join(", ")}`);
-    if (body.error === "invalid_blocks") {
-      console.log(
-        "  Outcome: Slack REJECTED the 3-chart message — supports the ≤2 charts per message hypothesis.",
-      );
-    } else {
-      console.log(`  Outcome: probe failed with error=${String(body.error)} (see payload above).`);
+async function runPublicCanaries(cases) {
+  const failures = [];
+  for (const canary of cases) {
+    try {
+      const blocks = wireBlocks(canary.blocks);
+      const response = await slackRequest(BLOCKS_VALIDATE_URL, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ blocks: JSON.stringify(blocks) }),
+      });
+      if (!isSlackOk(response.body)) {
+        throw new Error(`HTTP ${String(response.status)} ${JSON.stringify(response.body)}`);
+      }
+      console.log(`  ${canary.name}: ok`);
+    } catch (error) {
+      failures.push(`${canary.name}: ${errorMessage(error)}`);
+      console.log(`  ${canary.name}: FAILED`);
     }
+    await sleep(REQUEST_PACE_MS);
   }
-  console.log("");
-  return body;
+  if (failures.length > 0) {
+    throw new Error(`blocks.validate failures:\n${failures.join("\n")}`);
+  }
 }
 
-async function runEmojiFallbackProbe(creds, dryRun) {
-  console.log("--- emoji-fallback probe (unknown emoji element name in rich_text) ---");
-  const blocks = [
-    {
-      type: "rich_text",
-      elements: [
-        {
-          type: "rich_text_section",
-          elements: [
-            { type: "text", text: "emoji fallback probe: " },
-            { type: "emoji", name: "slackmark_probe_nonexistent_emoji" },
-            { type: "text", text: " end" },
-          ],
-        },
-      ],
-    },
-  ];
-  const text = "Emoji fallback probe: unknown emoji element name";
+async function runAuthenticatedCanaries(cases, dryRun) {
   if (dryRun) {
-    console.log("  [dry-run] would post 1 rich_text block with an unknown emoji name");
-    console.log("  Outcome: unknown (dry-run — run --post without --dry-run against a workspace)");
-    console.log("");
-    return { ok: true, dryRun: true };
+    for (const canary of cases) {
+      console.log(`  ${canary.name}: dry-run`);
+    }
+    return;
   }
-  const body = await slackPostMessage(creds, { blocks, text, label: "emoji-fallback-probe" });
-  if (body.ok === true) {
-    console.log(
-      `  Outcome: Slack ACCEPTED the unknown emoji name (ts=${String(body.ts ?? "—")}) — expect literal :name: fallback in the channel. Liberal conversion is safe.`,
-    );
-  } else {
-    console.log("  Slack error payload:");
-    console.log(JSON.stringify(body, null, 2));
-    console.log(
-      `  Outcome: Slack REJECTED the unknown emoji name (error=${String(body.error)}) — liberal conversion needs revisiting.`,
-    );
+
+  const credentials = requireCanaryEnv();
+  const marker = `${process.env["GITHUB_RUN_ID"] ?? "local"}-${process.env["GITHUB_RUN_ATTEMPT"] ?? "1"}`;
+  const failures = [];
+  for (const canary of cases) {
+    let timestamp;
+    try {
+      const posted = await slackRequest(
+        `${SLACK_API_URL}/chat.postMessage`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${credentials.token}`,
+            "content-type": "application/json; charset=utf-8",
+          },
+          body: JSON.stringify({
+            channel: credentials.channel,
+            blocks: wireBlocks(canary.blocks),
+            text: `[slackmark-canary ${marker}] ${canary.text}`,
+            unfurl_links: false,
+            unfurl_media: false,
+          }),
+        },
+        "rate-limit-only",
+      );
+      if (!isSlackOk(posted.body)) {
+        throw new Error(authenticatedSlackError(posted.status, posted.body));
+      }
+      timestamp = readSlackTimestamp(posted.body);
+      if (timestamp === undefined) {
+        throw new Error("Slack accepted the canary without returning a timestamp");
+      }
+      console.log(`  ${canary.name}: posted`);
+    } catch (error) {
+      failures.push(`${canary.name} post: ${errorMessage(error)}`);
+      console.log(`  ${canary.name}: post FAILED`);
+    } finally {
+      if (timestamp !== undefined) {
+        try {
+          const removed = await slackRequest(`${SLACK_API_URL}/chat.delete`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${credentials.token}`,
+              "content-type": "application/json; charset=utf-8",
+            },
+            body: JSON.stringify({
+              channel: credentials.channel,
+              ts: timestamp,
+            }),
+          });
+          if (
+            !isSlackOk(removed.body) &&
+            (!isRecord(removed.body) || removed.body["error"] !== "message_not_found")
+          ) {
+            throw new Error(authenticatedSlackError(removed.status, removed.body));
+          }
+          console.log(`  ${canary.name}: deleted`);
+        } catch (error) {
+          failures.push(`${canary.name} cleanup: ${errorMessage(error)}`);
+          console.log(`  ${canary.name}: cleanup FAILED`);
+        }
+      }
+    }
+    await sleep(REQUEST_PACE_MS);
   }
-  console.log("");
-  return body;
+  if (failures.length > 0) {
+    throw new Error(`authenticated canary failures:\n${failures.join("\n")}`);
+  }
+}
+
+function readSlackTimestamp(value) {
+  return isRecord(value) && typeof value["ts"] === "string" ? value["ts"] : undefined;
+}
+
+function authenticatedSlackError(status, value) {
+  const safe = {
+    ok: false,
+    error: isRecord(value) && typeof value["error"] === "string" ? value["error"] : "unknown_error",
+  };
+  return `HTTP ${String(status)} ${JSON.stringify(safe)}`;
+}
+
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function main() {
@@ -413,62 +594,46 @@ async function main() {
     return;
   }
 
-  await assertCoreBuilt();
-  const core = await loadCore();
+  await assertCoreBuilt(flags.coreEntry);
+  const core = await loadCore(flags.coreEntry);
   const fixtures = await loadFixtures();
 
   console.log("=== pipeline-smoke (offline validation) ===");
   console.log("");
 
-  /** @type {Awaited<ReturnType<typeof runFixtureOffline>>[]} */
-  const reports = [];
   let anyFailed = false;
-  let livePostFailures = 0;
-
   for (const fixture of fixtures) {
     const report = await runFixtureOffline(fixture, core);
-    reports.push(report);
     printFixtureReport(report);
-    if (report.failed) anyFailed = true;
+    if (report.failed) {
+      anyFailed = true;
+    }
   }
 
-  if (flags.post) {
-    console.log("=== live Slack post (--post) ===");
-    console.log("");
-    const dryRun = flags.dryRun;
-    /** @type {{ token: string, channel: string }} */
-    let creds = { token: "", channel: "" };
-    if (dryRun) {
-      console.log("Dry-run: skipping chat.postMessage (no token required).");
-      console.log("");
-    } else {
-      creds = requireSlackEnv();
-    }
-
-    for (const report of reports) {
-      if (report.failed) {
-        console.log(`Skipping post for ${report.name} (offline validation failed).`);
-        continue;
-      }
-      console.log(`Posting ${report.name} (${String(report.messageCount)} message(s))…`);
-      livePostFailures += await postFixtureMessages(creds, report, dryRun);
-      if (!dryRun) await sleep(1000);
-    }
-
-    // Exploratory by design: each probe's outcome (accept vs reject) is the
-    // data point, so they never gate the exit status.
-    await runChartCapProbe(creds, dryRun);
-    await runEmojiFallbackProbe(creds, dryRun);
+  const canaries = await buildCanaryCases(core);
+  console.log("=== representative canaries (offline) ===");
+  const canaryFailures = runCanariesOffline(canaries, core.validateBlocks);
+  console.log("");
+  if (canaryFailures.length > 0) {
+    anyFailed = true;
   }
 
   if (anyFailed) {
-    console.error("pipeline-smoke: FAILED (validation issues and/or convert rejected)");
+    throw new Error(["pipeline-smoke offline validation failed", ...canaryFailures].join("\n"));
   }
-  if (livePostFailures > 0) {
-    console.error(`pipeline-smoke: FAILED (${String(livePostFailures)} live Slack post(s) failed)`);
+
+  if ((flags.validateLive || flags.post) && !flags.dryRun) {
+    console.log("=== public blocks.validate canaries ===");
+    await runPublicCanaries(canaries);
+    console.log("");
   }
-  if (anyFailed || livePostFailures > 0) {
-    process.exit(1);
+
+  if (flags.post) {
+    console.log("=== authenticated scratch-channel canaries ===");
+    await runAuthenticatedCanaries(canaries, flags.dryRun);
+    console.log("");
+  } else if (flags.dryRun) {
+    console.log("Dry-run has no effect without --post.");
   }
 
   console.log("pipeline-smoke: ok");

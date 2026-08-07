@@ -72,6 +72,22 @@ run npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedA
   --module ESNext --moduleResolution Bundler --target ES2023 --lib ES2023,DOM index.mts
 run npx esbuild index.mts --bundle --format=esm --platform=browser \
   --target=es2023 --outfile=dist/index.js
+smoke_args=(
+  --core-entry "$TEMP/core-consumer/node_modules/slackmark/dist/index.js"
+)
+if [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} == 1 ]]; then
+  smoke_args+=(--validate-live)
+elif [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} != 0 ]]; then
+  echo "SLACKMARK_BLOCKS_VALIDATE must be 0 or 1" >&2
+  exit 1
+fi
+if [[ ${SLACKMARK_CHAT_POST:-0} == 1 ]]; then
+  smoke_args+=(--post)
+elif [[ ${SLACKMARK_CHAT_POST:-0} != 0 ]]; then
+  echo "SLACKMARK_CHAT_POST must be 0 or 1" >&2
+  exit 1
+fi
+run node "$ROOT/scripts/pipeline-smoke.mjs" "${smoke_args[@]}"
 echo "::endgroup::"
 
 echo "::group::Typecheck and bundle packed react-blockkit CSS consumer"

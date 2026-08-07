@@ -40,25 +40,38 @@ pnpm smoke
 ```
 
 This mode calls `convert()`, `convertToMessages()` (with `overflow: "split"`),
-and `validateBlocks()` on every message. It exits non-zero if conversion throws
-or validation fails. No network access.
+and `validateBlocks()` on every message, plus representative table, data-table,
+chart, markdown-block, and fallback canaries. It exits non-zero if conversion
+throws, JSON contains a non-finite number, or validation fails. No network access.
 
-Live Slack smoke (posts fixtures to a workspace):
+Public Slack schema canary (no token):
 
 ```bash
-export SLACK_BOT_TOKEN='xoxb-…'   # needs chat:write
-export SLACK_CHANNEL_ID='C…'
+pnpm smoke --validate-live
+```
+
+It calls unauthenticated `blocks.validate` sequentially, honors bounded
+`Retry-After`/rate-limit backoff, prints exact public validation errors, and
+fails non-zero on rejection.
+
+Optional authenticated canary:
+
+```bash
+export SLACK_CANARY_BOT_TOKEN='xoxb-…'   # dedicated app; needs chat:write
+export SLACK_CANARY_CHANNEL_ID='C…'       # dedicated scratch channel
 pnpm smoke --post
 ```
 
-Posts are paced at about one message per second. Any failed fixture post
-(`not_authed`, `channel_not_found`, `invalid_blocks`, …) fails the run with a
-non-zero exit, so CI and scripts can trust the process status. Use
-`pnpm smoke --post --dry-run` to exercise the post code path without calling
-`chat.postMessage` (no token required).
+The authenticated run publicly validates each synthetic case first, posts at
+most once per second, suppresses unfurls, and deletes each successful post.
+Any post or cleanup rejection fails non-zero. Tokens, channel IDs, and full
+authenticated responses are never logged. A lost post response is ambiguous
+and is not retried. Use `pnpm smoke --post --dry-run` to exercise preparation
+without credentials or network.
 
-The live run also reports exploratory compatibility probes separately from
-fixture failures; probe outcomes do not affect the exit status.
+The scheduled/manual `Slack output canary` workflow runs the public check
+outside ordinary PR and release gates. Its protected `authenticated` input uses
+the `slack-canary` environment and the two secrets above.
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion;
 [`slackmark-node`](./packages/node-renderers) or the

@@ -50,7 +50,8 @@ await postMessage(prepared); // retain prepared on failure
 
 If posting fails, keep that exact prepared envelope instead of converting again. The
 [failed-post guidance](/slackmark/docs/getting-started#handle-a-failed-post) explains the
-difference between a definite rejection and an ambiguous network failure.
+difference between a definite rejection and an ambiguous network failure, including how to
+quarantine `invalid_blocks` without poisoning an ordered delivery queue.
 
 Degradations are ordinary and expected. A level-5 heading or a 25-column table
 has no lossless Slack form. A non-empty array tells you precisely what
