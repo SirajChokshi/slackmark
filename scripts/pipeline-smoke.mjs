@@ -6,6 +6,7 @@
  *   pnpm -r build
  */
 import { access, readdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -35,6 +36,8 @@ Usage:
       Exercise authenticated canary preparation without network or credentials.
   node scripts/pipeline-smoke.mjs --core-entry /path/to/dist/index.js
       Run the same checks against an installed packed artifact.
+  node scripts/pipeline-smoke.mjs --artifact-label slackmark@0.6.5
+      Label retained public/authenticated evidence with the tested artifact.
 
 Environment (--post only, unless --dry-run):
   SLACK_CANARY_BOT_TOKEN   Scratch-app bot token with chat:write
@@ -55,6 +58,7 @@ function parseArgs(argv) {
     validateLive: false,
     help: false,
     coreEntry: DEFAULT_CORE_ENTRY,
+    artifactLabel: "workspace",
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -72,6 +76,13 @@ function parseArgs(argv) {
         throw new Error("--core-entry requires a file path");
       }
       flags.coreEntry = path.resolve(entry);
+      index += 1;
+    } else if (arg === "--artifact-label") {
+      const label = argv[index + 1];
+      if (label === undefined || label.startsWith("-")) {
+        throw new Error("--artifact-label requires a value");
+      }
+      flags.artifactLabel = label;
       index += 1;
     } else {
       throw new Error(`Unknown argument: ${String(arg)}. Run with --help for usage.`);
@@ -270,6 +281,16 @@ function wireBlocks(blocks) {
   return JSON.parse(JSON.stringify(blocks));
 }
 
+function evidenceFor(canary, blocks, context) {
+  return {
+    canary: canary.name,
+    artifact: context.artifact,
+    commit: context.commit,
+    payload_sha256: createHash("sha256").update(JSON.stringify(blocks)).digest("hex"),
+    observed_at: new Date().toISOString(),
+  };
+}
+
 function requireCanaryEnv() {
   return {
     token: requiredEnvironment("SLACK_CANARY_BOT_TOKEN"),
@@ -300,7 +321,7 @@ async function slackRequest(url, init, retryPolicy = "safe") {
     } catch (error) {
       lastNetworkError = error;
       if (retryPolicy === "rate-limit-only") {
-        throw new Error(`Slack request outcome is ambiguous: ${networkErrorName(error)}`);
+        throw ambiguousSlackError(networkErrorName(error));
       }
       if (attempt === REQUEST_MAX_ATTEMPTS) {
         break;
@@ -354,6 +375,12 @@ function defaultBackoffMs(attempt) {
 
 function networkErrorName(error) {
   return error instanceof Error ? error.name : "unknown network error";
+}
+
+function ambiguousSlackError(reason) {
+  const error = new Error(`Slack request outcome is ambiguous: ${reason}`);
+  error.name = "SlackAmbiguousPostError";
+  return error;
 }
 
 function isRecord(value) {
@@ -469,7 +496,7 @@ function runCanariesOffline(cases, validateBlocks) {
   return failures;
 }
 
-async function runPublicCanaries(cases) {
+async function runPublicCanaries(cases, context) {
   const failures = [];
   for (const canary of cases) {
     try {
@@ -479,10 +506,17 @@ async function runPublicCanaries(cases) {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ blocks: JSON.stringify(blocks) }),
       });
+      const evidence = {
+        ...evidenceFor(canary, blocks, context),
+        endpoint: BLOCKS_VALIDATE_URL,
+        method: "blocks.validate",
+        http_status: response.status,
+        response: response.body,
+      };
+      console.log(JSON.stringify(evidence));
       if (!isSlackOk(response.body)) {
-        throw new Error(`HTTP ${String(response.status)} ${JSON.stringify(response.body)}`);
+        throw new Error(`blocks.validate rejected ${canary.name}`);
       }
-      console.log(`  ${canary.name}: ok`);
     } catch (error) {
       failures.push(`${canary.name}: ${errorMessage(error)}`);
       console.log(`  ${canary.name}: FAILED`);
@@ -494,7 +528,7 @@ async function runPublicCanaries(cases) {
   }
 }
 
-async function runAuthenticatedCanaries(cases, dryRun) {
+async function runAuthenticatedCanaries(cases, dryRun, context) {
   if (dryRun) {
     for (const canary of cases) {
       console.log(`  ${canary.name}: dry-run`);
@@ -506,6 +540,14 @@ async function runAuthenticatedCanaries(cases, dryRun) {
   const marker = `${process.env["GITHUB_RUN_ID"] ?? "local"}-${process.env["GITHUB_RUN_ATTEMPT"] ?? "1"}`;
   const failures = [];
   for (const canary of cases) {
+    const blocks = wireBlocks(canary.blocks);
+    const markerText = `[slackmark-canary ${marker} ${canary.name}]`;
+    const evidence = {
+      ...evidenceFor(canary, blocks, context),
+      endpoint: `${SLACK_API_URL}/chat.postMessage`,
+      method: "chat.postMessage",
+      workspace_class: "scratch",
+    };
     let timestamp;
     try {
       const posted = await slackRequest(
@@ -518,49 +560,58 @@ async function runAuthenticatedCanaries(cases, dryRun) {
           },
           body: JSON.stringify({
             channel: credentials.channel,
-            blocks: wireBlocks(canary.blocks),
-            text: `[slackmark-canary ${marker}] ${canary.text}`,
+            blocks,
+            text: `${markerText} ${canary.text}`,
             unfurl_links: false,
             unfurl_media: false,
           }),
         },
         "rate-limit-only",
       );
+      if (posted.status >= 500) {
+        throw ambiguousSlackError(`HTTP ${String(posted.status)}`);
+      }
       if (!isSlackOk(posted.body)) {
+        console.log(
+          JSON.stringify({
+            ...evidence,
+            accepted: false,
+            error: slackErrorCode(posted.body),
+          }),
+        );
         throw new Error(authenticatedSlackError(posted.status, posted.body));
       }
       timestamp = readSlackTimestamp(posted.body);
       if (timestamp === undefined) {
-        throw new Error("Slack accepted the canary without returning a timestamp");
+        throw ambiguousSlackError("accepted response omitted timestamp");
       }
-      console.log(`  ${canary.name}: posted`);
+      console.log(JSON.stringify({ ...evidence, accepted: true }));
     } catch (error) {
-      failures.push(`${canary.name} post: ${errorMessage(error)}`);
-      console.log(`  ${canary.name}: post FAILED`);
+      if (error instanceof Error && error.name === "SlackAmbiguousPostError") {
+        try {
+          const removed = await reconcileOrphanedCanary(credentials, markerText);
+          console.log(
+            JSON.stringify({ ...evidence, accepted: removed > 0, orphan_cleanup: removed }),
+          );
+          if (removed === 0) {
+            failures.push(`${canary.name} post: ${error.message}; no marked orphan found`);
+          }
+        } catch (cleanupError) {
+          failures.push(
+            `${canary.name} post: ${error.message}; orphan cleanup: ${errorMessage(cleanupError)}`,
+          );
+        }
+      } else {
+        failures.push(`${canary.name} post: ${errorMessage(error)}`);
+      }
     } finally {
       if (timestamp !== undefined) {
         try {
-          const removed = await slackRequest(`${SLACK_API_URL}/chat.delete`, {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${credentials.token}`,
-              "content-type": "application/json; charset=utf-8",
-            },
-            body: JSON.stringify({
-              channel: credentials.channel,
-              ts: timestamp,
-            }),
-          });
-          if (
-            !isSlackOk(removed.body) &&
-            (!isRecord(removed.body) || removed.body["error"] !== "message_not_found")
-          ) {
-            throw new Error(authenticatedSlackError(removed.status, removed.body));
-          }
-          console.log(`  ${canary.name}: deleted`);
+          await deleteCanaryMessage(credentials, timestamp);
+          console.log(JSON.stringify({ ...evidence, cleanup: "deleted" }));
         } catch (error) {
           failures.push(`${canary.name} cleanup: ${errorMessage(error)}`);
-          console.log(`  ${canary.name}: cleanup FAILED`);
+          console.log(JSON.stringify({ ...evidence, cleanup: "failed" }));
         }
       }
     }
@@ -571,14 +622,68 @@ async function runAuthenticatedCanaries(cases, dryRun) {
   }
 }
 
+async function reconcileOrphanedCanary(credentials, markerText) {
+  const history = await slackRequest(`${SLACK_API_URL}/conversations.history`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${credentials.token}`,
+      "content-type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({ channel: credentials.channel, limit: 15 }),
+  });
+  if (!isSlackOk(history.body)) {
+    throw new Error(authenticatedSlackError(history.status, history.body));
+  }
+  const messages =
+    isRecord(history.body) && Array.isArray(history.body["messages"])
+      ? history.body["messages"]
+      : [];
+  const timestamps = messages.flatMap((message) =>
+    isRecord(message) &&
+    typeof message["text"] === "string" &&
+    message["text"].includes(markerText) &&
+    typeof message["ts"] === "string"
+      ? [message["ts"]]
+      : [],
+  );
+  for (const timestamp of timestamps) {
+    await deleteCanaryMessage(credentials, timestamp);
+  }
+  return timestamps.length;
+}
+
+async function deleteCanaryMessage(credentials, timestamp) {
+  const removed = await slackRequest(`${SLACK_API_URL}/chat.delete`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${credentials.token}`,
+      "content-type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({
+      channel: credentials.channel,
+      ts: timestamp,
+    }),
+  });
+  if (
+    !isSlackOk(removed.body) &&
+    (!isRecord(removed.body) || removed.body["error"] !== "message_not_found")
+  ) {
+    throw new Error(authenticatedSlackError(removed.status, removed.body));
+  }
+}
+
 function readSlackTimestamp(value) {
   return isRecord(value) && typeof value["ts"] === "string" ? value["ts"] : undefined;
+}
+
+function slackErrorCode(value) {
+  return isRecord(value) && typeof value["error"] === "string" ? value["error"] : "unknown_error";
 }
 
 function authenticatedSlackError(status, value) {
   const safe = {
     ok: false,
-    error: isRecord(value) && typeof value["error"] === "string" ? value["error"] : "unknown_error",
+    error: slackErrorCode(value),
   };
   return `HTTP ${String(status)} ${JSON.stringify(safe)}`;
 }
@@ -597,6 +702,10 @@ async function main() {
   await assertCoreBuilt(flags.coreEntry);
   const core = await loadCore(flags.coreEntry);
   const fixtures = await loadFixtures();
+  const evidenceContext = {
+    artifact: flags.artifactLabel,
+    commit: process.env["GITHUB_SHA"] ?? "local",
+  };
 
   console.log("=== pipeline-smoke (offline validation) ===");
   console.log("");
@@ -624,13 +733,13 @@ async function main() {
 
   if ((flags.validateLive || flags.post) && !flags.dryRun) {
     console.log("=== public blocks.validate canaries ===");
-    await runPublicCanaries(canaries);
+    await runPublicCanaries(canaries, evidenceContext);
     console.log("");
   }
 
   if (flags.post) {
     console.log("=== authenticated scratch-channel canaries ===");
-    await runAuthenticatedCanaries(canaries, flags.dryRun);
+    await runAuthenticatedCanaries(canaries, flags.dryRun, evidenceContext);
     console.log("");
   } else if (flags.dryRun) {
     console.log("Dry-run has no effect without --post.");

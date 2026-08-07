@@ -21,6 +21,7 @@ permissions:
 jobs:
   public:
     name: packed artifact + blocks.validate
+    if: github.repository == 'SirajChokshi/slackmark'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -44,7 +45,7 @@ jobs:
 
   authenticated:
     name: optional scratch-channel post/delete
-    if: github.event_name == 'workflow_dispatch' && inputs.authenticated
+    if: github.repository == 'SirajChokshi/slackmark' && github.event_name == 'workflow_dispatch' && inputs.authenticated
     needs: public
     runs-on: ubuntu-latest
     timeout-minutes: 45

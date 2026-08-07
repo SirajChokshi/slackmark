@@ -57,7 +57,7 @@ fails non-zero on rejection.
 Optional authenticated canary:
 
 ```bash
-export SLACK_CANARY_BOT_TOKEN='xoxb-…'   # dedicated app; needs chat:write
+export SLACK_CANARY_BOT_TOKEN='xoxb-…'   # dedicated app; chat:write + channels:history
 export SLACK_CANARY_CHANNEL_ID='C…'       # dedicated scratch channel
 pnpm smoke --post
 ```
@@ -65,13 +65,18 @@ pnpm smoke --post
 The authenticated run publicly validates each synthetic case first, posts at
 most once per second, suppresses unfurls, and deletes each successful post.
 Any post or cleanup rejection fails non-zero. Tokens, channel IDs, and full
-authenticated responses are never logged. A lost post response is ambiguous
-and is not retried. Use `pnpm smoke --post --dry-run` to exercise preparation
-without credentials or network.
+authenticated responses are never logged. A lost post response is not retried;
+the canary uses bounded channel history to find and delete its run marker. Use
+`pnpm smoke --post --dry-run` to exercise preparation without credentials or
+network.
 
 The scheduled/manual `Slack output canary` workflow runs the public check
 outside ordinary PR and release gates. Its protected `authenticated` input uses
-the `slack-canary` environment and the two secrets above.
+the `slack-canary` environment and the two secrets above. Public evidence logs
+the artifact, commit, payload hash, observation time, endpoint, and exact
+response. Repository maintainers own failed runs; with Tuesday/Friday cadence,
+GitHub Actions failure notifications are the alert route, and more than four
+days without a success is a monitoring failure.
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion;
 [`slackmark-node`](./packages/node-renderers) or the
