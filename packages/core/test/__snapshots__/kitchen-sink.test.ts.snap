@@ -240,8 +240,7 @@ exports[`kitchen sink snapshot > converts comprehensively 1`] = `
           },
           {
             "text": "10",
-            "type": "raw_number",
-            "value": 10,
+            "type": "raw_text",
           },
         ],
         [
@@ -396,6 +395,13 @@ exports[`kitchen sink snapshot > converts comprehensively 1`] = `
       "path": "root[0]",
       "reason": "Frontmatter skipped by default",
       "to": "skip",
+    },
+    {
+      "from": "1 numeric-looking table cells",
+      "nodeType": "table",
+      "path": "root[10]",
+      "reason": "Using conservative legacy-table posting shape; exact numeric text preserved",
+      "to": "raw_text cells",
     },
     {
       "from": "other",

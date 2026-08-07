@@ -210,7 +210,7 @@ export interface TableColumnSetting {
 export interface TableBlock {
   readonly type: "table";
   readonly rows: ReadonlyArray<ReadonlyArray<TableCell>>;
-  readonly column_settings?: ReadonlyArray<TableColumnSetting | null> | undefined;
+  readonly column_settings?: ReadonlyArray<TableColumnSetting> | undefined;
   readonly block_id?: string | undefined;
 }
 

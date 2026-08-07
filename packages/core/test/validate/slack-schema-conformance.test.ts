@@ -68,3 +68,50 @@ describe("table cells never emit empty text", () => {
     ).toThrow(/empty/i);
   });
 });
+
+/**
+ * Slack's live validator rejects null column settings, despite the table docs
+ * still recommending null placeholders. The live validator accepts finite
+ * raw_number cells in both legacy table and data_table receive shapes.
+ */
+describe("table receive shapes", () => {
+  it("rejects null column settings and accepts object placeholders", () => {
+    const rows = [[{ type: "raw_text", text: "value" }]];
+    expect(() => validateBlocks([{ type: "table", rows, column_settings: [null] }])).toThrow(
+      /column_settings\[0\].*expected object/u,
+    );
+    expect(() => validateBlocks([{ type: "table", rows, column_settings: [{}] }])).not.toThrow();
+  });
+
+  it("accepts finite raw_number in table and data_table blocks", () => {
+    const numeric = { type: "raw_number", value: 42, text: "42" };
+    expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).not.toThrow();
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_table",
+          caption: "Numbers",
+          rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
+        },
+      ]),
+    ).not.toThrow();
+  });
+
+  it("rejects non-finite raw_number values in either table shape", () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const numeric = { type: "raw_number", value, text: String(value) };
+      expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).toThrow(
+        /expected finite number/u,
+      );
+      expect(() =>
+        validateBlocks([
+          {
+            type: "data_table",
+            caption: "Numbers",
+            rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
+          },
+        ]),
+      ).toThrow(/expected finite number/u);
+    }
+  });
+});
