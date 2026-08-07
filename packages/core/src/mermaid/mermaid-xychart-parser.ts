@@ -63,7 +63,7 @@ export class MermaidXyChartParser implements MermaidChartParser {
             return { ok: false, reason: `Invalid x-axis range: ${line}` };
           }
           const span = max - min + 1;
-          if (span > CHART_POINTS_MAX) {
+          if (!Number.isFinite(span) || min + 1 === min || span > CHART_POINTS_MAX) {
             return {
               ok: false,
               reason: `x-axis range has ${String(span)} points (max ${String(CHART_POINTS_MAX)})`,
@@ -90,21 +90,21 @@ export class MermaidXyChartParser implements MermaidChartParser {
         return { ok: false, reason: `Invalid y-axis: ${line}` };
       }
 
-      if (/^\s*bar\b/i.test(line)) {
+      const seriesKind = /^\s*bar\b/i.test(line)
+        ? "bar"
+        : /^\s*line\b/i.test(line)
+          ? "line"
+          : undefined;
+      if (seriesKind !== undefined) {
         const nums = NUM_LIST_RE.exec(line);
         if (nums === null) {
-          return { ok: false, reason: `Invalid bar series: ${line}` };
+          return { ok: false, reason: `Invalid ${seriesKind} series: ${line}` };
         }
-        bars.push(parseNumberList(nums[1] ?? ""));
-        continue;
-      }
-
-      if (/^\s*line\b/i.test(line)) {
-        const nums = NUM_LIST_RE.exec(line);
-        if (nums === null) {
-          return { ok: false, reason: `Invalid line series: ${line}` };
+        const values = parseFiniteNumberList(nums[1] ?? "");
+        if (values === undefined) {
+          return { ok: false, reason: `Non-finite ${seriesKind} series: ${line}` };
         }
-        linesSeries.push(parseNumberList(nums[1] ?? ""));
+        (seriesKind === "bar" ? bars : linesSeries).push(values);
         continue;
       }
 
@@ -234,10 +234,11 @@ function skipWhitespace(value: string, start: number): number {
   return index;
 }
 
-function parseNumberList(inner: string): number[] {
-  return inner
+function parseFiniteNumberList(inner: string): number[] | undefined {
+  const values = inner
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
     .map((s) => Number(s));
+  return values.every((value) => Number.isFinite(value)) ? values : undefined;
 }

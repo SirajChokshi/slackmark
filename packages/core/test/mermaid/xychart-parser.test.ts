@@ -114,6 +114,23 @@ bar [1]
     expect(result.reason).toContain("points");
   });
 
+  it("rejects finite ranges whose unit increment cannot advance", () => {
+    const value = `1${"0".repeat(307)}`;
+    const result = parser.parse(`xychart-beta
+x-axis ${value} --> ${value}
+bar [1]
+`);
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects non-finite bar and line series", () => {
+    const value = "9".repeat(309);
+
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nbar [${value}]\n`).ok).toBe(false);
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nline [${value}]\n`).ok).toBe(false);
+  });
+
   it("allows negative bar values", () => {
     const src = `xychart-beta
 x-axis ["a", "b"]

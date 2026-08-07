@@ -30,12 +30,12 @@ import type {
   RenderedImage,
   RenderRequest,
 } from "../src/types.js";
-import { validateBlocks } from "../src/validate/validate-blocks.js";
 import {
   generateBudgetMarkdown,
   generateMarkdown,
   mulberry32,
 } from "./helpers/markdown-generator.js";
+import { assertOutboundPostable } from "./support/postability-oracle.js";
 import { FutureTaskNodeParser } from "./support/notification-fakes.js";
 
 /**
@@ -84,9 +84,9 @@ describe("fuzz invariants", () => {
           failures.add(index, name, markdown, `emitted ${String(result.blocks.length)} blocks`);
         }
         try {
-          validateBlocks(result.blocks);
+          assertOutboundPostable(result.blocks, result.text);
         } catch (err) {
-          failures.add(index, name, markdown, `invalid blocks: ${String(err)}`);
+          failures.add(index, name, markdown, `non-postable output: ${String(err)}`);
         }
         if (result.text.length === 0) {
           failures.add(index, name, markdown, "fallback text was empty");
@@ -272,9 +272,9 @@ describe("fuzz invariants", () => {
         );
       }
       try {
-        validateBlocks(result.blocks);
+        assertOutboundPostable(result.blocks, result.text);
       } catch (err) {
-        failures.add(index, "throwing renderer", markdown, `invalid blocks: ${String(err)}`);
+        failures.add(index, "throwing renderer", markdown, `non-postable output: ${String(err)}`);
       }
       if (result.text.length === 0) {
         failures.add(index, "throwing renderer", markdown, "fallback text was empty");
@@ -308,9 +308,9 @@ describe("fuzz invariants", () => {
         );
       }
       try {
-        validateBlocks(result.blocks);
+        assertOutboundPostable(result.blocks, result.text);
       } catch (err) {
-        failures.add(index, "custom parser", source, `invalid blocks: ${String(err)}`);
+        failures.add(index, "custom parser", source, `non-postable output: ${String(err)}`);
       }
       if (result.text.length === 0 || result.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
         failures.add(
@@ -504,13 +504,13 @@ function recordMessageFailures(
       );
     }
     try {
-      validateBlocks(message.blocks);
+      assertOutboundPostable(message.blocks, message.text);
     } catch (err) {
       failures.add(
         index,
         optionSet,
         markdown,
-        `message ${String(messageIndex)} invalid: ${String(err)}`,
+        `message ${String(messageIndex)} non-postable: ${String(err)}`,
       );
     }
     if (message.text.trim().length === 0) {
