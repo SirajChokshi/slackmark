@@ -65,7 +65,9 @@ the output.
 
 There is no `Accept: text/markdown` content negotiation. Every Markdown
 representation is reachable by its own URL, which is what the `.md` suffix and
-the `<link rel="alternate">` tag are for.
+the `<link rel="alternate">` tag are for. Markdown responses use
+`text/markdown; charset=utf-8`; the two `llms*.txt` indexes use
+`text/plain; charset=utf-8`.
 
 The generator imports the docs' own TypeScript data modules — the raster
 recordings and the shared example sources — so the JSON it prints is the JSON

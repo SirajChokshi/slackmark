@@ -8,6 +8,7 @@ coverage/
 !.env.example
 pnpm-debug.log*
 .turbo/
+.vercel/
 **/src/pages.gen.ts
 **/test-results/
 # run-built-conformance.mjs cleans this up itself, but a killed run leaves it
