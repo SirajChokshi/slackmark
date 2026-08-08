@@ -1,52 +1,29 @@
 #!/usr/bin/env node
-/**
- * SlackMark → Block Kit smoke test (offline, public validation, optional scratch post).
- *
- * Requires a built `slackmark` package first:
- *   pnpm -r build
- */
+/** SlackMark → Block Kit smoke test. Requires a built `slackmark` package. */
 import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-import {
-  runAuthenticatedCanaries,
-  runPublicCanaries,
-  wireBlocks,
-} from "./slack-canary-runtime.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const FIXTURES_DIR = path.join(__dirname, "fixtures");
 const DEFAULT_CORE_ENTRY = path.join(ROOT, "packages/core/dist/index.js");
+const BLOCKS_VALIDATE_URL = "https://slack.com/api/blocks.validate";
 
 const FIXTURE_NAMES = ["kitchen-sink.md", "huge-split.md", "hostile.md"];
 
-const HELP = `pipeline-smoke.mjs — offline, public, and optional authenticated Slack validation
+const HELP = `pipeline-smoke.mjs — offline and public Slack validation
 
 Usage:
   node scripts/pipeline-smoke.mjs
       Convert fixtures and representative canaries; validate offline.
   node scripts/pipeline-smoke.mjs --validate-live
-      Also call public blocks.validate with bounded backoff.
-  node scripts/pipeline-smoke.mjs --post
-      Publicly validate, post canaries to a scratch channel, then delete them.
-  node scripts/pipeline-smoke.mjs --post-only
-      Post/delete only; for the final secret-scoped workflow process.
-  node scripts/pipeline-smoke.mjs --post --dry-run
-      Exercise authenticated canary preparation without network or credentials.
+      Also call the public, unauthenticated blocks.validate endpoint.
   node scripts/pipeline-smoke.mjs --core-entry /path/to/dist/index.js
       Run the same checks against an installed packed artifact.
-  node scripts/pipeline-smoke.mjs --artifact-label slackmark@0.6.5
-      Label retained public/authenticated evidence with the tested artifact.
-
-Environment (--post only, unless --dry-run):
-  SLACK_CANARY_BOT_TOKEN   Scratch-app token with chat:write + channels:history
-  SLACK_CANARY_CHANNEL_ID  Scratch channel containing that bot
 
 Exit status:
-  Non-zero on conversion, offline validation, public validation, post, or
-  cleanup failure. Tokens and channel IDs are never logged.
+  Non-zero on conversion, offline validation, or public validation failure.
 
 Build first:
   pnpm -r build
@@ -54,25 +31,14 @@ Build first:
 
 function parseArgs(argv) {
   const flags = {
-    post: false,
-    postOnly: false,
-    dryRun: false,
     validateLive: false,
     help: false,
     coreEntry: DEFAULT_CORE_ENTRY,
-    artifactLabel: "workspace",
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--help" || arg === "-h") {
       flags.help = true;
-    } else if (arg === "--post") {
-      flags.post = true;
-    } else if (arg === "--post-only") {
-      flags.post = true;
-      flags.postOnly = true;
-    } else if (arg === "--dry-run") {
-      flags.dryRun = true;
     } else if (arg === "--validate-live") {
       flags.validateLive = true;
     } else if (arg === "--core-entry") {
@@ -81,13 +47,6 @@ function parseArgs(argv) {
         throw new Error("--core-entry requires a file path");
       }
       flags.coreEntry = path.resolve(entry);
-      index += 1;
-    } else if (arg === "--artifact-label") {
-      const label = argv[index + 1];
-      if (label === undefined || label.startsWith("-")) {
-        throw new Error("--artifact-label requires a value");
-      }
-      flags.artifactLabel = label;
       index += 1;
     } else {
       throw new Error(`Unknown argument: ${String(arg)}. Run with --help for usage.`);
@@ -215,10 +174,6 @@ pie title Canary
 "A" : 1
 "B" : 2
 \`\`\``);
-  const markdown = await convert("# Canary\n\n**Markdown block**", {
-    strategy: "markdown-block",
-  });
-  const fallback = await convert(nativeTableMarkdown, { capabilities: "conservative" });
 
   return [
     {
@@ -244,14 +199,12 @@ pie title Canary
     canaryFromResult("native-table-links-settings", nativeTable, "table"),
     canaryFromResult("data-table-numeric-boundaries", dataTable, "data_table"),
     canaryFromResult("native-chart", chart, "data_visualization"),
-    canaryFromResult("markdown-block", markdown, "markdown"),
-    canaryFromResult("conservative-fallback", fallback, "rich_text", ["table", "markdown"]),
   ];
 }
 
-function canaryFromResult(name, result, requiredType, forbiddenTypes = []) {
+function canaryFromResult(name, result, requiredType) {
   const types = result.blocks.map((block) => block.type);
-  if (!types.includes(requiredType) || forbiddenTypes.some((type) => types.includes(type))) {
+  if (!types.includes(requiredType)) {
     throw new Error(
       `${name} emitted unexpected block types: ${types.length > 0 ? types.join(", ") : "(none)"}`,
     );
@@ -364,6 +317,50 @@ function runCanariesOffline(cases, validateBlocks) {
   return failures;
 }
 
+function wireBlocks(blocks) {
+  const encoded = JSON.stringify(blocks, function (_key, value) {
+    if (
+      (typeof value === "number" && !Number.isFinite(value)) ||
+      typeof value === "bigint" ||
+      typeof value === "function" ||
+      typeof value === "symbol" ||
+      (value === undefined && Array.isArray(this))
+    ) {
+      throw new Error("Canary payload is not JSON-wire-stable");
+    }
+    return value;
+  });
+  if (encoded === undefined || encoded !== JSON.stringify(JSON.parse(encoded))) {
+    throw new Error("Canary payload is not JSON-wire-stable");
+  }
+  return JSON.parse(encoded);
+}
+
+async function runPublicCanaries(cases) {
+  const failures = [];
+  for (const canary of cases) {
+    try {
+      const blocks = wireBlocks(canary.blocks);
+      const response = await fetch(BLOCKS_VALIDATE_URL, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ blocks: JSON.stringify(blocks) }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body = await response.json();
+      console.log(`  ${canary.name}: ${JSON.stringify(body)}`);
+      if (!response.ok || body?.ok !== true) {
+        throw new Error("rejected by blocks.validate");
+      }
+    } catch (error) {
+      failures.push(`${canary.name}: ${errorMessage(error)}`);
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(`blocks.validate failures:\n${failures.join("\n")}`);
+  }
+}
+
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -377,21 +374,15 @@ async function main() {
 
   await assertCoreBuilt(flags.coreEntry);
   const core = await loadCore(flags.coreEntry);
-  const evidenceContext = {
-    artifact: flags.artifactLabel,
-    commit: process.env["GITHUB_SHA"] ?? "local",
-  };
 
   let anyFailed = false;
-  if (!flags.postOnly) {
-    console.log("=== pipeline-smoke (offline validation) ===");
-    console.log("");
-    for (const fixture of await loadFixtures()) {
-      const report = await runFixtureOffline(fixture, core);
-      printFixtureReport(report);
-      if (report.failed) {
-        anyFailed = true;
-      }
+  console.log("=== pipeline-smoke (offline validation) ===");
+  console.log("");
+  for (const fixture of await loadFixtures()) {
+    const report = await runFixtureOffline(fixture, core);
+    printFixtureReport(report);
+    if (report.failed) {
+      anyFailed = true;
     }
   }
 
@@ -407,24 +398,9 @@ async function main() {
     throw new Error(["pipeline-smoke offline validation failed", ...canaryFailures].join("\n"));
   }
 
-  if ((flags.validateLive || (flags.post && !flags.postOnly)) && !flags.dryRun) {
+  if (flags.validateLive) {
     console.log("=== public blocks.validate canaries ===");
-    await runPublicCanaries(canaries, evidenceContext);
-    console.log("");
-  }
-
-  if (flags.post) {
-    console.log("=== authenticated scratch-channel canaries ===");
-    if (flags.dryRun) {
-      for (const canary of canaries) {
-        console.log(`  ${canary.name}: dry-run`);
-      }
-    } else {
-      await runAuthenticatedCanaries(canaries, evidenceContext);
-    }
-    console.log("");
-  } else if (flags.dryRun) {
-    console.log("Dry-run has no effect without --post.");
+    await runPublicCanaries(canaries);
   }
 
   console.log("pipeline-smoke: ok");

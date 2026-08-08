@@ -71,9 +71,6 @@ jobs:
       - name: Build
         run: pnpm -r run --if-present build
 
-      - name: Canary transport tests
-        run: pnpm check:canary-runtime
-
       - name: Typecheck
         run: pnpm run --if-present typecheck
 

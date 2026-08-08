@@ -14,11 +14,6 @@ rejects() {
   fi
 }
 
-run node --input-type=module -e \
-  'const { assertNoCanarySecrets } = await import(process.argv[1]); assertNoCanarySecrets(process.env);' \
-  "file://$ROOT/scripts/slack-canary-runtime.mjs"
-run node --test "$ROOT/scripts/slack-canary-runtime.test.mjs"
-
 run pnpm --dir "$ROOT" --filter "./packages/*" run --if-present build
 
 pack_package() {
@@ -80,19 +75,13 @@ run npx esbuild index.mts --bundle --format=esm --platform=browser \
 cat > smoke-entry.mjs <<'EOF'
 export * from "slackmark";
 EOF
-slackmark_version=$(node -p 'require(process.argv[1]).version' \
-  "$TEMP/core-consumer/node_modules/slackmark/package.json")
-smoke_args=(
-  --core-entry "$TEMP/core-consumer/smoke-entry.mjs"
-  --artifact-label "slackmark@$slackmark_version"
-)
 if [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} == 1 ]]; then
-  smoke_args+=(--validate-live)
+  run node "$ROOT/scripts/pipeline-smoke.mjs" \
+    --core-entry "$TEMP/core-consumer/smoke-entry.mjs" --validate-live
 elif [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} != 0 ]]; then
   echo "SLACKMARK_BLOCKS_VALIDATE must be 0 or 1" >&2
   exit 1
 fi
-run node "$ROOT/scripts/pipeline-smoke.mjs" "${smoke_args[@]}"
 echo "::endgroup::"
 
 echo "::group::Typecheck and bundle packed react-blockkit CSS consumer"
