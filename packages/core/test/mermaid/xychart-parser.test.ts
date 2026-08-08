@@ -8,6 +8,7 @@ import { MermaidXyChartParser } from "../../src/mermaid/mermaid-xychart-parser.j
 
 describe("MermaidXyChartParser", () => {
   const parser = new MermaidXyChartParser();
+  const stalledRange = `1${"0".repeat(307)}`;
 
   it("parses categories, bar, and line series", () => {
     const src = `xychart-beta
@@ -119,7 +120,7 @@ bar [1]
   });
 
   it.each([
-    `x-axis ${`1${"0".repeat(307)}`} --> ${`1${"0".repeat(307)}`}`,
+    `x-axis ${stalledRange} --> ${stalledRange}`,
     "x-axis 9007199254740991 --> 9007199254740994",
   ])("rejects unsafe numeric range %s", (xAxis) => {
     const result = parser.parse(`xychart-beta
