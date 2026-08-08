@@ -20,11 +20,7 @@ export function assertJsonWireStable(blocks: unknown, text: unknown): void {
   }
 }
 
-function rejectLossyJson(
-  this: unknown,
-  _key: string,
-  value: unknown,
-): unknown {
+function rejectLossyJson(this: unknown, _key: string, value: unknown): unknown {
   if (typeof value === "number") {
     if (!Number.isFinite(value) || Object.is(value, -0)) {
       fail("$.blocks", "numbers must be finite and not negative zero");
