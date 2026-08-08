@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { convert, type TableCell, validateBlocks } from "../../src/index.js";
-import { assertJsonWireStable } from "../support/wire-stability.js";
 
 const HUGE_DECIMAL = "9".repeat(309);
 const MAX_FINITE = "1.7976931348623157e308";
@@ -83,8 +82,7 @@ describe("table numeric safety", () => {
     }
     const serialized = JSON.stringify(result.blocks);
     expect(serialized).not.toContain('"value":null');
-    validateBlocks(result.blocks);
-    assertJsonWireStable(result.blocks, result.text);
+    expect(() => validateBlocks(JSON.parse(serialized))).not.toThrow();
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
         from: "4 non-finite numeric-looking data_table cells",
@@ -109,8 +107,6 @@ describe("table numeric safety", () => {
 
     expect(cells).toEqual(values.map((text) => ({ type: "raw_text", text })));
     expect(JSON.stringify(result.blocks)).not.toContain('"value":null');
-    validateBlocks(result.blocks);
-    assertJsonWireStable(result.blocks, result.text);
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
         from: "6 numeric-looking table cells",

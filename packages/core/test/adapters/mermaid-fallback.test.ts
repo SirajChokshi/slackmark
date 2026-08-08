@@ -6,6 +6,7 @@ import { validateBlocks } from "../../src/validate/validate-blocks.js";
 import { FakeImageRenderer } from "../fakes/fake-image-renderer.js";
 import { FakeUploader } from "../fakes/fake-uploader.js";
 import { inflateBase64Url, noisySource } from "../helpers/web-encoding.js";
+import { assertJsonWireStable } from "../support/wire-stability.js";
 
 describe("mermaid fallbacks", () => {
   it("emits pie data_visualization", async () => {
@@ -58,6 +59,20 @@ bar [10, 20]
         to: "rich_text_preformatted",
         reason: "No native chart / renderer image; emitting mermaid source",
       }),
+    );
+  });
+
+  it.each([
+    `pie title Huge\n"A" : ${"9".repeat(309)}`,
+    `xychart-beta\nx-axis [A]\nbar [${"9".repeat(309)}]`,
+  ])("degrades non-finite chart numbers to wire-stable source", async (source) => {
+    const result = await convert(`\`\`\`mermaid\n${source}\n\`\`\``);
+
+    validateBlocks(result.blocks);
+    assertJsonWireStable(result.blocks, result.text);
+    expect(result.blocks.some((block) => block.type === "data_visualization")).toBe(false);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({ nodeType: "code.mermaid", to: "rich_text_preformatted" }),
     );
   });
 

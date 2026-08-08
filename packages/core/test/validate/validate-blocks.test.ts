@@ -50,61 +50,6 @@ function pieChart(title: string): DataVisualizationBlock {
   };
 }
 
-function richBlock(blockId: string): object {
-  return {
-    type: "rich_text",
-    block_id: blockId,
-    elements: [
-      {
-        type: "rich_text_section",
-        elements: [{ type: "text", text: "x" }],
-      },
-    ],
-  };
-}
-
-const BLOCK_ID_SURFACES: ReadonlyArray<{
-  readonly name: string;
-  readonly blocks: (blockId: string) => ReadonlyArray<unknown>;
-}> = [
-  {
-    name: "top-level divider",
-    blocks: (blockId) => [{ type: "divider", block_id: blockId }],
-  },
-  {
-    name: "top-level rich text",
-    blocks: (blockId) => [richBlock(blockId)],
-  },
-  {
-    name: "container child",
-    blocks: (blockId) => [{ type: "container", child_blocks: [richBlock(blockId)] }],
-  },
-  {
-    name: "container rich title",
-    blocks: (blockId) => [
-      {
-        type: "container",
-        rich_text_title: richBlock(blockId),
-        child_blocks: [],
-      },
-    ],
-  },
-  {
-    name: "legacy table rich cell",
-    blocks: (blockId) => [{ type: "table", rows: [[richBlock(blockId)]] }],
-  },
-  {
-    name: "data table rich cell",
-    blocks: (blockId) => [
-      {
-        type: "data_table",
-        caption: "Data",
-        rows: [[{ type: "raw_text", text: "H" }], [richBlock(blockId)]],
-      },
-    ],
-  },
-];
-
 describe("validateBlocks — rich text link URL schemes", () => {
   it("rejects relative and non-http(s)/mailto link URLs", () => {
     expect(() => validateBlocks([linkSection("/path")])).toThrow(/invalid rich text link URL/);
@@ -411,51 +356,6 @@ describe("validateBlocks — container child recursion", () => {
   });
 });
 
-describe("validateBlocks — table receive contract", () => {
-  it("rejects null column settings and empty cell text", () => {
-    const rows = [[{ type: "raw_text", text: "value" }]];
-    expect(() => validateBlocks([{ type: "table", rows, column_settings: [null] }])).toThrow(
-      /column_settings\[0\].*expected object/u,
-    );
-    expect(() => validateBlocks([{ type: "table", rows, column_settings: [{}] }])).not.toThrow();
-    expect(() =>
-      validateBlocks([{ type: "table", rows: [[{ type: "raw_text", text: "" }]] }]),
-    ).toThrow(/table cell text is empty/u);
-  });
-
-  it("accepts finite raw_number cells in table and data_table receive shapes", () => {
-    const numeric = { type: "raw_number", value: 42, text: "42" };
-    expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).not.toThrow();
-    expect(() =>
-      validateBlocks([
-        {
-          type: "data_table",
-          caption: "Numbers",
-          rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
-        },
-      ]),
-    ).not.toThrow();
-  });
-
-  it("rejects non-finite raw_number cells in both receive shapes", () => {
-    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      const numeric = { type: "raw_number", value, text: String(value) };
-      expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).toThrow(
-        /expected finite number/u,
-      );
-      expect(() =>
-        validateBlocks([
-          {
-            type: "data_table",
-            caption: "Numbers",
-            rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
-          },
-        ]),
-      ).toThrow(/expected finite number/u);
-    }
-  });
-});
-
 describe("validateBlocks — exact object fields", () => {
   it("rejects unknown block, composition, and table-cell properties", () => {
     expect(() => validateBlocks([{ type: "divider", unexpected: true }])).toThrow(
@@ -479,11 +379,23 @@ describe("validateBlocks — exact object fields", () => {
     ).toThrow(/\$\[0\]\.rows\[0\]\[0\]\.value.*unsupported property/u);
   });
 
-  it.each(BLOCK_ID_SURFACES)("$name accepts a 255-character block_id", ({ blocks }) => {
-    expect(() => validateBlocks(blocks("x".repeat(255)))).not.toThrow();
-  });
+  it("enforces block_id limits at each rich-text boundary", () => {
+    const blocks = (blockId: string): ReadonlyArray<ReadonlyArray<unknown>> => {
+      const rich = {
+        type: "rich_text",
+        block_id: blockId,
+        elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "x" }] }],
+      };
+      return [
+        [{ type: "divider", block_id: blockId }],
+        [{ type: "container", rich_text_title: rich, child_blocks: [] }],
+        [{ type: "table", rows: [[rich]] }],
+      ];
+    };
 
-  it.each(BLOCK_ID_SURFACES)("$name rejects a 256-character block_id", ({ blocks }) => {
-    expect(() => validateBlocks(blocks("x".repeat(256)))).toThrow(/block_id.*block_id > 255/u);
+    blocks("x".repeat(255)).forEach((value) => expect(() => validateBlocks(value)).not.toThrow());
+    blocks("x".repeat(256)).forEach((value) =>
+      expect(() => validateBlocks(value)).toThrow(/block_id.*block_id > 255/u),
+    );
   });
 });

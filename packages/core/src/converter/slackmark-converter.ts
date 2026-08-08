@@ -568,7 +568,6 @@ function collectRefs(
   let rootChildCount: number | undefined;
   let observedRootChildren = 0;
   let rootStructureReadable = true;
-  let knownStructureReadable = true;
   // CommonMark: when identifiers collide, the first definition takes
   // precedence (spec §Link reference definitions); mdast-util-to-hast applies
   // the same rule to footnote definitions. Ignored duplicates are flagged.
@@ -587,14 +586,6 @@ function collectRefs(
         } else {
           rootChildren.push(item.node as RootContent);
         }
-      }
-      if (
-        ((item.type === "table" || item.type === "tableRow") &&
-          (item.children !== "array" || item.childCount === 0)) ||
-        (item.parentType === "table" && item.type !== "tableRow") ||
-        (item.parentType === "tableRow" && item.type !== "tableCell")
-      ) {
-        knownStructureReadable = false;
       }
       while ((definitionScopes.at(-1)?.depth ?? -1) >= item.depth) {
         definitionScopes.pop();
@@ -658,7 +649,6 @@ function collectRefs(
   }
   if (
     !rootStructureReadable ||
-    !knownStructureReadable ||
     rootChildCount === undefined ||
     observedRootChildren !== rootChildCount
   ) {
