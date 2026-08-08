@@ -163,6 +163,22 @@ const SCHEMA_MUTATIONS: ReadonlyArray<SchemaMutation> = [
     expected: /blocks\[0\]\.block_id.*block_id > 255/u,
   },
   {
+    name: "long legacy-table rich-cell block ID",
+    blocks: [{ type: "table", rows: [[richTextBlock("x".repeat(256))]] }],
+    expected: /blocks\[0\]\.rows\[0\]\[0\]\.block_id.*block_id > 255/u,
+  },
+  {
+    name: "long data-table rich-cell block ID",
+    blocks: [
+      {
+        type: "data_table",
+        caption: "Data",
+        rows: [[{ type: "raw_text", text: "H" }], [richTextBlock("x".repeat(256))]],
+      },
+    ],
+    expected: /blocks\[0\]\.rows\[1\]\[0\]\.block_id.*block_id > 255/u,
+  },
+  {
     name: "header with mrkdwn text",
     blocks: [{ type: "header", text: { type: "mrkdwn", text: "x" } }],
     expected: /\$\[0\]\.text\.type.*unsupported value/u,
@@ -424,5 +440,18 @@ function pieChart(title: string): object {
     type: "data_visualization",
     title,
     chart: { type: "pie", segments: [{ label: "x", value: 1 }] },
+  };
+}
+
+function richTextBlock(blockId: string): object {
+  return {
+    type: "rich_text",
+    block_id: blockId,
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "text", text: "x" }],
+      },
+    ],
   };
 }

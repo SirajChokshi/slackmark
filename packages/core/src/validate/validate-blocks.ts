@@ -1119,6 +1119,7 @@ function validateTableCells(
       chars += tableCellCharCount(cell);
       const cellPath = `${path}.rows[${String(rowIndex)}][${String(cellIndex)}]`;
       if (cell.type === "rich_text") {
+        validateBlockId(cell, cellPath, state);
         validateRichTextBlock(cell, cellPath, state);
       } else if (cell.text.length < TABLE_CELL_MIN_CHARS) {
         addIssue(state, cellPath, "table cell text is empty");
