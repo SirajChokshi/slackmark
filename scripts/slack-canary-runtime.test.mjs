@@ -80,13 +80,12 @@ test("history no-match fails exactly and never reposts", async () => {
     response(200, { ok: true, messages: [] }),
   ]);
 
-  await assert.rejects(
-    runAuthenticatedCanaries([CANARY], CONTEXT, runtime.options),
-    new RegExp(
-      String.raw`^authenticated canary failures:\ncase post: Slack request outcome is ambiguous: Error; no marked orphan found$`,
-      "u",
-    ),
-  );
+  await assert.rejects(runAuthenticatedCanaries([CANARY], CONTEXT, runtime.options), (error) => {
+    return (
+      error.message ===
+      "authenticated canary failures:\ncase post: Slack request outcome is ambiguous: Error; no marked orphan found"
+    );
+  });
   assert.equal(callsTo(runtime, "chat.postMessage"), 1);
   assert.equal(callsTo(runtime, "conversations.history"), 1);
 });
@@ -121,13 +120,12 @@ test("known timestamp delete success and failure are deterministic", async () =>
     response(200, { ok: true, ts: "111.222" }),
     response(200, { ok: false, error: "cant_delete_message" }),
   ]);
-  await assert.rejects(
-    runAuthenticatedCanaries([CANARY], CONTEXT, failure.options),
-    new RegExp(
-      String.raw`^authenticated canary failures:\ncase cleanup: HTTP 200 \{"ok":false,"error":"cant_delete_message"\}$`,
-      "u",
-    ),
-  );
+  await assert.rejects(runAuthenticatedCanaries([CANARY], CONTEXT, failure.options), (error) => {
+    return (
+      error.message ===
+      'authenticated canary failures:\ncase cleanup: HTTP 200 {"ok":false,"error":"cant_delete_message"}'
+    );
+  });
 });
 
 test("definite post rejection fails without history, delete, or secret leakage", async () => {
