@@ -15,6 +15,7 @@
     "check:docs-links": "node scripts/check-doc-links.mjs",
     "check:node-doc-snippets": "node scripts/check-node-doc-snippets.mjs",
     "check:conformance": "node scripts/run-built-conformance.mjs",
+    "check:canary-runtime": "node --test scripts/slack-canary-runtime.test.mjs",
     "check:error-identity": "node scripts/check-built-error-identity.mjs",
     "check:layers": "node scripts/check-layers.mjs",
     "smoke": "node scripts/pipeline-smoke.mjs",
@@ -22,7 +23,7 @@
     "test:visual": "pnpm --filter @slackmark/visual-tests test:visual",
     "version-packages": "changeset version",
     "release": "pnpm -r run build && changeset publish",
-    "verify": "pnpm build && pnpm check:conformance && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:docs-links && pnpm check:node-doc-snippets && pnpm check:layers && pnpm check:error-identity && pnpm test",
+    "verify": "pnpm build && pnpm check:canary-runtime && pnpm check:conformance && pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:docs-links && pnpm check:node-doc-snippets && pnpm check:layers && pnpm check:error-identity && pnpm test",
     "docs:raster-examples": "node scripts/generate-docs-raster-examples.mjs"
   },
   "devDependencies": {

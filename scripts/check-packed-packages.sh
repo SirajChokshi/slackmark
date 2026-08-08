@@ -14,6 +14,11 @@ rejects() {
   fi
 }
 
+run node --input-type=module -e \
+  'const { assertNoCanarySecrets } = await import(process.argv[1]); assertNoCanarySecrets(process.env);' \
+  "file://$ROOT/scripts/slack-canary-runtime.mjs"
+run node --test "$ROOT/scripts/slack-canary-runtime.test.mjs"
+
 run pnpm --dir "$ROOT" --filter "./packages/*" run --if-present build
 
 pack_package() {
@@ -85,12 +90,6 @@ if [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} == 1 ]]; then
   smoke_args+=(--validate-live)
 elif [[ ${SLACKMARK_BLOCKS_VALIDATE:-0} != 0 ]]; then
   echo "SLACKMARK_BLOCKS_VALIDATE must be 0 or 1" >&2
-  exit 1
-fi
-if [[ ${SLACKMARK_CHAT_POST:-0} == 1 ]]; then
-  smoke_args+=(--post)
-elif [[ ${SLACKMARK_CHAT_POST:-0} != 0 ]]; then
-  echo "SLACKMARK_CHAT_POST must be 0 or 1" >&2
   exit 1
 fi
 run node "$ROOT/scripts/pipeline-smoke.mjs" "${smoke_args[@]}"

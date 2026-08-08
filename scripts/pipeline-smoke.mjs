@@ -6,20 +6,19 @@
  *   pnpm -r build
  */
 import { access, readdir, readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  runAuthenticatedCanaries,
+  runPublicCanaries,
+  wireBlocks,
+} from "./slack-canary-runtime.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const FIXTURES_DIR = path.join(__dirname, "fixtures");
 const DEFAULT_CORE_ENTRY = path.join(ROOT, "packages/core/dist/index.js");
-const BLOCKS_VALIDATE_URL = "https://slack.com/api/blocks.validate";
-const SLACK_API_URL = "https://slack.com/api";
-const REQUEST_TIMEOUT_MS = 10_000;
-const REQUEST_MAX_ATTEMPTS = 3;
-const REQUEST_MAX_RETRY_AFTER_MS = 60_000;
-const REQUEST_PACE_MS = 1_000;
 
 const FIXTURE_NAMES = ["kitchen-sink.md", "huge-split.md", "hostile.md"];
 
@@ -32,6 +31,8 @@ Usage:
       Also call public blocks.validate with bounded backoff.
   node scripts/pipeline-smoke.mjs --post
       Publicly validate, post canaries to a scratch channel, then delete them.
+  node scripts/pipeline-smoke.mjs --post-only
+      Post/delete only; for the final secret-scoped workflow process.
   node scripts/pipeline-smoke.mjs --post --dry-run
       Exercise authenticated canary preparation without network or credentials.
   node scripts/pipeline-smoke.mjs --core-entry /path/to/dist/index.js
@@ -40,7 +41,7 @@ Usage:
       Label retained public/authenticated evidence with the tested artifact.
 
 Environment (--post only, unless --dry-run):
-  SLACK_CANARY_BOT_TOKEN   Scratch-app bot token with chat:write
+  SLACK_CANARY_BOT_TOKEN   Scratch-app token with chat:write + channels:history
   SLACK_CANARY_CHANNEL_ID  Scratch channel containing that bot
 
 Exit status:
@@ -54,6 +55,7 @@ Build first:
 function parseArgs(argv) {
   const flags = {
     post: false,
+    postOnly: false,
     dryRun: false,
     validateLive: false,
     help: false,
@@ -66,6 +68,9 @@ function parseArgs(argv) {
       flags.help = true;
     } else if (arg === "--post") {
       flags.post = true;
+    } else if (arg === "--post-only") {
+      flags.post = true;
+      flags.postOnly = true;
     } else if (arg === "--dry-run") {
       flags.dryRun = true;
     } else if (arg === "--validate-live") {
@@ -89,12 +94,6 @@ function parseArgs(argv) {
     }
   }
   return flags;
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }
 
 async function assertCoreBuilt(coreEntry) {
@@ -260,137 +259,6 @@ function canaryFromResult(name, result, requiredType, forbiddenTypes = []) {
   return { name, blocks: result.blocks, text: result.text };
 }
 
-function wireBlocks(blocks) {
-  const pending = [...blocks];
-  const visited = new Set();
-  while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === "number" && !Number.isFinite(value)) {
-      throw new Error("Canary payload contains a non-finite number");
-    }
-    if (typeof value !== "object" || value === null || visited.has(value)) {
-      continue;
-    }
-    visited.add(value);
-    if (Array.isArray(value)) {
-      pending.push(...value);
-    } else {
-      pending.push(...Object.values(value));
-    }
-  }
-  return JSON.parse(JSON.stringify(blocks));
-}
-
-function evidenceFor(canary, blocks, context) {
-  return {
-    canary: canary.name,
-    artifact: context.artifact,
-    commit: context.commit,
-    payload_sha256: createHash("sha256").update(JSON.stringify(blocks)).digest("hex"),
-    observed_at: new Date().toISOString(),
-  };
-}
-
-function requireCanaryEnv() {
-  return {
-    token: requiredEnvironment("SLACK_CANARY_BOT_TOKEN"),
-    channel: requiredEnvironment("SLACK_CANARY_CHANNEL_ID"),
-  };
-}
-
-function requiredEnvironment(name) {
-  const value = process.env[name];
-  if (value === undefined || value.trim().length === 0) {
-    throw new Error(`${name} is required`);
-  }
-  if (value !== value.trim()) {
-    throw new Error(`${name} must not include surrounding whitespace`);
-  }
-  return value;
-}
-
-async function slackRequest(url, init, retryPolicy = "safe") {
-  let lastNetworkError;
-  for (let attempt = 1; attempt <= REQUEST_MAX_ATTEMPTS; attempt += 1) {
-    let response;
-    try {
-      response = await fetch(url, {
-        ...init,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-    } catch (error) {
-      lastNetworkError = error;
-      if (retryPolicy === "rate-limit-only") {
-        throw ambiguousSlackError(networkErrorName(error));
-      }
-      if (attempt === REQUEST_MAX_ATTEMPTS) {
-        break;
-      }
-      await sleep(defaultBackoffMs(attempt));
-      continue;
-    }
-    const body = await readSlackBody(response);
-    const rateLimited =
-      response.status === 429 || (isRecord(body) && body["error"] === "ratelimited");
-    const transient = rateLimited || (retryPolicy === "safe" && response.status >= 500);
-    if (!transient || attempt === REQUEST_MAX_ATTEMPTS) {
-      return { status: response.status, body };
-    }
-    await sleep(retryDelayMs(response, attempt));
-  }
-  throw new Error(
-    `Slack request failed after ${String(REQUEST_MAX_ATTEMPTS)} attempts: ${networkErrorName(lastNetworkError)}`,
-  );
-}
-
-async function readSlackBody(response) {
-  const text = await response.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { ok: false, error: "non_json_response", status: response.status };
-  }
-}
-
-function retryDelayMs(response, attempt) {
-  const header = response.headers.get("retry-after");
-  if (header !== null) {
-    const seconds = Number(header);
-    const milliseconds = seconds * 1_000;
-    if (
-      Number.isFinite(milliseconds) &&
-      milliseconds >= 0 &&
-      milliseconds <= REQUEST_MAX_RETRY_AFTER_MS
-    ) {
-      return milliseconds;
-    }
-    throw new Error("Slack Retry-After exceeded the bounded canary wait");
-  }
-  return defaultBackoffMs(attempt);
-}
-
-function defaultBackoffMs(attempt) {
-  return Math.min(2 ** attempt * 1_000, 16_000);
-}
-
-function networkErrorName(error) {
-  return error instanceof Error ? error.name : "unknown network error";
-}
-
-function ambiguousSlackError(reason) {
-  const error = new Error(`Slack request outcome is ambiguous: ${reason}`);
-  error.name = "SlackAmbiguousPostError";
-  return error;
-}
-
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isSlackOk(value) {
-  return isRecord(value) && value["ok"] === true;
-}
-
 async function runFixtureOffline(fixture, core) {
   const { convert, convertToMessages, validateBlocks } = core;
   const options = convertOptionsFor(fixture.name);
@@ -496,198 +364,6 @@ function runCanariesOffline(cases, validateBlocks) {
   return failures;
 }
 
-async function runPublicCanaries(cases, context) {
-  const failures = [];
-  for (const canary of cases) {
-    try {
-      const blocks = wireBlocks(canary.blocks);
-      const response = await slackRequest(BLOCKS_VALIDATE_URL, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ blocks: JSON.stringify(blocks) }),
-      });
-      const evidence = {
-        ...evidenceFor(canary, blocks, context),
-        endpoint: BLOCKS_VALIDATE_URL,
-        method: "blocks.validate",
-        http_status: response.status,
-        response: response.body,
-      };
-      console.log(JSON.stringify(evidence));
-      if (!isSlackOk(response.body)) {
-        throw new Error(`blocks.validate rejected ${canary.name}`);
-      }
-    } catch (error) {
-      failures.push(`${canary.name}: ${errorMessage(error)}`);
-      console.log(`  ${canary.name}: FAILED`);
-    }
-    await sleep(REQUEST_PACE_MS);
-  }
-  if (failures.length > 0) {
-    throw new Error(`blocks.validate failures:\n${failures.join("\n")}`);
-  }
-}
-
-async function runAuthenticatedCanaries(cases, dryRun, context) {
-  if (dryRun) {
-    for (const canary of cases) {
-      console.log(`  ${canary.name}: dry-run`);
-    }
-    return;
-  }
-
-  const credentials = requireCanaryEnv();
-  const marker = `${process.env["GITHUB_RUN_ID"] ?? "local"}-${process.env["GITHUB_RUN_ATTEMPT"] ?? "1"}`;
-  const failures = [];
-  for (const canary of cases) {
-    const blocks = wireBlocks(canary.blocks);
-    const markerText = `[slackmark-canary ${marker} ${canary.name}]`;
-    const evidence = {
-      ...evidenceFor(canary, blocks, context),
-      endpoint: `${SLACK_API_URL}/chat.postMessage`,
-      method: "chat.postMessage",
-      workspace_class: "scratch",
-    };
-    let timestamp;
-    try {
-      const posted = await slackRequest(
-        `${SLACK_API_URL}/chat.postMessage`,
-        {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${credentials.token}`,
-            "content-type": "application/json; charset=utf-8",
-          },
-          body: JSON.stringify({
-            channel: credentials.channel,
-            blocks,
-            text: `${markerText} ${canary.text}`,
-            unfurl_links: false,
-            unfurl_media: false,
-          }),
-        },
-        "rate-limit-only",
-      );
-      if (posted.status >= 500) {
-        throw ambiguousSlackError(`HTTP ${String(posted.status)}`);
-      }
-      if (!isSlackOk(posted.body)) {
-        console.log(
-          JSON.stringify({
-            ...evidence,
-            accepted: false,
-            error: slackErrorCode(posted.body),
-          }),
-        );
-        throw new Error(authenticatedSlackError(posted.status, posted.body));
-      }
-      timestamp = readSlackTimestamp(posted.body);
-      if (timestamp === undefined) {
-        throw ambiguousSlackError("accepted response omitted timestamp");
-      }
-      console.log(JSON.stringify({ ...evidence, accepted: true }));
-    } catch (error) {
-      if (error instanceof Error && error.name === "SlackAmbiguousPostError") {
-        try {
-          const removed = await reconcileOrphanedCanary(credentials, markerText);
-          console.log(
-            JSON.stringify({ ...evidence, accepted: removed > 0, orphan_cleanup: removed }),
-          );
-          if (removed === 0) {
-            failures.push(`${canary.name} post: ${error.message}; no marked orphan found`);
-          }
-        } catch (cleanupError) {
-          failures.push(
-            `${canary.name} post: ${error.message}; orphan cleanup: ${errorMessage(cleanupError)}`,
-          );
-        }
-      } else {
-        failures.push(`${canary.name} post: ${errorMessage(error)}`);
-      }
-    } finally {
-      if (timestamp !== undefined) {
-        try {
-          await deleteCanaryMessage(credentials, timestamp);
-          console.log(JSON.stringify({ ...evidence, cleanup: "deleted" }));
-        } catch (error) {
-          failures.push(`${canary.name} cleanup: ${errorMessage(error)}`);
-          console.log(JSON.stringify({ ...evidence, cleanup: "failed" }));
-        }
-      }
-    }
-    await sleep(REQUEST_PACE_MS);
-  }
-  if (failures.length > 0) {
-    throw new Error(`authenticated canary failures:\n${failures.join("\n")}`);
-  }
-}
-
-async function reconcileOrphanedCanary(credentials, markerText) {
-  const history = await slackRequest(`${SLACK_API_URL}/conversations.history`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${credentials.token}`,
-      "content-type": "application/json; charset=utf-8",
-    },
-    body: JSON.stringify({ channel: credentials.channel, limit: 15 }),
-  });
-  if (!isSlackOk(history.body)) {
-    throw new Error(authenticatedSlackError(history.status, history.body));
-  }
-  const messages =
-    isRecord(history.body) && Array.isArray(history.body["messages"])
-      ? history.body["messages"]
-      : [];
-  const timestamps = messages.flatMap((message) =>
-    isRecord(message) &&
-    typeof message["text"] === "string" &&
-    message["text"].includes(markerText) &&
-    typeof message["ts"] === "string"
-      ? [message["ts"]]
-      : [],
-  );
-  for (const timestamp of timestamps) {
-    await deleteCanaryMessage(credentials, timestamp);
-  }
-  return timestamps.length;
-}
-
-async function deleteCanaryMessage(credentials, timestamp) {
-  const removed = await slackRequest(`${SLACK_API_URL}/chat.delete`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${credentials.token}`,
-      "content-type": "application/json; charset=utf-8",
-    },
-    body: JSON.stringify({
-      channel: credentials.channel,
-      ts: timestamp,
-    }),
-  });
-  if (
-    !isSlackOk(removed.body) &&
-    (!isRecord(removed.body) || removed.body["error"] !== "message_not_found")
-  ) {
-    throw new Error(authenticatedSlackError(removed.status, removed.body));
-  }
-}
-
-function readSlackTimestamp(value) {
-  return isRecord(value) && typeof value["ts"] === "string" ? value["ts"] : undefined;
-}
-
-function slackErrorCode(value) {
-  return isRecord(value) && typeof value["error"] === "string" ? value["error"] : "unknown_error";
-}
-
-function authenticatedSlackError(status, value) {
-  const safe = {
-    ok: false,
-    error: slackErrorCode(value),
-  };
-  return `HTTP ${String(status)} ${JSON.stringify(safe)}`;
-}
-
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -701,21 +377,21 @@ async function main() {
 
   await assertCoreBuilt(flags.coreEntry);
   const core = await loadCore(flags.coreEntry);
-  const fixtures = await loadFixtures();
   const evidenceContext = {
     artifact: flags.artifactLabel,
     commit: process.env["GITHUB_SHA"] ?? "local",
   };
 
-  console.log("=== pipeline-smoke (offline validation) ===");
-  console.log("");
-
   let anyFailed = false;
-  for (const fixture of fixtures) {
-    const report = await runFixtureOffline(fixture, core);
-    printFixtureReport(report);
-    if (report.failed) {
-      anyFailed = true;
+  if (!flags.postOnly) {
+    console.log("=== pipeline-smoke (offline validation) ===");
+    console.log("");
+    for (const fixture of await loadFixtures()) {
+      const report = await runFixtureOffline(fixture, core);
+      printFixtureReport(report);
+      if (report.failed) {
+        anyFailed = true;
+      }
     }
   }
 
@@ -731,7 +407,7 @@ async function main() {
     throw new Error(["pipeline-smoke offline validation failed", ...canaryFailures].join("\n"));
   }
 
-  if ((flags.validateLive || flags.post) && !flags.dryRun) {
+  if ((flags.validateLive || (flags.post && !flags.postOnly)) && !flags.dryRun) {
     console.log("=== public blocks.validate canaries ===");
     await runPublicCanaries(canaries, evidenceContext);
     console.log("");
@@ -739,7 +415,13 @@ async function main() {
 
   if (flags.post) {
     console.log("=== authenticated scratch-channel canaries ===");
-    await runAuthenticatedCanaries(canaries, flags.dryRun, evidenceContext);
+    if (flags.dryRun) {
+      for (const canary of canaries) {
+        console.log(`  ${canary.name}: dry-run`);
+      }
+    } else {
+      await runAuthenticatedCanaries(canaries, evidenceContext);
+    }
     console.log("");
   } else if (flags.dryRun) {
     console.log("Dry-run has no effect without --post.");

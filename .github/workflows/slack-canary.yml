@@ -64,9 +64,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Post and delete packed canary output
+      - name: Build canary payloads without Slack secrets
+        run: pnpm build
+
+      - name: Post and delete built canary output
         env:
-          SLACKMARK_CHAT_POST: "1"
           SLACK_CANARY_BOT_TOKEN: ${{ secrets.SLACK_CANARY_BOT_TOKEN }}
           SLACK_CANARY_CHANNEL_ID: ${{ secrets.SLACK_CANARY_CHANNEL_ID }}
-        run: bash scripts/check-packed-packages.sh
+        run: node scripts/pipeline-smoke.mjs --post-only --artifact-label "workspace@$GITHUB_SHA"
