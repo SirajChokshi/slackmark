@@ -8,6 +8,7 @@ import type {
 import { isValidSlackHttpUrl, isValidSlackLinkUrl } from "../blocks/slack-url.js";
 import { tableCellCharCount } from "../blocks/table-cell.js";
 import {
+  BLOCK_ID_MAX_CHARS,
   CHART_LABEL_MAX_CHARS,
   CHART_POINTS_MAX,
   CHART_SEGMENTS_MAX,
@@ -708,10 +709,31 @@ function validateObject(
         state,
       );
     }
+    validateKnownFields(object, schema.fields, path, state);
     schema.check?.(output, path, state);
     return output;
   } finally {
     endCompound(object, cacheKey, output, state);
+  }
+}
+
+function validateKnownFields(
+  object: UnknownRecord,
+  fields: Readonly<Record<string, FieldSchema>>,
+  path: string,
+  state: ValidationState,
+): void {
+  try {
+    for (const key in object) {
+      if (!spendWork(state, `${path}.${key}`)) {
+        return;
+      }
+      if (Object.hasOwn(object, key) && !Object.hasOwn(fields, key)) {
+        addIssue(state, `${path}.${key}`, "unsupported property");
+      }
+    }
+  } catch {
+    addIssue(state, path, "properties could not be enumerated");
   }
 }
 
@@ -891,6 +913,7 @@ function validateBlock(
   state: ValidationState,
   counters: CumulativeCounters,
 ): void {
+  validateBlockId(block, path, state);
   switch (block.type) {
     case "rich_text":
       validateRichTextBlock(block, path, state);
@@ -1000,6 +1023,7 @@ function validateBlock(
         );
       }
       if (block.rich_text_title !== undefined) {
+        validateBlockId(block.rich_text_title, `${path}.rich_text_title`, state);
         validateRichTextBlock(block.rich_text_title, `${path}.rich_text_title`, state);
       }
       for (const [index, child] of block.child_blocks.entries()) {
@@ -1010,6 +1034,16 @@ function validateBlock(
       const exhaustive: never = block;
       void exhaustive;
     }
+  }
+}
+
+function validateBlockId(
+  block: { readonly block_id?: string | undefined },
+  path: string,
+  state: ValidationState,
+): void {
+  if (block.block_id !== undefined && block.block_id.length > BLOCK_ID_MAX_CHARS) {
+    addIssue(state, `${path}.block_id`, `block_id > ${String(BLOCK_ID_MAX_CHARS)}`);
   }
 }
 
@@ -1085,6 +1119,7 @@ function validateTableCells(
       chars += tableCellCharCount(cell);
       const cellPath = `${path}.rows[${String(rowIndex)}][${String(cellIndex)}]`;
       if (cell.type === "rich_text") {
+        validateBlockId(cell, cellPath, state);
         validateRichTextBlock(cell, cellPath, state);
       } else if (cell.text.length < TABLE_CELL_MIN_CHARS) {
         addIssue(state, cellPath, "table cell text is empty");

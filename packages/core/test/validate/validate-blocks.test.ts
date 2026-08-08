@@ -50,6 +50,61 @@ function pieChart(title: string): DataVisualizationBlock {
   };
 }
 
+function richBlock(blockId: string): object {
+  return {
+    type: "rich_text",
+    block_id: blockId,
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "text", text: "x" }],
+      },
+    ],
+  };
+}
+
+const BLOCK_ID_SURFACES: ReadonlyArray<{
+  readonly name: string;
+  readonly blocks: (blockId: string) => ReadonlyArray<unknown>;
+}> = [
+  {
+    name: "top-level divider",
+    blocks: (blockId) => [{ type: "divider", block_id: blockId }],
+  },
+  {
+    name: "top-level rich text",
+    blocks: (blockId) => [richBlock(blockId)],
+  },
+  {
+    name: "container child",
+    blocks: (blockId) => [{ type: "container", child_blocks: [richBlock(blockId)] }],
+  },
+  {
+    name: "container rich title",
+    blocks: (blockId) => [
+      {
+        type: "container",
+        rich_text_title: richBlock(blockId),
+        child_blocks: [],
+      },
+    ],
+  },
+  {
+    name: "legacy table rich cell",
+    blocks: (blockId) => [{ type: "table", rows: [[richBlock(blockId)]] }],
+  },
+  {
+    name: "data table rich cell",
+    blocks: (blockId) => [
+      {
+        type: "data_table",
+        caption: "Data",
+        rows: [[{ type: "raw_text", text: "H" }], [richBlock(blockId)]],
+      },
+    ],
+  },
+];
+
 describe("validateBlocks — rich text link URL schemes", () => {
   it("rejects relative and non-http(s)/mailto link URLs", () => {
     expect(() => validateBlocks([linkSection("/path")])).toThrow(/invalid rich text link URL/);
@@ -398,5 +453,37 @@ describe("validateBlocks — table receive contract", () => {
         ]),
       ).toThrow(/expected finite number/u);
     }
+  });
+});
+
+describe("validateBlocks — exact object fields", () => {
+  it("rejects unknown block, composition, and table-cell properties", () => {
+    expect(() => validateBlocks([{ type: "divider", unexpected: true }])).toThrow(
+      /\$\[0\]\.unexpected.*unsupported property/u,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "header",
+          text: { type: "plain_text", text: "x", verbatim: true },
+        },
+      ]),
+    ).toThrow(/\$\[0\]\.text\.verbatim.*unsupported property/u);
+    expect(() =>
+      validateBlocks([
+        {
+          type: "table",
+          rows: [[{ type: "raw_text", text: "x", value: 1 }]],
+        },
+      ]),
+    ).toThrow(/\$\[0\]\.rows\[0\]\[0\]\.value.*unsupported property/u);
+  });
+
+  it.each(BLOCK_ID_SURFACES)("$name accepts a 255-character block_id", ({ blocks }) => {
+    expect(() => validateBlocks(blocks("x".repeat(255)))).not.toThrow();
+  });
+
+  it.each(BLOCK_ID_SURFACES)("$name rejects a 256-character block_id", ({ blocks }) => {
+    expect(() => validateBlocks(blocks("x".repeat(256)))).toThrow(/block_id.*block_id > 255/u);
   });
 });

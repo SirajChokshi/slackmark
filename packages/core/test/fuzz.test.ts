@@ -30,13 +30,14 @@ import type {
   RenderedImage,
   RenderRequest,
 } from "../src/types.js";
+import { validateBlocks } from "../src/validate/validate-blocks.js";
 import {
   generateBudgetMarkdown,
   generateMarkdown,
   mulberry32,
 } from "./helpers/markdown-generator.js";
-import { assertOutboundPostable } from "./support/postability-oracle.js";
 import { FutureTaskNodeParser } from "./support/notification-fakes.js";
+import { assertJsonWireStable } from "./support/wire-stability.js";
 
 /**
  * The deep campaign (`pnpm fuzz`) widens these; the defaults are what CI runs.
@@ -84,9 +85,10 @@ describe("fuzz invariants", () => {
           failures.add(index, name, markdown, `emitted ${String(result.blocks.length)} blocks`);
         }
         try {
-          assertOutboundPostable(result.blocks, result.text);
+          validateBlocks(result.blocks);
+          assertJsonWireStable(result.blocks, result.text);
         } catch (err) {
-          failures.add(index, name, markdown, `non-postable output: ${String(err)}`);
+          failures.add(index, name, markdown, `invalid output contract: ${String(err)}`);
         }
         if (result.text.length === 0) {
           failures.add(index, name, markdown, "fallback text was empty");
@@ -272,9 +274,15 @@ describe("fuzz invariants", () => {
         );
       }
       try {
-        assertOutboundPostable(result.blocks, result.text);
+        validateBlocks(result.blocks);
+        assertJsonWireStable(result.blocks, result.text);
       } catch (err) {
-        failures.add(index, "throwing renderer", markdown, `non-postable output: ${String(err)}`);
+        failures.add(
+          index,
+          "throwing renderer",
+          markdown,
+          `invalid output contract: ${String(err)}`,
+        );
       }
       if (result.text.length === 0) {
         failures.add(index, "throwing renderer", markdown, "fallback text was empty");
@@ -308,9 +316,10 @@ describe("fuzz invariants", () => {
         );
       }
       try {
-        assertOutboundPostable(result.blocks, result.text);
+        validateBlocks(result.blocks);
+        assertJsonWireStable(result.blocks, result.text);
       } catch (err) {
-        failures.add(index, "custom parser", source, `non-postable output: ${String(err)}`);
+        failures.add(index, "custom parser", source, `invalid output contract: ${String(err)}`);
       }
       if (result.text.length === 0 || result.text.length > MESSAGE_TEXT_SAFETY_MAX_CHARS) {
         failures.add(
@@ -504,13 +513,14 @@ function recordMessageFailures(
       );
     }
     try {
-      assertOutboundPostable(message.blocks, message.text);
+      validateBlocks(message.blocks);
+      assertJsonWireStable(message.blocks, message.text);
     } catch (err) {
       failures.add(
         index,
         optionSet,
         markdown,
-        `message ${String(messageIndex)} non-postable: ${String(err)}`,
+        `message ${String(messageIndex)} invalid output contract: ${String(err)}`,
       );
     }
     if (message.text.trim().length === 0) {

@@ -213,6 +213,10 @@ const PATHOLOGICAL: ReadonlyArray<() => string> = [
     const value = `1${"0".repeat(307)}`;
     return `\`\`\`mermaid\nxychart-beta\nx-axis ${value} --> ${value}\nbar [1]\n\`\`\``;
   },
+  () =>
+    "```mermaid\nxychart-beta\n" +
+    "x-axis 9007199254740991 --> 9007199254740994\n" +
+    "bar [1, 2, 3, 4]\n```",
   () => {
     const headers = Array.from({ length: 20 }, (_, index) => `H${String(index)}`);
     const separators = [...Array.from({ length: 19 }, () => "---"), "---:"];
