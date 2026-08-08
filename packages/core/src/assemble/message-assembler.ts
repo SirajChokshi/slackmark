@@ -60,6 +60,22 @@ export class MessageAssembler {
     }
 
     // Degrade: reserve trailing slots for footnotes so they are not sliced off.
+    const noteCount = footnoteBlocks.length;
+    const bodyCap = Math.max(0, MAX_BLOCKS_PER_MESSAGE - noteCount);
+    const clippedBody = coalesced.slice(0, bodyCap);
+    if (coalesced.length > bodyCap) {
+      ctx.degradations.add({
+        nodeType: "message",
+        from: `${String(coalesced.length)} body blocks`,
+        to: `${String(bodyCap)} body blocks`,
+        reason:
+          noteCount > 0
+            ? `overflow=degrade truncated body to reserve ${String(noteCount)} footnote blocks`
+            : "overflow=degrade truncated to 50 blocks",
+        path: ctx.path,
+      });
+    }
+
     let notes = footnoteBlocks;
     if (notes.length > MAX_BLOCKS_PER_MESSAGE) {
       notes = footnoteBlocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
@@ -72,21 +88,8 @@ export class MessageAssembler {
       });
     }
 
-    const bodyCap = MAX_BLOCKS_PER_MESSAGE - notes.length;
-    const fitted = fitBlocksToMessageBudget(coalesced, bodyCap, ctx);
-    if (fitted.overflow > 0) {
-      ctx.degradations.add({
-        nodeType: "message",
-        from: `${String(coalesced.length)} body blocks`,
-        to: `${String(fitted.blocks.length)} body blocks`,
-        reason:
-          notes.length > 0
-            ? `overflow=degrade truncated body to reserve ${String(notes.length)} footnote blocks`
-            : "overflow=degrade truncated to 50 blocks",
-        path: ctx.path,
-      });
-    }
-    return [this.toMessage([...fitted.blocks, ...notes], ctx)];
+    const finalBlocks = fitBlocksToMessageBudget([...clippedBody, ...notes], ctx);
+    return [this.toMessage(finalBlocks, ctx)];
   }
 
   private splitMessages(
@@ -256,30 +259,16 @@ interface IncompleteTableCharCount {
 
 type TableCharCount = CompleteTableCharCount | IncompleteTableCharCount;
 
-interface FittedBlocks {
-  readonly blocks: ReadonlyArray<Block>;
-  readonly overflow: number;
-}
-
 // One outer container plus its documented maximum children, each carrying the
 // largest validated table shape. Malformed graphs beyond this work budget are
 // omitted instead of making assembly input-size unbounded.
 const BLOCK_CLAIM_MAX_VISITS =
   1 + CONTAINER_CHILDREN_MAX * (1 + (DATA_TABLE_MAX_DATA_ROWS + 1) * (TABLE_MAX_COLS + 1));
 
-function fitBlocksToMessageBudget(
-  blocks: ReadonlyArray<Block>,
-  maxBlocks: number,
-  ctx: ConversionContext,
-): FittedBlocks {
+function fitBlocksToMessageBudget(blocks: ReadonlyArray<Block>, ctx: ConversionContext): Block[] {
   const accepted: Block[] = [];
-  const ledger = new StandardBudgetLedger(maxBlocks);
-  let overflow = 0;
+  const ledger = new StandardBudgetLedger(MAX_BLOCKS_PER_MESSAGE);
   for (const block of blocks) {
-    if (accepted.length >= maxBlocks) {
-      overflow += 1;
-      continue;
-    }
     const collected = collectBlockClaim(block);
     if (!collected.ok) {
       recordClaimTraversalOmission(block, collected.reason, ctx);
@@ -291,7 +280,7 @@ function fitBlocksToMessageBudget(
     }
     accepted.push(block);
   }
-  return { blocks: accepted, overflow };
+  return accepted;
 }
 
 /**
