@@ -43,22 +43,17 @@ This mode calls `convert()`, `convertToMessages()` (with `overflow: "split"`),
 and `validateBlocks()` on every message. It exits non-zero if conversion throws
 or validation fails. No network access.
 
-Live Slack smoke (posts fixtures to a workspace):
+Public Slack schema canary (no token):
 
 ```bash
-export SLACK_BOT_TOKEN='xoxb-…'   # needs chat:write
-export SLACK_CHANNEL_ID='C…'
-pnpm smoke --post
+pnpm smoke --validate-live
 ```
 
-Posts are paced at about one message per second. Any failed fixture post
-(`not_authed`, `channel_not_found`, `invalid_blocks`, …) fails the run with a
-non-zero exit, so CI and scripts can trust the process status. Use
-`pnpm smoke --post --dry-run` to exercise the post code path without calling
-`chat.postMessage` (no token required).
-
-The live run also reports exploratory compatibility probes separately from
-fixture failures; probe outcomes do not affect the exit status.
+It sends a small compatibility sample, including Slack's historical numeric
+table shape, to the unauthenticated `blocks.validate` endpoint. The
+scheduled/manual `Slack output canary` workflow runs the same check against a
+packed artifact. This is a best-effort compatibility monitor, not a complete
+schema proof or a release gate.
 
 See [`packages/core/README.md`](./packages/core/README.md) for conversion;
 [`slackmark-node`](./packages/node-renderers) or the
