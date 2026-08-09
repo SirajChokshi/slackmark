@@ -1,9 +1,14 @@
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import { MermaidXyChartParser } from "../../src/mermaid/mermaid-xychart-parser.js";
 
 describe("MermaidXyChartParser", () => {
   const parser = new MermaidXyChartParser();
+  const stalledRange = `1${"0".repeat(307)}`;
 
   it("parses categories, bar, and line series", () => {
     const src = `xychart-beta
@@ -112,6 +117,37 @@ bar [1]
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toContain("points");
+  });
+
+  it.each([
+    `x-axis ${stalledRange} --> ${stalledRange}`,
+    "x-axis 9007199254740991 --> 9007199254740994",
+  ])("rejects unsafe numeric range %s", (xAxis) => {
+    const result = parser.parse(`xychart-beta
+${xAxis}
+bar [1, 2, 3, 4]
+`);
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("terminates a late-stalling range under a child-process watchdog", () => {
+    const testDirectory = dirname(fileURLToPath(import.meta.url));
+    const child = spawnSync(
+      resolve(testDirectory, "../../node_modules/.bin/unrun"),
+      [resolve(testDirectory, "xychart-watchdog.fixture.ts")],
+      { encoding: "utf8", timeout: 2_000 },
+    );
+
+    expect(child.error).toBeUndefined();
+    expect(child.status).toBe(0);
+  });
+
+  it("rejects non-finite bar and line series", () => {
+    const value = "9".repeat(309);
+
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nbar [${value}]\n`).ok).toBe(false);
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nline [${value}]\n`).ok).toBe(false);
   });
 
   it("allows negative bar values", () => {

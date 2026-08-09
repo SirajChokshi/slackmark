@@ -46,6 +46,12 @@ describe("MermaidPieParser", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("rejects decimal tokens outside the finite JSON number range", () => {
+    const result = parser.parse(`pie\n"A" : ${"9".repeat(309)}\n`);
+
+    expect(result.ok).toBe(false);
+  });
+
   it("rejects non-pie headers", () => {
     expect(parser.parse("flowchart TD").ok).toBe(false);
   });

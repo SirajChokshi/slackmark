@@ -59,7 +59,7 @@ export class MermaidXyChartParser implements MermaidChartParser {
           xLabel = rangeM[1];
           const min = Number(rangeM[2]);
           const max = Number(rangeM[3]);
-          if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
+          if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || max < min) {
             return { ok: false, reason: `Invalid x-axis range: ${line}` };
           }
           const span = max - min + 1;
@@ -90,21 +90,21 @@ export class MermaidXyChartParser implements MermaidChartParser {
         return { ok: false, reason: `Invalid y-axis: ${line}` };
       }
 
-      if (/^\s*bar\b/i.test(line)) {
+      const seriesKind = /^\s*bar\b/i.test(line)
+        ? "bar"
+        : /^\s*line\b/i.test(line)
+          ? "line"
+          : undefined;
+      if (seriesKind !== undefined) {
         const nums = NUM_LIST_RE.exec(line);
         if (nums === null) {
-          return { ok: false, reason: `Invalid bar series: ${line}` };
+          return { ok: false, reason: `Invalid ${seriesKind} series: ${line}` };
         }
-        bars.push(parseNumberList(nums[1] ?? ""));
-        continue;
-      }
-
-      if (/^\s*line\b/i.test(line)) {
-        const nums = NUM_LIST_RE.exec(line);
-        if (nums === null) {
-          return { ok: false, reason: `Invalid line series: ${line}` };
+        const values = parseFiniteNumberList(nums[1] ?? "");
+        if (values === undefined) {
+          return { ok: false, reason: `Non-finite ${seriesKind} series: ${line}` };
         }
-        linesSeries.push(parseNumberList(nums[1] ?? ""));
+        (seriesKind === "bar" ? bars : linesSeries).push(values);
         continue;
       }
 
@@ -234,10 +234,7 @@ function skipWhitespace(value: string, start: number): number {
   return index;
 }
 
-function parseNumberList(inner: string): number[] {
-  return inner
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((s) => Number(s));
+function parseFiniteNumberList(inner: string): number[] | undefined {
+  const values = inner.split(",").map((value) => Number(value.trim()));
+  return values.every((value) => Number.isFinite(value)) ? values : undefined;
 }

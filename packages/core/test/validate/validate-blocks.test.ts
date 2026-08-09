@@ -355,3 +355,47 @@ describe("validateBlocks — container child recursion", () => {
     expect(() => validateBlocks(nested)).toThrow(/table chars .* > 10000/);
   });
 });
+
+describe("validateBlocks — exact object fields", () => {
+  it("rejects unknown block, composition, and table-cell properties", () => {
+    expect(() => validateBlocks([{ type: "divider", unexpected: true }])).toThrow(
+      /\$\[0\]\.unexpected.*unsupported property/u,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "header",
+          text: { type: "plain_text", text: "x", verbatim: true },
+        },
+      ]),
+    ).toThrow(/\$\[0\]\.text\.verbatim.*unsupported property/u);
+    expect(() =>
+      validateBlocks([
+        {
+          type: "table",
+          rows: [[{ type: "raw_text", text: "x", value: 1 }]],
+        },
+      ]),
+    ).toThrow(/\$\[0\]\.rows\[0\]\[0\]\.value.*unsupported property/u);
+  });
+
+  it("enforces block_id limits at each rich-text boundary", () => {
+    const blocks = (blockId: string): ReadonlyArray<ReadonlyArray<unknown>> => {
+      const rich = {
+        type: "rich_text",
+        block_id: blockId,
+        elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "x" }] }],
+      };
+      return [
+        [{ type: "divider", block_id: blockId }],
+        [{ type: "container", rich_text_title: rich, child_blocks: [] }],
+        [{ type: "table", rows: [[rich]] }],
+      ];
+    };
+
+    blocks("x".repeat(255)).forEach((value) => expect(() => validateBlocks(value)).not.toThrow());
+    blocks("x".repeat(256)).forEach((value) =>
+      expect(() => validateBlocks(value)).toThrow(/block_id.*block_id > 255/u),
+    );
+  });
+});
