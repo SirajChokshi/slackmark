@@ -8,7 +8,6 @@ import {
   isConfigurationError,
   isOperationError,
   lockReceiptSnapshot,
-  resolveCapabilities,
   type ConversionMessagesResult,
   type ConversionResult,
   type ConvertOptions,
@@ -334,12 +333,16 @@ export function createNodeConverter(options: CreateNodeConverterOptions = {}): N
         assets: katexAssets,
       }),
     ];
-    const additionalRenderers = Object.freeze([...(options.additionalRenderers ?? [])]);
-    validateRendererIdentities(builtInRenderers, additionalRenderers);
     const converter = createConverter({
-      ...pickConversionDefaults(options),
+      capabilities: options.capabilities,
+      capabilityOverrides: options.capabilityOverrides,
+      overflow: options.overflow,
+      strategy: options.strategy,
       enableMath: options.enableMath ?? true,
-      renderers: [...builtInRenderers, ...additionalRenderers],
+      enableInlineMath: options.enableInlineMath,
+      enableFrontmatter: options.enableFrontmatter,
+      mentionResolvers: options.mentionResolvers,
+      renderers: [...builtInRenderers, ...(options.additionalRenderers ?? [])],
     });
     const uploadScheduler = new UploadScheduler({
       concurrency: options.upload?.concurrency ?? 2,
@@ -390,19 +393,6 @@ function prepareConversionOptions(
   };
 }
 
-function pickConversionDefaults(options: NodeConversionDefaults): NodeConversionDefaults {
-  return {
-    capabilities: options.capabilities,
-    capabilityOverrides: options.capabilityOverrides,
-    overflow: options.overflow,
-    strategy: options.strategy,
-    enableMath: options.enableMath,
-    enableInlineMath: options.enableInlineMath,
-    enableFrontmatter: options.enableFrontmatter,
-    mentionResolvers: options.mentionResolvers,
-  };
-}
-
 function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
   validateKnownPlainObject(
     options,
@@ -416,83 +406,15 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
       "rendering",
     );
     if (options.rendering.mermaid !== undefined) {
-      validateKnownPlainObject(
-        options.rendering.mermaid,
-        [
-          "theme",
-          "backgroundColor",
-          "deviceScaleFactor",
-          "maxSourceChars",
-          "maxEdges",
-          "maxOutputBytes",
-          "maxWidth",
-          "maxHeight",
-        ],
-        "rendering.mermaid",
-      );
+      rejectUserRendererBag(options.rendering.mermaid, "rendering.mermaid");
     }
     if (options.rendering.math !== undefined) {
-      validateKnownPlainObject(
-        options.rendering.math,
-        [
-          "backgroundColor",
-          "deviceScaleFactor",
-          "fontSizePx",
-          "paddingPx",
-          "maxExpand",
-          "maxSize",
-          "maxSourceChars",
-          "maxOutputBytes",
-          "maxWidth",
-          "maxHeight",
-        ],
-        "rendering.math",
-      );
+      rejectUserRendererBag(options.rendering.math, "rendering.math");
     }
   }
   if (options.upload !== undefined) {
     validateKnownPlainObject(options.upload, ["concurrency", "maxQueueSize"], "upload");
   }
-  resolveCapabilities(options.capabilities, options.capabilityOverrides);
-  if (options.enableMath !== undefined && typeof options.enableMath !== "boolean") {
-    throw new ConfigurationError("enableMath must be boolean", {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  if (options.enableInlineMath !== undefined && typeof options.enableInlineMath !== "boolean") {
-    throw new ConfigurationError("enableInlineMath must be boolean", {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  if (options.enableFrontmatter !== undefined && typeof options.enableFrontmatter !== "boolean") {
-    throw new ConfigurationError("enableFrontmatter must be boolean", {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  if (
-    options.overflow !== undefined &&
-    options.overflow !== "degrade" &&
-    options.overflow !== "split"
-  ) {
-    throw new ConfigurationError('overflow must be "degrade" or "split"', {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  if (
-    options.strategy !== undefined &&
-    options.strategy !== "rich-text-first" &&
-    options.strategy !== "markdown-block"
-  ) {
-    throw new ConfigurationError('strategy must be "rich-text-first" or "markdown-block"', {
-      code: "invalid_option",
-      stage: "configuration",
-    });
-  }
-  validateMentionResolvers(options.mentionResolvers);
   if (options.additionalRenderers !== undefined && !Array.isArray(options.additionalRenderers)) {
     throw new ConfigurationError("additionalRenderers must be an array", {
       code: "invalid_renderer",
@@ -500,29 +422,6 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
     });
   }
   validateUploader(options.uploader);
-}
-
-function validateMentionResolvers(value: unknown): void {
-  if (value === undefined) {
-    return;
-  }
-  validateKnownPlainObject(value, ["resolveUser", "resolveChannel"], "mentionResolvers");
-  try {
-    const resolveUser = Reflect.get(value as object, "resolveUser");
-    const resolveChannel = Reflect.get(value as object, "resolveChannel");
-    if (
-      (resolveUser !== undefined && typeof resolveUser !== "function") ||
-      (resolveChannel !== undefined && typeof resolveChannel !== "function")
-    ) {
-      throw new TypeError("mention resolvers must be functions");
-    }
-  } catch (cause) {
-    throw new ConfigurationError("mentionResolvers is invalid", {
-      code: "invalid_option",
-      stage: "configuration",
-      cause,
-    });
-  }
 }
 
 function normalizeNodeConvertOptions(options: NodeConvertOptions): NodeConvertOptions {
@@ -546,6 +445,25 @@ function validateCloseOptions(options: NodeCloseOptions): void {
       code: "invalid_close_behavior",
       stage: "configuration",
     });
+  }
+}
+
+function rejectUserRendererBag(value: unknown, label: string): void {
+  if (!isPlainObject(value)) {
+    throw new ConfigurationError(`${label} must be a plain object`, {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  // Factory overwrites these after spread. Constructors must accept them, so
+  // they would otherwise be silently ignored on the public mermaid/math bags.
+  for (const key of ["runtime", "assets"] as const) {
+    if (Object.hasOwn(value as object, key)) {
+      throw new ConfigurationError(`Unknown ${label} option: ${key}`, {
+        code: "invalid_option",
+        stage: "configuration",
+      });
+    }
   }
 }
 
@@ -589,50 +507,6 @@ function validateUploader(uploader: SlackUploader | undefined): void {
       stage: "configuration",
       cause,
     });
-  }
-}
-
-function validateRendererIdentities(
-  builtIns: ReadonlyArray<ImageRenderer>,
-  additional: ReadonlyArray<ImageRenderer>,
-): void {
-  const ids = new Set<string>();
-  for (const renderer of [...builtIns, ...additional]) {
-    let id: unknown;
-    let output: unknown;
-    let canRender: unknown;
-    let render: unknown;
-    try {
-      id = Reflect.get(renderer as object, "id");
-      output = Reflect.get(renderer as object, "output");
-      canRender = Reflect.get(renderer as object, "canRender");
-      render = Reflect.get(renderer as object, "render");
-    } catch (cause) {
-      throw new ConfigurationError("Renderer id could not be read", {
-        code: "invalid_renderer",
-        stage: "configuration",
-        cause,
-      });
-    }
-    if (
-      typeof id !== "string" ||
-      id.length === 0 ||
-      (output !== "url" && output !== "bytes" && output !== "both") ||
-      typeof canRender !== "function" ||
-      typeof render !== "function"
-    ) {
-      throw new ConfigurationError("Renderer descriptor is invalid", {
-        code: "invalid_renderer",
-        stage: "configuration",
-      });
-    }
-    if (ids.has(id)) {
-      throw new ConfigurationError(`Duplicate renderer id: ${id}`, {
-        code: "duplicate_renderer_id",
-        stage: "configuration",
-      });
-    }
-    ids.add(id);
   }
 }
 
