@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MESSAGE_TEXT_SAFETY_MAX_CHARS } from "../src/constants.js";
 import {
   ConfigurationError,
   OperationDeadlineExceededError,
@@ -207,6 +208,25 @@ describe("converter runtime boundaries", () => {
     );
   });
 
+  it("clamps emergency notification text to the 40k safety limit", async () => {
+    const raw = "x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS + 10);
+    const converter = createConverter({
+      adapters: [new ThrowingAdapter()],
+      plainText: new FixedPlainTextRenderer(raw),
+    });
+
+    const result = await converter.convert("# adapter");
+
+    expect(result.text).toBe("x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS));
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "message",
+        reason: "Notification text truncated to 40k safety limit",
+        path: "root",
+      }),
+    );
+  });
+
   it("escapes Slack control syntax in markdown-disabled section fallback", async () => {
     const converter = createConverter({
       adapters: [new ThrowingAdapter()],
@@ -344,6 +364,22 @@ class EchoPlainTextRenderer implements PlainTextRenderer {
 
   renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
     return "unused";
+  }
+}
+
+class FixedPlainTextRenderer implements PlainTextRenderer {
+  private readonly text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  render(_markdown: string): string {
+    return this.text;
+  }
+
+  renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
+    return this.text;
   }
 }
 

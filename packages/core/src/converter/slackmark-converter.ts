@@ -16,6 +16,7 @@ import { StandardBudgetLedger } from "../budget/standard-budget-ledger.js";
 import { createOperationScope, throwIfOperationEnded } from "../budget/operation-scope.js";
 import {
   buildFootnoteBlocks,
+  clampNotificationText,
   coalescedBlockCount,
   type MessageAssembler,
 } from "../assemble/message-assembler.js";
@@ -23,7 +24,6 @@ import type { AdapterRegistry } from "../registry/adapter-registry.js";
 import {
   MARKDOWN_CUMULATIVE_MAX_CHARS,
   MAX_BLOCKS_PER_MESSAGE,
-  MESSAGE_TEXT_SAFETY_MAX_CHARS,
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
 import {
@@ -497,18 +497,7 @@ function safeNotificationText(
     throw error;
   }
   throwIfOperationEnded(operation, "notification");
-  if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
-    return raw;
-  }
-  const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
-  degradations.add({
-    nodeType: "message",
-    from: `${String(raw.length)} text chars`,
-    to: `${String(text.length)} text chars`,
-    reason: "Notification text truncated to 40k safety limit",
-    path: "root",
-  });
-  return text;
+  return clampNotificationText(raw, degradations, "root");
 }
 
 function clampSectionFallback(text: string, degradations: DegradationCollector): string {

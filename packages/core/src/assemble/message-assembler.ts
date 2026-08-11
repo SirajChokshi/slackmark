@@ -34,6 +34,29 @@ import { OverflowMode as Overflow } from "../types.js";
 
 import { renderNotificationText } from "./text-fallback.js";
 
+/**
+ * Cap chat.postMessage notification `text` at the 40k safety limit.
+ * https://docs.slack.dev/reference/methods/chat.postMessage#truncating
+ */
+export function clampNotificationText(
+  raw: string,
+  degradations: DegradationCollector,
+  path: string,
+): string {
+  if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+    return raw;
+  }
+  const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
+  degradations.add({
+    nodeType: "message",
+    from: `${String(raw.length)} text chars`,
+    to: `${String(text.length)} text chars`,
+    reason: "Notification text truncated to 40k safety limit",
+    path,
+  });
+  return text;
+}
+
 export interface MessageAssemblerDeps {
   readonly notificationText: PlainTextRenderer | undefined;
 }
@@ -161,18 +184,7 @@ export class MessageAssembler {
       throw error;
     }
     throwIfOperationEnded(ctx.config.operation, "notification");
-    if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
-      return { blocks, text: raw };
-    }
-    const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
-    ctx.degradations.add({
-      nodeType: "message",
-      from: `${String(raw.length)} text chars`,
-      to: `${String(text.length)} text chars`,
-      reason: "Notification text truncated to 40k safety limit",
-      path: ctx.path,
-    });
-    return { blocks, text };
+    return { blocks, text: clampNotificationText(raw, ctx.degradations, ctx.path) };
   }
 }
 
