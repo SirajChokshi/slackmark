@@ -49,7 +49,7 @@ import type {
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
-import { readOperationOptions, resolveConfig } from "./resolve-config.js";
+import { readOperationOptions, resolveConfig, snapshotConvertOptions } from "./resolve-config.js";
 
 export interface SlackMarkConverterDeps {
   readonly parser: MarkdownParser;
@@ -83,14 +83,16 @@ export class SlackMarkConverter {
    * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
+    // Peek first so throwing signal/timeoutMs getters stay invalid_operation_options.
     readOperationOptions(options);
-    // Overriding `overflow` below hides an invalid caller value from `resolveConfig`.
-    resolveConfig(this.defaultOptions, options, {
-      signal: undefined,
-      deadlineMs: undefined,
-    });
     return firstMessageResult(
-      await this.convertToMessages(markdown, { ...options, overflow: OverflowMode.Degrade }),
+      await this.convertToMessages(
+        markdown,
+        optionsForSingleMessage(this.defaultOptions, options, {
+          signal: undefined,
+          deadlineMs: undefined,
+        }),
+      ),
     );
   }
 
@@ -104,12 +106,9 @@ export class SlackMarkConverter {
     operation: OperationContext,
     receipts: ReceiptCollector = new RecordingReceiptCollector(),
   ): Promise<ConversionResult> {
-    // Overriding `overflow` below hides an invalid caller value from `resolveConfig`,
-    // so validate the caller's options first — as `convert()` does.
-    resolveConfig(this.defaultOptions, options, operation);
     const multi = await this.convertToMessagesWithContext(
       markdown,
-      { ...options, overflow: OverflowMode.Degrade },
+      optionsForSingleMessage(this.defaultOptions, options, operation),
       operation,
       receipts,
     );
@@ -422,6 +421,17 @@ export class SlackMarkConverter {
       receipts: receipts.all(),
     };
   }
+}
+
+function optionsForSingleMessage(
+  defaults: ConvertOptions,
+  options: ConvertOptions | undefined,
+  operation: OperationContext,
+): ConvertOptions {
+  const snapshot = snapshotConvertOptions(options);
+  // Overriding `overflow` would hide an invalid caller value from `resolveConfig`.
+  resolveConfig(defaults, snapshot, operation);
+  return { ...snapshot, overflow: OverflowMode.Degrade };
 }
 
 function firstMessageResult(result: ConversionMessagesResult): ConversionResult {

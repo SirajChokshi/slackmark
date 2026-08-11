@@ -72,16 +72,56 @@ describe("converter runtime boundaries", () => {
     { mentionResolvers: null },
     { capabilityOverrides: null },
   ])("validates original convert options before forcing overflow", async (options) => {
+    const converter = createConverter();
+    const operation = { signal: undefined, deadlineMs: undefined };
     await expect(convert("# invalid", options as never)).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(
+      converter.convertWithContext("# invalid", options as never, operation),
+    ).rejects.toBeInstanceOf(ConfigurationError);
   });
 
   it("normalizes throwing conversion option getters", async () => {
-    const options = {
+    const converter = createConverter();
+    const operation = { signal: undefined, deadlineMs: undefined };
+    const convertOptions = {
       get overflow(): never {
         throw new Error("overflow getter");
       },
     };
-    await expect(convert("# invalid", options)).rejects.toBeInstanceOf(ConfigurationError);
+    const contextOptions = {
+      get overflow(): never {
+        throw new Error("overflow getter");
+      },
+    };
+    await expect(convert("# invalid", convertOptions)).rejects.toBeInstanceOf(ConfigurationError);
+    await expect(
+      converter.convertWithContext("# invalid", contextOptions, operation),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+  });
+
+  it("classifies throwing signal getters as invalid_operation_options on convert()", async () => {
+    await expect(
+      convert("# invalid", {
+        get signal(): never {
+          throw new Error("signal getter");
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "ConfigurationError",
+      code: "invalid_operation_options",
+    });
+  });
+
+  it("materializes convert options once before forcing overflow=degrade", async () => {
+    const converter = createConverter();
+    const operation = { signal: undefined, deadlineMs: undefined };
+
+    const convertResult = await convert("# once", countingOverflowOptions());
+    expect(convertResult.blocks.length).toBeGreaterThan(0);
+
+    await expect(
+      converter.convertWithContext("# once", countingOverflowOptions(), operation),
+    ).resolves.toMatchObject({ blocks: expect.any(Array) });
   });
 
   it("normalizes injected parser runtime failures", async () => {
@@ -219,6 +259,19 @@ class ThrowingAdapter implements NodeAdapter {
   plan(): never {
     throw new Error("unreachable");
   }
+}
+
+function countingOverflowOptions(): { readonly overflow: "split" } {
+  let reads = 0;
+  return {
+    get overflow(): "split" {
+      reads += 1;
+      if (reads > 1) {
+        throw new Error("overflow re-read");
+      }
+      return "split";
+    },
+  };
 }
 
 async function captureError(promise: Promise<unknown>): Promise<unknown> {
