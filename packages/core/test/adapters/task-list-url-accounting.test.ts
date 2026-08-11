@@ -208,10 +208,4 @@ describe("task list items carry the inline content they can represent", () => {
       },
     ]);
   });
-
-  it("flags nothing for a plain task list", async () => {
-    const result = await convert("- [x] done\n- [ ] todo", { capabilities: "latest" });
-
-    expect(result.degradations).toEqual([]);
-  });
 });

@@ -53,16 +53,16 @@ export class TaskListAdapter implements NodeAdapter {
         requires: ["markdownBlock"],
         budget: { blocks: 1, markdownChars: md.length },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          flagMarkdownTaskFallbacks(list, emitCtx);
-          flagImagesRenderedAsLinks(list, emitCtx);
+          flagMarkdownBlockFallback(list, emitCtx);
           return [emitCtx.createMarkdownBlock(md, list)];
         },
       },
       {
         budget: { blocks: 1 + hoistCount },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          flagUnicodeCheckboxes(list, emitCtx, unicodeReason);
-          return emitUnicodeTaskBlocks(list, emitCtx, HOIST_IMAGES);
+          const blocks = emitUnicodeTaskBlocks(list, emitCtx, HOIST_IMAGES);
+          flagUnicodeCheckboxes(emitCtx, unicodeReason);
+          return blocks;
         },
       },
     ];
@@ -70,7 +70,8 @@ export class TaskListAdapter implements NodeAdapter {
       candidates.push({
         budget: { blocks: 1 },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          flagUnicodeCheckboxes(list, emitCtx, unicodeReason);
+          const blocks = emitUnicodeTaskBlocks(list, emitCtx, TEXT_ONLY);
+          flagUnicodeCheckboxes(emitCtx, unicodeReason);
           emitCtx.degradations.add({
             nodeType: "list",
             from: "rich_text+images",
@@ -78,7 +79,7 @@ export class TaskListAdapter implements NodeAdapter {
             reason: "Budget exhausted for hoisted task list images; emitting text only",
             path: emitCtx.path,
           });
-          return emitUnicodeTaskBlocks(list, emitCtx, TEXT_ONLY);
+          return blocks;
         },
       });
     }
@@ -86,9 +87,7 @@ export class TaskListAdapter implements NodeAdapter {
   }
 }
 
-function flagUnicodeCheckboxes(list: List, ctx: ConversionContext, reason: string): void {
-  flagRichTextTaskLosses(list, ctx);
-  flagBlockChildUrlLoss(list, ctx);
+function flagUnicodeCheckboxes(ctx: ConversionContext, reason: string): void {
   ctx.degradations.add({
     nodeType: "list",
     from: "markdown.task_list",
@@ -99,97 +98,35 @@ function flagUnicodeCheckboxes(list: List, ctx: ConversionContext, reason: strin
 }
 
 /**
- * A rich_text_list item can hold inline content and nested lists, but not
- * separate paragraphs, quotes, code blocks, or dividers.
- */
-function flagRichTextTaskLosses(list: List, ctx: ConversionContext): void {
-  for (const item of list.children) {
-    let sawItemBlock = false;
-    for (const child of item.children) {
-      const type = readSafeString(child, "type");
-      if (type === "list") {
-        flagRichTextTaskLosses(child as List, ctx);
-        continue;
-      }
-      if (type === "paragraph") {
-        if (sawItemBlock) {
-          ctx.degradations.add({
-            nodeType: "listItem",
-            from: "paragraph",
-            to: "inline_text",
-            reason: "rich_text_list task item cannot represent separate paragraphs",
-            path: ctx.path,
-          });
-        }
-        sawItemBlock = true;
-        continue;
-      }
-      const text = blockToPlainText(child, (identifier, label) =>
-        renderTaskFootnoteReference(identifier, label, ctx),
-      );
-      ctx.degradations.add({
-        nodeType: type === "blockquote" ? "blockquote" : "listItem",
-        from: type ?? "unknown",
-        to: text.length > 0 ? "text" : "omitted",
-        reason:
-          text.length > 0
-            ? "rich_text_list task item cannot nest block children; flattened to text"
-            : "rich_text_list task item cannot nest this block; empty fallback omitted",
-        path: ctx.path,
-      });
-      sawItemBlock = true;
-    }
-  }
-}
-
-/**
- * URLs inside a block child of an item. The rich_text fallback flattens those
- * children to text, which keeps labels only. Inline links in paragraphs and
- * nested lists remain structured.
- */
-function flagBlockChildUrlLoss(list: List, ctx: ConversionContext): void {
-  for (const item of list.children) {
-    for (const child of item.children) {
-      const type = readSafeString(child, "type");
-      if (type === "list") {
-        flagBlockChildUrlLoss(child as List, ctx);
-        continue;
-      }
-      if (type === "paragraph") {
-        continue;
-      }
-      const urls: FlattenedUrl[] = [];
-      collectFlattenedUrls(child, urls, ctx.definitions);
-      for (const { nodeType, url } of urls) {
-        ctx.degradations.add({
-          nodeType,
-          from: url,
-          to: "label_only",
-          reason: "Block child of task list item flattened into text; URL dropped",
-          path: ctx.path,
-        });
-      }
-    }
-  }
-}
-
-/**
  * Slack's markdown block carries the standard block forms serialized below.
  * Math and raw HTML have no supported rendering there, so their deterministic
- * fallbacks must be disclosed.
+ * fallbacks must be disclosed. Images stay as `![alt](url)` but Slack renders
+ * them as link text — a fidelity note, not a dropped URL.
  */
-function flagMarkdownTaskFallbacks(list: List, ctx: ConversionContext): void {
-  for (const item of list.children) {
-    for (const child of item.children) {
-      flagMarkdownBlockFallback(child, ctx);
-    }
-  }
-}
-
 function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): void {
   const type = readSafeString(node, "type");
   if (type === "list") {
-    flagMarkdownTaskFallbacks(node as List, ctx);
+    for (const item of (node as List).children) {
+      for (const child of item.children) {
+        if (readSafeString(child, "type") !== "list") {
+          const urls: FlattenedUrl[] = [];
+          collectFlattenedUrls(child, urls, ctx.definitions);
+          for (const { nodeType, url } of urls) {
+            if (nodeType !== "image") {
+              continue;
+            }
+            ctx.degradations.add({
+              nodeType: "image",
+              from: url,
+              to: "link",
+              reason: "Slack renders images in a markdown block as link text",
+              path: ctx.path,
+            });
+          }
+        }
+        flagMarkdownBlockFallback(child, ctx);
+      }
+    }
     return;
   }
   if (type === "blockquote") {
@@ -222,30 +159,6 @@ function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): v
       reason: "Unsupported task item block flattened into markdown text",
       path: ctx.path,
     });
-  }
-}
-
-/**
- * Slack renders `![alt](url)` in a `markdown` block as link text, so on that rung
- * the URL survives but the image does not. A fidelity note, not a dropped URL.
- * The rich_text rung hoists images into real image blocks instead.
- */
-function flagImagesRenderedAsLinks(list: List, ctx: ConversionContext): void {
-  for (const item of list.children) {
-    const urls: FlattenedUrl[] = [];
-    collectFlattenedUrls(item, urls, ctx.definitions);
-    for (const { nodeType, url } of urls) {
-      if (nodeType !== "image") {
-        continue;
-      }
-      ctx.degradations.add({
-        nodeType: "image",
-        from: url,
-        to: "link",
-        reason: "Slack renders images in a markdown block as link text",
-        path: ctx.path,
-      });
-    }
   }
 }
 
@@ -299,7 +212,7 @@ function taskCheckbox(checked: boolean | null | undefined): string {
 /**
  * A plain item whose text happens to start with `[x]` would be re-parsed as a
  * checked task once the marker in front of it is a bare bullet, which is the same
- * meaning change {@link taskMarker} exists to avoid. `- [x] ` with a trailing
+ * meaning change {@link taskCheckbox} exists to avoid. `- [x] ` with a trailing
  * space is exactly this: GFM reads it as a plain item whose literal text is
  * `[x]`. Escaping the bracket keeps it literal.
  */
@@ -334,7 +247,10 @@ function taskBlockToMarkdown(node: RootContent, ctx: ConversionContext): string 
     return "---";
   }
   if (type === "code") {
-    return codeToMarkdown(node as Code);
+    const code = node as Code;
+    const language =
+      code.lang !== null && code.lang !== undefined && code.lang.length > 0 ? code.lang.trim() : "";
+    return fencedCodeToMarkdown(code.value, language);
   }
   if (type === "blockquote") {
     return blockquoteToMarkdown(node as Blockquote, ctx);
@@ -371,12 +287,6 @@ function blockquoteToMarkdown(quote: Blockquote, ctx: ConversionContext): string
     .join("\n");
 }
 
-function codeToMarkdown(code: Code): string {
-  const language =
-    code.lang !== null && code.lang !== undefined && code.lang.length > 0 ? code.lang.trim() : "";
-  return fencedCodeToMarkdown(code.value, language);
-}
-
 function fencedCodeToMarkdown(value: string, language: string): string {
   let longestRun = 0;
   let currentRun = 0;
@@ -392,12 +302,18 @@ function fencedCodeToMarkdown(value: string, language: string): string {
   return `${fence}${language}\n${value}\n${fence}`;
 }
 
+/**
+ * A rich_text_list item can hold inline content and nested lists, but not
+ * separate paragraphs, quotes, code blocks, or dividers. Block children flatten
+ * to text (labels only); inline links in paragraphs stay structured.
+ */
 function emitTaskItemContent(
   item: ListItem,
   ctx: ConversionContext,
 ): { readonly elements: RichTextInline[]; readonly hoistedImages: HoistedImage[] } {
   const elements: RichTextInline[] = [];
   const hoistedImages: HoistedImage[] = [];
+  let sawItemBlock = false;
   for (const child of item.children) {
     const type = readSafeString(child, "type");
     if (type === "list") {
@@ -405,6 +321,15 @@ function emitTaskItemContent(
     }
     let segment: ReadonlyArray<RichTextInline>;
     if (type === "paragraph") {
+      if (sawItemBlock) {
+        ctx.degradations.add({
+          nodeType: "listItem",
+          from: "paragraph",
+          to: "inline_text",
+          reason: "rich_text_list task item cannot represent separate paragraphs",
+          path: ctx.path,
+        });
+      }
       const inline = emitPhrasing(
         (child as Extract<RootContent, { type: "paragraph" }>).children,
         ctx,
@@ -415,15 +340,37 @@ function emitTaskItemContent(
       const text = blockToPlainText(child, (identifier, label) =>
         renderTaskFootnoteReference(identifier, label, ctx),
       );
+      ctx.degradations.add({
+        nodeType: type === "blockquote" ? "blockquote" : "listItem",
+        from: type ?? "unknown",
+        to: text.length > 0 ? "text" : "omitted",
+        reason:
+          text.length > 0
+            ? "rich_text_list task item cannot nest block children; flattened to text"
+            : "rich_text_list task item cannot nest this block; empty fallback omitted",
+        path: ctx.path,
+      });
+      const urls: FlattenedUrl[] = [];
+      collectFlattenedUrls(child, urls, ctx.definitions);
+      for (const { nodeType, url } of urls) {
+        ctx.degradations.add({
+          nodeType,
+          from: url,
+          to: "label_only",
+          reason: "Block child of task list item flattened into text; URL dropped",
+          path: ctx.path,
+        });
+      }
       segment = text.length > 0 ? [{ type: "text", text, style: undefined }] : [];
     }
+    sawItemBlock = true;
     if (segment.length === 0) {
       continue;
     }
     // An item can hold several blocks, and they were separate lines in the source.
     // `emitPhrasing` coalesces adjacent text runs, so without this the last word of
-    // one and the first word of the next arrive glued together. `itemMarkdown` joins
-    // the same segments with a space; the two rungs have to agree.
+    // one and the first word of the next arrive glued together. The markdown rung
+    // joins the same segments with a space; the two rungs have to agree.
     if (elements.length > 0) {
       appendTaskInline(elements, { type: "text", text: " ", style: undefined });
     }
