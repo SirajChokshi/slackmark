@@ -23,18 +23,26 @@ describe("footnote bodies", () => {
     const url = "https://example.com/manual";
     const result = await convert(`see[^a]\n\n[^a]: docs at [the manual](${url})`);
 
-    const reached = JSON.stringify(result.blocks).includes(url);
-    const flagged = result.degradations.some((d) => d.from === url && d.to === "label_only");
-    expect(reached || flagged).toBe(true);
+    expect(result.degradations).toContainEqual({
+      nodeType: "link",
+      from: url,
+      to: "label_only",
+      reason: "Footnote body renders as plain context text; URL dropped",
+      path: "footnote[1]",
+    });
   });
 
   it("accounts for an image URL the context rendering cannot carry", async () => {
     const url = "https://example.com/d.png";
     const result = await convert(`see[^a]\n\n[^a]: ![diagram](${url})`);
 
-    const reached = JSON.stringify(result.blocks).includes(url);
-    const flagged = result.degradations.some((d) => d.from === url && d.to === "label_only");
-    expect(reached || flagged).toBe(true);
+    expect(result.degradations).toContainEqual({
+      nodeType: "image",
+      from: url,
+      to: "label_only",
+      reason: "Footnote body renders as plain context text; URL dropped",
+      path: "footnote[1]",
+    });
   });
 
   it("keeps table reference-loss order, duplicates, and unresolved literals", async () => {

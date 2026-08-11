@@ -23,17 +23,30 @@ export class HeadingAdapter implements NodeAdapter {
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const heading = node as Heading;
-    const hoistCount = countHoistableImages(heading.children, ctx);
-    const needsRich = headingNeedsRichText(heading, ctx);
+    const depth = heading.depth;
+    const plain = phrasingToPlain(heading.children);
+    const unsupportedInline =
+      phrasingNeedsMentionResolution(heading.children, ctx) ||
+      heading.children.some(
+        (child) =>
+          child.type === "link" ||
+          child.type === "inlineCode" ||
+          child.type === "strong" ||
+          child.type === "emphasis" ||
+          child.type === "delete" ||
+          child.type === "image" ||
+          child.type === "imageReference" ||
+          child.type === "html",
+      );
 
-    if (!needsRich) {
+    if (depth <= HEADER_LEVEL_MAX && plain.length <= HEADER_TEXT_MAX_CHARS && !unsupportedInline) {
+      const level: HeaderBlock["level"] =
+        depth === 1 || depth === 2 || depth === 3 || depth === 4 ? depth : undefined;
       return [
         {
           requires: ["headerLevel"],
           budget: { blocks: 1 },
-          emit: (): ReadonlyArray<Block> => {
-            return emitPlainHeader(heading, true);
-          },
+          emit: (): ReadonlyArray<Block> => emitPlainHeader(plain, level),
         },
         {
           budget: { blocks: 1 },
@@ -45,22 +58,29 @@ export class HeadingAdapter implements NodeAdapter {
               reason: "headerLevel capability unavailable; omitting level",
               path: emitCtx.path,
             });
-            return emitPlainHeader(heading, false);
+            return emitPlainHeader(plain, undefined);
           },
         },
       ];
     }
 
-    const richCandidates: Candidate[] = [
+    const from = depth > HEADER_LEVEL_MAX ? `header.h${String(depth)}` : "header";
+    const reason =
+      depth > HEADER_LEVEL_MAX
+        ? `Heading level ${String(depth)} exceeds max ${String(HEADER_LEVEL_MAX)}`
+        : plain.length > HEADER_TEXT_MAX_CHARS
+          ? "Heading exceeds 150 plain chars"
+          : "Heading contains inline content unsupported by header (styles, links, images, or mentions)";
+    const hoistCount = countHoistableImages(heading.children, ctx);
+    const candidates: Candidate[] = [
       {
         budget: { blocks: 1 + hoistCount },
-        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
-          return emitRichHeading(heading, emitCtx, true);
-        },
+        emit: (emitCtx: ConversionContext): ReadonlyArray<Block> =>
+          emitRichHeading(heading, emitCtx, true, from, reason),
       },
     ];
     if (hoistCount > 0) {
-      richCandidates.push({
+      candidates.push({
         budget: { blocks: 1 },
         emit: (emitCtx: ConversionContext): ReadonlyArray<Block> => {
           emitCtx.degradations.add({
@@ -70,90 +90,37 @@ export class HeadingAdapter implements NodeAdapter {
             reason: "Budget exhausted for hoisted heading images; emitting text only",
             path: emitCtx.path,
           });
-          return emitRichHeading(heading, emitCtx, false);
+          return emitRichHeading(heading, emitCtx, false, from, reason);
         },
       });
     }
-    return richCandidates;
+    return candidates;
   }
 }
 
-function headingNeedsRichText(heading: Heading, ctx: ConversionContext): boolean {
-  if (heading.depth > HEADER_LEVEL_MAX) {
-    return true;
-  }
-  const plain = phrasingToPlain(heading.children);
-  if (plain.length > HEADER_TEXT_MAX_CHARS) {
-    return true;
-  }
-  if (phrasingNeedsMentionResolution(heading.children, ctx)) {
-    return true;
-  }
-  return heading.children.some(
-    (c) =>
-      c.type === "link" ||
-      c.type === "inlineCode" ||
-      c.type === "strong" ||
-      c.type === "emphasis" ||
-      c.type === "delete" ||
-      c.type === "image" ||
-      c.type === "imageReference" ||
-      c.type === "html",
-  );
-}
-
-function emitPlainHeader(heading: Heading, withLevel: boolean): ReadonlyArray<Block> {
-  const plain = phrasingToPlain(heading.children);
+function emitPlainHeader(plain: string, level: HeaderBlock["level"]): ReadonlyArray<Block> {
   const block: HeaderBlock = {
     type: "header",
     text: { type: "plain_text", text: plain.length > 0 ? plain : " " },
-    level: withLevel ? headerLevelOf(heading.depth) : undefined,
+    level,
   };
   return [block];
-}
-
-/**
- * Narrows mdast depth (1–6) to Slack's header domain (1–4, `HEADER_LEVEL_MAX`).
- * Only reachable for depth ≤ 4: deeper headings take the rich_text path.
- */
-function headerLevelOf(depth: Heading["depth"]): HeaderBlock["level"] {
-  return depth === 1 || depth === 2 || depth === 3 || depth === 4 ? depth : undefined;
 }
 
 function emitRichHeading(
   heading: Heading,
   ctx: ConversionContext,
   hoistImages: boolean,
+  from: string,
+  reason: string,
 ): ReadonlyArray<Block> {
-  const plain = phrasingToPlain(heading.children);
-  const depth = heading.depth;
-  if (depth > HEADER_LEVEL_MAX) {
-    ctx.degradations.add({
-      nodeType: "heading",
-      from: `header.h${String(depth)}`,
-      to: "rich_text.bold",
-      reason: `Heading level ${String(depth)} exceeds max ${String(HEADER_LEVEL_MAX)}`,
-      path: ctx.path,
-    });
-  } else if (plain.length > HEADER_TEXT_MAX_CHARS) {
-    ctx.degradations.add({
-      nodeType: "heading",
-      from: "header",
-      to: "rich_text.bold",
-      reason: "Heading exceeds 150 plain chars",
-      path: ctx.path,
-    });
-  } else {
-    ctx.degradations.add({
-      nodeType: "heading",
-      from: "header",
-      to: "rich_text.bold",
-      reason:
-        "Heading contains inline content unsupported by header (styles, links, images, or mentions)",
-      path: ctx.path,
-    });
-  }
-
+  ctx.degradations.add({
+    nodeType: "heading",
+    from,
+    to: "rich_text.bold",
+    reason,
+    path: ctx.path,
+  });
   const inline = emitPhrasing(heading.children, ctx, { bold: true });
   const rich: RichTextBlock = {
     type: "rich_text",
@@ -167,12 +134,12 @@ function emitRichHeading(
       },
     ],
   };
-  const blocks: Block[] = [rich];
   if (!hoistImages) {
-    return blocks;
+    return [rich];
   }
-  for (const h of inline.hoistedImages) {
-    blocks.push(hoistedImageBlock(h, ctx));
+  const blocks: Block[] = [rich];
+  for (const image of inline.hoistedImages) {
+    blocks.push(hoistedImageBlock(image, ctx));
   }
   return blocks;
 }
