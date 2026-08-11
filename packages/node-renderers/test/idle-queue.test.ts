@@ -10,11 +10,11 @@ describe("IdleQueue", () => {
 
   it("wakes waiters from the same predicate used for wait", async () => {
     let idle = false;
-    const queue = new IdleQueue(() => idle);
-    const waiting = queue.wait();
     let settled = false;
-    void waiting.then(() => {
+    const queue = new IdleQueue(() => idle);
+    const waiting = queue.wait().then(() => {
       settled = true;
+      return undefined;
     });
     queue.notify();
     await Promise.resolve();
