@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBlockKitData } from "../src/index.js";
+import { BlockKitInvariantError, parseBlockKitData } from "../src/index.js";
 
 function parseInput(element: Readonly<Record<string, unknown>>): void {
   parseBlockKitData(
@@ -252,6 +252,44 @@ describe("input element strict validation", () => {
       expect(() => {
         parseInput({ ...element, future_field: { nested: true } });
       }).not.toThrow();
+    }
+  });
+
+  it("rejects buttons and context-actions elements as illegal in input blocks", () => {
+    const illegalElements: readonly Readonly<Record<string, unknown>>[] = [
+      { type: "button", text: { type: "plain_text", text: "Go" } },
+      { type: "overflow", options: [{ text: { type: "plain_text", text: "More" }, value: "1" }] },
+      {
+        type: "workflow_button",
+        text: { type: "plain_text", text: "Start" },
+        workflow: { trigger: { url: "https://example.com/hooks/1" } },
+      },
+      {
+        type: "icon_button",
+        icon: "trash",
+        text: { type: "plain_text", text: "Delete" },
+        action_id: "delete",
+      },
+      {
+        type: "feedback_buttons",
+        action_id: "feedback",
+        positive_button: { text: { type: "plain_text", text: "Yes" }, value: "yes" },
+        negative_button: { text: { type: "plain_text", text: "No" }, value: "no" },
+      },
+    ];
+
+    for (const element of illegalElements) {
+      try {
+        parseInput(element);
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(BlockKitInvariantError);
+        if (error instanceof BlockKitInvariantError) {
+          expect(error.code).toBe("invalid_value");
+          expect(error.path).toBe("data.blocks[0].element.type");
+          expect(error.message).toMatch(/not legal inside an input block/);
+        }
+      }
     }
   });
 });

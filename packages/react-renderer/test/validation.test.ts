@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   BlockKitInvariantError,
   assertBlockKitData,
+  assertImageElementData,
+  assertInteractiveElementData,
+  assertRichTextBlockData,
+  assertTextObjectData,
   blocksOf,
   parseBlockKitData,
   type RenderableBlock,
@@ -203,6 +207,60 @@ describe("Block Kit invariants", () => {
     );
 
     expect(blocksOf(parsed)[0]?.type).toBe("section");
+  });
+
+  it("keeps blocksOf assigning from readonly arrays and payloads", () => {
+    const blocks: readonly RenderableBlock[] = [{ type: "divider" }];
+    const payload = { blocks };
+    const fromArray: readonly RenderableBlock[] = blocksOf(blocks);
+    const fromPayload: readonly RenderableBlock[] = blocksOf(payload);
+    expect(fromArray).toEqual(blocks);
+    expect(fromPayload).toEqual(blocks);
+  });
+
+  it("keeps public assert*Data default paths", () => {
+    expect(() => {
+      assertTextObjectData({ type: "plain_text", text: "Hi" });
+    }).not.toThrow();
+    expect(() => {
+      assertImageElementData({
+        type: "image",
+        alt_text: "Example",
+        image_url: "https://example.com/image.png",
+      });
+    }).not.toThrow();
+    expect(() => {
+      assertInteractiveElementData({ type: "plain_text_input" });
+    }).not.toThrow();
+    expect(() => {
+      assertRichTextBlockData({
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_section",
+            elements: [{ type: "text", text: "Rich" }],
+          },
+        ],
+      });
+    }).not.toThrow();
+
+    for (const [assertFn, expectedPath] of [
+      [assertTextObjectData, "text"],
+      [assertImageElementData, "element"],
+      [assertInteractiveElementData, "element"],
+      [assertRichTextBlockData, "block"],
+    ] as const) {
+      try {
+        assertFn(null);
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(BlockKitInvariantError);
+        if (error instanceof BlockKitInvariantError) {
+          expect(error.path).toBe(expectedPath);
+          expect(error.code).toBe("invalid_type");
+        }
+      }
+    }
   });
 
   it("reports malformed JSON with a stable code and path", () => {

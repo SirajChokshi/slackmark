@@ -777,10 +777,27 @@ function assertInputBlock(value: unknown, surface: BlockKitSurface, path: string
   }
   assertOptionalBoolean(value["optional"], `${path}.optional`);
   assertOptionalBoolean(value["dispatch_action"], `${path}.dispatch_action`);
-  assertInteractiveElementData(value["element"], `${path}.element`);
   assertRecord(value["element"], `${path}.element`);
+  const elementType = String(value["element"]["type"]);
+  // Context-actions-only types are valid Block Kit elements, but
+  // assertInteractiveElementData does not know them. Check placement first so
+  // an input-block payload gets invalid_value, not unsupported_element.
+  // https://docs.slack.dev/reference/block-kit/blocks/input-block
+  const isContextActionsOnlyElement =
+    elementType === "icon_button" || elementType === "feedback_buttons";
   invariant(
-    !["button", "overflow", "workflow_button"].includes(String(value["element"]["type"])),
+    !isContextActionsOnlyElement,
+    "invalid_value",
+    `${path}.element.type`,
+    "element is not legal inside an input block",
+  );
+  assertInteractiveElementData(value["element"], `${path}.element`);
+  const isInteractiveIllegalInInput =
+    elementType === "button" ||
+    elementType === "overflow" ||
+    elementType === "workflow_button";
+  invariant(
+    !isInteractiveIllegalInInput,
     "invalid_value",
     `${path}.element.type`,
     "element is not legal inside an input block",
@@ -1530,5 +1547,7 @@ export function blocksOf(data: BlockKitData): readonly RenderableBlock[] {
 }
 
 function isBlockKitPayload(data: BlockKitData): data is BlockKitPayload {
+  // Array.isArray does not narrow `readonly RenderableBlock[]` on BlockKitData,
+  // so a predicate is required (`data.blocks` / returning `data` both fail).
   return !Array.isArray(data);
 }
