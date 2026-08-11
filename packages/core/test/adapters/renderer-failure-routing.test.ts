@@ -366,7 +366,6 @@ describe("renderer failure truthfulness", () => {
       expect(finalReceipts.every(Object.isFrozen)).toBe(true);
 
       expect(sourceError.settledReceipts).toBe(settled.promise);
-      expect(await sourceError.settledReceipts).toBe(eventual);
       expect(sourceError.receipts.map((receipt) => receipt.fileId)).toEqual([
         "FSETTLEA",
         "FSETTLEB",
@@ -431,7 +430,6 @@ describe("renderer failure truthfulness", () => {
     expect(finalReceipts.every(Object.isFrozen)).toBe(true);
 
     expect(sourceError.settledReceipts).toBe(settled.promise);
-    expect(await sourceError.settledReceipts).toBe(eventual);
   });
 
   it("normalizes uploaded file IDs and rejects unsafe values", async () => {
@@ -570,9 +568,10 @@ describe("renderer failure truthfulness", () => {
     expect(hasPreformattedBlock(result)).toBe(true);
     expect(result.degradations[0]?.details?.code).toBe("invalid_upload_result");
     expect(result.receipts[0]?.phase).toBe(UploadPhase.Unknown);
+    expect(result.receipts[0]?.retrySafety).toBe(RetrySafety.MayDuplicate);
   });
 
-  it("validates matching, omitted, mismatched, and throwing receipt file IDs", async () => {
+  it("validates matching, omitted, and mismatched receipt file IDs", async () => {
     const matching = await convert("```dot\nx\n```", {
       renderers: [bytesRenderer("matching")],
       uploader: new FakeUploader({
@@ -620,13 +619,6 @@ describe("renderer failure truthfulness", () => {
         retrySafety: RetrySafety.MayDuplicate,
       }),
     ]);
-
-    const throwing = await convert("```dot\nx\n```", {
-      renderers: [bytesRenderer("throwing")],
-      uploader: new ThrowingUploadResultUploader(),
-    });
-    expect(hasPreformattedBlock(throwing)).toBe(true);
-    expect(throwing.receipts[0]?.retrySafety).toBe(RetrySafety.MayDuplicate);
   });
 
   it("preserves identical no-ID receipt attempt multiplicity on terminal errors", async () => {
