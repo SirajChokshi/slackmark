@@ -107,8 +107,12 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
           path: ctx.path,
         });
       }
+      const flattened = blockToPlainText(child);
+      if (flattened.length === 0) {
+        continue;
+      }
       if (parts.length > 0) parts.push({ type: "text", text: "\n" });
-      parts.push({ type: "text", text: blockToPlainText(child) });
+      parts.push({ type: "text", text: flattened });
     }
   }
 
