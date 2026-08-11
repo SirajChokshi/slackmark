@@ -349,7 +349,11 @@ export class SlackMarkConverter {
           retryable: false,
         },
       });
-      const text = safeNotificationText(this.plainText, markdown, degradations, operation);
+      const text = clampNotificationText(
+        renderPlainSource(this.plainText, markdown, operation),
+        degradations,
+        "root",
+      );
       return {
         messages: [
           {
@@ -380,8 +384,12 @@ export class SlackMarkConverter {
         reason: "markdownBlock capability off; emitting section fallback",
         path: "root",
       });
-      const text = safeNotificationText(this.plainText, markdown, degradations, config.operation);
-      blocks = [sectionFallbackBlock(text, degradations)];
+      blocks = [
+        sectionFallbackBlock(
+          renderPlainSource(this.plainText, markdown, config.operation),
+          degradations,
+        ),
+      ];
     } else {
       for (const chunk of chunks) {
         if (config.overflow === OverflowMode.Split) {
@@ -483,10 +491,9 @@ function settleReceiptsWith(promise: Promise<unknown>, receipts: ReceiptCollecto
   );
 }
 
-function safeNotificationText(
+function renderPlainSource(
   plainText: PlainTextRenderer,
   markdown: string,
-  degradations: DegradationCollector,
   operation: OperationContext,
 ): string {
   let raw: string;
@@ -497,7 +504,7 @@ function safeNotificationText(
     throw error;
   }
   throwIfOperationEnded(operation, "notification");
-  return clampNotificationText(raw, degradations, "root");
+  return raw;
 }
 
 function clampSectionFallback(text: string, degradations: DegradationCollector): string {

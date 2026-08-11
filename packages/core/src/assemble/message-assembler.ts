@@ -34,19 +34,15 @@ import { OverflowMode as Overflow } from "../types.js";
 
 import { renderNotificationText } from "./text-fallback.js";
 
-/**
- * Cap chat.postMessage notification `text` at the 40k safety limit.
- * https://docs.slack.dev/reference/methods/chat.postMessage#truncating
- */
 export function clampNotificationText(
   raw: string,
   degradations: DegradationCollector,
   path: string,
 ): string {
-  if (raw.length <= MESSAGE_TEXT_SAFETY_MAX_CHARS) {
+  const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
+  if (text === raw) {
     return raw;
   }
-  const text = sliceRequiredGraphemeSafe(raw, MESSAGE_TEXT_SAFETY_MAX_CHARS);
   degradations.add({
     nodeType: "message",
     from: `${String(raw.length)} text chars`,
