@@ -4,12 +4,12 @@ import type { Block, HeaderBlock, RichTextBlock } from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { HEADER_LEVEL_MAX, HEADER_TEXT_MAX_CHARS } from "../constants.js";
 
+import { blockToPlainText } from "./block-to-plain-text.js";
 import {
   countHoistableImages,
   emitPhrasing,
   hoistedImageBlock,
   phrasingNeedsMentionResolution,
-  phrasingToPlain,
 } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
 
@@ -24,7 +24,7 @@ export class HeadingAdapter implements NodeAdapter {
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const heading = node as Heading;
     const depth = heading.depth;
-    const plain = headingHeaderText(heading.children, ctx);
+    const plain = headingHeaderText(heading, ctx);
     const unsupportedInline =
       phrasingNeedsMentionResolution(heading.children, ctx) ||
       heading.children.some(
@@ -104,19 +104,11 @@ export class HeadingAdapter implements NodeAdapter {
  * Header plain_text has no footnote element. Substitute the same `[n]` /
  * `[^id]` marker rich_text uses; mdast-util-to-string drops footnoteReference.
  */
-function headingHeaderText(nodes: Heading["children"], ctx: ConversionContext): string {
-  const parts: string[] = [];
-  for (const node of nodes) {
-    if (node.type === "footnoteReference") {
-      const number = ctx.footnoteNumbers.get(node.identifier);
-      parts.push(
-        number === undefined ? `[^${node.label ?? node.identifier}]` : `[${String(number)}]`,
-      );
-      continue;
-    }
-    parts.push(phrasingToPlain([node]));
-  }
-  return parts.join("");
+function headingHeaderText(heading: Heading, ctx: ConversionContext): string {
+  return blockToPlainText(heading, (identifier, label) => {
+    const number = ctx.footnoteNumbers.get(identifier);
+    return number === undefined ? `[^${label ?? identifier}]` : `[${String(number)}]`;
+  });
 }
 
 function emitPlainHeader(plain: string, level: HeaderBlock["level"]): ReadonlyArray<Block> {

@@ -599,6 +599,8 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
   it("counts heading footnote markers toward the header 150-char limit", async () => {
     const fits = "T".repeat(HEADER_TEXT_MAX_CHARS - "[1]".length);
     const overflow = `${fits}X`;
+    expect(`${fits}[1]`).toHaveLength(HEADER_TEXT_MAX_CHARS);
+    expect(`${overflow}[1]`).toHaveLength(HEADER_TEXT_MAX_CHARS + 1);
     const within = await convert(`# ${fits}[^a]\n\n[^a]: note`);
     const exceeded = await convert(`# ${overflow}[^a]\n\n[^a]: note`);
     validateBlocks(within.blocks);
