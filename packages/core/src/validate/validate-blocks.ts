@@ -444,9 +444,9 @@ const CONTAINER_SCHEMA = blockSchema("container", {
   subtitle: optional(PLAIN_TEXT_SCHEMA),
   child_blocks: arraySchema(
     CONTAINER_CHILD_SCHEMA,
-    0,
+    1,
     CONTAINER_CHILDREN_MAX,
-    "",
+    "container children empty",
     `container children > ${String(CONTAINER_CHILDREN_MAX)}`,
   ),
   width: optional(stringSchema(["narrow", "standard", "wide", "full"])),
@@ -564,7 +564,8 @@ function validateNumber(
   path: string,
   state: ValidationState,
 ): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
+  // JSON has no negative zero; JSON.stringify(-0) becomes 0.
+  if (typeof value !== "number" || !Number.isFinite(value) || Object.is(value, -0)) {
     addIssue(state, path, "expected finite number");
     return undefined;
   }

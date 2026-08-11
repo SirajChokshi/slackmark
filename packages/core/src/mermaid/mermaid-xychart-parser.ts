@@ -1,5 +1,6 @@
 import { CHART_POINTS_MAX } from "../constants.js";
 import type { MermaidChartParser, MermaidParseResult, MermaidXyChartAst } from "../types.js";
+import { parseJsonStableNumber } from "./json-stable-number.js";
 
 const COMMENT_RE = /%%[^\n]{0,500}/g;
 const NUM = String.raw`-?\d+(?:\.\d+)?`;
@@ -102,7 +103,7 @@ export class MermaidXyChartParser implements MermaidChartParser {
         }
         const values = parseFiniteNumberList(nums[1] ?? "");
         if (values === undefined) {
-          return { ok: false, reason: `Non-finite ${seriesKind} series: ${line}` };
+          return { ok: false, reason: `JSON-unstable ${seriesKind} series: ${line}` };
         }
         (seriesKind === "bar" ? bars : linesSeries).push(values);
         continue;
@@ -235,6 +236,13 @@ function skipWhitespace(value: string, start: number): number {
 }
 
 function parseFiniteNumberList(inner: string): number[] | undefined {
-  const values = inner.split(",").map((value) => Number(value.trim()));
-  return values.every((value) => Number.isFinite(value)) ? values : undefined;
+  const values: number[] = [];
+  for (const token of inner.split(",")) {
+    const value = parseJsonStableNumber(token.trim());
+    if (value === undefined) {
+      return undefined;
+    }
+    values.push(value);
+  }
+  return values;
 }

@@ -52,6 +52,17 @@ describe("MermaidPieParser", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("rejects integer tokens that lose precision in IEEE-754", () => {
+    expect(parser.parse(`pie\n"A" : 9007199254740993\n`).ok).toBe(false);
+  });
+
+  it("accepts trailing-zero decimals that are the same JSON number", () => {
+    const result = parser.parse(`pie\n"A" : 1.0\n`);
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.kind !== "pie") return;
+    expect(result.value.segments).toEqual([{ label: "A", value: 1 }]);
+  });
+
   it("rejects non-pie headers", () => {
     expect(parser.parse("flowchart TD").ok).toBe(false);
   });

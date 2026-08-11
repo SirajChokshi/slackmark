@@ -150,10 +150,16 @@ bar [1, 2, 3, 4]
     expect(parser.parse(`xychart-beta\nx-axis [A]\nline [${value}]\n`).ok).toBe(false);
   });
 
-  it("allows negative bar values", () => {
+  it("rejects JSON-mutating bar and line series values", () => {
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nbar [-0]\n`).ok).toBe(false);
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nline [-0]\n`).ok).toBe(false);
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nbar [9007199254740993]\n`).ok).toBe(false);
+  });
+
+  it("allows negative bar values and trailing-zero decimals", () => {
     const src = `xychart-beta
 x-axis ["a", "b"]
-bar [-1, 2.5]
+bar [-1, 2.50]
 `;
     const result = parser.parse(src);
     expect(result.ok).toBe(true);
