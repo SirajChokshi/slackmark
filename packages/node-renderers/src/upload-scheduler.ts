@@ -44,8 +44,10 @@ export class UploadScheduler {
     this.closeBehavior = undefined;
     this.accepting = true;
     validatePositiveInteger(this.concurrency, "upload.concurrency");
-    validateNonNegativeInteger(this.maxQueueSize, "upload.maxQueueSize", (message) =>
-      new RangeError(message),
+    validateNonNegativeInteger(
+      this.maxQueueSize,
+      "upload.maxQueueSize",
+      (message) => new RangeError(message),
     );
   }
 
