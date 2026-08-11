@@ -405,17 +405,11 @@ function validateNodeFactoryOptions(options: CreateNodeConverterOptions): void {
       ["concurrency", "maxQueueSize", "launchOptions", "mermaid", "math"],
       "rendering",
     );
-    if (options.rendering.mermaid !== undefined && !isPlainObject(options.rendering.mermaid)) {
-      throw new ConfigurationError("rendering.mermaid must be a plain object", {
-        code: "invalid_option",
-        stage: "configuration",
-      });
+    if (options.rendering.mermaid !== undefined) {
+      rejectUserRendererBag(options.rendering.mermaid, "rendering.mermaid");
     }
-    if (options.rendering.math !== undefined && !isPlainObject(options.rendering.math)) {
-      throw new ConfigurationError("rendering.math must be a plain object", {
-        code: "invalid_option",
-        stage: "configuration",
-      });
+    if (options.rendering.math !== undefined) {
+      rejectUserRendererBag(options.rendering.math, "rendering.math");
     }
   }
   if (options.upload !== undefined) {
@@ -451,6 +445,25 @@ function validateCloseOptions(options: NodeCloseOptions): void {
       code: "invalid_close_behavior",
       stage: "configuration",
     });
+  }
+}
+
+function rejectUserRendererBag(value: unknown, label: string): void {
+  if (!isPlainObject(value)) {
+    throw new ConfigurationError(`${label} must be a plain object`, {
+      code: "invalid_option",
+      stage: "configuration",
+    });
+  }
+  // Factory overwrites these after spread. Constructors must accept them, so
+  // they would otherwise be silently ignored on the public mermaid/math bags.
+  for (const key of ["runtime", "assets"] as const) {
+    if (Object.hasOwn(value as object, key)) {
+      throw new ConfigurationError(`Unknown ${label} option: ${key}`, {
+        code: "invalid_option",
+        stage: "configuration",
+      });
+    }
   }
 }
 
