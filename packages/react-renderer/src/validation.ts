@@ -793,9 +793,7 @@ function assertInputBlock(value: unknown, surface: BlockKitSurface, path: string
   );
   assertInteractiveElementData(value["element"], `${path}.element`);
   const isInteractiveIllegalInInput =
-    elementType === "button" ||
-    elementType === "overflow" ||
-    elementType === "workflow_button";
+    elementType === "button" || elementType === "overflow" || elementType === "workflow_button";
   invariant(
     !isInteractiveIllegalInInput,
     "invalid_value",
