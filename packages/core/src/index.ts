@@ -26,29 +26,15 @@ export {
   CapabilityPresetName,
   resolveCapabilities,
 } from "./capabilities/capabilities.js";
-export type {
-  CapabilityFlags,
-  CapabilityFlag,
-  CapabilityFlagsPartial,
-} from "./capabilities/capabilities.js";
+export type { CapabilityFlags, CapabilityFlagsPartial } from "./capabilities/capabilities.js";
 
-export { StandardBudgetLedger } from "./budget/standard-budget-ledger.js";
-export type { StandardBudgetLedgerOptions } from "./budget/standard-budget-ledger.js";
-export { RecordingDegradationCollector } from "./budget/recording-degradation-collector.js";
 export { RecordingReceiptCollector } from "./budget/recording-receipt-collector.js";
-export { ConversionContext } from "./budget/conversion-context.js";
-export type { ConversionContextDeps, ResolvedConfig } from "./budget/conversion-context.js";
+export type { ConversionContext } from "./budget/conversion-context.js";
 
-export { AdapterRegistry } from "./registry/adapter-registry.js";
-export { MessageAssembler } from "./assemble/message-assembler.js";
-export type { MessageAssemblerDeps } from "./assemble/message-assembler.js";
 export { DeterministicPlainTextRenderer } from "./assemble/text-fallback.js";
 export { RemarkMarkdownParser } from "./parsers/remark-markdown-parser.js";
-export { MermaidPieParser } from "./mermaid/mermaid-pie-parser.js";
-export { MermaidXyChartParser } from "./mermaid/mermaid-xychart-parser.js";
 
 export { SlackMarkConverter } from "./converter/slackmark-converter.js";
-export type { SlackMarkConverterDeps } from "./converter/slackmark-converter.js";
 export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
 export type { CreateConverterOptions } from "./converter/create-converter.js";
 
@@ -61,23 +47,15 @@ export {
   OperationErrorCode,
   OperationShutdownError,
   attachReceipts,
-  cloneConfigurationError,
   cloneOperationError,
   isConfigurationError,
   isGfmTableParseComplexityError,
   isOperationError,
-  isOperationErrorCarrier,
   lockReceiptSnapshot,
 } from "./errors.js";
-export type {
-  ConfigurationErrorOptions,
-  GfmTableComplexityKind,
-  OperationErrorOptions,
-} from "./errors.js";
 export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";
-export { ImageRendererOutput } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
-export type { ValidatedBlocks, ValidationIssue } from "./validate/validate-blocks.js";
+export type { ValidatedBlocks } from "./validate/validate-blocks.js";
 
 export type {
   ConversionResult,
@@ -85,13 +63,9 @@ export type {
   ConversionMessagesResult,
   ConvertOptions,
   Degradation,
-  DegradationDetails,
-  DegradationCollector,
   ReceiptCollector,
-  BudgetClaim,
-  BudgetLedger,
-  BudgetSnapshot,
   ImageRenderer,
+  ImageRendererOutput,
   UrlImageRenderer,
   BytesImageRenderer,
   BothImageRenderer,
@@ -108,11 +82,5 @@ export type {
   PlainTextRenderer,
   MarkdownParser,
   ParserOptions,
-  MermaidChartParser,
-  MermaidParseResult,
-  MermaidPieAst,
-  MermaidXyChartAst,
   MentionResolvers,
-  OverflowMode,
-  ConversionStrategy,
 } from "./types.js";
