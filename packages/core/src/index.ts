@@ -28,13 +28,19 @@ export {
 } from "./capabilities/capabilities.js";
 export type { CapabilityFlags, CapabilityFlagsPartial } from "./capabilities/capabilities.js";
 
+export { StandardBudgetLedger } from "./budget/standard-budget-ledger.js";
+export type { StandardBudgetLedgerOptions } from "./budget/standard-budget-ledger.js";
 export { RecordingReceiptCollector } from "./budget/recording-receipt-collector.js";
-export type { ConversionContext } from "./budget/conversion-context.js";
+export { ConversionContext } from "./budget/conversion-context.js";
+export type { ConversionContextDeps } from "./budget/conversion-context.js";
 
+export { MessageAssembler } from "./assemble/message-assembler.js";
+export type { MessageAssemblerDeps } from "./assemble/message-assembler.js";
 export { DeterministicPlainTextRenderer } from "./assemble/text-fallback.js";
 export { RemarkMarkdownParser } from "./parsers/remark-markdown-parser.js";
 
 export { SlackMarkConverter } from "./converter/slackmark-converter.js";
+export type { SlackMarkConverterDeps } from "./converter/slackmark-converter.js";
 export { createConverter, convert, convertToMessages } from "./converter/create-converter.js";
 export type { CreateConverterOptions } from "./converter/create-converter.js";
 
@@ -53,7 +59,9 @@ export {
   isOperationError,
   lockReceiptSnapshot,
 } from "./errors.js";
+export type { ConfigurationErrorOptions, OperationErrorOptions } from "./errors.js";
 export { RetrySafety, UploadPhase, UploadProcessing } from "./receipts.js";
+export { ImageRendererOutput } from "./types.js";
 export { validateBlocks } from "./validate/validate-blocks.js";
 export type { ValidatedBlocks } from "./validate/validate-blocks.js";
 
@@ -63,9 +71,9 @@ export type {
   ConversionMessagesResult,
   ConvertOptions,
   Degradation,
+  DegradationDetails,
   ReceiptCollector,
   ImageRenderer,
-  ImageRendererOutput,
   UrlImageRenderer,
   BytesImageRenderer,
   BothImageRenderer,

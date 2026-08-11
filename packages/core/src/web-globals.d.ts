@@ -9,6 +9,7 @@ interface URL {
   readonly password: string;
   readonly pathname: string;
   readonly protocol: string;
+  // Test tsconfig includes src, and this constructor shadows Node's URL.
   readonly searchParams: URLSearchParams;
   readonly username: string;
 }
