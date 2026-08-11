@@ -27,7 +27,6 @@ import {
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
 import {
-  ConfigurationError,
   attachReceipts,
   cloneConfigurationError,
   cloneOperationError,
@@ -85,21 +84,14 @@ export class SlackMarkConverter {
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
     readOperationOptions(options);
+    // Overriding `overflow` below hides an invalid caller value from `resolveConfig`.
     resolveConfig(this.defaultOptions, options, {
       signal: undefined,
       deadlineMs: undefined,
     });
-    let singleOptions: ConvertOptions;
-    try {
-      singleOptions = { ...options, overflow: OverflowMode.Degrade };
-    } catch (cause) {
-      throw new ConfigurationError("Conversion options could not be read", {
-        code: "invalid_options",
-        stage: "configuration",
-        cause,
-      });
-    }
-    return firstMessageResult(await this.convertToMessages(markdown, singleOptions));
+    return firstMessageResult(
+      await this.convertToMessages(markdown, { ...options, overflow: OverflowMode.Degrade }),
+    );
   }
 
   /**
@@ -379,7 +371,7 @@ export class SlackMarkConverter {
     receipts: ReceiptCollector,
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
-    const chunks = chunkMarkdown(markdown, 12_000);
+    const chunks = chunkMarkdown(markdown);
     let blocks: Block[] = [];
     if (!config.capabilities.markdownBlock) {
       degradations.add({
@@ -707,7 +699,7 @@ function normalizeFootnoteIdentifier(identifier: string): string {
   return identifier.replace(IDENTIFIER_WHITESPACE_RE, " ").trim().toLowerCase();
 }
 
-function chunkMarkdown(text: string, max: number): string[] {
-  const chunks = splitGraphemeSafe(text, max);
+function chunkMarkdown(text: string): string[] {
+  const chunks = splitGraphemeSafe(text, MARKDOWN_CUMULATIVE_MAX_CHARS);
   return chunks.length > 0 ? chunks : [" "];
 }
