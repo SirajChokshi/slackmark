@@ -248,6 +248,23 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(result.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
   });
 
+  it("degrades empty-label invalid markdown links the same way as empty HTML anchors", async () => {
+    const markdown = await convert("[](/rel)");
+    const html = await convert(`<a href="/rel"></a>`);
+    validateBlocks(markdown.blocks);
+    validateBlocks(html.blocks);
+    const markdownText = JSON.stringify(markdown.blocks);
+    const htmlText = JSON.stringify(html.blocks);
+    expect(markdownText).not.toContain('"type":"link"');
+    expect(htmlText).not.toContain('"type":"link"');
+    expect(markdownText).toContain("/rel");
+    expect(htmlText).toContain("/rel");
+    expect(markdownText).not.toContain(" (/rel)");
+    expect(htmlText).not.toContain(" (/rel)");
+    expect(markdown.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
+    expect(html.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
+  });
+
   it("skips the URL suffix when the degraded label equals the URL", async () => {
     const result = await convert(`[/path](/path) and <a href="/path">/path</a>`);
     validateBlocks(result.blocks);

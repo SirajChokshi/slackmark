@@ -58,19 +58,15 @@ function nodeToMarkdown(
   if (node.type === "delete") {
     return `~~${phrasingToMarkdown(node.children, definitions, footnoteNumbers)}~~`;
   }
-  if (node.type === "link") {
-    return labelledLink(phrasingToMarkdown(node.children, definitions, footnoteNumbers), node.url);
-  }
-  if (node.type === "image") {
-    return `![${escapeMarkdownText(node.alt ?? "")}](${node.url})`;
-  }
-  if (node.type === "linkReference") {
-    const url = definitions.get(node.identifier)?.url;
+  if (node.type === "link" || node.type === "linkReference") {
+    const url =
+      node.type === "link" ? node.url : lookupDefinition(definitions, node.identifier)?.url;
     const label = phrasingToMarkdown(node.children, definitions, footnoteNumbers);
     return url === undefined ? label : labelledLink(label, url);
   }
-  if (node.type === "imageReference") {
-    const url = definitions.get(node.identifier)?.url;
+  if (node.type === "image" || node.type === "imageReference") {
+    const url =
+      node.type === "image" ? node.url : lookupDefinition(definitions, node.identifier)?.url;
     const alt = node.alt ?? "";
     return url === undefined ? escapeMarkdownText(alt) : `![${escapeMarkdownText(alt)}](${url})`;
   }
@@ -96,8 +92,21 @@ function startsLabelledLink(
   definitions: ReadonlyMap<string, Definition>,
 ): boolean {
   return (
-    node?.type === "link" || (node?.type === "linkReference" && definitions.has(node.identifier))
+    node?.type === "link" ||
+    (node?.type === "linkReference" && lookupDefinition(definitions, node.identifier) !== undefined)
   );
+}
+
+/**
+ * CommonMark reference identifiers are case-insensitive. The converter stores
+ * definitions under the lowercased key — both markdown flattening and rich-text
+ * emission must look up that key, not the raw identifier.
+ */
+export function lookupDefinition(
+  definitions: ReadonlyMap<string, Definition>,
+  identifier: string,
+): Definition | undefined {
+  return definitions.get(identifier.toLowerCase());
 }
 
 /**

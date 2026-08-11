@@ -2,8 +2,10 @@
 // Pairs with patch 02-flattened-url-accounting.patch.
 // Found by the grammar fuzz suite's URL-accounting invariant (wrapper matrix,
 // no PRNG seed needed — these are the fixed wrappers the invariant walks).
+import type { Definition, ImageReference, LinkReference } from "mdast";
 import { describe, expect, it } from "vitest";
 
+import { phrasingToMarkdown } from "../../src/adapters/phrasing-to-markdown.js";
 import { convert } from "../../src/index.js";
 
 const WRAPPERS: ReadonlyArray<{ readonly name: string; readonly wrap: (t: string) => string }> = [
@@ -166,5 +168,47 @@ describe("flattening never drops a URL silently", () => {
         path: "root[0]",
       },
     ]);
+  });
+});
+
+describe("markdown flattening looks up definitions case-insensitively", () => {
+  const url = "https://example.com/mixed-case";
+  const definitions = new Map<string, Definition>([
+    ["target", { type: "definition", identifier: "target", url, title: null }],
+  ]);
+
+  it("resolves a mixed-case link reference to a labelled markdown link", () => {
+    const node: LinkReference = {
+      type: "linkReference",
+      identifier: "Target",
+      label: "Target",
+      referenceType: "full",
+      children: [{ type: "text", value: "label" }],
+    };
+    expect(phrasingToMarkdown([node], definitions)).toBe(`[label](${url})`);
+  });
+
+  it("resolves a mixed-case image reference to a markdown image", () => {
+    const node: ImageReference = {
+      type: "imageReference",
+      identifier: "Target",
+      label: "Target",
+      referenceType: "full",
+      alt: "alt",
+    };
+    expect(phrasingToMarkdown([node], definitions)).toBe(`![alt](${url})`);
+  });
+
+  it("escapes a bang before a mixed-case labelled reference so it is not an image", () => {
+    const node: LinkReference = {
+      type: "linkReference",
+      identifier: "Target",
+      label: "Target",
+      referenceType: "full",
+      children: [{ type: "text", value: "label" }],
+    };
+    expect(phrasingToMarkdown([{ type: "text", value: "see!" }, node], definitions)).toBe(
+      `see\\![label](${url})`,
+    );
   });
 });
