@@ -27,7 +27,6 @@ import {
   SECTION_TEXT_MAX_CHARS,
 } from "../constants.js";
 import {
-  ConfigurationError,
   attachReceipts,
   cloneConfigurationError,
   cloneOperationError,
@@ -50,7 +49,7 @@ import type {
 } from "../types.js";
 import { ConversionStrategy, OverflowMode } from "../types.js";
 
-import { readOperationOptions, resolveConfig } from "./resolve-config.js";
+import { readOperationOptions, resolveConfig, snapshotConvertOptions } from "./resolve-config.js";
 
 export interface SlackMarkConverterDeps {
   readonly parser: MarkdownParser;
@@ -84,22 +83,17 @@ export class SlackMarkConverter {
    * Callers that need multi-message output should use {@link convertToMessages}.
    */
   async convert(markdown: string, options?: ConvertOptions): Promise<ConversionResult> {
+    // Peek first so throwing signal/timeoutMs getters stay invalid_operation_options.
     readOperationOptions(options);
-    resolveConfig(this.defaultOptions, options, {
-      signal: undefined,
-      deadlineMs: undefined,
-    });
-    let singleOptions: ConvertOptions;
-    try {
-      singleOptions = { ...options, overflow: OverflowMode.Degrade };
-    } catch (cause) {
-      throw new ConfigurationError("Conversion options could not be read", {
-        code: "invalid_options",
-        stage: "configuration",
-        cause,
-      });
-    }
-    return firstMessageResult(await this.convertToMessages(markdown, singleOptions));
+    return firstMessageResult(
+      await this.convertToMessages(
+        markdown,
+        optionsForSingleMessage(this.defaultOptions, options, {
+          signal: undefined,
+          deadlineMs: undefined,
+        }),
+      ),
+    );
   }
 
   /**
@@ -112,12 +106,9 @@ export class SlackMarkConverter {
     operation: OperationContext,
     receipts: ReceiptCollector = new RecordingReceiptCollector(),
   ): Promise<ConversionResult> {
-    // Overriding `overflow` below hides an invalid caller value from `resolveConfig`,
-    // so validate the caller's options first — as `convert()` does.
-    resolveConfig(this.defaultOptions, options, operation);
     const multi = await this.convertToMessagesWithContext(
       markdown,
-      { ...options, overflow: OverflowMode.Degrade },
+      optionsForSingleMessage(this.defaultOptions, options, operation),
       operation,
       receipts,
     );
@@ -379,7 +370,7 @@ export class SlackMarkConverter {
     receipts: ReceiptCollector,
     budget: StandardBudgetLedger,
   ): ConversionMessagesResult {
-    const chunks = chunkMarkdown(markdown, 12_000);
+    const chunks = chunkMarkdown(markdown);
     let blocks: Block[] = [];
     if (!config.capabilities.markdownBlock) {
       degradations.add({
@@ -430,6 +421,17 @@ export class SlackMarkConverter {
       receipts: receipts.all(),
     };
   }
+}
+
+function optionsForSingleMessage(
+  defaults: ConvertOptions,
+  options: ConvertOptions | undefined,
+  operation: OperationContext,
+): ConvertOptions {
+  const snapshot = snapshotConvertOptions(options);
+  // Overriding `overflow` would hide an invalid caller value from `resolveConfig`.
+  resolveConfig(defaults, snapshot, operation);
+  return { ...snapshot, overflow: OverflowMode.Degrade };
 }
 
 function firstMessageResult(result: ConversionMessagesResult): ConversionResult {
@@ -707,7 +709,7 @@ function normalizeFootnoteIdentifier(identifier: string): string {
   return identifier.replace(IDENTIFIER_WHITESPACE_RE, " ").trim().toLowerCase();
 }
 
-function chunkMarkdown(text: string, max: number): string[] {
-  const chunks = splitGraphemeSafe(text, max);
+function chunkMarkdown(text: string): string[] {
+  const chunks = splitGraphemeSafe(text, MARKDOWN_CUMULATIVE_MAX_CHARS);
   return chunks.length > 0 ? chunks : [" "];
 }

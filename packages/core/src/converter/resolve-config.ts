@@ -49,6 +49,28 @@ export function readOperationOptions(options: ConvertOptions | undefined): Opera
 }
 
 /**
+ * Materialize caller options once. Re-spreading the original object can re-enter
+ * throwing or effectful getters after validation already succeeded.
+ */
+export function snapshotConvertOptions(
+  options: ConvertOptions | undefined,
+): ConvertOptions | undefined {
+  if (options === undefined) {
+    return undefined;
+  }
+  validatePlainOptions(options, CONVERT_OPTION_KEYS, "conversion options");
+  try {
+    return { ...options };
+  } catch (cause) {
+    throw new ConfigurationError("Conversion options could not be read", {
+      code: "invalid_options",
+      stage: "configuration",
+      cause,
+    });
+  }
+}
+
+/**
  * Merge defaults + per-call options into a frozen ResolvedConfig.
  */
 export function resolveConfig(
@@ -57,19 +79,7 @@ export function resolveConfig(
   operation: OperationContext,
 ): ResolvedConfig {
   validateOwnedCapabilityValues(defaults);
-  if (overrides !== undefined) {
-    validatePlainOptions(overrides, CONVERT_OPTION_KEYS, "conversion options");
-  }
-  let overrideSnapshot: ConvertOptions | undefined;
-  try {
-    overrideSnapshot = overrides === undefined ? undefined : { ...overrides };
-  } catch (cause) {
-    throw new ConfigurationError("Conversion options could not be read", {
-      code: "invalid_options",
-      stage: "configuration",
-      cause,
-    });
-  }
+  const overrideSnapshot = snapshotConvertOptions(overrides);
   validateOwnedCapabilityValues(overrideSnapshot);
   let merged: ConvertOptions;
   try {
