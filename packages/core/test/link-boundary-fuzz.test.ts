@@ -8,7 +8,6 @@ import {
   type ConversionResult,
   type MarkdownParser,
   type ParserOptions,
-  type SlackMarkConverter,
 } from "../src/index.js";
 import { validateBlocks } from "../src/validate/validate-blocks.js";
 
@@ -40,7 +39,7 @@ describe("generated URL boundary properties", () => {
     const converter = createConverter({ parser: new GeneratedUrlParser() });
 
     for (const url of MALFORMED_ABSOLUTE_URLS) {
-      const linkResult = await convertGenerated(converter, "link", url);
+      const linkResult = await converter.convert(`link:${url}`);
       validateBlocks(linkResult.blocks);
       expect(linkUrls(linkResult)).toEqual([]);
       expect(linkResult.degradations).toContainEqual(
@@ -48,7 +47,7 @@ describe("generated URL boundary properties", () => {
       );
       expect(() => validateBlocks([linkBlock(url)])).toThrow(/invalid rich text link URL/u);
 
-      const imageResult = await convertGenerated(converter, "image", url);
+      const imageResult = await converter.convert(`image:${url}`);
       validateBlocks(imageResult.blocks);
       expect(imageUrls(imageResult)).toEqual([]);
       expect(linkUrls(imageResult)).toEqual([]);
@@ -69,7 +68,7 @@ describe("generated URL boundary properties", () => {
 
     for (const [raw, encoded] of UNSAFE_URL_CHARACTERS) {
       const rawLinkUrl = `${HTTP_PREFIX}a${raw}b`;
-      const rawLink = await convertGenerated(converter, "link", rawLinkUrl);
+      const rawLink = await converter.convert(`link:${rawLinkUrl}`);
       validateBlocks(rawLink.blocks);
       expect(linkUrls(rawLink)).toEqual([]);
       expect(rawLink.degradations).toContainEqual(
@@ -78,13 +77,13 @@ describe("generated URL boundary properties", () => {
       expect(() => validateBlocks([linkBlock(rawLinkUrl)])).toThrow(/invalid rich text link URL/u);
 
       const encodedLinkUrl = `${HTTP_PREFIX}a${encoded}b`;
-      const encodedLink = await convertGenerated(converter, "link", encodedLinkUrl);
+      const encodedLink = await converter.convert(`link:${encodedLinkUrl}`);
       validateBlocks(encodedLink.blocks);
       expect(linkUrls(encodedLink)).toEqual([encodedLinkUrl]);
       expect(encodedLink.degradations).toEqual([]);
 
       const rawImageUrl = `${HTTP_PREFIX}a${raw}b.png`;
-      const rawImage = await convertGenerated(converter, "image", rawImageUrl);
+      const rawImage = await converter.convert(`image:${rawImageUrl}`);
       validateBlocks(rawImage.blocks);
       expect(imageUrls(rawImage)).toEqual([]);
       expect(linkUrls(rawImage)).toEqual([]);
@@ -98,7 +97,7 @@ describe("generated URL boundary properties", () => {
       expect(() => validateBlocks([imageBlock(rawImageUrl)])).toThrow(/image_url invalid/u);
 
       const encodedImageUrl = `${HTTP_PREFIX}a${encoded}b.png`;
-      const encodedImage = await convertGenerated(converter, "image", encodedImageUrl);
+      const encodedImage = await converter.convert(`image:${encodedImageUrl}`);
       validateBlocks(encodedImage.blocks);
       expect(imageUrls(encodedImage)).toContain(encodedImageUrl);
       expect(encodedImage.degradations).toEqual([]);
@@ -113,8 +112,8 @@ describe("generated URL boundary properties", () => {
       const imageUrl = `${HTTP_PREFIX}${"a".repeat(length - HTTP_PREFIX.length - 4)}.png`;
       const expectedValid = length <= 3_000;
 
-      const linkResult = await convertGenerated(converter, "link", linkUrl);
-      const imageResult = await convertGenerated(converter, "image", imageUrl);
+      const linkResult = await converter.convert(`link:${linkUrl}`);
+      const imageResult = await converter.convert(`image:${imageUrl}`);
       validateBlocks(linkResult.blocks);
       validateBlocks(imageResult.blocks);
 
@@ -257,16 +256,6 @@ function imageUrls(result: ConversionResult): string[] {
     }
   }
   return urls;
-}
-
-type GeneratedNodeKind = "link" | "image";
-
-async function convertGenerated(
-  converter: SlackMarkConverter,
-  kind: GeneratedNodeKind,
-  url: string,
-): Promise<ConversionResult> {
-  return converter.convert(`${kind}:${url}`);
 }
 
 class GeneratedUrlParser implements MarkdownParser {
