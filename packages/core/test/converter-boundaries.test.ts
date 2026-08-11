@@ -439,9 +439,7 @@ function countingOverflowOptions(): { readonly overflow: "split" } {
   };
 }
 
-function notificationClampDegradations(
-  result: ConversionResult,
-): ConversionResult["degradations"] {
+function notificationClampDegradations(result: ConversionResult): ConversionResult["degradations"] {
   return result.degradations.filter((d) => d.reason.includes("40k safety limit"));
 }
 
