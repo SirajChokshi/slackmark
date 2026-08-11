@@ -17,12 +17,7 @@ import {
   type OperationError,
 } from "../errors.js";
 
-import {
-  SlackUploadError,
-  SlackUploadStage,
-  isSlackUploadError,
-  type SlackUploadStage as SlackUploadStageType,
-} from "./slack-upload-error.js";
+import { SlackUploadError, SlackUploadStage, isSlackUploadError } from "./slack-upload-error.js";
 
 const SLACK_API_BASE_URL = "https://slack.com/api";
 const DEFAULT_POLL_INTERVAL_MS = 250;
@@ -143,10 +138,11 @@ export class FetchSlackUploader implements SlackUploader {
         retrySafety: RetrySafety.MayDuplicate,
       });
       await this.completeUpload(target.fileId, img.filename, context);
+      const shared = this.channelId !== undefined;
       receipt = slackReceipt({
-        phase: this.channelId === undefined ? UploadPhase.Completed : UploadPhase.Shared,
+        phase: shared ? UploadPhase.Shared : UploadPhase.Completed,
         fileId: target.fileId,
-        shared: this.channelId !== undefined,
+        shared,
         processing: this.waitForProcessing
           ? UploadProcessing.Pending
           : UploadProcessing.NotRequested,
@@ -154,7 +150,7 @@ export class FetchSlackUploader implements SlackUploader {
       });
       if (this.waitForProcessing) {
         try {
-          await this.waitUntilProcessed(target.fileId, receipt, context);
+          await this.waitUntilProcessed(target.fileId, context);
           receipt = slackReceipt({
             ...receipt,
             processing: UploadProcessing.Verified,
@@ -163,21 +159,14 @@ export class FetchSlackUploader implements SlackUploader {
           if (isOperationError(error)) {
             throw attachReceipts(error, [receipt]);
           }
-          if (isSlackUploadError(error)) {
-            receipt = slackReceipt({
-              ...receipt,
-              processing: UploadProcessing.Unverified,
-              status: error.status,
-              retryAfterMs: error.retryAfterMs,
-              providerCode: error.code,
-            });
-          } else {
-            receipt = slackReceipt({
-              ...receipt,
-              processing: UploadProcessing.Unverified,
-              providerCode: "processing_failed",
-            });
-          }
+          const slackError = isSlackUploadError(error) ? error : undefined;
+          receipt = slackReceipt({
+            ...receipt,
+            processing: UploadProcessing.Unverified,
+            status: slackError?.status,
+            retryAfterMs: slackError?.retryAfterMs,
+            providerCode: slackError?.code ?? "processing_failed",
+          });
         }
       }
       return { fileId: target.fileId, receipt };
@@ -228,15 +217,7 @@ export class FetchSlackUploader implements SlackUploader {
         signal: stageSignal.signal,
       });
     } catch (cause) {
-      const operationError = stageSignal.operationError(SlackUploadStage.UploadBytes, cause);
-      if (operationError !== undefined) {
-        throw operationError;
-      }
-      throw new SlackUploadError("Slack byte upload failed", {
-        stage: SlackUploadStage.UploadBytes,
-        code: stageSignal.code(),
-        cause,
-      });
+      failStage(stageSignal, SlackUploadStage.UploadBytes, cause, "Slack byte upload failed");
     } finally {
       stageSignal.cleanup();
     }
@@ -277,13 +258,8 @@ export class FetchSlackUploader implements SlackUploader {
     );
   }
 
-  private async waitUntilProcessed(
-    fileId: string,
-    receipt: UploadReceipt,
-    control: OperationContext,
-  ): Promise<void> {
-    const startedAt = this.clock();
-    const pollDeadlineMs = startedAt + this.pollTimeoutMs;
+  private async waitUntilProcessed(fileId: string, control: OperationContext): Promise<void> {
+    const pollDeadlineMs = this.clock() + this.pollTimeoutMs;
     const pollOwnsDeadline =
       control.deadlineMs === undefined || pollDeadlineMs < control.deadlineMs;
     const pollContext: OperationContext = {
@@ -293,7 +269,7 @@ export class FetchSlackUploader implements SlackUploader {
 
     for (let attempt = 1; attempt <= this.pollMaxAttempts; attempt += 1) {
       if (this.clock() >= pollDeadlineMs) {
-        throw processingTimeout(receipt, attempt - 1);
+        throw processingTimeout(attempt - 1);
       }
       let payload: Record<string, unknown>;
       try {
@@ -304,17 +280,14 @@ export class FetchSlackUploader implements SlackUploader {
           pollContext,
         );
       } catch (error) {
-        if (pollOwnsDeadline && isOperationDeadline(error)) {
-          throw processingTimeout(receipt, attempt);
-        }
-        throw error;
+        throwPollDeadline(error, pollOwnsDeadline, attempt);
       }
       if (isProcessedImageFile(payload["file"])) {
         return;
       }
 
-      if (attempt === this.pollMaxAttempts || this.clock() - startedAt >= this.pollTimeoutMs) {
-        throw processingTimeout(receipt, attempt);
+      if (attempt === this.pollMaxAttempts || this.clock() >= pollDeadlineMs) {
+        throw processingTimeout(attempt);
       }
 
       try {
@@ -325,14 +298,7 @@ export class FetchSlackUploader implements SlackUploader {
           this.clock,
         );
       } catch (error) {
-        if (pollOwnsDeadline && isOperationDeadline(error)) {
-          throw processingTimeout(receipt, attempt);
-        }
-        throw error;
-      }
-
-      if (this.clock() - startedAt >= this.pollTimeoutMs) {
-        throw processingTimeout(receipt, attempt);
+        throwPollDeadline(error, pollOwnsDeadline, attempt);
       }
     }
   }
@@ -340,7 +306,7 @@ export class FetchSlackUploader implements SlackUploader {
   private async callSlackApi(
     method: string,
     body: string,
-    stage: SlackUploadStageType,
+    stage: SlackUploadStage,
     control: OperationContext,
   ): Promise<Record<string, unknown>> {
     const stageSignal = createStageSignal(control, this.requestTimeoutMs, this.clock);
@@ -356,32 +322,18 @@ export class FetchSlackUploader implements SlackUploader {
         signal: stageSignal.signal,
       });
     } catch (cause) {
-      const operationError = stageSignal.operationError(stage, cause);
       stageSignal.cleanup();
-      if (operationError !== undefined) {
-        throw operationError;
-      }
-      throw new SlackUploadError("Slack API request failed", {
-        stage,
-        code: stageSignal.code(),
-        cause,
-      });
+      failStage(stageSignal, stage, cause, "Slack API request failed");
     }
 
     let payload: unknown;
     try {
       payload = await raceWithSignal(response.json(), stageSignal.signal);
     } catch (cause) {
-      const operationError = stageSignal.operationError(stage, cause);
       const signalCode = stageSignal.code();
-      if (operationError !== undefined) {
-        throw operationError;
-      }
-      throw new SlackUploadError("Slack API returned invalid JSON", {
-        stage,
+      failStage(stageSignal, stage, cause, "Slack API returned invalid JSON", {
         status: response.status,
         code: signalCode === "fetch_failed" ? "invalid_json" : signalCode,
-        cause,
       });
     } finally {
       stageSignal.cleanup();
@@ -598,19 +550,21 @@ function getSlackErrorCode(payload: unknown): string | undefined {
   return typeof error === "string" ? error : undefined;
 }
 
-function processingTimeout(receipt: UploadReceipt, attempts: number): SlackUploadError {
+function processingTimeout(attempts: number): SlackUploadError {
   return new SlackUploadError(
     `Slack file processing did not complete after ${String(attempts)} polls`,
     {
       stage: SlackUploadStage.ProcessingTimeout,
       code: "processing_timeout",
-      receipt: slackReceipt({
-        ...receipt,
-        processing: UploadProcessing.Unverified,
-        providerCode: "processing_timeout",
-      }),
     },
   );
+}
+
+function throwPollDeadline(error: unknown, pollOwnsDeadline: boolean, attempts: number): never {
+  if (pollOwnsDeadline && isOperationDeadline(error)) {
+    throw processingTimeout(attempts);
+  }
+  throw error;
 }
 
 /**
@@ -623,7 +577,7 @@ function isOperationDeadline(error: unknown): boolean {
 interface StageSignal {
   readonly signal: AbortSignal;
   cleanup(): void;
-  code(): "aborted" | "request_timeout" | "fetch_failed";
+  code(): "request_timeout" | "fetch_failed";
   operationError(stage: string, cause: unknown): OperationError | undefined;
 }
 
@@ -656,12 +610,8 @@ function createStageSignal(
       clearTimeout(timeout);
       control.signal?.removeEventListener("abort", abortFromCaller);
     },
-    code: (): "aborted" | "request_timeout" | "fetch_failed" => {
-      if (timeoutKind !== undefined) {
-        return "request_timeout";
-      }
-      return control.signal?.aborted === true ? "aborted" : "fetch_failed";
-    },
+    code: (): "request_timeout" | "fetch_failed" =>
+      timeoutKind === "request" ? "request_timeout" : "fetch_failed",
     operationError: (stage: string, cause: unknown): OperationError | undefined => {
       if (control.signal?.aborted === true) {
         return new OperationAbortedError(stage, { cause });
@@ -790,14 +740,30 @@ function withReceipt(error: SlackUploadError, receipt: UploadReceipt): SlackUplo
       status: error.status,
       retryAfterMs: error.retryAfterMs,
       providerCode: error.code,
-      retrySafety:
-        receipt.phase === UploadPhase.Requested
-          ? RetrySafety.Safe
-          : receipt.phase === UploadPhase.Completed || receipt.phase === UploadPhase.Shared
-            ? RetrySafety.Never
-            : RetrySafety.MayDuplicate,
     }),
     cause: error.cause,
+  });
+}
+
+function failStage(
+  stageSignal: StageSignal,
+  stage: SlackUploadStage,
+  cause: unknown,
+  message: string,
+  details: {
+    readonly status?: number | undefined;
+    readonly code?: string | undefined;
+  } = {},
+): never {
+  const operationError = stageSignal.operationError(stage, cause);
+  if (operationError !== undefined) {
+    throw operationError;
+  }
+  throw new SlackUploadError(message, {
+    stage,
+    status: details.status,
+    code: details.code ?? stageSignal.code(),
+    cause,
   });
 }
 

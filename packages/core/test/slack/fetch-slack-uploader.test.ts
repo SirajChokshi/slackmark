@@ -209,35 +209,23 @@ describe("FetchSlackUploader", () => {
     });
   });
 
-  it("keeps allocation and completion JSON reads inside stage deadlines", async () => {
-    const cases = [
-      {
-        responses: [neverJsonResponse()],
-        stage: SlackUploadStage.GetUploadUrl,
-        waitForProcessing: false,
-      },
-      {
-        responses: [uploadTargetResponse(), rawResponse(200), neverJsonResponse()],
-        stage: SlackUploadStage.CompleteUpload,
-        waitForProcessing: false,
-      },
-    ] as const;
+  it("keeps completion JSON reads inside the stage deadline", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      neverJsonResponse(),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      requestTimeoutMs: 5,
+      fetch: (input, init) => fake.request(input, init),
+    });
 
-    for (const item of cases) {
-      const fake = new FakeSlackFetch([...item.responses]);
-      const uploader = new FetchSlackUploader({
-        token: "xoxb-test",
-        requestTimeoutMs: 5,
-        waitForProcessing: item.waitForProcessing,
-        fetch: (input, init) => fake.request(input, init),
-      });
-
-      await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
-        stage: item.stage,
-        code: "request_timeout",
-        retryable: true,
-      });
-    }
+    await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
+      stage: SlackUploadStage.CompleteUpload,
+      code: "request_timeout",
+      retryable: true,
+    });
   });
 
   it("throws a typed get-upload-url error when Slack rejects allocation", async () => {

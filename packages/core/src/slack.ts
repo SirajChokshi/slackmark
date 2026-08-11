@@ -20,4 +20,3 @@ export {
   SlackUploadStage,
   isSlackUploadError,
 } from "./slack/slack-upload-error.js";
-export type { SlackUploadErrorDetails } from "./slack/slack-upload-error.js";
