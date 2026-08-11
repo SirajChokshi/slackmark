@@ -875,7 +875,10 @@ function htmlTagStyle(base: RichTextStyle, tag: string): RichTextStyle {
   if (t === "s" || t === "del") {
     return { ...base, strike: true };
   }
-  return { ...base, code: true };
+  if (t === "code") {
+    return { ...base, code: true };
+  }
+  return base;
 }
 
 // Alternatives in match order: known tag (optionally self-closing), unknown

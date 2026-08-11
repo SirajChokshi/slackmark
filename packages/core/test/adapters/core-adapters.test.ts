@@ -18,6 +18,18 @@ function listItemTexts(list: RichTextList): string[] {
   );
 }
 
+function firstRichTextSectionElements(blocks: ReadonlyArray<Block>) {
+  const rich = blocks.find((b) => b.type === "rich_text");
+  if (rich?.type !== "rich_text") {
+    throw new Error("expected rich_text");
+  }
+  const section = rich.elements[0];
+  if (section?.type !== "rich_text_section") {
+    throw new Error("expected section");
+  }
+  return section.elements;
+}
+
 describe("core adapters", () => {
   it("maps headings, paragraphs, lists, divider, quote", async () => {
     const md = `# H1
@@ -253,16 +265,35 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     const html = await convert(`<a href="/rel"></a>`);
     validateBlocks(markdown.blocks);
     validateBlocks(html.blocks);
-    const markdownText = JSON.stringify(markdown.blocks);
-    const htmlText = JSON.stringify(html.blocks);
-    expect(markdownText).not.toContain('"type":"link"');
-    expect(htmlText).not.toContain('"type":"link"');
-    expect(markdownText).toContain("/rel");
-    expect(htmlText).toContain("/rel");
-    expect(markdownText).not.toContain(" (/rel)");
-    expect(htmlText).not.toContain(" (/rel)");
-    expect(markdown.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
-    expect(html.degradations.some((d) => d.nodeType === "link" && d.to === "text")).toBe(true);
+    expect(firstRichTextSectionElements(markdown.blocks)).toEqual([
+      { type: "text", text: "/rel", style: undefined },
+    ]);
+    expect(firstRichTextSectionElements(html.blocks)).toEqual([
+      { type: "text", text: "/rel", style: undefined },
+    ]);
+    expect(markdown.degradations).toContainEqual(
+      expect.objectContaining({ nodeType: "link", from: "link", to: "text" }),
+    );
+    expect(html.degradations).toContainEqual(
+      expect.objectContaining({ nodeType: "link", from: "link", to: "text" }),
+    );
+  });
+
+  it("uses the URL as link text when a valid link has an empty label", async () => {
+    const markdown = await convert("[](https://example.com)");
+    const html = await convert(`<a href="https://example.com"></a>`);
+    validateBlocks(markdown.blocks);
+    validateBlocks(html.blocks);
+    const link = {
+      type: "link",
+      url: "https://example.com",
+      text: "https://example.com",
+      style: undefined,
+    };
+    expect(firstRichTextSectionElements(markdown.blocks)).toEqual([link]);
+    expect(firstRichTextSectionElements(html.blocks)).toEqual([link]);
+    expect(markdown.degradations).toEqual([]);
+    expect(html.degradations).toEqual([]);
   });
 
   it("skips the URL suffix when the degraded label equals the URL", async () => {
