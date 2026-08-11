@@ -165,6 +165,18 @@ describe("converter runtime boundaries", () => {
     });
   });
 
+  it.each([
+    { unknown: true },
+    { signal: undefined },
+    { timeoutMs: 1 },
+    new Date(),
+    Object.create({ inherited: true }),
+  ])("rejects unknown and non-plain factory options", (options) => {
+    expect(() => createConverter(options as never)).toThrow(
+      expect.objectContaining({ name: "ConfigurationError", code: "invalid_options" }),
+    );
+  });
+
   it("validates injected collaborator shapes at construction", () => {
     expect(() =>
       createConverter({
