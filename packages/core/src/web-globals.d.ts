@@ -4,15 +4,12 @@
  * Slack uploader; Node, Bun, Deno, Workers, and browsers provide them at runtime.
  */
 
-declare class TextDecoder {
-  decode(input?: Uint8Array): string;
-}
-
 interface URL {
   readonly origin: string;
   readonly password: string;
   readonly pathname: string;
   readonly protocol: string;
+  // Test tsconfig includes src, and this constructor shadows Node's URL.
   readonly searchParams: URLSearchParams;
   readonly username: string;
 }

@@ -36,7 +36,7 @@ import {
   TABLE_MAX_ROWS,
 } from "../constants.js";
 
-export interface ValidationIssue {
+interface ValidationIssue {
   readonly path: string;
   readonly message: string;
 }
