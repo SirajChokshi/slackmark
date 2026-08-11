@@ -21,6 +21,7 @@ import {
 } from "slackmark";
 import type { LaunchOptions } from "puppeteer";
 
+import { notifyIdle, waitForIdle } from "./idle-queue.js";
 import { LocalKatexAssetLoader } from "./katex-assets.js";
 import { KatexRenderer } from "./katex-renderer.js";
 import type { KatexRendererOptions } from "./katex-renderer.js";
@@ -256,11 +257,7 @@ export class ManagedNodeConverter implements NodeConverter {
     this.activeScopes.delete(scope);
     this.activeReceipts.delete(scope);
     this.activeOperations -= 1;
-    if (this.activeOperations === 0) {
-      for (const resolve of this.idleResolvers.splice(0)) {
-        resolve();
-      }
-    }
+    notifyIdle(this.activeOperations === 0, this.idleResolvers);
   }
 
   private async finishClose(
@@ -269,7 +266,7 @@ export class ManagedNodeConverter implements NodeConverter {
     closingReceipts: ReadonlyArray<RecordingReceiptCollector>,
   ): Promise<void> {
     try {
-      await scope.race(this.waitForIdle());
+      await scope.race(waitForIdle(this.activeOperations === 0, this.idleResolvers));
       await Promise.all([
         this.uploadScheduler.close(scope.context, behavior),
         this.runtime.close(scope.context, behavior),
@@ -297,15 +294,6 @@ export class ManagedNodeConverter implements NodeConverter {
     } finally {
       scope.cleanup();
     }
-  }
-
-  private waitForIdle(): Promise<void> {
-    if (this.activeOperations === 0) {
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve) => {
-      this.idleResolvers.push(resolve);
-    });
   }
 }
 

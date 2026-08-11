@@ -13,6 +13,7 @@ import {
   NodeRenderErrorCode,
   normalizeNodeRenderError,
 } from "./errors.js";
+import { notifyIdle, validateNonNegativeInteger, waitForIdle } from "./idle-queue.js";
 import {
   assertNodeMethod,
   invalidNodeOptions,
@@ -133,7 +134,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     this.accepting = true;
 
     validatePositiveNodeInteger(this.concurrency, "concurrency");
-    validateNonNegativeInteger(this.maxQueueSize, "maxQueueSize");
+    validateNonNegativeInteger(this.maxQueueSize, "maxQueueSize", invalidNodeOptions);
   }
 
   run<T>(job: PuppeteerRenderJob<T>, operation: OperationContext): Promise<T> {
@@ -356,11 +357,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     } else if (next !== undefined) {
       next.reject(new OperationShutdownError("render"));
     }
-    if (this.activeJobs === 0 && this.pendingJobs.length === 0) {
-      for (const resolve of this.idleResolvers.splice(0)) {
-        resolve();
-      }
-    }
+    notifyIdle(this.activeJobs === 0 && this.pendingJobs.length === 0, this.idleResolvers);
   }
 
   private getBrowser(scope: OperationScope): Promise<BrowserHandle> {
@@ -443,7 +440,10 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
 
   private async finishClose(operation: OperationContext): Promise<void> {
     try {
-      await raceWithContext(this.waitForIdle(), operation);
+      await raceWithContext(
+        waitForIdle(this.activeJobs === 0 && this.pendingJobs.length === 0, this.idleResolvers),
+        operation,
+      );
     } catch (error) {
       this.closeBehavior = "cancel";
       const shutdown = new OperationShutdownError("render");
@@ -489,15 +489,6 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
         cause: error,
       });
     }
-  }
-
-  private waitForIdle(): Promise<void> {
-    if (this.activeJobs === 0 && this.pendingJobs.length === 0) {
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve) => {
-      this.idleResolvers.push(resolve);
-    });
   }
 
   private forceCloseBrowserOnce(browser?: BrowserHandle): Promise<void> {
@@ -723,12 +714,6 @@ function isBrowserDisconnected(error: unknown): boolean {
       error.message.includes("Target closed") ||
       error.message.includes("Connection closed"))
   );
-}
-
-function validateNonNegativeInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value < 0) {
-    throw invalidNodeOptions(`${name} must be a non-negative integer`);
-  }
 }
 
 function isMissingBrowserError(error: unknown): boolean {
