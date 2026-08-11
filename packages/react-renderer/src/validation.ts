@@ -55,7 +55,13 @@ import type { BlockKitInvariantCode } from "./errors.js";
 import { isSlackRichTextColor } from "./rich-text-color.js";
 import { isRecord } from "./runtime.js";
 import type { UnknownRecord } from "./runtime.js";
-import type { BlockKitData, BlockKitInput, BlockKitSurface, RenderableBlock } from "./types.js";
+import type {
+  BlockKitData,
+  BlockKitInput,
+  BlockKitPayload,
+  BlockKitSurface,
+  RenderableBlock,
+} from "./types.js";
 
 interface StringRules {
   readonly allowEmpty?: boolean;
@@ -1520,5 +1526,9 @@ export function parseBlockKitData(
 }
 
 export function blocksOf(data: BlockKitData): readonly RenderableBlock[] {
-  return Array.isArray(data) ? data : data.blocks;
+  return isBlockKitPayload(data) ? data.blocks : data;
+}
+
+function isBlockKitPayload(data: BlockKitData): data is BlockKitPayload {
+  return !Array.isArray(data);
 }
