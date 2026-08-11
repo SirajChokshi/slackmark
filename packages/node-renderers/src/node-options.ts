@@ -67,6 +67,12 @@ export function validatePositiveNodeInteger(value: number, name: string): void {
   }
 }
 
+export function validateNonNegativeNodeInteger(value: number, name: string): void {
+  if (!Number.isInteger(value) || value < 0) {
+    throw invalidNodeOptions(`${name} must be a non-negative integer`);
+  }
+}
+
 export function validatePositiveNodeFinite(value: number, name: string): void {
   if (!Number.isFinite(value) || value <= 0) {
     throw invalidNodeOptions(`${name} must be positive`);

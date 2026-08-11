@@ -13,12 +13,13 @@ import {
   NodeRenderErrorCode,
   normalizeNodeRenderError,
 } from "./errors.js";
-import { notifyIdle, validateNonNegativeInteger, waitForIdle } from "./idle-queue.js";
+import { IdleQueue } from "./idle-queue.js";
 import {
   assertNodeMethod,
   invalidNodeOptions,
   snapshotNodeOptions,
   snapshotOpenNodeOptions,
+  validateNonNegativeNodeInteger,
   validatePositiveNodeInteger,
 } from "./node-options.js";
 import { OperationScope, operationReason, raceWithContext } from "./operation-control.js";
@@ -78,7 +79,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
   private readonly contextOptions: BrowserContextOptions;
   private readonly pendingJobs: PendingJob[];
   private readonly activeScopes: Set<OperationScope>;
-  private readonly idleResolvers: Array<() => void>;
+  private readonly idleQueue: IdleQueue;
   private activeJobs: number;
   private browserPromise: Promise<BrowserHandle> | undefined;
   private currentBrowser: BrowserHandle | undefined;
@@ -118,7 +119,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     };
     this.pendingJobs = [];
     this.activeScopes = new Set();
-    this.idleResolvers = [];
+    this.idleQueue = new IdleQueue(() => this.activeJobs === 0 && this.pendingJobs.length === 0);
     this.activeJobs = 0;
     this.browserPromise = undefined;
     this.currentBrowser = undefined;
@@ -134,7 +135,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     this.accepting = true;
 
     validatePositiveNodeInteger(this.concurrency, "concurrency");
-    validateNonNegativeInteger(this.maxQueueSize, "maxQueueSize", invalidNodeOptions);
+    validateNonNegativeNodeInteger(this.maxQueueSize, "maxQueueSize");
   }
 
   run<T>(job: PuppeteerRenderJob<T>, operation: OperationContext): Promise<T> {
@@ -357,7 +358,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
     } else if (next !== undefined) {
       next.reject(new OperationShutdownError("render"));
     }
-    notifyIdle(this.activeJobs === 0 && this.pendingJobs.length === 0, this.idleResolvers);
+    this.idleQueue.notify();
   }
 
   private getBrowser(scope: OperationScope): Promise<BrowserHandle> {
@@ -440,10 +441,7 @@ export class PuppeteerRenderRuntime implements RenderRuntime {
 
   private async finishClose(operation: OperationContext): Promise<void> {
     try {
-      await raceWithContext(
-        waitForIdle(this.activeJobs === 0 && this.pendingJobs.length === 0, this.idleResolvers),
-        operation,
-      );
+      await raceWithContext(this.idleQueue.wait(), operation);
     } catch (error) {
       this.closeBehavior = "cancel";
       const shutdown = new OperationShutdownError("render");

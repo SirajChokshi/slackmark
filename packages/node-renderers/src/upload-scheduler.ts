@@ -6,7 +6,7 @@ import {
 } from "slackmark";
 import { SlackUploadError, SlackUploadStage } from "slackmark/slack";
 
-import { notifyIdle, validateNonNegativeInteger, waitForIdle } from "./idle-queue.js";
+import { IdleQueue } from "./idle-queue.js";
 import { OperationScope, operationReason, raceWithContext } from "./operation-control.js";
 import type { CloseBehavior, WorkQueueStatus } from "./puppeteer-render-runtime.js";
 
@@ -25,7 +25,7 @@ export class UploadScheduler {
   private readonly maxQueueSize: number;
   private readonly pending: PendingUpload[];
   private readonly activeScopes: Set<OperationScope>;
-  private readonly idleResolvers: Array<() => void>;
+  private readonly idleQueue: IdleQueue;
   private active: number;
   private retainedBytes: number;
   private closePromise: Promise<void> | undefined;
@@ -37,18 +37,14 @@ export class UploadScheduler {
     this.maxQueueSize = options.maxQueueSize;
     this.pending = [];
     this.activeScopes = new Set();
-    this.idleResolvers = [];
+    this.idleQueue = new IdleQueue(() => this.active === 0 && this.pending.length === 0);
     this.active = 0;
     this.retainedBytes = 0;
     this.closePromise = undefined;
     this.closeBehavior = undefined;
     this.accepting = true;
     validatePositiveInteger(this.concurrency, "upload.concurrency");
-    validateNonNegativeInteger(
-      this.maxQueueSize,
-      "upload.maxQueueSize",
-      (message) => new RangeError(message),
-    );
+    validateNonNegativeInteger(this.maxQueueSize, "upload.maxQueueSize");
   }
 
   schedule(
@@ -121,10 +117,7 @@ export class UploadScheduler {
         scope.abortForShutdown("upload");
       }
     }
-    this.closePromise = raceWithContext(
-      waitForIdle(this.active === 0 && this.pending.length === 0, this.idleResolvers),
-      closeScope.context,
-    )
+    this.closePromise = raceWithContext(this.idleQueue.wait(), closeScope.context)
       .catch((error: unknown) => {
         this.closeBehavior = "cancel";
         const shutdown = new OperationShutdownError("upload");
@@ -189,7 +182,7 @@ export class UploadScheduler {
     } else if (next !== undefined) {
       next.reject(new OperationShutdownError("upload"));
     }
-    notifyIdle(this.active === 0 && this.pending.length === 0, this.idleResolvers);
+    this.idleQueue.notify();
   }
 }
 
@@ -218,5 +211,11 @@ function queueError(): SlackUploadError {
 function validatePositiveInteger(value: number, name: string): void {
   if (!Number.isInteger(value) || value <= 0) {
     throw new RangeError(`${name} must be a positive integer`);
+  }
+}
+
+function validateNonNegativeInteger(value: number, name: string): void {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new RangeError(`${name} must be a non-negative integer`);
   }
 }

@@ -16,6 +16,21 @@ import { UploadScheduler } from "../src/upload-scheduler.js";
 const CONTEXT: OperationContext = { signal: undefined, deadlineMs: undefined };
 
 describe("UploadScheduler", () => {
+  it("rejects queue bounds as RangeError, not ConfigurationError", () => {
+    expect(() => new UploadScheduler({ concurrency: 0, maxQueueSize: 1 })).toThrow(
+      expect.objectContaining({
+        name: "RangeError",
+        message: "upload.concurrency must be a positive integer",
+      }),
+    );
+    expect(() => new UploadScheduler({ concurrency: 1, maxQueueSize: -1 })).toThrow(
+      expect.objectContaining({
+        name: "RangeError",
+        message: "upload.maxQueueSize must be a non-negative integer",
+      }),
+    );
+  });
+
   it("bounds active and pending uploads and aborts queued work", async () => {
     const uploader = new BlockingUploader();
     const scheduler = new UploadScheduler({ concurrency: 1, maxQueueSize: 1 });
