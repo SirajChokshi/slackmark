@@ -108,22 +108,6 @@ function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): v
   if (type === "list") {
     for (const item of (node as List).children) {
       for (const child of item.children) {
-        if (readSafeString(child, "type") !== "list") {
-          const urls: FlattenedUrl[] = [];
-          collectFlattenedUrls(child, urls, ctx.definitions);
-          for (const { nodeType, url } of urls) {
-            if (nodeType !== "image") {
-              continue;
-            }
-            ctx.degradations.add({
-              nodeType: "image",
-              from: url,
-              to: "link",
-              reason: "Slack renders images in a markdown block as link text",
-              path: ctx.path,
-            });
-          }
-        }
         flagMarkdownBlockFallback(child, ctx);
       }
     }
@@ -134,6 +118,23 @@ function flagMarkdownBlockFallback(node: RootContent, ctx: ConversionContext): v
       flagMarkdownBlockFallback(child, ctx);
     }
     return;
+  }
+  // Leaves only. `collectFlattenedUrls` walks into nested lists; noting images on
+  // a quote (or other container) and again when that list is visited would
+  // double-count the same image→link event.
+  const urls: FlattenedUrl[] = [];
+  collectFlattenedUrls(node, urls, ctx.definitions);
+  for (const { nodeType, url } of urls) {
+    if (nodeType !== "image") {
+      continue;
+    }
+    ctx.degradations.add({
+      nodeType: "image",
+      from: url,
+      to: "link",
+      reason: "Slack renders images in a markdown block as link text",
+      path: ctx.path,
+    });
   }
   if (type === "math") {
     ctx.degradations.add({
