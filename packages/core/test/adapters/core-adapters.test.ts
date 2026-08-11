@@ -562,6 +562,58 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     }
   });
 
+  it("routes a heading linkReference through rich_text so the URL is not dropped", async () => {
+    const url = "https://example.com/manual";
+    const result = await convert(`# See [docs][ref]\n\n[ref]: ${url}`);
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "header")).toBe(false);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const link = section.elements.find((e) => e.type === "link");
+    expect(link).toEqual({ type: "link", url, text: "docs", style: { bold: true } });
+    expect(result.degradations).toContainEqual({
+      nodeType: "heading",
+      from: "header",
+      to: "rich_text.bold",
+      reason:
+        "Heading contains inline content unsupported by header (styles, links, images, or mentions)",
+      path: "root[0]",
+    });
+  });
+
+  it("routes heading inline math through rich_text so the code-text degradation is emitted", async () => {
+    const result = await convert("# Area $x^2$", { enableMath: true, enableInlineMath: true });
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((b) => b.type === "header")).toBe(false);
+    const rich = result.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toEqual([
+      { type: "text", text: "Area ", style: { bold: true } },
+      { type: "text", text: "x^2", style: { bold: true, code: true } },
+    ]);
+    expect(result.degradations).toEqual([
+      {
+        nodeType: "heading",
+        from: "header",
+        to: "rich_text.bold",
+        reason:
+          "Heading contains inline content unsupported by header (styles, links, images, or mentions)",
+        path: "root[0]",
+      },
+      {
+        nodeType: "inlineMath",
+        from: "inlineMath",
+        to: "style.code",
+        reason: "Math is emitted as preformatted/code text",
+        path: "root[0]",
+      },
+    ]);
+  });
+
   it("hoists public images from headings", async () => {
     const result = await convert(`# Title ![cat](https://example.com/cat.png)`);
     validateBlocks(result.blocks);

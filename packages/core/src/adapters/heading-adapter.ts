@@ -30,7 +30,9 @@ export class HeadingAdapter implements NodeAdapter {
       heading.children.some(
         (child) =>
           child.type === "link" ||
+          child.type === "linkReference" ||
           child.type === "inlineCode" ||
+          child.type === "inlineMath" ||
           child.type === "strong" ||
           child.type === "emphasis" ||
           child.type === "delete" ||
