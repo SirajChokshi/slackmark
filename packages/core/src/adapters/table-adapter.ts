@@ -21,6 +21,7 @@ import {
   TABLE_MAX_COLS,
   TABLE_PREFERRED_MAX_ROWS,
 } from "../constants.js";
+import { classifyJsonStableNumber } from "../json-stable-number.js";
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 
 import { collectFlattenedUrls, type FlattenedUrl } from "./block-to-plain-text.js";
@@ -378,66 +379,17 @@ function parseNumericCell(text: string): NumericCellParse {
   if (match === null) {
     return { kind: "not_numeric" };
   }
-  const value = Number(lexical);
-  if (!Number.isFinite(value)) {
-    return { kind: "non_finite", text: lexical };
+  const classified = classifyJsonStableNumber(lexical, match);
+  switch (classified.kind) {
+    case "finite":
+      return { kind: "finite", text: lexical, value: classified.value };
+    case "non_finite":
+      return { kind: "non_finite", text: lexical };
+    case "unsafe":
+      return { kind: "unsafe", text: lexical };
+    default:
+      return assertNever(classified);
   }
-  const roundTrip = NUMERIC_CELL_RE.exec(String(value));
-  if (Object.is(value, -0) || roundTrip === null || !sameCanonicalDecimal(match, roundTrip)) {
-    return { kind: "unsafe", text: lexical };
-  }
-  return { kind: "finite", text: lexical, value };
-}
-
-interface CanonicalDecimal {
-  readonly negative: boolean;
-  readonly digits: string;
-  readonly exponent: number;
-}
-
-function sameCanonicalDecimal(left: RegExpExecArray, right: RegExpExecArray): boolean {
-  const a = canonicalDecimal(left);
-  const b = canonicalDecimal(right);
-  return (
-    a !== undefined &&
-    b !== undefined &&
-    a.negative === b.negative &&
-    a.digits === b.digits &&
-    a.exponent === b.exponent
-  );
-}
-
-function canonicalDecimal(match: RegExpExecArray): CanonicalDecimal | undefined {
-  const integer = match[2];
-  if (integer === undefined) {
-    return undefined;
-  }
-  const fraction = match[3] ?? "";
-  const combined = `${integer}${fraction}`;
-  let first = 0;
-  while (first < combined.length && combined[first] === "0") {
-    first += 1;
-  }
-  if (first === combined.length) {
-    return { negative: false, digits: "0", exponent: 0 };
-  }
-  const parsedExponent = Number(match[4] ?? "0");
-  if (!Number.isSafeInteger(parsedExponent)) {
-    return undefined;
-  }
-  let last = combined.length;
-  while (last > first && combined[last - 1] === "0") {
-    last -= 1;
-  }
-  const exponent = parsedExponent - fraction.length + (combined.length - last);
-  if (!Number.isSafeInteger(exponent)) {
-    return undefined;
-  }
-  return {
-    negative: match[1] === "-",
-    digits: combined.slice(first, last),
-    exponent,
-  };
 }
 
 /** Slack forbids rich_text in data_table headers; keep emission and budget counting aligned. */

@@ -241,6 +241,25 @@ describe("validateBlocks — JSON-safe numbers", () => {
       ]),
     ).toThrow(/expected finite number/u);
   });
+
+  it("accepts positive zero on raw_number and chart points", () => {
+    expect(() =>
+      validateBlocks([{ type: "table", rows: [[{ type: "raw_number", value: 0, text: "0" }]] }]),
+    ).not.toThrow();
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_visualization",
+          title: "Bars",
+          chart: {
+            type: "bar",
+            axis_config: { categories: ["A"] },
+            series: [{ name: "S", data: [{ label: "A", value: 0 }] }],
+          },
+        },
+      ]),
+    ).not.toThrow();
+  });
 });
 
 describe("validateBlocks — documented required string minimums", () => {

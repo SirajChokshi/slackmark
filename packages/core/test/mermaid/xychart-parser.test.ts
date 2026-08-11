@@ -168,6 +168,18 @@ bar [-1, 2.50]
     expect(result.value.bars[0]).toEqual([-1, 2.5]);
   });
 
+  it("accepts sub-1e-6 series values whose JS ToString is scientific notation", () => {
+    const result = parser.parse(`xychart-beta
+x-axis [A]
+bar [0.0000001]
+line [0.00000001]
+`);
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.kind !== "xychart-beta") return;
+    expect(result.value.bars[0]).toEqual([1e-7]);
+    expect(result.value.lines[0]).toEqual([1e-8]);
+  });
+
   it("strips comments", () => {
     const src = `xychart-beta
 %% comment

@@ -62,10 +62,40 @@ bar [10, 20]
     );
   });
 
+  it("keeps trailing-zero and sub-1e-6 mermaid decimals as native charts", async () => {
+    const pie = await convert(`\`\`\`mermaid
+pie title Tiny
+"A" : 1.0
+"B" : 0.0000001
+\`\`\``);
+    validateBlocks(pie.blocks);
+    assertJsonWireStable(pie.blocks, pie.text);
+    const pieChart = pie.blocks.find((block) => block.type === "data_visualization");
+    expect(pieChart?.type).toBe("data_visualization");
+    if (pieChart?.type !== "data_visualization" || pieChart.chart.type !== "pie") return;
+    expect(pieChart.chart.segments).toEqual([
+      { label: "A", value: 1 },
+      { label: "B", value: 1e-7 },
+    ]);
+
+    const bars = await convert(`\`\`\`mermaid
+xychart-beta
+x-axis [A, B]
+bar [-1, 2.50]
+\`\`\``);
+    validateBlocks(bars.blocks);
+    assertJsonWireStable(bars.blocks, bars.text);
+    const barChart = bars.blocks.find((block) => block.type === "data_visualization");
+    expect(barChart?.type).toBe("data_visualization");
+    if (barChart?.type !== "data_visualization" || barChart.chart.type !== "bar") return;
+    expect(barChart.chart.series[0]?.data.map((point) => point.value)).toEqual([-1, 2.5]);
+  });
+
   it.each([
     `pie title Huge\n"A" : ${"9".repeat(309)}`,
     `xychart-beta\nx-axis [A]\nbar [${"9".repeat(309)}]`,
-  ])("degrades non-finite chart numbers to wire-stable source", async (source) => {
+    `xychart-beta\nx-axis [A]\nbar [-0]`,
+  ])("degrades non-finite or JSON-mutating chart numbers to wire-stable source", async (source) => {
     const result = await convert(`\`\`\`mermaid\n${source}\n\`\`\``);
 
     validateBlocks(result.blocks);

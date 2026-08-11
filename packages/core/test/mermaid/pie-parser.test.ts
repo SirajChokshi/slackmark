@@ -63,6 +63,13 @@ describe("MermaidPieParser", () => {
     expect(result.value.segments).toEqual([{ label: "A", value: 1 }]);
   });
 
+  it("accepts sub-1e-6 decimals whose JS ToString is scientific notation", () => {
+    const result = parser.parse(`pie\n"A" : 0.0000001\n`);
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.kind !== "pie") return;
+    expect(result.value.segments).toEqual([{ label: "A", value: 1e-7 }]);
+  });
+
   it("rejects non-pie headers", () => {
     expect(parser.parse("flowchart TD").ok).toBe(false);
   });

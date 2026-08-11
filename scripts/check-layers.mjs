@@ -37,7 +37,7 @@ function layerOf(file) {
   }
   const top = rel.split("/")[0];
   // Shared non-layered modules:
-  // - constants/errors/assert-never: foundation (no upward imports)
+  // - constants/errors/assert-never/json-stable-number: foundation (no upward imports)
   // - types.ts: API types that import blocks + capabilities → budget layer
   if (
     rel === "constants.ts" ||
@@ -45,6 +45,7 @@ function layerOf(file) {
     rel === "receipts.ts" ||
     rel === "assert-never.ts" ||
     rel === "utf16.ts" ||
+    rel === "json-stable-number.ts" ||
     rel === "web-globals.d.ts"
   ) {
     return LAYER.foundation;
