@@ -16,7 +16,6 @@ import {
 import { IdleQueue } from "./idle-queue.js";
 import {
   assertNodeMethod,
-  invalidNodeOptions,
   snapshotNodeOptions,
   snapshotOpenNodeOptions,
   validateNonNegativeNodeInteger,
