@@ -78,19 +78,6 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
         parts.push({ type: "text", text: "\n" });
       }
       parts.push(...inline.elements);
-    } else if (child.type === "list") {
-      ctx.degradations.add({
-        nodeType: "blockquote",
-        from: "list",
-        to: "bullet_lines",
-        reason: "Nested list inside blockquote flattened",
-        path: ctx.path,
-      });
-      flagFlattenedUrls(child, ctx);
-      if (parts.length > 0) parts.push({ type: "text", text: "\n" });
-      for (const item of child.children) {
-        parts.push({ type: "text", text: `• ${blockToPlainText(item)}\n` });
-      }
     } else if (child.type === "code") {
       ctx.degradations.add({
         nodeType: "blockquote",
@@ -109,26 +96,21 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
         reason: "Nested block inside blockquote flattened",
         path: ctx.path,
       });
-      flagFlattenedUrls(child, ctx);
+      const dropped: FlattenedUrl[] = [];
+      collectFlattenedUrls(child, dropped, ctx.definitions);
+      for (const { nodeType, url } of dropped) {
+        ctx.degradations.add({
+          nodeType,
+          from: url,
+          to: "label_only",
+          reason: "Block flattened into quote text; URL dropped",
+          path: ctx.path,
+        });
+      }
       if (parts.length > 0) parts.push({ type: "text", text: "\n" });
       parts.push({ type: "text", text: blockToPlainText(child) });
     }
   }
 
   return parts.length > 0 ? parts : [{ type: "text", text: " " }];
-}
-
-/** Flattening keeps labels and alt text only; every dropped URL gets a record. */
-function flagFlattenedUrls(node: RootContent, ctx: ConversionContext): void {
-  const dropped: FlattenedUrl[] = [];
-  collectFlattenedUrls(node, dropped, ctx.definitions);
-  for (const { nodeType, url } of dropped) {
-    ctx.degradations.add({
-      nodeType,
-      from: url,
-      to: "label_only",
-      reason: "Block flattened into quote text; URL dropped",
-      path: ctx.path,
-    });
-  }
 }
