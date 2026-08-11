@@ -188,6 +188,20 @@ describe("GFM table parser complexity guard", () => {
     expect(root.children[0]?.type).toBe("code");
   });
 
+  it("keeps a wide table inside a quoted fence after a marked blank as code", async () => {
+    const parser = new RemarkMarkdownParser();
+    const markdown = `> \`\`\`\n>\n${prefixLines(makeTable(257, 1), "> ")}\n> \`\`\``;
+
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+    const quote = root.children[0];
+    if (quote?.type !== "blockquote") {
+      throw new Error("Expected a blockquote");
+    }
+
+    expect(root.children).toHaveLength(1);
+    expect(quote.children[0]?.type).toBe("code");
+  });
+
   it("rejects an over-wide table after a quoted fence that does not contain it", async () => {
     const parser = new RemarkMarkdownParser();
     const markdown = `> \`\`\`\n${makeTable(257, 1)}`;
@@ -259,6 +273,26 @@ describe("GFM table parser complexity guard", () => {
       markdown: `> \`\`\`\n${prefixLines(makeTable(257, 1), "> ")}\n> \`\`\``,
     },
     {
+      name: "wide table inside a quoted fence after a marked blank",
+      markdown: `> \`\`\`\n>\n${prefixLines(makeTable(257, 1), "> ")}\n> \`\`\``,
+    },
+    {
+      name: "wide table inside a quoted tilde fence after a marked blank",
+      markdown: `> ~~~\n> \n${prefixLines(makeTable(257, 1), "> ")}\n> ~~~`,
+    },
+    {
+      name: "wide table inside a 2-deep quoted fence after a marked blank",
+      markdown: `>> \`\`\`\n>>\n${prefixLines(makeTable(257, 1), ">> ")}\n>> \`\`\``,
+    },
+    {
+      name: "wide table inside a quoted list fence after a marked continuation blank",
+      markdown: `> - \`\`\`\n>   \n${prefixLines(makeTable(257, 1), ">   ")}\n>   \`\`\``,
+    },
+    {
+      name: "wide table inside a tilde fence whose info string contains a backtick",
+      markdown: `~~~bad\`info\n${makeTable(257, 1)}\n~~~`,
+    },
+    {
       name: "wide table inside a list fence",
       markdown: `- \`\`\`\n${prefixLines(makeTable(257, 1), "  ")}\n  \`\`\``,
     },
@@ -312,6 +346,10 @@ describe("GFM table parser complexity guard", () => {
     {
       name: "unquoted table after a quoted fence",
       markdown: `> \`\`\`\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unquoted table after a quoted fence and unmarked blank",
+      markdown: `> \`\`\`\n\n${makeTable(257, 1)}`,
     },
     {
       name: "unindented table after a list fence",

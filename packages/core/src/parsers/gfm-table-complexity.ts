@@ -47,10 +47,8 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
     if (activeFence !== undefined) {
       const fenceBody = fenceBodyIfContainerContinues(rawLine, activeFence);
       if (fenceBody === undefined) {
-        // The opening container ended. Reprocess this line as flow content.
+        // Opening container ended. Reprocess this line as flow, not fence body.
         activeFence = undefined;
-        activeTable = false;
-        previousColumns = 0;
         continue;
       }
       const closer = fenceAtStart(fenceBody);
@@ -227,9 +225,9 @@ function fenceBodyIfContainerContinues(line: string, fence: ActiveFence): string
   }
   const firstContent = firstContentIndex(blockquote.content);
   if (firstContent === blockquote.content.length) {
-    // Unmarked blanks end a blockquote fence; they stay inside a list or
-    // top-level fence until a later line drops below the container indent.
-    return fence.blockquoteDepth === 0 ? "" : undefined;
+    // Quote markers still match, so this is a marked blank (CommonMark 5.1).
+    // It continues the fence; an unmarked blank already failed the depth check.
+    return "";
   }
   const leadingIndent = indentationColumns(blockquote.content, firstContent);
   if (leadingIndent < fence.containerIndent) {
