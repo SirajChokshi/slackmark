@@ -8,8 +8,21 @@ const WHITESPACE_CHARACTER_RE = /\s/u;
  * https://docs.slack.dev/reference/block-kit/block-elements/rich-text-elements
  */
 export function isValidSlackLinkUrl(value: string): boolean {
-  if (!hasValidSlackUrlCharacters(value, IMAGE_URL_MAX_CHARS)) {
+  if (value.length === 0 || value.length > IMAGE_URL_MAX_CHARS) {
     return false;
+  }
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (
+      character === "|" ||
+      character === "<" ||
+      character === ">" ||
+      WHITESPACE_CHARACTER_RE.test(character) ||
+      codePoint <= 31 ||
+      codePoint === 127
+    ) {
+      return false;
+    }
   }
   try {
     const url = new URL(value);
@@ -27,37 +40,5 @@ export function isValidSlackLinkUrl(value: string): boolean {
  * https://docs.slack.dev/reference/block-kit/blocks/image-block
  */
 export function isValidSlackHttpUrl(value: string): boolean {
-  if (!hasValidSlackUrlCharacters(value, IMAGE_URL_MAX_CHARS)) {
-    return false;
-  }
-  try {
-    const url = new URL(value);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      ABSOLUTE_HTTP_URL_RE.test(value) &&
-      url.origin !== "null"
-    );
-  } catch {
-    return false;
-  }
-}
-
-function hasValidSlackUrlCharacters(value: string, maxChars: number): boolean {
-  if (value.length === 0 || value.length > maxChars) {
-    return false;
-  }
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (
-      character === "|" ||
-      character === "<" ||
-      character === ">" ||
-      WHITESPACE_CHARACTER_RE.test(character) ||
-      codePoint <= 31 ||
-      codePoint === 127
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return isValidSlackLinkUrl(value) && ABSOLUTE_HTTP_URL_RE.test(value);
 }
