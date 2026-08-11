@@ -80,18 +80,6 @@ export function resolveConfig(
         ...defaults.capabilityOverrides,
         ...overrideSnapshot?.capabilityOverrides,
       },
-      renderers:
-        overrideSnapshot !== undefined && Object.hasOwn(overrideSnapshot, "renderers")
-          ? overrideSnapshot.renderers
-          : defaults.renderers,
-      uploader:
-        overrideSnapshot !== undefined && Object.hasOwn(overrideSnapshot, "uploader")
-          ? overrideSnapshot.uploader
-          : defaults.uploader,
-      mentionResolvers:
-        overrideSnapshot !== undefined && Object.hasOwn(overrideSnapshot, "mentionResolvers")
-          ? overrideSnapshot.mentionResolvers
-          : defaults.mentionResolvers,
     };
   } catch (cause) {
     throw new ConfigurationError("Conversion options could not be read", {
@@ -206,7 +194,7 @@ function resolveMentionResolvers(
   });
 }
 
-export function resolveRendererDescriptors(
+function resolveRendererDescriptors(
   configured: ReadonlyArray<ImageRenderer> | undefined,
 ): ReadonlyArray<ImageRenderer> {
   if (configured !== undefined && !Array.isArray(configured)) {
