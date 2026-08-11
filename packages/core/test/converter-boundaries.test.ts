@@ -5,11 +5,14 @@ import {
   OperationDeadlineExceededError,
   convert,
   createConverter,
+  type ConversionResult,
   type MarkdownParser,
   type NodeAdapter,
   type ParserOptions,
   type PlainTextRenderer,
+  validateBlocks,
 } from "../src/index.js";
+import { FakeImageRenderer } from "./fakes/fake-image-renderer.js";
 import { OperationThrowingPlainTextRenderer } from "./support/notification-fakes.js";
 
 describe("converter runtime boundaries", () => {
@@ -185,6 +188,99 @@ describe("converter runtime boundaries", () => {
   });
 });
 
+describe("factory config bake and replace", () => {
+  const TABLE_MD = `| a | b |
+| - | - |
+| 1 | 2 |`;
+
+  it("bakes factory capability overrides and does not re-apply them under a new preset", async () => {
+    const converter = createConverter({
+      capabilityOverrides: { tableBlock: false },
+    });
+
+    const baked = await converter.convert(TABLE_MD);
+    validateBlocks(baked.blocks);
+    expect(baked.blocks.some((block) => block.type === "table")).toBe(false);
+
+    const stacked = await converter.convert(TABLE_MD, {
+      capabilityOverrides: { headerLevel: false },
+    });
+    validateBlocks(stacked.blocks);
+    expect(stacked.blocks.some((block) => block.type === "table")).toBe(false);
+
+    const replaced = await converter.convert(TABLE_MD, { capabilities: "latest" });
+    validateBlocks(replaced.blocks);
+    expect(replaced.blocks.some((block) => block.type === "table")).toBe(true);
+  });
+
+  it("keeps factory renderers until a per-call renderers key replaces them", async () => {
+    const factoryRenderer = new FakeImageRenderer({
+      id: "factory",
+      lang: "dot",
+      result: {
+        kind: "url",
+        imageUrl: "https://example.com/factory.png",
+        altText: "factory",
+      },
+    });
+    const callRenderer = new FakeImageRenderer({
+      id: "call",
+      lang: "dot",
+      result: {
+        kind: "url",
+        imageUrl: "https://example.com/call.png",
+        altText: "call",
+      },
+    });
+    const converter = createConverter({ renderers: [factoryRenderer] });
+    const fence = "```dot\ndigraph { a -> b }\n```";
+
+    const kept = await converter.convert(fence);
+    validateBlocks(kept.blocks);
+    expect(urlImageUrls(kept)).toEqual(["https://example.com/factory.png"]);
+    expect(factoryRenderer.calls).toHaveLength(1);
+    expect(callRenderer.calls).toHaveLength(0);
+
+    const replaced = await converter.convert(fence, { renderers: [callRenderer] });
+    validateBlocks(replaced.blocks);
+    expect(urlImageUrls(replaced)).toEqual(["https://example.com/call.png"]);
+    expect(factoryRenderer.calls).toHaveLength(1);
+    expect(callRenderer.calls).toHaveLength(1);
+
+    const cleared = await converter.convert(fence, { renderers: undefined });
+    validateBlocks(cleared.blocks);
+    expect(urlImageUrls(cleared)).toEqual([]);
+    expect(cleared.blocks.some((block) => block.type === "image")).toBe(false);
+    expect(factoryRenderer.calls).toHaveLength(1);
+    expect(callRenderer.calls).toHaveLength(1);
+  });
+
+  it("keeps factory mention resolvers until a per-call mentionResolvers key replaces them", async () => {
+    const converter = createConverter({
+      mentionResolvers: {
+        resolveUser: (handle) => (handle === "alice" ? "UFACTORY" : undefined),
+      },
+    });
+
+    const kept = await converter.convert("Hi @alice");
+    validateBlocks(kept.blocks);
+    expect(richTextUserIds(kept)).toEqual(["UFACTORY"]);
+
+    const replaced = await converter.convert("Hi @alice", {
+      mentionResolvers: {
+        resolveUser: (handle) => (handle === "alice" ? "UCALL" : undefined),
+      },
+    });
+    validateBlocks(replaced.blocks);
+    expect(richTextUserIds(replaced)).toEqual(["UCALL"]);
+
+    const cleared = await converter.convert("Hi @alice", { mentionResolvers: undefined });
+    validateBlocks(cleared.blocks);
+    expect(richTextUserIds(cleared)).toEqual([]);
+    expect(JSON.stringify(cleared.blocks)).toContain("@alice");
+  });
+});
+
 class ThrowingParser implements MarkdownParser {
   parse(_markdown: string, _options: ParserOptions): ReturnType<MarkdownParser["parse"]> {
     return Promise.reject(new Error("raw parser failure"));
@@ -228,4 +324,34 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("Expected failure");
+}
+
+function urlImageUrls(result: ConversionResult): string[] {
+  const urls: string[] = [];
+  for (const block of result.blocks) {
+    if (block.type === "image" && block.image_url !== undefined) {
+      urls.push(block.image_url);
+    }
+  }
+  return urls;
+}
+
+function richTextUserIds(result: ConversionResult): string[] {
+  const ids: string[] = [];
+  for (const block of result.blocks) {
+    if (block.type !== "rich_text") {
+      continue;
+    }
+    for (const section of block.elements) {
+      if (section.type !== "rich_text_section") {
+        continue;
+      }
+      for (const element of section.elements) {
+        if (element.type === "user") {
+          ids.push(element.user_id);
+        }
+      }
+    }
+  }
+  return ids;
 }

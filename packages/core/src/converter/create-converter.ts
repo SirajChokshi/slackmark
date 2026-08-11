@@ -31,10 +31,9 @@ import type {
   ParserOptions,
   PlainTextRenderer,
 } from "../types.js";
-import { OverflowMode } from "../types.js";
 
 import { SlackMarkConverter } from "./slackmark-converter.js";
-import { resolveConfig, resolveRendererDescriptors } from "./resolve-config.js";
+import { resolveConfig } from "./resolve-config.js";
 
 const CREATE_OPTION_KEYS: ReadonlySet<string> = new Set([
   "capabilities",
@@ -78,11 +77,9 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
         ? new DeterministicPlainTextRenderer()
         : new GuardedPlainTextRenderer(configuredPlainText);
     const notificationText = configuredPlainText === undefined ? undefined : plainText;
-    const pieParser = new MermaidPieParser();
-    const xyParser = new MermaidXyChartParser();
 
     const builtIns: NodeAdapter[] = [
-      new MermaidFenceAdapter(pieParser, xyParser),
+      new MermaidFenceAdapter(new MermaidPieParser(), new MermaidXyChartParser()),
       new MathBlockAdapter(),
       new TaskListAdapter(),
       new ListAdapter(),
@@ -100,22 +97,25 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
     const registry = new AdapterRegistry([...adapters, ...builtIns]);
     const assembler = new MessageAssembler({ notificationText });
 
-    const configuredDefaults: ConvertOptions = {
-      capabilities: options.capabilities,
-      capabilityOverrides: options.capabilityOverrides,
-      overflow: options.overflow === undefined ? OverflowMode.Degrade : options.overflow,
-      strategy: options.strategy,
-      renderers: resolveRendererDescriptors(options.renderers),
-      uploader: options.uploader,
-      enableMath: options.enableMath,
-      enableInlineMath: options.enableInlineMath,
-      enableFrontmatter: options.enableFrontmatter,
-      mentionResolvers: options.mentionResolvers,
-    };
-    const resolvedDefaults = resolveConfig(configuredDefaults, undefined, {
-      signal: undefined,
-      deadlineMs: undefined,
-    });
+    const resolvedDefaults = resolveConfig(
+      {
+        capabilities: options.capabilities,
+        capabilityOverrides: options.capabilityOverrides,
+        overflow: options.overflow,
+        strategy: options.strategy,
+        renderers: options.renderers,
+        uploader: options.uploader,
+        enableMath: options.enableMath,
+        enableInlineMath: options.enableInlineMath,
+        enableFrontmatter: options.enableFrontmatter,
+        mentionResolvers: options.mentionResolvers,
+      },
+      undefined,
+      {
+        signal: undefined,
+        deadlineMs: undefined,
+      },
+    );
     const defaultOptions: ConvertOptions = {
       capabilities: resolvedDefaults.capabilities,
       overflow: resolvedDefaults.overflow,
