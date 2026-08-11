@@ -107,4 +107,21 @@ describe("footnote bodies", () => {
 
     expect(result.degradations).toEqual([]);
   });
+
+  it("keeps a heading-referenced footnote body after the header marker", async () => {
+    const result = await convert("# Title[^a]\n\n[^a]: heading note");
+
+    expect(result.blocks).toEqual(
+      expect.arrayContaining([
+        {
+          type: "header",
+          text: { type: "plain_text", text: "Title[1]" },
+          level: 1,
+        },
+      ]),
+    );
+    expect(result.text).toContain("Title[1]");
+    expect(result.text).toContain("heading note");
+    expect(result.degradations.filter((d) => d.nodeType === "heading")).toEqual([]);
+  });
 });

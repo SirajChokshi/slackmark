@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Block, RichTextList } from "../../src/blocks/types.js";
+import { HEADER_TEXT_MAX_CHARS } from "../../src/constants.js";
 import { convert } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
@@ -579,6 +580,47 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
       to: "rich_text.bold",
       reason:
         "Heading contains inline content unsupported by header (styles, links, images, or mentions)",
+      path: "root[0]",
+    });
+  });
+
+  it("keeps footnote markers in header plain text", async () => {
+    const result = await convert("# Title[^a]\n\n[^a]: note");
+    validateBlocks(result.blocks);
+    const header = result.blocks.find((b) => b.type === "header");
+    expect(header).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: "Title[1]" },
+      level: 1,
+    });
+    expect(result.degradations.filter((d) => d.nodeType === "heading")).toEqual([]);
+  });
+
+  it("counts heading footnote markers toward the header 150-char limit", async () => {
+    const fits = "T".repeat(HEADER_TEXT_MAX_CHARS - "[1]".length);
+    const overflow = `${fits}X`;
+    const within = await convert(`# ${fits}[^a]\n\n[^a]: note`);
+    const exceeded = await convert(`# ${overflow}[^a]\n\n[^a]: note`);
+    validateBlocks(within.blocks);
+    validateBlocks(exceeded.blocks);
+    expect(within.blocks.find((b) => b.type === "header")).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: `${fits}[1]` },
+      level: 1,
+    });
+    expect(exceeded.blocks.some((b) => b.type === "header")).toBe(false);
+    const rich = exceeded.blocks.find((b) => b.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    expect(section.elements).toEqual([
+      { type: "text", text: `${overflow}[1]`, style: { bold: true } },
+    ]);
+    expect(exceeded.degradations).toContainEqual({
+      nodeType: "heading",
+      from: "header",
+      to: "rich_text.bold",
+      reason: "Heading exceeds 150 plain chars",
       path: "root[0]",
     });
   });

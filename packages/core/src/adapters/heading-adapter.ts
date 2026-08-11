@@ -24,7 +24,7 @@ export class HeadingAdapter implements NodeAdapter {
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
     const heading = node as Heading;
     const depth = heading.depth;
-    const plain = phrasingToPlain(heading.children);
+    const plain = headingHeaderText(heading.children, ctx);
     const unsupportedInline =
       phrasingNeedsMentionResolution(heading.children, ctx) ||
       heading.children.some(
@@ -98,6 +98,25 @@ export class HeadingAdapter implements NodeAdapter {
     }
     return candidates;
   }
+}
+
+/**
+ * Header plain_text has no footnote element. Substitute the same `[n]` /
+ * `[^id]` marker rich_text uses; mdast-util-to-string drops footnoteReference.
+ */
+function headingHeaderText(nodes: Heading["children"], ctx: ConversionContext): string {
+  const parts: string[] = [];
+  for (const node of nodes) {
+    if (node.type === "footnoteReference") {
+      const number = ctx.footnoteNumbers.get(node.identifier);
+      parts.push(
+        number === undefined ? `[^${node.label ?? node.identifier}]` : `[${String(number)}]`,
+      );
+      continue;
+    }
+    parts.push(phrasingToPlain([node]));
+  }
+  return parts.join("");
 }
 
 function emitPlainHeader(plain: string, level: HeaderBlock["level"]): ReadonlyArray<Block> {
