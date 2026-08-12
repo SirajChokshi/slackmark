@@ -110,7 +110,6 @@ async function emitWithFirstClaimDenied(
     degradations,
     receipts: new RecordingReceiptCollector(),
     definitions: new Map(),
-    footnotes: new Map(),
     footnoteOrder: [],
     precedingHeading: undefined,
     path: "root[0]",

@@ -7,13 +7,14 @@ import {
 } from "../errors.js";
 import type { OperationContext, OperationOptions } from "../types.js";
 
-export interface OperationScope {
+export function createOperationScope(
+  options: OperationOptions,
+  stage: string,
+): {
   readonly context: OperationContext;
   race<T>(promise: Promise<T>): Promise<T>;
   cleanup(): void;
-}
-
-export function createOperationScope(options: OperationOptions, stage: string): OperationScope {
+} {
   validateOperationOptions(options);
   const controller = new AbortController();
   const abortFromCaller = (): void => {
@@ -36,13 +37,37 @@ export function createOperationScope(options: OperationOptions, stage: string): 
       : setTimeout(() => {
           controller.abort(new OperationDeadlineExceededError(stage));
         }, options.timeoutMs);
+  const signal = controller.signal;
   const context: OperationContext = Object.freeze({
-    signal: controller.signal,
+    signal,
     deadlineMs,
   });
   return {
     context,
-    race: <T>(promise: Promise<T>): Promise<T> => raceWithContext(promise, context),
+    race: <T>(promise: Promise<T>): Promise<T> => {
+      if (signal.aborted) {
+        return Promise.reject(signal.reason);
+      }
+      return new Promise<T>((resolve, reject) => {
+        const onAbort = (): void => {
+          signal.removeEventListener("abort", onAbort);
+          reject(signal.reason);
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        void promise.then(
+          (value) => {
+            signal.removeEventListener("abort", onAbort);
+            resolve(value);
+            return undefined;
+          },
+          (error: unknown) => {
+            signal.removeEventListener("abort", onAbort);
+            reject(error);
+            return undefined;
+          },
+        );
+      });
+    },
     cleanup: (): void => {
       if (timeout !== undefined) {
         clearTimeout(timeout);
@@ -60,32 +85,6 @@ export function throwIfOperationEnded(context: OperationContext, stage: string):
   if (context.deadlineMs !== undefined && Date.now() >= context.deadlineMs) {
     throw new OperationDeadlineExceededError(stage);
   }
-}
-
-function raceWithContext<T>(promise: Promise<T>, context: OperationContext): Promise<T> {
-  const signal = context.signal;
-  if (signal?.aborted === true) {
-    return Promise.reject(signal.reason);
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      signal?.removeEventListener("abort", onAbort);
-      reject(signal?.reason);
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    void promise.then(
-      (value) => {
-        signal?.removeEventListener("abort", onAbort);
-        resolve(value);
-        return undefined;
-      },
-      (error: unknown) => {
-        signal?.removeEventListener("abort", onAbort);
-        reject(error);
-        return undefined;
-      },
-    );
-  });
 }
 
 function validateOperationOptions(options: OperationOptions): void {

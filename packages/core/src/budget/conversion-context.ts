@@ -1,4 +1,4 @@
-import type { Definition, FootnoteDefinition, RootContent } from "mdast";
+import type { Definition, RootContent } from "mdast";
 
 import type { MarkdownBlock } from "../blocks/types.js";
 import type { CapabilityFlags } from "../capabilities/capabilities.js";
@@ -36,8 +36,7 @@ export interface ConversionContextDeps {
   readonly degradations: DegradationCollector;
   readonly receipts: ReceiptCollector;
   readonly definitions: ReadonlyMap<string, Definition>;
-  readonly footnotes: ReadonlyMap<string, FootnoteDefinition>;
-  readonly footnoteOrder: ReadonlyArray<string>;
+  readonly footnoteOrder?: ReadonlyArray<string>;
   readonly footnoteNumbers?: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
@@ -53,8 +52,6 @@ export class ConversionContext {
   readonly degradations: DegradationCollector;
   readonly receipts: ReceiptCollector;
   readonly definitions: ReadonlyMap<string, Definition>;
-  readonly footnotes: ReadonlyMap<string, FootnoteDefinition>;
-  readonly footnoteOrder: ReadonlyArray<string>;
   readonly footnoteNumbers: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
@@ -67,11 +64,9 @@ export class ConversionContext {
     this.degradations = deps.degradations;
     this.receipts = deps.receipts;
     this.definitions = deps.definitions;
-    this.footnotes = deps.footnotes;
-    this.footnoteOrder = deps.footnoteOrder;
     this.footnoteNumbers =
       deps.footnoteNumbers ??
-      new Map(deps.footnoteOrder.map((identifier, index) => [identifier, index + 1]));
+      new Map((deps.footnoteOrder ?? []).map((identifier, index) => [identifier, index + 1]));
     this.precedingHeading = deps.precedingHeading;
     this.path = deps.path;
     this.mutableMarkdownSourceNodes =
@@ -96,8 +91,6 @@ export class ConversionContext {
       degradations,
       receipts: this.receipts,
       definitions: this.definitions,
-      footnotes: this.footnotes,
-      footnoteOrder: this.footnoteOrder,
       footnoteNumbers: this.footnoteNumbers,
       precedingHeading: this.precedingHeading,
       path: this.path,
