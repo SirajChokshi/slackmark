@@ -305,7 +305,7 @@ function validateUploader(uploader: SlackUploader | undefined): void {
   }
 }
 
-function validatePlainOptions(
+export function validatePlainOptions(
   value: object,
   allowedKeys: ReadonlySet<string>,
   label: string,

@@ -33,7 +33,7 @@ import type {
 } from "../types.js";
 
 import { SlackMarkConverter } from "./slackmark-converter.js";
-import { resolveConfig } from "./resolve-config.js";
+import { resolveConfig, validatePlainOptions } from "./resolve-config.js";
 
 const CREATE_OPTION_KEYS: ReadonlySet<string> = new Set([
   "capabilities",
@@ -65,13 +65,18 @@ export interface CreateConverterOptions extends Omit<ConvertOptions, "signal" | 
  * Single composition root — wires default implementations.
  */
 export function createConverter(options: CreateConverterOptions = {}): SlackMarkConverter {
-  validateCreateOptions(options);
+  validatePlainOptions(options, CREATE_OPTION_KEYS, "Converter options");
   try {
+    const {
+      adapters: configuredAdapters,
+      parser: configuredParser,
+      plainText: configuredPlainText,
+      ...convertDefaults
+    } = options;
     const parser =
-      options.parser === undefined
+      configuredParser === undefined
         ? new RemarkMarkdownParser()
-        : new GuardedMarkdownParser(options.parser);
-    const configuredPlainText = options.plainText;
+        : new GuardedMarkdownParser(configuredParser);
     const plainText =
       configuredPlainText === undefined
         ? new DeterministicPlainTextRenderer()
@@ -93,40 +98,20 @@ export function createConverter(options: CreateConverterOptions = {}): SlackMark
       new SkipAdapter(),
     ];
 
-    const adapters = validateAdapters(options.adapters);
+    const adapters = validateAdapters(configuredAdapters);
     const registry = new AdapterRegistry([...adapters, ...builtIns]);
     const assembler = new MessageAssembler({ notificationText });
 
-    const resolvedDefaults = resolveConfig(
-      {
-        capabilities: options.capabilities,
-        capabilityOverrides: options.capabilityOverrides,
-        overflow: options.overflow,
-        strategy: options.strategy,
-        renderers: options.renderers,
-        uploader: options.uploader,
-        enableMath: options.enableMath,
-        enableInlineMath: options.enableInlineMath,
-        enableFrontmatter: options.enableFrontmatter,
-        mentionResolvers: options.mentionResolvers,
-      },
+    // Bake resolved flags here. Dropping this and storing raw factory options
+    // would re-apply capabilityOverrides under a later per-call preset replace.
+    const { operation: _factoryOperation, ...defaultOptions } = resolveConfig(
+      convertDefaults,
       undefined,
       {
         signal: undefined,
         deadlineMs: undefined,
       },
     );
-    const defaultOptions: ConvertOptions = {
-      capabilities: resolvedDefaults.capabilities,
-      overflow: resolvedDefaults.overflow,
-      strategy: resolvedDefaults.strategy,
-      renderers: resolvedDefaults.renderers,
-      uploader: resolvedDefaults.uploader,
-      enableMath: resolvedDefaults.enableMath,
-      enableInlineMath: resolvedDefaults.enableInlineMath,
-      enableFrontmatter: resolvedDefaults.enableFrontmatter,
-      mentionResolvers: resolvedDefaults.mentionResolvers,
-    };
 
     return new SlackMarkConverter({
       parser,
@@ -257,35 +242,6 @@ function assertMethod(collaborator: unknown, method: string, label: string): voi
       stage: "configuration",
       cause,
     });
-  }
-}
-
-function validateCreateOptions(options: CreateConverterOptions): void {
-  let prototype: object | null;
-  let keys: ReadonlyArray<string>;
-  try {
-    prototype = Object.getPrototypeOf(options);
-    keys = Object.keys(options);
-  } catch (cause) {
-    throw new ConfigurationError("Converter options could not be inspected", {
-      code: "invalid_options",
-      stage: "configuration",
-      cause,
-    });
-  }
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new ConfigurationError("Converter options must be a plain object", {
-      code: "invalid_options",
-      stage: "configuration",
-    });
-  }
-  for (const key of keys) {
-    if (!CREATE_OPTION_KEYS.has(key)) {
-      throw new ConfigurationError(`Unknown converter option: ${key}`, {
-        code: "invalid_options",
-        stage: "configuration",
-      });
-    }
   }
 }
 

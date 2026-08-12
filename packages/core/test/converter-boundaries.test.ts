@@ -6,6 +6,7 @@ import {
   OperationDeadlineExceededError,
   convert,
   createConverter,
+  RemarkMarkdownParser,
   type ConversionResult,
   type MarkdownParser,
   type NodeAdapter,
@@ -166,6 +167,75 @@ describe("converter runtime boundaries", () => {
     });
   });
 
+  it.each([
+    { options: { unknown: true }, message: "Unknown Converter options key: unknown" },
+    { options: { signal: undefined }, message: "Unknown Converter options key: signal" },
+    { options: { timeoutMs: 1 }, message: "Unknown Converter options key: timeoutMs" },
+    { options: new Date(), message: "Converter options must be a plain object" },
+    {
+      options: Object.create({ inherited: true }) as object,
+      message: "Converter options must be a plain object",
+    },
+  ])("rejects unknown and non-plain factory options", ({ options, message }) => {
+    expect(() => createConverter(options as never)).toThrow(
+      expect.objectContaining({
+        name: "ConfigurationError",
+        code: "invalid_options",
+        message,
+      }),
+    );
+  });
+
+  it("wraps throwing factory convert-option getters", () => {
+    expect(() =>
+      createConverter({
+        get overflow(): never {
+          throw new Error("overflow getter");
+        },
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        name: "ConfigurationError",
+        code: "invalid_options",
+        message: "Converter options could not be read",
+      }),
+    );
+  });
+
+  it("snapshots factory option getters once before bake and convert", async () => {
+    let enableMathReads = 0;
+    let parserReads = 0;
+    const parser: MarkdownParser = {
+      parse(markdown: string, options: ParserOptions): ReturnType<MarkdownParser["parse"]> {
+        return new RemarkMarkdownParser().parse(markdown, options);
+      },
+    };
+    const converter = createConverter({
+      get enableMath(): boolean {
+        enableMathReads += 1;
+        if (enableMathReads > 1) {
+          throw new Error("enableMath re-read");
+        }
+        return true;
+      },
+      get parser(): MarkdownParser {
+        parserReads += 1;
+        if (parserReads > 1) {
+          throw new Error("parser re-read");
+        }
+        return parser;
+      },
+    });
+    expect(enableMathReads).toBe(1);
+    expect(parserReads).toBe(1);
+
+    const result = await converter.convert("# hello");
+    validateBlocks(result.blocks);
+    expect(result.blocks.length).toBeGreaterThan(0);
+    expect(enableMathReads).toBe(1);
+    expect(parserReads).toBe(1);
+  });
+
   it("validates injected collaborator shapes at construction", () => {
     expect(() =>
       createConverter({
@@ -288,6 +358,7 @@ describe("factory config bake and replace", () => {
 
   it("bakes factory capability overrides and does not re-apply them under a new preset", async () => {
     const converter = createConverter({
+      parser: new RemarkMarkdownParser(),
       capabilityOverrides: { tableBlock: false },
     });
 
