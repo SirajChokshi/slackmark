@@ -22,10 +22,16 @@ export interface GfmTableComplexityRisk {
  * 200 data rows, plus header and delimiter rows). The wider column budget is
  * intentionally much larger than Slack's 20-column output limit so ordinary
  * GFM tables continue through the normal structured fallback ladder.
+ *
+ * Fenced code cannot outlive the blockquote or list/footnote that opened it.
+ * Recording that opening container (without extra nested-container state) is
+ * the admission check for mixed list/blockquote/fence documents: lines that
+ * leave the container are reprocessed as real flow, never skipped as fence
+ * body. See CommonMark 4.5 and 5.1.
  */
 export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexityRisk | undefined {
   const lines = markdown.split(/\r?\n/u);
-  let activeFence: Fence | undefined;
+  let activeFence: ActiveFence | undefined;
   let activeTable = false;
   let blockquoteDepth = 0;
   let previousColumns = 0;
@@ -35,45 +41,60 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
   // to an indented code block. A stack keeps nested containers unambiguous.
   const containerContentIndents: number[] = [];
 
-  for (const [index, rawLine] of lines.entries()) {
+  let index = 0;
+  while (index < lines.length) {
+    const rawLine = lines[index] ?? "";
+    if (activeFence !== undefined) {
+      const fenceBody = fenceBodyIfContainerContinues(rawLine, activeFence);
+      if (fenceBody === undefined) {
+        // Opening container ended. Reprocess this line as flow, not fence body.
+        activeFence = undefined;
+        continue;
+      }
+      const closer = fenceAtStart(fenceBody);
+      if (
+        closer !== undefined &&
+        closer.marker === activeFence.marker &&
+        closer.length >= activeFence.length &&
+        closer.restIsBlank
+      ) {
+        activeFence = undefined;
+      }
+      index += 1;
+      continue;
+    }
+
     const blockquote = stripBlockquotePrefix(rawLine);
     if (blockquote.depth !== blockquoteDepth) {
       blockquoteDepth = blockquote.depth;
       containerContentIndents.length = 0;
     }
-    const containerLine = stripIndentContainerPrefix(
-      blockquote.content,
-      containerContentIndents,
-      activeFence === undefined,
-    );
+    const containerLine = stripIndentContainerPrefix(blockquote.content, containerContentIndents);
     if (containerLine.indent >= CODE_INDENT_COLUMNS) {
       activeTable = false;
       previousColumns = 0;
+      index += 1;
       continue;
     }
     const line = containerLine.content;
     const fence = fenceAtStart(line);
-    if (activeFence !== undefined) {
-      if (
-        fence !== undefined &&
-        fence.marker === activeFence.marker &&
-        fence.length >= activeFence.length &&
-        fence.restIsBlank
-      ) {
-        activeFence = undefined;
-      }
-      continue;
-    }
     if (fence !== undefined) {
-      activeFence = fence;
+      activeFence = {
+        marker: fence.marker,
+        length: fence.length,
+        blockquoteDepth,
+        containerIndent: containerContentIndents.at(-1) ?? 0,
+      };
       activeTable = false;
       previousColumns = 0;
+      index += 1;
       continue;
     }
 
     if (line.trim().length === 0) {
       activeTable = false;
       previousColumns = 0;
+      index += 1;
       continue;
     }
 
@@ -96,6 +117,7 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
           limit: GFM_TABLE_PARSE_MAX_CELLS,
         };
       }
+      index += 1;
       continue;
     }
 
@@ -124,12 +146,14 @@ export function findGfmTableComplexityRisk(markdown: string): GfmTableComplexity
       }
       activeTable = true;
       previousColumns = 0;
+      index += 1;
       continue;
     }
 
     const columns = tableCellCount(line);
     previousColumns = Math.max(1, columns);
     previousLine = index + 1;
+    index += 1;
   }
 
   return undefined;
@@ -139,6 +163,13 @@ interface Fence {
   readonly marker: "`" | "~";
   readonly length: number;
   readonly restIsBlank: boolean;
+}
+
+interface ActiveFence {
+  readonly marker: "`" | "~";
+  readonly length: number;
+  readonly blockquoteDepth: number;
+  readonly containerIndent: number;
 }
 
 interface BlockquoteLine {
@@ -174,17 +205,41 @@ function fenceAtStart(line: string): Fence | undefined {
   if (length < 3) {
     return undefined;
   }
+  const rest = line.slice(index);
+  // CommonMark 4.5: a backtick fence's info string cannot contain a backtick.
+  // Treating ` ```bad`info ` as an opener would swallow following tables.
+  if (marker === "`" && rest.includes("`")) {
+    return undefined;
+  }
   return {
     marker,
     length,
-    restIsBlank: line.slice(index).trim().length === 0,
+    restIsBlank: rest.trim().length === 0,
   };
 }
 
-function stripBlockquotePrefix(line: string): BlockquoteLine {
+function fenceBodyIfContainerContinues(line: string, fence: ActiveFence): string | undefined {
+  const blockquote = stripBlockquotePrefix(line, fence.blockquoteDepth);
+  if (blockquote.depth !== fence.blockquoteDepth) {
+    return undefined;
+  }
+  const firstContent = firstContentIndex(blockquote.content);
+  if (firstContent === blockquote.content.length) {
+    // Quote markers still match, so this is a marked blank (CommonMark 5.1).
+    // It continues the fence; an unmarked blank already failed the depth check.
+    return "";
+  }
+  const leadingIndent = indentationColumns(blockquote.content, firstContent);
+  if (leadingIndent < fence.containerIndent) {
+    return undefined;
+  }
+  return sliceAfterColumns(blockquote.content, fence.containerIndent);
+}
+
+function stripBlockquotePrefix(line: string, maxDepth = Number.POSITIVE_INFINITY): BlockquoteLine {
   let index = 0;
   let depth = 0;
-  while (index < line.length) {
+  while (index < line.length && depth < maxDepth) {
     let markerIndex = index;
     let indent = 0;
     while (markerIndex < line.length) {
@@ -207,11 +262,7 @@ function stripBlockquotePrefix(line: string): BlockquoteLine {
   return { content: line.slice(index), depth };
 }
 
-function stripIndentContainerPrefix(
-  line: string,
-  contentIndents: number[],
-  allowMarker: boolean,
-): ContainerLine {
+function stripIndentContainerPrefix(line: string, contentIndents: number[]): ContainerLine {
   const firstContent = firstContentIndex(line);
   if (firstContent === line.length) {
     return { content: "", indent: 0 };
@@ -227,7 +278,7 @@ function stripIndentContainerPrefix(
 
   const parentIndent = contentIndents.at(-1) ?? 0;
   const indent = leadingIndent - parentIndent;
-  if (allowMarker && indent <= MAX_CONTAINER_INDENT_COLUMNS) {
+  if (indent <= MAX_CONTAINER_INDENT_COLUMNS) {
     const footnote = footnoteMarkerAt(line, firstContent, leadingIndent);
     if (footnote !== undefined) {
       contentIndents.push(footnote.contentIndent);
@@ -319,6 +370,23 @@ function listMarkerAt(
     contentIndex,
     remainingIndent: padding > CODE_INDENT_COLUMNS ? padding - 1 : 0,
   };
+}
+
+function sliceAfterColumns(line: string, columns: number): string {
+  if (columns <= 0) {
+    return line;
+  }
+  let index = 0;
+  let column = 0;
+  while (index < line.length && column < columns) {
+    const next = advanceColumn(column, line[index]);
+    if (next === undefined) {
+      return line.slice(index);
+    }
+    column = next;
+    index += 1;
+  }
+  return line.slice(index);
 }
 
 function indentationColumns(line: string, end: number): number {

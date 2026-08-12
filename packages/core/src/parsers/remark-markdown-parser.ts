@@ -14,7 +14,9 @@ import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
  * Default markdown parser wrapping the unified/remark pipeline.
  *
  * Rejects with {@link GfmTableParseComplexityError} before remark when a table
- * exceeds the bounded parser-work limits. The caller still owns the unchanged
+ * exceeds the bounded parser-work limits. Fenced code is admitted only while
+ * its opening blockquote or list/footnote container continues, so mixed
+ * containers cannot skip the bound. The caller still owns the unchanged
  * source; `SlackMarkConverter` catches this error and emits its source fallback.
  */
 export class RemarkMarkdownParser implements MarkdownParser {

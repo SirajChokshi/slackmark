@@ -188,6 +188,44 @@ describe("GFM table parser complexity guard", () => {
     expect(root.children[0]?.type).toBe("code");
   });
 
+  it("keeps a wide table inside a quoted fence after a marked blank as code", async () => {
+    const parser = new RemarkMarkdownParser();
+    const markdown = `> \`\`\`\n>\n${prefixLines(makeTable(257, 1), "> ")}\n> \`\`\``;
+
+    const root = await parser.parse(markdown, PARSER_OPTIONS);
+    const quote = root.children[0];
+    if (quote?.type !== "blockquote") {
+      throw new Error("Expected a blockquote");
+    }
+
+    expect(root.children).toHaveLength(1);
+    expect(quote.children[0]?.type).toBe("code");
+  });
+
+  it("rejects an over-wide table after a quoted fence that does not contain it", async () => {
+    const parser = new RemarkMarkdownParser();
+    const markdown = `> \`\`\`\n${makeTable(257, 1)}`;
+
+    const error = await captureError(parser.parse(markdown, PARSER_OPTIONS));
+    expect(error).toMatchObject({
+      name: "GfmTableParseComplexityError",
+      kind: "columns",
+      line: 2,
+      observed: 257,
+      limit: 256,
+    });
+
+    const result = await createConverter().convert(markdown);
+    expect(result.blocks).toEqual([{ type: "markdown", text: markdown }]);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        from: "257 columns",
+        path: "line[2]",
+        details: expect.objectContaining({ code: "gfm_table_parse_budget_exceeded" }),
+      }),
+    );
+  });
+
   it("preserves over-limit indented table-like text as preformatted code", async () => {
     const source = makeTable(257, 1);
     const markdown = prefixLines(source, "    ");
@@ -231,6 +269,38 @@ describe("GFM table parser complexity guard", () => {
       markdown: prefixLines(makeTable(257, 1), ">     "),
     },
     {
+      name: "wide table inside a quoted fence",
+      markdown: `> \`\`\`\n${prefixLines(makeTable(257, 1), "> ")}\n> \`\`\``,
+    },
+    {
+      name: "wide table inside a quoted fence after a marked blank",
+      markdown: `> \`\`\`\n>\n${prefixLines(makeTable(257, 1), "> ")}\n> \`\`\``,
+    },
+    {
+      name: "wide table inside a quoted tilde fence after a marked blank",
+      markdown: `> ~~~\n> \n${prefixLines(makeTable(257, 1), "> ")}\n> ~~~`,
+    },
+    {
+      name: "wide table inside a 2-deep quoted fence after a marked blank",
+      markdown: `>> \`\`\`\n>>\n${prefixLines(makeTable(257, 1), ">> ")}\n>> \`\`\``,
+    },
+    {
+      name: "wide table inside a quoted list fence after a marked continuation blank",
+      markdown: `> - \`\`\`\n>   \n${prefixLines(makeTable(257, 1), ">   ")}\n>   \`\`\``,
+    },
+    {
+      name: "wide table inside a tilde fence whose info string contains a backtick",
+      markdown: `~~~bad\`info\n${makeTable(257, 1)}\n~~~`,
+    },
+    {
+      name: "wide table inside a list fence",
+      markdown: `- \`\`\`\n${prefixLines(makeTable(257, 1), "  ")}\n  \`\`\``,
+    },
+    {
+      name: "unmarked fence after a quoted fence wrapping a table",
+      markdown: `> \`\`\`\n\`\`\`\n${makeTable(257, 1)}`,
+    },
+    {
       name: "list-contained indented code",
       markdown: `- item\n\n${prefixLines(makeTable(257, 1), "      ")}`,
     },
@@ -272,6 +342,34 @@ describe("GFM table parser complexity guard", () => {
     {
       name: "real table after indented code in a mixed document",
       markdown: `${prefixLines(makeTable(257, 1), "    ")}\n\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unquoted table after a quoted fence",
+      markdown: `> \`\`\`\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unquoted table after a quoted fence and unmarked blank",
+      markdown: `> \`\`\`\n\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unindented table after a list fence",
+      markdown: `- \`\`\`\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unquoted table after a quoted list fence",
+      markdown: `> - \`\`\`\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unquoted table after a nested list-quote fence close",
+      markdown: `- > \`\`\`\n  > \`\`\`\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "unquoted table after a quoted tilde fence",
+      markdown: `> ~~~\n${makeTable(257, 1)}`,
+    },
+    {
+      name: "table after a malformed backtick fence opener",
+      markdown: `\`\`\`bad\`info\n${makeTable(257, 1)}`,
     },
   ])("still applies the table budget to a $name", async ({ markdown }) => {
     const result = await createConverter().convert(markdown);
