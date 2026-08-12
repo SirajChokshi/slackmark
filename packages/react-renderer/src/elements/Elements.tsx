@@ -586,8 +586,9 @@ interface SelectRenderModel {
 }
 
 /**
- * One exhaustive switch for choices, initial values, label, and multi vs
- * single. Replaces selectChoices + initialSelectValues + type.startsWith("multi_").
+ * Choices, initial values, and multi vs single in one exhaustive switch.
+ * Replaces selectChoices + initialSelectValues + type.startsWith("multi_").
+ * Label still comes from selectLabel (placeholder, then type defaults).
  */
 function selectRenderModel(element: SelectElementData): SelectRenderModel {
   const label = selectLabel(element);

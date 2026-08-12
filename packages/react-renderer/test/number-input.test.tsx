@@ -38,6 +38,25 @@ describe("number input bounds", () => {
     expect(integer.warnings).toEqual([]);
   });
 
+  it("uses integer step when is_decimal_allowed is omitted", () => {
+    const omitted = renderInputElement(
+      {
+        type: "number_input",
+        action_id: "amount",
+        initial_value: "7",
+      },
+      "modal",
+    );
+    const explicitUndefined = renderNumberInput({ is_decimal_allowed: undefined });
+
+    expect(omitted.html).toContain('step="1"');
+    expect(omitted.html).not.toContain('step="any"');
+    expect(explicitUndefined.html).toContain('step="1"');
+    expect(explicitUndefined.html).not.toContain('step="any"');
+    expect(omitted.warnings).toEqual([]);
+    expect(explicitUndefined.warnings).toEqual([]);
+  });
+
   it.each([
     ["the string false", "false"],
     ["the string true", "true"],
