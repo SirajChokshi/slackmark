@@ -42,8 +42,8 @@ function parseRenderInput(input: BlockKitInput): RenderInput {
 }
 
 function themeStyles(theme: BlockKitTheme): {
-  readonly root: typeof styles.rootDark | typeof styles.rootLight;
-  readonly vars: typeof darkTheme | typeof lightTheme;
+  readonly root: typeof styles.rootDark;
+  readonly vars: typeof darkTheme;
 } {
   switch (theme) {
     case "dark":
