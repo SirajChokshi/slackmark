@@ -148,9 +148,9 @@ function hasRenderableStaticOptions(element: UnknownRecord): boolean {
 }
 
 /**
- * Gate only the fields the matching selectChoices/initialSelectValues branch
- * dereferences; the default arm doubles as the type pin that keeps the
- * exhaustive select switches unreachable for junk.
+ * Gate only the fields the matching select render branch dereferences; the
+ * default arm doubles as the type pin that keeps the exhaustive select
+ * switch unreachable for junk.
  */
 function isRenderableSelect(element: unknown): boolean {
   if (
@@ -546,35 +546,6 @@ function identifierChoices(identifiers: readonly string[]): readonly SelectChoic
   }));
 }
 
-function selectChoices(element: SelectElementData): readonly SelectChoice[] {
-  switch (element.type) {
-    case "static_select":
-    case "multi_static_select":
-      return optionChoices(selectionOptions(element));
-    case "external_select":
-      return element.initial_option === undefined ? [] : optionChoices([element.initial_option]);
-    case "multi_external_select":
-      return optionChoices(element.initial_options ?? []);
-    case "users_select":
-      return identifierChoices(element.initial_user === undefined ? [] : [element.initial_user]);
-    case "multi_users_select":
-      return identifierChoices(element.initial_users ?? []);
-    case "channels_select":
-      return identifierChoices(
-        element.initial_channel === undefined ? [] : [element.initial_channel],
-      );
-    case "multi_channels_select":
-      return identifierChoices(element.initial_channels ?? []);
-    case "conversations_select":
-      return identifierChoices(
-        element.initial_conversation === undefined ? [] : [element.initial_conversation],
-      );
-    case "multi_conversations_select":
-      return identifierChoices(element.initial_conversations ?? []);
-  }
-  return assertNever(element);
-}
-
 function selectedOptionValues(
   options: readonly OptionData[],
   selected: readonly OptionData[] | undefined,
@@ -582,31 +553,6 @@ function selectedOptionValues(
   return options.flatMap((option, index) =>
     isSelected(option, selected) ? [optionValue(option, index)] : [],
   );
-}
-
-function initialSelectValues(
-  element: SelectElementData,
-  choices: readonly SelectChoice[],
-): readonly string[] {
-  switch (element.type) {
-    case "static_select":
-      return selectedOptionValues(
-        selectionOptions(element),
-        element.initial_option === undefined ? undefined : [element.initial_option],
-      );
-    case "multi_static_select":
-      return selectedOptionValues(selectionOptions(element), element.initial_options);
-    case "external_select":
-    case "multi_external_select":
-    case "users_select":
-    case "multi_users_select":
-    case "channels_select":
-    case "multi_channels_select":
-    case "conversations_select":
-    case "multi_conversations_select":
-      return choices.map((choice) => choice.value);
-  }
-  return assertNever(element);
 }
 
 function selectLabel(element: SelectElementData): string {
@@ -632,6 +578,120 @@ function selectLabel(element: SelectElementData): string {
   return assertNever(element);
 }
 
+interface SelectRenderModel {
+  readonly choices: readonly SelectChoice[];
+  readonly initialValues: readonly string[];
+  readonly label: string;
+  readonly multiple: boolean;
+}
+
+/**
+ * Choices, initial values, and multi vs single in one exhaustive switch.
+ * Replaces selectChoices + initialSelectValues + type.startsWith("multi_").
+ * Label still comes from selectLabel (placeholder, then type defaults).
+ */
+function selectRenderModel(element: SelectElementData): SelectRenderModel {
+  const label = selectLabel(element);
+  switch (element.type) {
+    case "static_select": {
+      const options = selectionOptions(element);
+      return {
+        choices: optionChoices(options),
+        initialValues: selectedOptionValues(
+          options,
+          element.initial_option === undefined ? undefined : [element.initial_option],
+        ),
+        label,
+        multiple: false,
+      };
+    }
+    case "multi_static_select": {
+      const options = selectionOptions(element);
+      return {
+        choices: optionChoices(options),
+        initialValues: selectedOptionValues(options, element.initial_options),
+        label,
+        multiple: true,
+      };
+    }
+    case "external_select": {
+      const choices =
+        element.initial_option === undefined ? [] : optionChoices([element.initial_option]);
+      return {
+        choices,
+        initialValues: choices.map((choice) => choice.value),
+        label,
+        multiple: false,
+      };
+    }
+    case "multi_external_select": {
+      const choices = optionChoices(element.initial_options ?? []);
+      return {
+        choices,
+        initialValues: choices.map((choice) => choice.value),
+        label,
+        multiple: true,
+      };
+    }
+    case "users_select": {
+      const initialValues = element.initial_user === undefined ? [] : [element.initial_user];
+      return {
+        choices: identifierChoices(initialValues),
+        initialValues,
+        label,
+        multiple: false,
+      };
+    }
+    case "multi_users_select": {
+      const initialValues = element.initial_users ?? [];
+      return {
+        choices: identifierChoices(initialValues),
+        initialValues,
+        label,
+        multiple: true,
+      };
+    }
+    case "channels_select": {
+      const initialValues = element.initial_channel === undefined ? [] : [element.initial_channel];
+      return {
+        choices: identifierChoices(initialValues),
+        initialValues,
+        label,
+        multiple: false,
+      };
+    }
+    case "multi_channels_select": {
+      const initialValues = element.initial_channels ?? [];
+      return {
+        choices: identifierChoices(initialValues),
+        initialValues,
+        label,
+        multiple: true,
+      };
+    }
+    case "conversations_select": {
+      const initialValues =
+        element.initial_conversation === undefined ? [] : [element.initial_conversation];
+      return {
+        choices: identifierChoices(initialValues),
+        initialValues,
+        label,
+        multiple: false,
+      };
+    }
+    case "multi_conversations_select": {
+      const initialValues = element.initial_conversations ?? [];
+      return {
+        choices: identifierChoices(initialValues),
+        initialValues,
+        label,
+        multiple: true,
+      };
+    }
+  }
+  return assertNever(element);
+}
+
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
 }
@@ -647,9 +707,7 @@ export function SelectElement({
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.select);
-  const isMulti = element.type.startsWith("multi_");
-  const choices = selectChoices(element);
-  const initialValues = initialSelectValues(element, choices);
+  const { choices, initialValues, label, multiple } = selectRenderModel(element);
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
     if (element.action_id !== undefined) {
       const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
@@ -657,7 +715,7 @@ export function SelectElement({
         actionId: element.action_id,
         type: element.type,
         ...(blockId === undefined ? {} : { blockId }),
-        ...(isMulti ? { values } : { value: event.currentTarget.value }),
+        ...(multiple ? { values } : { value: event.currentTarget.value }),
       });
     }
   };
@@ -665,7 +723,7 @@ export function SelectElement({
   const options = (
     <>
       <option disabled value="">
-        {selectLabel(element)}
+        {label}
       </option>
       {choices.length === 0 ? (
         <option value="preview">Preview option</option>
@@ -678,12 +736,12 @@ export function SelectElement({
       )}
     </>
   );
-  if (isMulti) {
+  if (multiple) {
     // Multi selects render as a native listbox, which has no dropdown arrow.
     return (
       <select
         {...sx}
-        aria-label={selectLabel(element)}
+        aria-label={label}
         aria-labelledby={ariaLabelledBy}
         className={joinClassNames(sx.className, className)}
         defaultValue={initialValues}
@@ -701,7 +759,7 @@ export function SelectElement({
     <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
       <select
         {...stylex.props(styles.select, styles.selectWithChevron)}
-        aria-label={selectLabel(element)}
+        aria-label={label}
         aria-labelledby={ariaLabelledBy}
         defaultValue={initialValues[0] ?? ""}
         onChange={onChange}
@@ -867,17 +925,6 @@ export function InputElement({
       );
     }
     case "email_text_input":
-      return (
-        <input
-          {...sx}
-          aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(sx.className, className)}
-          defaultValue={textInputInitialValue(element.initial_value)}
-          onChange={onChange}
-          placeholder={element.placeholder?.text}
-          type="email"
-        />
-      );
     case "url_text_input":
       return (
         <input
@@ -887,7 +934,7 @@ export function InputElement({
           defaultValue={textInputInitialValue(element.initial_value)}
           onChange={onChange}
           placeholder={element.placeholder?.text}
-          type="url"
+          type={element.type === "email_text_input" ? "email" : "url"}
         />
       );
     case "number_input":
@@ -901,7 +948,7 @@ export function InputElement({
           min={numberInputBound(element.min_value)}
           onChange={onChange}
           placeholder={element.placeholder?.text}
-          step={element.is_decimal_allowed ? "any" : 1}
+          step={element.is_decimal_allowed === true ? "any" : 1}
           type="number"
         />
       );
@@ -1001,10 +1048,9 @@ export function InteractiveElement({
   if (!isKnownInteractiveElement(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
-  if (element.type === "image") {
-    return <ImageElement className={className} element={element} />;
-  }
   switch (element.type) {
+    case "image":
+      return <ImageElement className={className} element={element} />;
     case "button":
       return <ButtonElement blockId={blockId} className={className} element={element} />;
     case "checkboxes":
