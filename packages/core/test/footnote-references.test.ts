@@ -247,6 +247,122 @@ describe("footnote references inside footnote definitions", () => {
   });
 });
 
+describe("footnote references in headings", () => {
+  it("keeps resolved footnote numbers in header text", async () => {
+    const result = await convert("# Title[^a]\n\n[^a]: note");
+    validateBlocks(result.blocks);
+    const header = result.blocks.find((block) => block.type === "header");
+
+    expect(header).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: "Title[1]" },
+      level: 1,
+    });
+    expect(result.text.split("\n")[0]).toBe("Title[1]");
+    expect(result.text).not.toContain("[^a]");
+    expect(result.degradations.filter((d) => d.nodeType === "heading")).toEqual([]);
+    expect(contextNotes(result.blocks).join("\n")).toContain("[1] note");
+  });
+
+  it("keeps unresolved footnote-reference syntax in heading headers", async () => {
+    const result = await convert("# Title[^missing]");
+    validateBlocks(result.blocks);
+    const header = result.blocks.find((block) => block.type === "header");
+
+    expect(header).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: "Title[^missing]" },
+      level: 1,
+    });
+    expect(result.text).toContain("[^missing]");
+  });
+
+  it("keeps footnote markers when a heading already degrades to rich_text", async () => {
+    const result = await convert("# **Title**[^a]\n\n[^a]: note");
+    validateBlocks(result.blocks);
+    expect(result.blocks.some((block) => block.type === "header")).toBe(false);
+    const rich = result.blocks.find((block) => block.type === "rich_text");
+    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
+    const section = rich.elements[0];
+    if (section?.type !== "rich_text_section") throw new Error("expected section");
+    const text = section.elements
+      .filter((el) => el.type === "text")
+      .map((el) => el.text)
+      .join("");
+    expect(text).toBe("Title[1]");
+  });
+
+  it("does not double-emit sibling heading footnote markers", async () => {
+    const result = await convert("# Title[^a][^b]\n\n[^a]: a\n\n[^b]: b");
+    validateBlocks(result.blocks);
+    const header = result.blocks.find((block) => block.type === "header");
+
+    expect(header).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: "Title[1][2]" },
+      level: 1,
+    });
+    expect(result.text.split("\n")[0]).toBe("Title[1][2]");
+  });
+
+  it("keeps heading footnote markers in the following data_table caption", async () => {
+    const body = Array.from({ length: 50 }, (_, index) => `| r${String(index)} | v |`).join("\n");
+    const result = await convert(`# Title[^a]\n\n| h | x |\n| --- | --- |\n${body}\n\n[^a]: note`);
+    validateBlocks(result.blocks);
+    const header = result.blocks.find((block) => block.type === "header");
+    const table = result.blocks.find((block) => block.type === "data_table");
+
+    expect(header).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: "Title[1]" },
+      level: 1,
+    });
+    expect(table?.type).toBe("data_table");
+    if (table?.type !== "data_table") throw new Error("expected data_table");
+    expect(table.caption).toBe("Title[1]");
+  });
+
+  it("keeps heading footnote markers in mermaid titles copied from the preceding heading", async () => {
+    const result = await convert(`# Title[^a]
+
+\`\`\`mermaid
+pie
+"A" : 1
+\`\`\`
+
+[^a]: note`);
+    validateBlocks(result.blocks);
+    const header = result.blocks.find((block) => block.type === "header");
+    const chart = result.blocks.find((block) => block.type === "data_visualization");
+
+    expect(header).toEqual({
+      type: "header",
+      text: { type: "plain_text", text: "Title[1]" },
+      level: 1,
+    });
+    expect(chart?.type).toBe("data_visualization");
+    if (chart?.type !== "data_visualization") throw new Error("expected data_visualization");
+    expect(chart.title).toBe("Title[1]");
+    expect(result.text.startsWith("Title[1]\nTitle[1]\n")).toBe(true);
+  });
+
+  it("keeps nested heading footnote markers in mermaid titles", async () => {
+    const result = await convert(`# **Title[^a]**
+
+\`\`\`mermaid
+pie
+"A" : 1
+\`\`\`
+
+[^a]: note`);
+    validateBlocks(result.blocks);
+    const chart = result.blocks.find((block) => block.type === "data_visualization");
+    expect(chart?.type).toBe("data_visualization");
+    if (chart?.type !== "data_visualization") throw new Error("expected data_visualization");
+    expect(chart.title).toBe("Title[1]");
+  });
+});
+
 class StaticParser implements MarkdownParser {
   private readonly root: Root;
 

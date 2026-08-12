@@ -1,5 +1,4 @@
-import type { Definition, FootnoteDefinition, Heading, Root, RootContent } from "mdast";
-import { toString } from "mdast-util-to-string";
+import type { Definition, FootnoteDefinition, Root, RootContent } from "mdast";
 
 import {
   blockToPlainText,
@@ -241,6 +240,10 @@ export class SlackMarkConverter {
       const markdownSourceNodes = new Map<MarkdownBlock, RootContent>();
       let precedingHeading: string | undefined;
       const emitted: Block[] = [];
+      const renderFootnoteReference = (identifier: string, label: string | undefined): string => {
+        const n = footnoteNumbers.get(identifier);
+        return n !== undefined ? `[${String(n)}]` : `[^${label ?? identifier}]`;
+      };
 
       let index = 0;
       for (const node of rootChildren) {
@@ -266,7 +269,8 @@ export class SlackMarkConverter {
         });
 
         if (node.type === "heading") {
-          precedingHeading = toString(node as Heading);
+          // Same [n]/[^id] substitution as header text; toString drops footnoteReference.
+          precedingHeading = blockToPlainText(node, renderFootnoteReference);
         }
 
         const reservedBefore = budget.snapshot().blocks;
@@ -277,10 +281,6 @@ export class SlackMarkConverter {
         index += 1;
       }
 
-      const renderFootnoteReference = (identifier: string, label: string | undefined): string => {
-        const n = footnoteNumbers.get(identifier);
-        return n !== undefined ? `[${String(n)}]` : `[^${label ?? identifier}]`;
-      };
       const footnoteEntries = footnoteOrder.map((id, i) => {
         const def = footnotes.get(id);
         if (def !== undefined) {
