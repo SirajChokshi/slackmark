@@ -32,6 +32,7 @@ import type {
 import { sliceRequiredGraphemeSafe } from "../utf16.js";
 import { OverflowMode as Overflow } from "../types.js";
 
+import { omitEmptyRichTextFromBlocks } from "./omit-empty-rich-text.js";
 import { renderNotificationText } from "./text-fallback.js";
 
 export function clampNotificationText(
@@ -72,14 +73,16 @@ export class MessageAssembler {
     ctx: ConversionContext,
     footnoteBlocks: ReadonlyArray<Block>,
   ): ReadonlyArray<ConversionMessage> {
-    const coalesced = coalesceRichText(blocks);
+    const body = omitEmptyRichTextFromBlocks(blocks, ctx);
+    const footnoteBody = omitEmptyRichTextFromBlocks(footnoteBlocks, ctx);
+    const coalesced = coalesceRichText(body);
 
     if (ctx.config.overflow === Overflow.Split) {
-      return this.splitMessages(coalesced, footnoteBlocks, ctx);
+      return this.splitMessages(coalesced, footnoteBody, ctx);
     }
 
     // Degrade: reserve trailing slots for footnotes so they are not sliced off.
-    const noteCount = footnoteBlocks.length;
+    const noteCount = footnoteBody.length;
     const bodyCap = Math.max(0, MAX_BLOCKS_PER_MESSAGE - noteCount);
     const clippedBody = coalesced.slice(0, bodyCap);
     if (coalesced.length > bodyCap) {
@@ -95,12 +98,12 @@ export class MessageAssembler {
       });
     }
 
-    let notes = footnoteBlocks;
+    let notes = footnoteBody;
     if (notes.length > MAX_BLOCKS_PER_MESSAGE) {
-      notes = footnoteBlocks.slice(0, MAX_BLOCKS_PER_MESSAGE);
+      notes = footnoteBody.slice(0, MAX_BLOCKS_PER_MESSAGE);
       ctx.degradations.add({
         nodeType: "footnote",
-        from: `${String(footnoteBlocks.length)} footnote blocks`,
+        from: `${String(footnoteBody.length)} footnote blocks`,
         to: `${String(MAX_BLOCKS_PER_MESSAGE)} footnote blocks`,
         reason: "Footnote blocks alone exceed 50; truncated",
         path: ctx.path,

@@ -1098,14 +1098,32 @@ function validateRichTextInline(
   path: string,
   state: ValidationState,
 ): void {
-  if (inline.type === "link" && !isValidSlackLinkUrl(inline.url)) {
-    addIssue(state, path, "invalid rich text link URL");
-  } else if (
-    inline.type === "date" &&
-    inline.url !== undefined &&
-    !isValidSlackLinkUrl(inline.url)
-  ) {
-    addIssue(state, path, "invalid rich text date URL");
+  switch (inline.type) {
+    case "text":
+      if (inline.text.length === 0) {
+        addIssue(state, path, "rich_text text empty");
+      }
+      break;
+    case "link":
+      if (!isValidSlackLinkUrl(inline.url)) {
+        addIssue(state, path, "invalid rich text link URL");
+      }
+      break;
+    case "date":
+      if (inline.url !== undefined && !isValidSlackLinkUrl(inline.url)) {
+        addIssue(state, path, "invalid rich text date URL");
+      }
+      break;
+    case "emoji":
+    case "user":
+    case "channel":
+    case "usergroup":
+    case "broadcast":
+      break;
+    default: {
+      const exhaustive: never = inline;
+      void exhaustive;
+    }
   }
 }
 
