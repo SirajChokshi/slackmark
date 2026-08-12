@@ -205,10 +205,7 @@ describe("converter runtime boundaries", () => {
     let enableMathReads = 0;
     let parserReads = 0;
     const parser: MarkdownParser = {
-      parse(
-        markdown: string,
-        options: ParserOptions,
-      ): ReturnType<MarkdownParser["parse"]> {
+      parse(markdown: string, options: ParserOptions): ReturnType<MarkdownParser["parse"]> {
         return new RemarkMarkdownParser().parse(markdown, options);
       },
     };
