@@ -122,7 +122,12 @@ describe("PuppeteerRenderRuntime", () => {
           launcher: new RejectingLauncher(),
           maxQueueSize: -1,
         }),
-    ).toThrow("maxQueueSize must be a non-negative integer");
+    ).toThrow(
+      expect.objectContaining({
+        name: "ConfigurationError",
+        message: "maxQueueSize must be a non-negative integer",
+      }),
+    );
     expect(
       () =>
         new PuppeteerRenderRuntime({

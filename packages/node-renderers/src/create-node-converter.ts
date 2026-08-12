@@ -21,6 +21,7 @@ import {
 } from "slackmark";
 import type { LaunchOptions } from "puppeteer";
 
+import { IdleQueue } from "./idle-queue.js";
 import { LocalKatexAssetLoader } from "./katex-assets.js";
 import { KatexRenderer } from "./katex-renderer.js";
 import type { KatexRendererOptions } from "./katex-renderer.js";
@@ -112,7 +113,7 @@ export class ManagedNodeConverter implements NodeConverter {
   private readonly warmupOperation: (operation: OperationContext) => Promise<void>;
   private readonly activeScopes: Set<OperationScope>;
   private readonly activeReceipts: Map<OperationScope, RecordingReceiptCollector>;
-  private readonly idleResolvers: Array<() => void>;
+  private readonly idleQueue: IdleQueue;
   private activeOperations: number;
   private closePromise: Promise<void> | undefined;
   private state: NodeConverterStatus["state"];
@@ -125,7 +126,7 @@ export class ManagedNodeConverter implements NodeConverter {
     this.warmupOperation = deps.warmupOperation;
     this.activeScopes = new Set();
     this.activeReceipts = new Map();
-    this.idleResolvers = [];
+    this.idleQueue = new IdleQueue(() => this.activeOperations === 0);
     this.activeOperations = 0;
     this.closePromise = undefined;
     this.state = NodeConverterState.Open;
@@ -256,11 +257,7 @@ export class ManagedNodeConverter implements NodeConverter {
     this.activeScopes.delete(scope);
     this.activeReceipts.delete(scope);
     this.activeOperations -= 1;
-    if (this.activeOperations === 0) {
-      for (const resolve of this.idleResolvers.splice(0)) {
-        resolve();
-      }
-    }
+    this.idleQueue.notify();
   }
 
   private async finishClose(
@@ -269,7 +266,7 @@ export class ManagedNodeConverter implements NodeConverter {
     closingReceipts: ReadonlyArray<RecordingReceiptCollector>,
   ): Promise<void> {
     try {
-      await scope.race(this.waitForIdle());
+      await scope.race(this.idleQueue.wait());
       await Promise.all([
         this.uploadScheduler.close(scope.context, behavior),
         this.runtime.close(scope.context, behavior),
@@ -297,15 +294,6 @@ export class ManagedNodeConverter implements NodeConverter {
     } finally {
       scope.cleanup();
     }
-  }
-
-  private waitForIdle(): Promise<void> {
-    if (this.activeOperations === 0) {
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve) => {
-      this.idleResolvers.push(resolve);
-    });
   }
 }
 

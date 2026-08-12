@@ -238,6 +238,25 @@ describe("createNodeConverter", () => {
     );
   });
 
+  it("rethrows render ConfigurationError and wraps upload RangeError", () => {
+    expect(() => createNodeConverter({ rendering: { maxQueueSize: -1 } })).toThrow(
+      expect.objectContaining({
+        name: "ConfigurationError",
+        code: "invalid_node_configuration",
+        message: "maxQueueSize must be a non-negative integer",
+      }),
+    );
+    expect(() => createNodeConverter({ upload: { maxQueueSize: -1 } })).toThrow(
+      expect.objectContaining({
+        name: "ConfigurationError",
+        code: "invalid_node_configuration",
+        message:
+          "Invalid slackmark-node configuration: upload.maxQueueSize must be a non-negative integer",
+        cause: expect.any(RangeError),
+      }),
+    );
+  });
+
   it("rejects invalid async call options instead of throwing synchronously", async () => {
     const converter = createNodeConverter();
     const close = converter.close({ behavior: "invalid" as never });
