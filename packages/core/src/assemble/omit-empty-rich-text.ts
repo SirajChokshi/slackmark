@@ -6,7 +6,6 @@ import type {
   RichTextBlock,
   RichTextElement,
   RichTextInline,
-  RichTextLink,
   RichTextText,
   TableBlock,
   TableCell,
@@ -14,6 +13,12 @@ import type {
 import type { ConversionContext } from "../budget/conversion-context.js";
 
 const EMPTY_TEXT_PLACEHOLDER: RichTextText = { type: "text", text: " " };
+
+type OmitEmptyNodeType =
+  | "rich_text_section"
+  | "rich_text_quote"
+  | "rich_text_preformatted"
+  | "rich_text_list";
 
 /**
  * Drop empty rich_text text/link runs before packing. Slack's schema accepts
@@ -114,12 +119,7 @@ function omitEmptyFromRichTextElement(
     case "rich_text_quote":
       return { ...element, elements: omitEmptyInlines(element.elements, ctx, element.type) };
     case "rich_text_preformatted":
-      return {
-        ...element,
-        elements: omitEmptyInlines(element.elements, ctx, element.type).filter(
-          isPreformattedInline,
-        ),
-      };
+      return { ...element, elements: omitEmptyInlines(element.elements, ctx, element.type) };
     case "rich_text_list":
       return {
         ...element,
@@ -133,12 +133,12 @@ function omitEmptyFromRichTextElement(
   }
 }
 
-function omitEmptyInlines(
-  elements: ReadonlyArray<RichTextInline>,
+function omitEmptyInlines<T extends RichTextInline>(
+  elements: ReadonlyArray<T>,
   ctx: ConversionContext,
-  nodeType: string,
-): RichTextInline[] {
-  const kept: RichTextInline[] = [];
+  nodeType: OmitEmptyNodeType,
+): T[] {
+  const kept: T[] = [];
   let omitted = 0;
   for (const element of elements) {
     if (isEmptyRichTextInline(element)) {
@@ -147,16 +147,19 @@ function omitEmptyInlines(
     }
     kept.push(element);
   }
-  if (omitted > 0) {
+  if (omitted > 0 || kept.length === 0) {
     ctx.degradations.add({
       nodeType,
-      from: `${String(omitted)} empty rich_text run${omitted === 1 ? "" : "s"}`,
+      from:
+        omitted > 0
+          ? `${String(omitted)} empty rich_text run${omitted === 1 ? "" : "s"}`
+          : "empty rich_text element",
       to: "omit",
-      reason: "Slack rejects empty rich_text text; omitted empty runs",
+      reason: "Empty rich_text text runs omitted",
       path: ctx.path,
     });
   }
-  return kept.length > 0 ? kept : [EMPTY_TEXT_PLACEHOLDER];
+  return kept.length > 0 ? kept : [EMPTY_TEXT_PLACEHOLDER as T];
 }
 
 function isEmptyRichTextInline(inline: RichTextInline): boolean {
@@ -175,8 +178,4 @@ function isEmptyRichTextInline(inline: RichTextInline): boolean {
     default:
       return assertNever(inline);
   }
-}
-
-function isPreformattedInline(inline: RichTextInline): inline is RichTextText | RichTextLink {
-  return inline.type === "text" || inline.type === "link";
 }
