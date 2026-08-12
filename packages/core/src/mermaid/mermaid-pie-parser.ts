@@ -1,4 +1,5 @@
 import type { MermaidChartParser, MermaidParseResult, MermaidPieAst } from "../types.js";
+import { parseJsonStableNumber } from "./json-stable-number.js";
 
 const COMMENT_RE = /%%[^\n]{0,500}/g;
 const TITLE_RE = /^\s*pie\b(?:\s+showData)?(?:\s+title\s+(.+))?\s*$/i;
@@ -45,9 +46,10 @@ export class MermaidPieParser implements MermaidChartParser {
         return { ok: false, reason: `Invalid pie entry: ${line}` };
       }
       const label = em[1] ?? "";
-      const value = Number(em[2]);
-      if (!Number.isFinite(value) || !(value > 0)) {
-        return { ok: false, reason: `Pie values must be > 0 (got ${String(value)})` };
+      const token = em[2] ?? "";
+      const value = parseJsonStableNumber(token);
+      if (value === undefined || !(value > 0)) {
+        return { ok: false, reason: `Pie values must be > 0 (got ${String(Number(token))})` };
       }
       segments.push({ label, value });
     }

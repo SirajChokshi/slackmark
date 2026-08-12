@@ -33,6 +33,7 @@ describe("table numeric safety", () => {
       ABOVE_SAFE_INTEGER,
       "1",
       "1.0",
+      "0.0000001",
       "-0",
       "Infinity",
       "-Infinity",
@@ -70,6 +71,11 @@ describe("table numeric safety", () => {
     });
     expect(cellByText(cells, "1")).toEqual({ type: "raw_number", value: 1, text: "1" });
     expect(cellByText(cells, "1.0")).toEqual({ type: "raw_number", value: 1, text: "1.0" });
+    expect(cellByText(cells, "0.0000001")).toEqual({
+      type: "raw_number",
+      value: 1e-7,
+      text: "0.0000001",
+    });
     expect(cellByText(cells, "-0")).toEqual({ type: "raw_text", text: "-0" });
     expect(cellByText(cells, "Infinity")).toEqual({ type: "raw_text", text: "Infinity" });
     expect(cellByText(cells, "-Infinity")).toEqual({ type: "raw_text", text: "-Infinity" });

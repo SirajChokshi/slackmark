@@ -217,6 +217,49 @@ describe("validateBlocks — empty elements arrays", () => {
   it("accepts a single-element rich_text_section neighbor", () => {
     expect(() => validateBlocks([textSection("ok")])).not.toThrow();
   });
+
+  it("rejects Slack-invalid empty container children", () => {
+    expect(() => validateBlocks([{ type: "container", child_blocks: [] }])).toThrow(
+      /container children empty/u,
+    );
+  });
+});
+
+describe("validateBlocks — JSON-safe numbers", () => {
+  it("rejects negative zero on cartesian chart points", () => {
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_visualization",
+          title: "Bars",
+          chart: {
+            type: "bar",
+            axis_config: { categories: ["A"] },
+            series: [{ name: "S", data: [{ label: "A", value: -0 }] }],
+          },
+        },
+      ]),
+    ).toThrow(/expected finite number/u);
+  });
+
+  it("accepts positive zero on raw_number and chart points", () => {
+    expect(() =>
+      validateBlocks([{ type: "table", rows: [[{ type: "raw_number", value: 0, text: "0" }]] }]),
+    ).not.toThrow();
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_visualization",
+          title: "Bars",
+          chart: {
+            type: "bar",
+            axis_config: { categories: ["A"] },
+            series: [{ name: "S", data: [{ label: "A", value: 0 }] }],
+          },
+        },
+      ]),
+    ).not.toThrow();
+  });
 });
 
 describe("validateBlocks — documented required string minimums", () => {
@@ -388,7 +431,7 @@ describe("validateBlocks — exact object fields", () => {
       };
       return [
         [{ type: "divider", block_id: blockId }],
-        [{ type: "container", rich_text_title: rich, child_blocks: [] }],
+        [{ type: "container", rich_text_title: rich, child_blocks: [{ type: "divider" }] }],
         [{ type: "table", rows: [[rich]] }],
       ];
     };

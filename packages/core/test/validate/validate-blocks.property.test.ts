@@ -59,13 +59,23 @@ describe("validateBlocks structural contract", () => {
     ],
     [
       "container widths",
-      [{ type: "container", child_blocks: [], width: "huge" }],
+      [{ type: "container", child_blocks: [{ type: "divider" }], width: "huge" }],
       /width: unsupported value/u,
     ],
     [
       "container booleans",
-      [{ type: "container", child_blocks: [], is_collapsible: 1 }],
+      [{ type: "container", child_blocks: [{ type: "divider" }], is_collapsible: 1 }],
       /is_collapsible: expected boolean/u,
+    ],
+    [
+      "empty container children",
+      [{ type: "container", child_blocks: [] }],
+      /container children empty/u,
+    ],
+    [
+      "negative-zero numbers",
+      [{ type: "table", rows: [[{ type: "raw_number", value: -0, text: "-0" }]] }],
+      /expected finite number/u,
     ],
     [
       "plain-text flags",

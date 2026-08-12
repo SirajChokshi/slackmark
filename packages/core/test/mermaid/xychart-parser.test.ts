@@ -150,16 +150,34 @@ bar [1, 2, 3, 4]
     expect(parser.parse(`xychart-beta\nx-axis [A]\nline [${value}]\n`).ok).toBe(false);
   });
 
-  it("allows negative bar values", () => {
+  it("rejects JSON-mutating bar and line series values", () => {
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nbar [-0]\n`).ok).toBe(false);
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nline [-0]\n`).ok).toBe(false);
+    expect(parser.parse(`xychart-beta\nx-axis [A]\nbar [9007199254740993]\n`).ok).toBe(false);
+  });
+
+  it("allows negative bar values and trailing-zero decimals", () => {
     const src = `xychart-beta
 x-axis ["a", "b"]
-bar [-1, 2.5]
+bar [-1, 2.50]
 `;
     const result = parser.parse(src);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     if (result.value.kind !== "xychart-beta") return;
     expect(result.value.bars[0]).toEqual([-1, 2.5]);
+  });
+
+  it("accepts sub-1e-6 series values whose JS ToString is scientific notation", () => {
+    const result = parser.parse(`xychart-beta
+x-axis [A]
+bar [0.0000001]
+line [0.00000001]
+`);
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.kind !== "xychart-beta") return;
+    expect(result.value.bars[0]).toEqual([1e-7]);
+    expect(result.value.lines[0]).toEqual([1e-8]);
   });
 
   it("strips comments", () => {

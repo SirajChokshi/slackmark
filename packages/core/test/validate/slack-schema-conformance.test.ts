@@ -114,4 +114,20 @@ describe("table receive shapes", () => {
       ).toThrow(/expected finite number/u);
     }
   });
+
+  it("rejects JSON-mutating negative-zero raw_number values", () => {
+    const numeric = { type: "raw_number", value: -0, text: "-0" };
+    expect(() => validateBlocks([{ type: "table", rows: [[numeric]] }])).toThrow(
+      /expected finite number/u,
+    );
+    expect(() =>
+      validateBlocks([
+        {
+          type: "data_table",
+          caption: "Numbers",
+          rows: [[{ type: "raw_text", text: "Value" }], [numeric]],
+        },
+      ]),
+    ).toThrow(/expected finite number/u);
+  });
 });
