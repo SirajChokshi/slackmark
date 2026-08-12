@@ -2,9 +2,17 @@
 // Pairs with patch 02-flattened-url-accounting.patch.
 // Found by the grammar fuzz suite's URL-accounting invariant (wrapper matrix,
 // no PRNG seed needed — these are the fixed wrappers the invariant walks).
+import type { Definition, ImageReference, LinkReference, Root } from "mdast";
 import { describe, expect, it } from "vitest";
 
-import { convert } from "../../src/index.js";
+import { phrasingToMarkdown } from "../../src/adapters/phrasing-to-markdown.js";
+import {
+  convert,
+  createConverter,
+  type MarkdownParser,
+  type ParserOptions,
+} from "../../src/index.js";
+import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
 const WRAPPERS: ReadonlyArray<{ readonly name: string; readonly wrap: (t: string) => string }> = [
   { name: "table inside a blockquote", wrap: (t) => `> | a |\n> | --- |\n> | ${t} |` },
@@ -168,3 +176,130 @@ describe("flattening never drops a URL silently", () => {
     ]);
   });
 });
+
+describe("markdown flattening looks up definitions case-insensitively", () => {
+  const url = "https://example.com/mixed-case";
+  const definitions = new Map<string, Definition>([
+    ["target", { type: "definition", identifier: "target", url, title: null }],
+  ]);
+
+  it("resolves a mixed-case link reference to a labelled markdown link", () => {
+    const node: LinkReference = {
+      type: "linkReference",
+      identifier: "Target",
+      label: "Target",
+      referenceType: "full",
+      children: [{ type: "text", value: "label" }],
+    };
+    expect(phrasingToMarkdown([node], definitions)).toBe(`[label](${url})`);
+  });
+
+  it("resolves a mixed-case image reference to a markdown image", () => {
+    const node: ImageReference = {
+      type: "imageReference",
+      identifier: "Target",
+      label: "Target",
+      referenceType: "full",
+      alt: "alt",
+    };
+    expect(phrasingToMarkdown([node], definitions)).toBe(`![alt](${url})`);
+  });
+
+  it("escapes a bang before a mixed-case labelled reference so it is not an image", () => {
+    const node: LinkReference = {
+      type: "linkReference",
+      identifier: "Target",
+      label: "Target",
+      referenceType: "full",
+      children: [{ type: "text", value: "label" }],
+    };
+    expect(phrasingToMarkdown([{ type: "text", value: "see!" }, node], definitions)).toBe(
+      `see\\![label](${url})`,
+    );
+  });
+
+  it("resolves mixed-case identifiers through convert() markdown table fallback", async () => {
+    const linkUrl = "https://example.com/mixed-case";
+    const imageUrl = "https://example.com/mixed.png";
+    const result = await createConverter({
+      parser: new MixedCaseDefinitionParser(linkUrl, imageUrl),
+      capabilities: "2025-02",
+    }).convert("ignored");
+    validateBlocks(result.blocks);
+    expect(result.blocks).toEqual([
+      {
+        type: "markdown",
+        text: `| h |\n| --- |\n| see\\![label](${linkUrl}) ![alt](${imageUrl}) |`,
+      },
+    ]);
+  });
+});
+
+class MixedCaseDefinitionParser implements MarkdownParser {
+  private readonly root: Root;
+
+  constructor(linkUrl: string, imageUrl: string) {
+    this.root = mixedCaseTableRoot(linkUrl, imageUrl);
+  }
+
+  parse(_markdown: string, _options: ParserOptions): Promise<Root> {
+    return Promise.resolve(this.root);
+  }
+}
+
+function mixedCaseTableRoot(linkUrl: string, imageUrl: string): Root {
+  return {
+    type: "root",
+    children: [
+      {
+        type: "table",
+        children: [
+          {
+            type: "tableRow",
+            children: [{ type: "tableCell", children: [{ type: "text", value: "h" }] }],
+          },
+          {
+            type: "tableRow",
+            children: [
+              {
+                type: "tableCell",
+                children: [
+                  { type: "text", value: "see!" },
+                  {
+                    type: "linkReference",
+                    identifier: "Target",
+                    label: "Target",
+                    referenceType: "full",
+                    children: [{ type: "text", value: "label" }],
+                  },
+                  { type: "text", value: " " },
+                  {
+                    type: "imageReference",
+                    identifier: "IMG",
+                    label: "IMG",
+                    referenceType: "full",
+                    alt: "alt",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "definition",
+        identifier: "Target",
+        label: "Target",
+        url: linkUrl,
+        title: null,
+      },
+      {
+        type: "definition",
+        identifier: "IMG",
+        label: "IMG",
+        url: imageUrl,
+        title: null,
+      },
+    ],
+  };
+}

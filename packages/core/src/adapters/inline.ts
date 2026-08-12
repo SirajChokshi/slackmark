@@ -15,6 +15,7 @@ import type { ConversionContext } from "../budget/conversion-context.js";
 import { ELLIPSIS, IMAGE_ALT_MAX_CHARS, SECTION_TEXT_MAX_CHARS } from "../constants.js";
 import { sliceGraphemeSafe, sliceRequiredGraphemeSafe } from "../utf16.js";
 
+import { lookupDefinition } from "./phrasing-to-markdown.js";
 import {
   createPhrasingCursor,
   nextPhrasingCursorItem,
@@ -76,12 +77,7 @@ export function emitPhrasing(
           ),
         );
       }
-      elements.push({
-        type: "link",
-        url: item.parts.url,
-        text: item.parts.label,
-        style: styleOrUndefined(activeStyle()),
-      });
+      elements.push(styledLink(item.parts.url, item.parts.label, activeStyle()));
       continue;
     }
     const node = item.node;
@@ -114,7 +110,7 @@ export function emitPhrasing(
       }
       const openOnly = /^<a\b([^>]{0,500})>\s*$/i.exec(trimmed);
       if (openOnly !== null) {
-        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(openOnly[1] ?? "");
+        const hrefMatch = HREF_ATTR_RE.exec(openOnly[1] ?? "");
         const href = hrefMatch?.[1];
         if (href !== undefined) {
           // Invalid hrefs still collect the label so the anchor text is not lost;
@@ -199,12 +195,7 @@ export function emitPhrasing(
             alt: node.alt ?? "",
             title: node.title ?? undefined,
           });
-          elements.push({
-            type: "link",
-            url,
-            text: node.alt && node.alt.length > 0 ? node.alt : url,
-            style: styleOrUndefined(activeStyle()),
-          });
+          elements.push(styledLink(url, node.alt ?? "", activeStyle()));
         } else {
           // Slack link elements require absolute http(s)/mailto URLs; anything
           // else (relative, ftp:, data:, empty) must degrade to text or the
@@ -212,17 +203,11 @@ export function emitPhrasing(
           const linkable = recordImageUrlFallback(url, ctx);
           const label = node.alt && node.alt.length > 0 ? node.alt : url.length > 0 ? url : "image";
           if (linkable) {
-            elements.push({
-              type: "link",
-              url,
-              text: label,
-              style: styleOrUndefined(activeStyle()),
-            });
+            elements.push(styledLink(url, label, activeStyle()));
           } else {
-            const suffix = url.length > 0 && url !== label ? ` (${url})` : "";
             elements.push({
               type: "text",
-              text: `${label}${suffix}`,
+              text: degradedUrlText(label, url),
               style: styleOrUndefined(activeStyle()),
             });
           }
@@ -230,7 +215,7 @@ export function emitPhrasing(
         break;
       }
       case "imageReference": {
-        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        const def = lookupDefinition(ctx.definitions, node.identifier);
         if (def === undefined) {
           elements.push({
             type: "text",
@@ -357,7 +342,7 @@ export function countHoistableImages(
         break;
       }
       case "imageReference": {
-        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        const def = lookupDefinition(ctx.definitions, node.identifier);
         if (def !== undefined && isPublicImageUrl(def.url)) {
           count += 1;
         }
@@ -402,7 +387,7 @@ function flagImagesLostInLabel(
         break;
       }
       case "imageReference": {
-        const def = ctx.definitions.get(node.identifier.toLowerCase());
+        const def = lookupDefinition(ctx.definitions, node.identifier);
         addImageLostInLabel(def?.url ?? node.identifier, ctx);
         break;
       }
@@ -545,6 +530,21 @@ function styleOrUndefined(style: RichTextStyle): RichTextStyle | undefined {
   return undefined;
 }
 
+function styledLink(url: string, text: string, style: RichTextStyle): RichTextLink {
+  return {
+    type: "link",
+    url,
+    text: text.length > 0 ? text : url,
+    style: styleOrUndefined(style),
+  };
+}
+
+function degradedUrlText(label: string, url: string): string {
+  const base = label.length > 0 ? label : url;
+  const suffix = label.length > 0 && url.length > 0 && url !== label ? ` (${url})` : "";
+  return `${base}${suffix}`;
+}
+
 // Raw Slack mrkdwn entity tokens (<@U…>, <#C…>, <!here>, <!subteam^S…>, <!date^…>).
 // These carry Slack IDs directly, so they convert unconditionally — no resolvers needed.
 // Sticky + ignoreCase (`iy`) candidate form for the single-pass scanner; strict parse follows.
@@ -586,20 +586,10 @@ function slackEntityElement(
 ): RichTextInline | undefined {
   const labeledLink = parseSlackLabeledLink(inner, false);
   if (labeledLink !== undefined) {
-    return {
-      type: "link",
-      url: labeledLink.url,
-      text: labeledLink.label,
-      style: styleOrUndefined(style),
-    };
+    return styledLink(labeledLink.url, labeledLink.label, style);
   }
   if (isValidSlackLinkUrl(inner)) {
-    return {
-      type: "link",
-      url: inner,
-      text: inner,
-      style: styleOrUndefined(style),
-    };
+    return styledLink(inner, inner, style);
   }
   const user = SLACK_USER_RE.exec(inner);
   if (user?.[1] !== undefined) {
@@ -798,27 +788,18 @@ function emitTextWithMentionsAndEmoji(
 }
 
 function emitLink(node: Link, ctx: ConversionContext, style: RichTextStyle): RichTextInline[] {
-  const url = node.url;
-  const text = phrasingToPlain(node.children);
   flagImagesLostInLabel(node.children, ctx);
-  if (!isValidSlackLinkUrl(url)) {
-    ctx.degradations.add({
-      nodeType: "link",
-      from: "link",
-      to: "text",
-      reason: "Invalid or oversized URL",
-      path: ctx.path,
-    });
-    const suffix = url.length > 0 && url !== text ? ` (${url})` : "";
-    return [{ type: "text", text: `${text}${suffix}`, style: styleOrUndefined(style) }];
-  }
-  const link: RichTextLink = {
-    type: "link",
-    url,
-    text: text.length > 0 ? text : url,
-    style: styleOrUndefined(style),
-  };
-  return [link];
+  return [
+    anchorInline(
+      {
+        href: node.url,
+        style,
+        textParts: [phrasingToPlain(node.children)],
+        valid: isValidSlackLinkUrl(node.url),
+      },
+      ctx,
+    ),
+  ];
 }
 
 function emitLinkReference(
@@ -826,7 +807,7 @@ function emitLinkReference(
   ctx: ConversionContext,
   style: RichTextStyle,
 ): RichTextInline[] {
-  const def = ctx.definitions.get(node.identifier.toLowerCase());
+  const def = lookupDefinition(ctx.definitions, node.identifier);
   if (def === undefined) {
     flagImagesLostInLabel(node.children, ctx);
     return [
@@ -861,12 +842,7 @@ interface OpenAnchor {
 function anchorInline(anchor: OpenAnchor, ctx: ConversionContext): RichTextInline {
   const label = anchor.textParts.join("");
   if (anchor.valid) {
-    return {
-      type: "link",
-      url: anchor.href,
-      text: label.length > 0 ? label : anchor.href,
-      style: styleOrUndefined(anchor.style),
-    };
+    return styledLink(anchor.href, label, anchor.style);
   }
   ctx.degradations.add({
     nodeType: "link",
@@ -875,10 +851,11 @@ function anchorInline(anchor: OpenAnchor, ctx: ConversionContext): RichTextInlin
     reason: "Invalid or oversized URL",
     path: ctx.path,
   });
-  const base = label.length > 0 ? label : anchor.href;
-  const suffix =
-    label.length > 0 && anchor.href.length > 0 && anchor.href !== label ? ` (${anchor.href})` : "";
-  return { type: "text", text: `${base}${suffix}`, style: styleOrUndefined(anchor.style) };
+  return {
+    type: "text",
+    text: degradedUrlText(label, anchor.href),
+    style: styleOrUndefined(anchor.style),
+  };
 }
 
 // remark emits formatting tags as standalone html nodes (<b> and </b> are
@@ -898,7 +875,10 @@ function htmlTagStyle(base: RichTextStyle, tag: string): RichTextStyle {
   if (t === "s" || t === "del") {
     return { ...base, strike: true };
   }
-  return { ...base, code: true };
+  if (t === "code") {
+    return { ...base, code: true };
+  }
+  return base;
 }
 
 // Alternatives in match order: known tag (optionally self-closing), unknown
@@ -906,6 +886,7 @@ function htmlTagStyle(base: RichTextStyle, tag: string): RichTextStyle {
 // never leak fragments like "ad>" into the output.
 const INLINE_TAG_RE =
   /<\/?(b|strong|i|em|s|del|code|br|a)(\s+[^>]{0,200})?\s*\/?>|<[^>]{0,200}>|[^<]+|</gi;
+const HREF_ATTR_RE = /href\s*=\s*["']([^"']{0,3000})["']/i;
 
 function emitInlineHtml(
   html: string,
@@ -944,7 +925,7 @@ function emitInlineHtml(
         stack.pop();
         current = stack.length > 0 ? (stack[stack.length - 1]?.style ?? style) : style;
       } else if (tag === "a") {
-        const hrefMatch = /href\s*=\s*["']([^"']{0,3000})["']/i.exec(token);
+        const hrefMatch = HREF_ATTR_RE.exec(token);
         const href = hrefMatch?.[1];
         stack.push({ tag, style: current });
         if (href !== undefined) {
@@ -956,13 +937,8 @@ function emitInlineHtml(
           openAnchor = { href, style: current, textParts: [], valid: isValidSlackLinkUrl(href) };
         }
       } else {
-        const next = { ...current };
-        if (tag === "b" || tag === "strong") next.bold = true;
-        if (tag === "i" || tag === "em") next.italic = true;
-        if (tag === "s" || tag === "del") next.strike = true;
-        if (tag === "code") next.code = true;
-        stack.push({ tag, style: next });
-        current = next;
+        current = htmlTagStyle(current, tag);
+        stack.push({ tag, style: current });
       }
     } else if (token.length > 0) {
       if (openAnchor !== undefined) {
