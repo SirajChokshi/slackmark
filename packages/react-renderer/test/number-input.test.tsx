@@ -28,6 +28,33 @@ describe("number input bounds", () => {
     expect(numericBounds.warnings).toEqual([]);
   });
 
+  it("uses decimal step only when is_decimal_allowed is boolean true", () => {
+    const decimal = renderNumberInput({ is_decimal_allowed: true });
+    const integer = renderNumberInput({ is_decimal_allowed: false });
+
+    expect(decimal.html).toContain('step="any"');
+    expect(integer.html).toContain('step="1"');
+    expect(decimal.warnings).toEqual([]);
+    expect(integer.warnings).toEqual([]);
+  });
+
+  it.each([
+    ["the string false", "false"],
+    ["the string true", "true"],
+    ["1", 1],
+    ["0", 0],
+    ["null", null],
+    ["an object", { nested: true }],
+  ])("treats %s is_decimal_allowed as integer step without warning", (_name, value) => {
+    const { html, warnings } = renderNumberInput({ is_decimal_allowed: value });
+
+    expect(html).toContain('step="1"');
+    expect(html).not.toContain('step="any"');
+    expect(html).toContain('type="number"');
+    expect(html).toContain('value="7"');
+    expect(warnings).toEqual([]);
+  });
+
   it.each([
     ["true", true],
     ["false", false],
