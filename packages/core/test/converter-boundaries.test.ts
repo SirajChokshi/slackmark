@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MESSAGE_TEXT_SAFETY_MAX_CHARS, SECTION_TEXT_MAX_CHARS } from "../src/constants.js";
 import {
   ConfigurationError,
   OperationDeadlineExceededError,
@@ -207,6 +208,58 @@ describe("converter runtime boundaries", () => {
     );
   });
 
+  it("clamps emergency notification text to the 40k safety limit", async () => {
+    const raw = "x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS + 10);
+    const converter = createConverter({ adapters: [new ThrowingAdapter()] });
+
+    const result = await converter.convert(raw);
+
+    expect(result.text).toBe("x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS));
+    expect(notificationClampDegradations(result)).toEqual([
+      expect.objectContaining({
+        nodeType: "message",
+        reason: "Notification text truncated to 40k safety limit",
+        path: "root",
+      }),
+    ]);
+  });
+
+  it("does not pre-clamp markdown-block section fallback to 40k", async () => {
+    const result = await convert("x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS + 10), {
+      strategy: "markdown-block",
+      capabilities: "conservative",
+    });
+
+    expect(result.text.length).toBeLessThanOrEqual(SECTION_TEXT_MAX_CHARS);
+    expect(notificationClampDegradations(result)).toEqual([]);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        reason: "Section text truncated to 3000-char limit",
+      }),
+    );
+  });
+
+  it("clamps custom markdown-block notification text once", async () => {
+    const raw = "x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS + 10);
+    const converter = createConverter({
+      plainText: new FixedPlainTextRenderer(raw),
+    });
+
+    const result = await converter.convert("# md", {
+      strategy: "markdown-block",
+      capabilities: "conservative",
+    });
+
+    expect(result.text).toBe("x".repeat(MESSAGE_TEXT_SAFETY_MAX_CHARS));
+    expect(notificationClampDegradations(result)).toEqual([
+      expect.objectContaining({
+        nodeType: "message",
+        reason: "Notification text truncated to 40k safety limit",
+        path: "assemble",
+      }),
+    ]);
+  });
+
   it("escapes Slack control syntax in markdown-disabled section fallback", async () => {
     const converter = createConverter({
       adapters: [new ThrowingAdapter()],
@@ -347,6 +400,22 @@ class EchoPlainTextRenderer implements PlainTextRenderer {
   }
 }
 
+class FixedPlainTextRenderer implements PlainTextRenderer {
+  private readonly text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  render(_markdown: string): string {
+    return this.text;
+  }
+
+  renderFromBlocks(_blocks: Parameters<PlainTextRenderer["renderFromBlocks"]>[0]): string {
+    return this.text;
+  }
+}
+
 class ThrowingAdapter implements NodeAdapter {
   match(): boolean {
     throw new Error("raw adapter failure");
@@ -368,6 +437,10 @@ function countingOverflowOptions(): { readonly overflow: "split" } {
       return "split";
     },
   };
+}
+
+function notificationClampDegradations(result: ConversionResult): ConversionResult["degradations"] {
+  return result.degradations.filter((d) => d.reason.includes("40k safety limit"));
 }
 
 async function captureError(promise: Promise<unknown>): Promise<unknown> {
