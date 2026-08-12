@@ -1,4 +1,4 @@
-import type { Definition, FootnoteDefinition, RootContent } from "mdast";
+import type { Definition, RootContent } from "mdast";
 
 import type { MarkdownBlock } from "../blocks/types.js";
 import type { CapabilityFlags } from "../capabilities/capabilities.js";
@@ -36,7 +36,6 @@ export interface ConversionContextDeps {
   readonly degradations: DegradationCollector;
   readonly receipts: ReceiptCollector;
   readonly definitions: ReadonlyMap<string, Definition>;
-  readonly footnotes?: ReadonlyMap<string, FootnoteDefinition>;
   readonly footnoteOrder?: ReadonlyArray<string>;
   readonly footnoteNumbers?: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
