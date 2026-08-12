@@ -225,7 +225,11 @@ function assertBlockBase(record: UnknownRecord, path: string): void {
   assertOptionalString(record["block_id"], `${path}.block_id`, { max: BLOCK_ID_MAX_CHARS });
 }
 
-function assertTextObject(value: unknown, path: string, max = TEXT_OBJECT_MAX_CHARS): void {
+export function assertTextObjectData(
+  value: unknown,
+  path: string = "text",
+  max: number = TEXT_OBJECT_MAX_CHARS,
+): void {
   assertRecord(value, path);
   assertOneOf(value["type"], ["plain_text", "mrkdwn"], `${path}.type`);
   assertString(value["text"], `${path}.text`, { max });
@@ -248,16 +252,8 @@ function assertTextObject(value: unknown, path: string, max = TEXT_OBJECT_MAX_CH
   }
 }
 
-export function assertTextObjectData(
-  value: unknown,
-  path: string = "text",
-  max: number = TEXT_OBJECT_MAX_CHARS,
-): void {
-  assertTextObject(value, path, max);
-}
-
 function assertPlainText(value: unknown, path: string, max = TEXT_OBJECT_MAX_CHARS): void {
-  assertTextObject(value, path, max);
+  assertTextObjectData(value, path, max);
   invariant(
     isRecord(value) && value["type"] === "plain_text",
     "invalid_value",
@@ -279,7 +275,7 @@ function assertSlackFile(value: unknown, path: string): void {
   }
 }
 
-function assertImage(value: unknown, path: string): void {
+export function assertImageElementData(value: unknown, path: string = "element"): void {
   assertRecord(value, path);
   assertType(value, "image", path);
   assertString(value["alt_text"], `${path}.alt_text`, { max: IMAGE_ALT_MAX_CHARS });
@@ -299,13 +295,9 @@ function assertImage(value: unknown, path: string): void {
   }
 }
 
-export function assertImageElementData(value: unknown, path: string = "element"): void {
-  assertImage(value, path);
-}
-
 function assertOption(value: unknown, path: string): void {
   assertRecord(value, path);
-  assertTextObject(value["text"], `${path}.text`, BUTTON_TEXT_MAX_CHARS);
+  assertTextObjectData(value["text"], `${path}.text`, BUTTON_TEXT_MAX_CHARS);
   assertOptionalString(value["value"], `${path}.value`, { max: BUTTON_TEXT_MAX_CHARS });
   assertOptionalString(value["url"], `${path}.url`, { max: BUTTON_URL_MAX_CHARS });
   if (value["description"] !== undefined) {
@@ -381,7 +373,7 @@ function assertStaticSelect(record: UnknownRecord, path: string): void {
   }
 }
 
-function assertInteractiveElement(value: unknown, path: string): void {
+export function assertInteractiveElementData(value: unknown, path: string = "element"): void {
   assertRecord(value, path);
   assertString(value["type"], `${path}.type`);
   assertActionMetadata(value, path);
@@ -465,7 +457,7 @@ function assertInteractiveElement(value: unknown, path: string): void {
       return;
     case "rich_text_input":
       if (value["initial_value"] !== undefined) {
-        assertRichTextBlock(value["initial_value"], `${path}.initial_value`);
+        assertRichTextBlockData(value["initial_value"], `${path}.initial_value`);
       }
       return;
     case "file_input":
@@ -486,10 +478,6 @@ function assertInteractiveElement(value: unknown, path: string): void {
     default:
       fail("unsupported_element", `${path}.type`, `unsupported element "${value["type"]}"`);
   }
-}
-
-export function assertInteractiveElementData(value: unknown, path: string = "element"): void {
-  assertInteractiveElement(value, path);
 }
 
 function assertRichTextStyle(value: unknown, path: string): void {
@@ -586,7 +574,7 @@ function assertRichTextInlineArray(value: unknown, path: string): void {
   });
 }
 
-function assertRichTextBlock(value: unknown, path: string): void {
+export function assertRichTextBlockData(value: unknown, path: string = "block"): void {
   assertRecord(value, path);
   assertType(value, "rich_text", path);
   assertBlockBase(value, path);
@@ -637,10 +625,6 @@ function assertRichTextBlock(value: unknown, path: string): void {
   });
 }
 
-export function assertRichTextBlockData(value: unknown, path: string = "block"): void {
-  assertRichTextBlock(value, path);
-}
-
 function assertSectionBlock(value: unknown, path: string): void {
   assertRecord(value, path);
   assertType(value, "section", path);
@@ -649,7 +633,7 @@ function assertSectionBlock(value: unknown, path: string): void {
   const hasFields = value["fields"] !== undefined;
   invariant(hasText || hasFields, "missing_field", path, "requires text or fields");
   if (hasText) {
-    assertTextObject(value["text"], `${path}.text`, SECTION_TEXT_MAX_CHARS);
+    assertTextObjectData(value["text"], `${path}.text`, SECTION_TEXT_MAX_CHARS);
   }
   if (hasFields) {
     assertArray(value["fields"], `${path}.fields`);
@@ -660,15 +644,15 @@ function assertSectionBlock(value: unknown, path: string): void {
       `must contain 1–${String(SECTION_FIELDS_MAX)} text objects`,
     );
     value["fields"].forEach((field, index) => {
-      assertTextObject(field, `${path}.fields[${String(index)}]`, SECTION_FIELD_MAX_CHARS);
+      assertTextObjectData(field, `${path}.fields[${String(index)}]`, SECTION_FIELD_MAX_CHARS);
     });
   }
   if (value["accessory"] !== undefined) {
     assertRecord(value["accessory"], `${path}.accessory`);
     if (value["accessory"]["type"] === "image") {
-      assertImage(value["accessory"], `${path}.accessory`);
+      assertImageElementData(value["accessory"], `${path}.accessory`);
     } else {
-      assertInteractiveElement(value["accessory"], `${path}.accessory`);
+      assertInteractiveElementData(value["accessory"], `${path}.accessory`);
       invariant(
         ![
           "datetimepicker",
@@ -703,7 +687,7 @@ function assertHeaderBlock(value: unknown, path: string): void {
 }
 
 function assertImageBlock(value: unknown, path: string): void {
-  assertImage(value, path);
+  assertImageElementData(value, path);
   assertRecord(value, path);
   assertBlockBase(value, path);
   if (value["title"] !== undefined) {
@@ -726,9 +710,9 @@ function assertContextBlock(value: unknown, path: string): void {
     const elementPath = `${path}.elements[${String(index)}]`;
     assertRecord(element, elementPath);
     if (element["type"] === "image") {
-      assertImage(element, elementPath);
+      assertImageElementData(element, elementPath);
     } else {
-      assertTextObject(element, elementPath);
+      assertTextObjectData(element, elementPath);
     }
   });
 }
@@ -746,7 +730,7 @@ function assertActionsBlock(value: unknown, path: string): void {
   );
   value["elements"].forEach((element, index) => {
     const elementPath = `${path}.elements[${String(index)}]`;
-    assertInteractiveElement(element, elementPath);
+    assertInteractiveElementData(element, elementPath);
     assertRecord(element, elementPath);
     invariant(
       [
@@ -793,12 +777,25 @@ function assertInputBlock(value: unknown, surface: BlockKitSurface, path: string
   }
   assertOptionalBoolean(value["optional"], `${path}.optional`);
   assertOptionalBoolean(value["dispatch_action"], `${path}.dispatch_action`);
-  assertInteractiveElement(value["element"], `${path}.element`);
   assertRecord(value["element"], `${path}.element`);
+  const elementType = String(value["element"]["type"]);
+  // Context-actions-only types are valid Block Kit elements, but
+  // assertInteractiveElementData does not know them. Check placement first so
+  // an input-block payload gets invalid_value, not unsupported_element.
+  // https://docs.slack.dev/reference/block-kit/blocks/input-block
+  const isContextActionsOnlyElement =
+    elementType === "icon_button" || elementType === "feedback_buttons";
   invariant(
-    !["button", "overflow", "workflow_button", "icon_button", "feedback_buttons"].includes(
-      String(value["element"]["type"]),
-    ),
+    !isContextActionsOnlyElement,
+    "invalid_value",
+    `${path}.element.type`,
+    "element is not legal inside an input block",
+  );
+  assertInteractiveElementData(value["element"], `${path}.element`);
+  const isInteractiveIllegalInInput =
+    elementType === "button" || elementType === "overflow" || elementType === "workflow_button";
+  invariant(
+    !isInteractiveIllegalInInput,
     "invalid_value",
     `${path}.element.type`,
     "element is not legal inside an input block",
@@ -858,7 +855,7 @@ function assertTableCell(value: unknown, path: string, allowRichText: boolean): 
       return;
     case "rich_text":
       invariant(allowRichText, "invalid_value", path, "rich_text is not legal in this row");
-      assertRichTextBlock(value, path);
+      assertRichTextBlockData(value, path);
       return;
     default:
       fail("invalid_value", `${path}.type`, `unsupported table cell "${value["type"]}"`);
@@ -1108,10 +1105,10 @@ function assertCardBlock(value: unknown, path: string): void {
     "requires at least one of hero_image, title, actions, or body",
   );
   if (value["hero_image"] !== undefined) {
-    assertImage(value["hero_image"], `${path}.hero_image`);
+    assertImageElementData(value["hero_image"], `${path}.hero_image`);
   }
   if (value["icon"] !== undefined) {
-    assertImage(value["icon"], `${path}.icon`);
+    assertImageElementData(value["icon"], `${path}.icon`);
   }
   invariant(
     !(value["icon"] !== undefined && value["slack_icon"] !== undefined),
@@ -1126,12 +1123,12 @@ function assertCardBlock(value: unknown, path: string): void {
   }
   for (const key of ["title", "subtitle"] as const) {
     if (value[key] !== undefined) {
-      assertTextObject(value[key], `${path}.${key}`, CARD_TITLE_MAX_CHARS);
+      assertTextObjectData(value[key], `${path}.${key}`, CARD_TITLE_MAX_CHARS);
     }
   }
   for (const key of ["body", "subtext"] as const) {
     if (value[key] !== undefined) {
-      assertTextObject(value[key], `${path}.${key}`, CARD_BODY_MAX_CHARS);
+      assertTextObjectData(value[key], `${path}.${key}`, CARD_BODY_MAX_CHARS);
     }
   }
   if (value["actions"] !== undefined) {
@@ -1174,7 +1171,7 @@ function assertAlertBlock(value: unknown, surface: BlockKitSurface, path: string
     path,
     "alert blocks are only legal on modal surfaces",
   );
-  assertTextObject(value["text"], `${path}.text`, ALERT_TEXT_MAX_CHARS);
+  assertTextObjectData(value["text"], `${path}.text`, ALERT_TEXT_MAX_CHARS);
   if (value["level"] !== undefined) {
     assertOneOf(
       value["level"],
@@ -1232,10 +1229,10 @@ function assertTaskCardBlock(value: unknown, path: string): void {
   assertString(value["title"], `${path}.title`);
   assertOneOf(value["status"], ["pending", "in_progress", "complete", "error"], `${path}.status`);
   if (value["details"] !== undefined) {
-    assertRichTextBlock(value["details"], `${path}.details`);
+    assertRichTextBlockData(value["details"], `${path}.details`);
   }
   if (value["output"] !== undefined) {
-    assertRichTextBlock(value["output"], `${path}.output`);
+    assertRichTextBlockData(value["output"], `${path}.output`);
   }
   if (value["sources"] !== undefined) {
     assertArray(value["sources"], `${path}.sources`);
@@ -1276,13 +1273,13 @@ function assertContainerBlock(value: unknown, path: string): void {
     assertPlainText(value["title"], `${path}.title`, CONTAINER_TITLE_MAX_CHARS);
   }
   if (value["rich_text_title"] !== undefined) {
-    assertRichTextBlock(value["rich_text_title"], `${path}.rich_text_title`);
+    assertRichTextBlockData(value["rich_text_title"], `${path}.rich_text_title`);
   }
   if (value["subtitle"] !== undefined) {
     assertPlainText(value["subtitle"], `${path}.subtitle`, CONTAINER_TITLE_MAX_CHARS);
   }
   if (value["icon"] !== undefined) {
-    assertImage(value["icon"], `${path}.icon`);
+    assertImageElementData(value["icon"], `${path}.icon`);
   }
   if (value["width"] !== undefined) {
     assertOneOf(value["width"], ["narrow", "standard", "wide", "full"], `${path}.width`);
@@ -1415,7 +1412,7 @@ export function assertRenderableBlock(
       assertPlanBlock(value, path);
       return;
     case "rich_text":
-      assertRichTextBlock(value, path);
+      assertRichTextBlockData(value, path);
       return;
     case "section":
       assertSectionBlock(value, path);
@@ -1548,5 +1545,7 @@ export function blocksOf(data: BlockKitData): readonly RenderableBlock[] {
 }
 
 function isBlockKitPayload(data: BlockKitData): data is BlockKitPayload {
+  // Array.isArray does not narrow `readonly RenderableBlock[]` on BlockKitData,
+  // so a predicate is required (`data.blocks` / returning `data` both fail).
   return !Array.isArray(data);
 }
