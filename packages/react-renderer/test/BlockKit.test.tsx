@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { convert } from "slackmark";
 import { describe, expect, it } from "vitest";
 import {
+  Block,
   BlockKit,
   BlockKitProvider,
   SectionBlock,
@@ -1142,19 +1143,28 @@ describe("<BlockKit />", () => {
     expect(screen.getByRole("article").getAttribute("data-theme")).toBe("dark");
   });
 
-  it("keeps every block component independently composable", () => {
+  it("keeps Block and standalone blocks independently composable", () => {
     render(
       <BlockKitProvider surface="message">
+        <Block
+          block={{
+            type: "section",
+            text: { type: "plain_text", text: "Dispatched section" },
+          }}
+        />
         <SectionBlock
           block={{
             type: "section",
             text: { type: "plain_text", text: "Standalone section" },
           }}
         />
+        <Block block={{ type: "future_block", text: "Future" }} />
       </BlockKitProvider>,
     );
 
+    expect(screen.getByText("Dispatched section")).toBeTruthy();
     expect(screen.getByText("Standalone section")).toBeTruthy();
+    expect(screen.getByText("Future").closest("[data-unhandled-block]")).toBeTruthy();
   });
 
   it("does not expose unsafe video or task source URLs", () => {
@@ -1223,6 +1233,11 @@ describe("<BlockKit />", () => {
     expect(Number.isFinite(februaryX)).toBe(true);
     // Feb was listed before Jan in the series; axis category order must win.
     expect(januaryX).toBeLessThan(februaryX);
+  });
+
+  it("renders a JSON string that is a single block", () => {
+    render(<BlockKit data='{"type":"divider"}' />);
+    expect(screen.getByRole("article").querySelector('[data-block-type="divider"]')).toBeTruthy();
   });
 
   it("throws a stable error for malformed JSON", () => {

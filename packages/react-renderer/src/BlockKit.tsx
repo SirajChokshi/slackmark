@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement } from "react";
-import { RuntimeBlock } from "./Block.js";
+import { assertNever } from "./assert-never.js";
+import { Block } from "./Block.js";
 import { BlockKitProvider } from "./context.js";
 import { BlockKitInvariantError } from "./errors.js";
 import { blockKeys, isRecord } from "./runtime.js";
@@ -40,6 +41,20 @@ function parseRenderInput(input: BlockKitInput): RenderInput {
   return { blockListPath: "data", blocks: [value] };
 }
 
+function themeStyles(theme: BlockKitTheme): {
+  readonly root: typeof styles.rootDark | typeof styles.rootLight;
+  readonly vars: typeof darkTheme | typeof lightTheme;
+} {
+  switch (theme) {
+    case "dark":
+      return { root: styles.rootDark, vars: darkTheme };
+    case "light":
+      return { root: styles.rootLight, vars: lightTheme };
+    default:
+      return assertNever(theme);
+  }
+}
+
 export interface BlockKitProps {
   readonly "aria-label"?: string | undefined;
   readonly className?: string | undefined;
@@ -61,11 +76,8 @@ export function BlockKit({
 }: BlockKitProps): ReactElement {
   const parsed = parseRenderInput(data);
   const keys = blockKeys(parsed.blocks);
-  const sx = stylex.props(
-    theme === "dark" ? darkTheme : lightTheme,
-    styles.root,
-    theme === "dark" ? styles.rootDark : styles.rootLight,
-  );
+  const themeSx = themeStyles(theme);
+  const sx = stylex.props(themeSx.vars, styles.root, themeSx.root);
 
   return (
     <BlockKitProvider onAction={onAction} resolvers={resolvers} surface={surface}>
@@ -79,7 +91,7 @@ export function BlockKit({
         role="article"
       >
         {parsed.blocks.map((block, index) => (
-          <RuntimeBlock
+          <Block
             block={block}
             key={keys[index]}
             path={`${parsed.blockListPath}[${String(index)}]`}

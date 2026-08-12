@@ -40,12 +40,6 @@ import type { BlockComponentProps, ContainerBlockData, RenderableBlock } from ".
 
 export type BlockProps = BlockComponentProps<RenderableBlock>;
 
-interface RuntimeBlockProps {
-  readonly block: unknown;
-  readonly className?: string | undefined;
-  readonly path?: string | undefined;
-}
-
 const BLOCK_TYPE_SET: ReadonlySet<string> = new Set(BLOCK_TYPES);
 
 function isKnownBlock(value: unknown): value is RenderableBlock {
@@ -78,11 +72,11 @@ function UnhandledBlock({
   );
 }
 
-export function RuntimeBlock({
+export function Block({
   block,
   className,
   path = "block",
-}: RuntimeBlockProps): ReactElement {
+}: BlockComponentProps<unknown>): ReactElement {
   if (!isKnownBlock(block)) {
     return <UnhandledBlock block={block} className={className} />;
   }
@@ -135,12 +129,8 @@ export function RuntimeBlock({
   }
 }
 
-export function Block(props: BlockProps): ReactElement {
-  return <RuntimeBlock {...props} />;
-}
-
 // ContainerBlock lives beside the dispatch (not in AdvancedBlocks) because its
-// legal children re-enter RuntimeBlock — anywhere else would be a cycle.
+// legal children re-enter Block — anywhere else would be a cycle.
 
 function isContainerChildBlock(
   value: unknown,
@@ -199,7 +189,7 @@ function ContainerBody({
       {Array.isArray(children)
         ? children.map((child, index) =>
             isContainerChildBlock(child) ? (
-              <RuntimeBlock
+              <Block
                 block={child}
                 key={keys[index]}
                 path={`${path}.child_blocks[${String(index)}]`}

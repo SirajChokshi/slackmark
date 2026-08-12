@@ -7,13 +7,13 @@ interface RenderContextValue {
   readonly surface: BlockKitSurface;
 }
 
-const EMPTY_RESOLVERS: BlockKitResolvers = {};
+const EMPTY_RESOLVERS: BlockKitResolvers = Object.freeze({});
 
-const DEFAULT_CONTEXT: RenderContextValue = {
+const DEFAULT_CONTEXT: RenderContextValue = Object.freeze({
   onAction: undefined,
   resolvers: EMPTY_RESOLVERS,
   surface: "message",
-};
+});
 
 const RenderContext = createContext<RenderContextValue>(DEFAULT_CONTEXT);
 
@@ -26,9 +26,9 @@ export interface BlockKitProviderProps {
 
 export function BlockKitProvider({
   children,
-  onAction,
-  resolvers = EMPTY_RESOLVERS,
-  surface = "message",
+  onAction = DEFAULT_CONTEXT.onAction,
+  resolvers = DEFAULT_CONTEXT.resolvers,
+  surface = DEFAULT_CONTEXT.surface,
 }: BlockKitProviderProps): ReactElement {
   const value = useMemo<RenderContextValue>(
     () => ({ onAction, resolvers, surface }),
