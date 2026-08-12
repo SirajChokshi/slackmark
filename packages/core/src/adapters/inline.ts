@@ -297,7 +297,7 @@ export function emitPhrasing(
 /**
  * Plain string from phrasing (strips styles) — for headers etc.
  */
-export function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
+function phrasingToPlain(nodes: ReadonlyArray<PhrasingContent>): string {
   return toString({ type: "paragraph", children: nodes as PhrasingContent[] });
 }
 
