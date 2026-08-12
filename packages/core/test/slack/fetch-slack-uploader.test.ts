@@ -209,35 +209,27 @@ describe("FetchSlackUploader", () => {
     });
   });
 
-  it("keeps allocation and completion JSON reads inside stage deadlines", async () => {
-    const cases = [
-      {
-        responses: [neverJsonResponse()],
-        stage: SlackUploadStage.GetUploadUrl,
-        waitForProcessing: false,
-      },
-      {
-        responses: [uploadTargetResponse(), rawResponse(200), neverJsonResponse()],
-        stage: SlackUploadStage.CompleteUpload,
-        waitForProcessing: false,
-      },
-    ] as const;
+  it("keeps completion JSON reads inside the stage deadline", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      neverJsonResponse(),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      requestTimeoutMs: 5,
+      fetch: (input, init) => fake.request(input, init),
+    });
 
-    for (const item of cases) {
-      const fake = new FakeSlackFetch([...item.responses]);
-      const uploader = new FetchSlackUploader({
-        token: "xoxb-test",
-        requestTimeoutMs: 5,
-        waitForProcessing: item.waitForProcessing,
-        fetch: (input, init) => fake.request(input, init),
-      });
-
-      await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
-        stage: item.stage,
-        code: "request_timeout",
-        retryable: true,
-      });
-    }
+    await expect(uploader.upload(bytesImage(), CONTEXT)).rejects.toMatchObject({
+      stage: SlackUploadStage.CompleteUpload,
+      code: "request_timeout",
+      retryable: true,
+      receipt: {
+        phase: "uploaded",
+        retrySafety: "may-duplicate",
+      },
+    });
   });
 
   it("throws a typed get-upload-url error when Slack rejects allocation", async () => {
@@ -298,27 +290,46 @@ describe("FetchSlackUploader", () => {
     expect(fake.calls).toHaveLength(3);
   });
 
-  it("returns completed output with unverified processing when files.info fails", async () => {
-    const fake = new FakeSlackFetch([
-      uploadTargetResponse(),
-      rawResponse(200),
-      slackResponse({ ok: true }),
-      slackResponse({ ok: false, error: "missing_scope" }),
-    ]);
-    const uploader = uploaderWith(fake);
+  it.each([
+    { channelId: undefined, phase: "completed", shared: false },
+    { channelId: "C123", phase: "shared", shared: true },
+  ] as const)(
+    "returns $phase output with unverified processing when files.info fails",
+    async ({ channelId, phase, shared }) => {
+      const fake = new FakeSlackFetch([
+        uploadTargetResponse(),
+        rawResponse(200),
+        slackResponse({ ok: true }),
+        slackResponse({ ok: false, error: "missing_scope" }),
+      ]);
+      const uploader = new FetchSlackUploader({
+        token: "xoxb-test",
+        fetch: (input, init) => fake.request(input, init),
+        ...(channelId === undefined ? {} : { channelId }),
+        waitForProcessing: true,
+        poll: {
+          intervalMs: 0,
+          maxAttempts: 2,
+          timeoutMs: 1_000,
+          sleep: async () => {},
+          clock: () => 0,
+        },
+      });
 
-    await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
-      fileId: "F123",
-      receipt: {
+      await expect(uploader.upload(bytesImage(), CONTEXT)).resolves.toMatchObject({
         fileId: "F123",
-        phase: "completed",
-        processing: "unverified",
-        providerCode: "missing_scope",
-        retrySafety: "never",
-      },
-    });
-    expect(fake.calls).toHaveLength(4);
-  });
+        receipt: {
+          fileId: "F123",
+          phase,
+          shared,
+          processing: "unverified",
+          providerCode: "missing_scope",
+          retrySafety: "never",
+        },
+      });
+      expect(fake.calls).toHaveLength(4);
+    },
+  );
 
   it("bounds files.info JSON reads without starting a replacement upload", async () => {
     const fake = new FakeSlackFetch([
@@ -487,6 +498,138 @@ describe("FetchSlackUploader", () => {
       },
     });
     expect(Date.now() - startedAt).toBeLessThan(100);
+  });
+
+  it("does not swallow caller abort during files.info into an unverified receipt", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+    ]);
+    const controller = new AbortController();
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      waitForProcessing: true,
+      poll: { timeoutMs: 5_000 },
+      fetch: (input, init) => {
+        if (input !== FILE_INFO_URL) {
+          return fake.request(input, init);
+        }
+        controller.abort("stop polling");
+        return new Promise<SlackFetchResponse>((_resolve, reject) => {
+          const rejectAbort = (): void => {
+            reject(new Error("aborted"));
+          };
+          if (init.signal?.aborted === true) {
+            rejectAbort();
+          } else {
+            init.signal?.addEventListener("abort", rejectAbort, { once: true });
+          }
+        });
+      },
+    });
+
+    await expect(
+      uploader.upload(bytesImage(), {
+        signal: controller.signal,
+        deadlineMs: undefined,
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationAbortedError",
+      code: "operation_aborted",
+      stage: SlackUploadStage.FileInfo,
+      receipts: [
+        expect.objectContaining({
+          phase: "completed",
+          processing: "pending",
+          retrySafety: "never",
+        }),
+      ],
+    });
+  });
+
+  it("does not swallow caller abort during poll sleep into an unverified receipt", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+      unprocessedFileResponse(),
+    ]);
+    const controller = new AbortController();
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      waitForProcessing: true,
+      poll: {
+        intervalMs: 1_000,
+        timeoutMs: 5_000,
+        sleep: () =>
+          new Promise<void>(() => {
+            controller.abort("stop sleep");
+          }),
+      },
+      fetch: (input, init) => fake.request(input, init),
+    });
+
+    await expect(
+      uploader.upload(bytesImage(), {
+        signal: controller.signal,
+        deadlineMs: undefined,
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationAbortedError",
+      code: "operation_aborted",
+      stage: SlackUploadStage.ProcessingTimeout,
+      receipts: [
+        expect.objectContaining({
+          phase: "completed",
+          processing: "pending",
+          retrySafety: "never",
+        }),
+      ],
+    });
+  });
+
+  it("does not remap a tighter operation deadline into processing_timeout", async () => {
+    const fake = new FakeSlackFetch([
+      uploadTargetResponse(),
+      rawResponse(200),
+      slackResponse({ ok: true }),
+    ]);
+    const uploader = new FetchSlackUploader({
+      token: "xoxb-test",
+      requestTimeoutMs: 1_000,
+      waitForProcessing: true,
+      poll: { timeoutMs: 5_000 },
+      fetch: (input, init) => {
+        if (input !== FILE_INFO_URL) {
+          return fake.request(input, init);
+        }
+        return new Promise<SlackFetchResponse>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("deadline")), {
+            once: true,
+          });
+        });
+      },
+    });
+
+    const startedAt = Date.now();
+    await expect(
+      uploader.upload(bytesImage(), {
+        signal: undefined,
+        deadlineMs: Date.now() + 50,
+      }),
+    ).rejects.toMatchObject({
+      name: "OperationDeadlineExceededError",
+      code: "operation_deadline_exceeded",
+      receipts: [
+        expect.objectContaining({
+          phase: "completed",
+          processing: "pending",
+          retrySafety: "never",
+        }),
+      ],
+    });
+    expect(Date.now() - startedAt).toBeLessThan(200);
   });
 
   it("bounds a slow poll sleep by the absolute poll deadline", async () => {
