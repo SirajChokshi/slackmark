@@ -24,10 +24,15 @@ export function omitEmptyRichTextFromBlocks(
   blocks: ReadonlyArray<Block>,
   ctx: ConversionContext,
 ): ReadonlyArray<Block> {
-  return blocks.map((block) => omitEmptyFromBlock(block, ctx));
+  const visiting = new WeakSet<object>();
+  return blocks.map((block) => omitEmptyFromBlock(block, ctx, visiting));
 }
 
-function omitEmptyFromBlock(block: Block, ctx: ConversionContext): Block {
+function omitEmptyFromBlock(
+  block: Block,
+  ctx: ConversionContext,
+  visiting: WeakSet<object>,
+): Block {
   switch (block.type) {
     case "rich_text":
       return omitEmptyFromRichTextBlock(block, ctx);
@@ -36,7 +41,7 @@ function omitEmptyFromBlock(block: Block, ctx: ConversionContext): Block {
     case "data_table":
       return omitEmptyFromTableLike(block, ctx);
     case "container":
-      return omitEmptyFromContainer(block, ctx);
+      return omitEmptyFromContainer(block, ctx, visiting);
     case "header":
     case "divider":
     case "section":
@@ -69,8 +74,20 @@ function omitEmptyFromTableCell(cell: TableCell, ctx: ConversionContext): TableC
   return cell;
 }
 
-function omitEmptyFromContainer(block: ContainerBlock, ctx: ConversionContext): ContainerBlock {
-  const child_blocks = block.child_blocks.map((child) => omitEmptyFromContainerChild(child, ctx));
+function omitEmptyFromContainer(
+  block: ContainerBlock,
+  ctx: ConversionContext,
+  visiting: WeakSet<object>,
+): ContainerBlock {
+  // Custom adapters may emit nested/cyclic containers; assembly still walks them.
+  if (visiting.has(block)) {
+    return block;
+  }
+  visiting.add(block);
+  const child_blocks = block.child_blocks.map((child) =>
+    omitEmptyFromBlock(child, ctx, visiting),
+  ) as unknown as ContainerBlock["child_blocks"];
+  visiting.delete(block);
   if (block.rich_text_title === undefined) {
     return { ...block, child_blocks };
   }
@@ -79,26 +96,6 @@ function omitEmptyFromContainer(block: ContainerBlock, ctx: ConversionContext): 
     rich_text_title: omitEmptyFromRichTextBlock(block.rich_text_title, ctx),
     child_blocks,
   };
-}
-
-function omitEmptyFromContainerChild(
-  block: ContainerBlock["child_blocks"][number],
-  ctx: ConversionContext,
-): ContainerBlock["child_blocks"][number] {
-  switch (block.type) {
-    case "rich_text":
-      return omitEmptyFromRichTextBlock(block, ctx);
-    case "table":
-      return omitEmptyFromTableLike(block, ctx);
-    case "header":
-    case "divider":
-    case "section":
-    case "image":
-    case "context":
-      return block;
-    default:
-      return assertNever(block);
-  }
 }
 
 function omitEmptyFromRichTextBlock(block: RichTextBlock, ctx: ConversionContext): RichTextBlock {
@@ -119,7 +116,9 @@ function omitEmptyFromRichTextElement(
     case "rich_text_preformatted":
       return {
         ...element,
-        elements: omitEmptyInlines(element.elements, ctx, element.type).filter(isPreformattedInline),
+        elements: omitEmptyInlines(element.elements, ctx, element.type).filter(
+          isPreformattedInline,
+        ),
       };
     case "rich_text_list":
       return {
