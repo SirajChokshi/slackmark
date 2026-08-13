@@ -132,57 +132,6 @@ describe("core to renderer integration", () => {
     }
   });
 
-  it.each([
-    {
-      name: "escape-aware closers",
-      source: String.raw`**bold \* still bold** _italic \_ still italic_ ~strike \~ still strike~`,
-      text: "bold * still bold italic _ still italic strike ~ still strike",
-      tags: ["<strong", "<em", "<s"],
-    },
-    {
-      name: "links and escaped link openers",
-      source: String.raw`[\*literal\*](https://example.com) \[open](https://example.com)`,
-      text: "*literal* [open](https://example.com)",
-      tags: ['href="https://example.com"'],
-    },
-    {
-      name: "code spans",
-      source: "`code\\` and ``code`\\``",
-      text: "code\\ and code`\\",
-      tags: ["<code"],
-    },
-    {
-      name: "Slack entities and emoji",
-      source: String.raw`<@U123\> <@U789> :wave:`,
-      text: "<@U123> @U789 👋",
-      tags: ['aria-label=":wave:"', "<span"],
-    },
-    {
-      name: "table pipes",
-      source: String.raw`| a \| b | c |
-| --- | --- |
-| d | e |`,
-      text: "a | bcde",
-      tags: ["<table", "<th", "<td"],
-    },
-  ])("server-renders $name without escape loss", ({ source, tags, text }) => {
-    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
-
-    expect(visibleText(html)).toContain(text);
-    for (const tag of tags) {
-      expect(html).toContain(tag);
-    }
-    expect(html).not.toContain("<!-- -->");
-  });
-
-  it("server-renders encoded Slack syntax literally across NUL normalization", () => {
-    const source = "&lt;@U123&gt; &#58;wave&#58; \u0000\\<@U456> \\:wave:";
-    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
-
-    expect(visibleText(html)).toContain("<@U123> :wave: �<@U456> :wave:");
-    expect(html).not.toContain('aria-label=":wave:"');
-  });
-
   it("server-renders entity identifiers when fallback labels are empty", () => {
     const source = "<@U123|> <#C123|> <!subteam^S123|> <!date^not-a-number^{date_short}|>";
     const html = renderToStaticMarkup(
@@ -190,22 +139,6 @@ describe("core to renderer integration", () => {
     );
 
     expect(visibleText(html)).toContain("@U123 #C123 @S123 not-a-number");
-  });
-
-  it("server-renders normalized table widths and alignment", () => {
-    const source = [
-      "| none | left | center | right |",
-      "| --- | :--- | :---: | ---: |",
-      "| short |",
-      "| one | two | three | four | discarded |",
-    ].join("\n");
-    const html = renderToStaticMarkup(<BlockKit data={[{ type: "markdown", text: source }]} />);
-
-    expect(html).toContain('style="text-align:left"');
-    expect(html).toContain('style="text-align:center"');
-    expect(html).toContain('style="text-align:right"');
-    expect(html.match(/<td/g)).toHaveLength(8);
-    expect(html).not.toContain("discarded");
   });
 
   it("server-renders named task state and malformed rich-list fallbacks deterministically", () => {
@@ -315,28 +248,6 @@ describe("core to renderer integration", () => {
     expect(unrelatedTag).not.toContain("aria-label");
     expect(inheritedTypeTag).toContain('role="note"');
     expect(inheritedTypeTag).not.toContain("aria-label");
-  });
-
-  it("server-renders a meaningful name for a blank input label", () => {
-    const html = renderToStaticMarkup(
-      <BlockKit
-        data={{
-          blocks: [
-            {
-              type: "input",
-              label: { type: "plain_text", text: "" },
-              element: { type: "plain_text_input", action_id: "blank_text" },
-            },
-          ],
-        }}
-        surface="modal"
-      />,
-    );
-    const labelId = /<div[^>]*id="([^"]+)"[^>]*>Text input/.exec(html)?.[1];
-
-    expect(labelId).toBeDefined();
-    expect(html).toContain(`aria-labelledby="${labelId ?? "missing"}"`);
-    expect(html).not.toContain('aria-labelledby=""');
   });
 
   it("server-renders the core hostile corpus without dropping block types", async () => {

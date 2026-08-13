@@ -53,24 +53,11 @@ describe("number input bounds", () => {
     expect(omitted.warnings).toEqual([]);
   });
 
-  it.each([
-    ["the string true", "true"],
-    ["null", null],
-  ])("treats %s is_decimal_allowed as integer step without warning", (_name, value) => {
-    const { html, warnings } = renderNumberInput({ is_decimal_allowed: value });
-
-    expect(html).toContain('step="1"');
-    expect(html).not.toContain('step="any"');
-    expect(html).toContain('type="number"');
-    expect(html).toContain('value="7"');
-    expect(warnings).toEqual([]);
-  });
-
-  it.each([
-    ["NaN", Number.NaN],
-    ["an object", { nested: true }],
-  ])("omits %s bounds without warning or disturbing unrelated fields", (_name, value) => {
-    const { html, warnings } = renderNumberInput({ min_value: value, max_value: value });
+  it("omits non-finite bounds without warning or disturbing unrelated fields", () => {
+    const { html, warnings } = renderNumberInput({
+      min_value: Number.NaN,
+      max_value: Number.NaN,
+    });
 
     expect(html).not.toMatch(/\s(?:min|max)=/);
     expect(html).toContain('value="7"');

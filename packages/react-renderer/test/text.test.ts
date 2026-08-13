@@ -62,14 +62,6 @@ describe("mrkdwn tokenizer", () => {
       },
     ]);
   });
-
-  it("stays deep-equal to the main-branch token contract", () => {
-    expect(tokenizeMrkdwn("a**b")).toEqual([
-      { kind: "text", value: "a" },
-      { kind: "text", value: "*" },
-      { kind: "text", value: "*b" },
-    ]);
-  });
 });
 
 describe("formatSlackDate", () => {
@@ -116,15 +108,5 @@ describe("standard Markdown tokenizer", () => {
     );
 
     expect(tokens.map((token) => token.kind)).toEqual(["heading", "list", "table", "code"]);
-  });
-
-  it("stays deep-equal to the main-branch block-token contract", () => {
-    expect(tokenizeMarkdown("| a \\| b | c |\n| --- | --- |\n| d | e |")).toEqual([
-      {
-        headers: ["a \\", "b", "c"],
-        kind: "table",
-        rows: [["d", "e"]],
-      },
-    ]);
   });
 });

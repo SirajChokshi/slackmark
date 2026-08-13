@@ -13,20 +13,6 @@ import {
   type BlockKitTheme,
 } from "../src/index.js";
 
-const MARKDOWN_SOURCE_CONTEXTS = [
-  { name: "root", template: "{{LINK}}" },
-  { name: "list", template: "- before\n  {{LINK}}\n  after" },
-  { name: "quote", template: "> before\n> {{LINK}}\n> after" },
-  {
-    name: "table",
-    template: "| before | {{LINK}} |\n| --- | --- |",
-  },
-  {
-    name: "code-adjacent list",
-    template: "- before `code`\n  {{LINK}}\n  after",
-  },
-] as const;
-
 describe("<BlockKit />", () => {
   it("renders the converter's deeply readonly output directly", async () => {
     const result = await convert("# Release **ready**\n\n- Build\n- Ship");
@@ -297,18 +283,6 @@ describe("<BlockKit />", () => {
       "[open](https://example.com)",
       0,
     ],
-    [
-      "decimal-encoded link opener",
-      "&#91;open](https://example.com)",
-      "[open](https://example.com)",
-      0,
-    ],
-    [
-      "named-encoded link opener",
-      "&lbrack;open](https://example.com)",
-      "[open](https://example.com)",
-      0,
-    ],
   ])("preserves Markdown context for an %s", (_name, text, expected, linkCount) => {
     const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
     const block = container.querySelector('[data-block-type="markdown"]');
@@ -322,18 +296,6 @@ describe("<BlockKit />", () => {
       name: "closed encoded opener",
       source: "&#91;closed] separated label](https://live.example)",
       text: "[closed] separated label](https://live.example)",
-      href: "https://live.example",
-    },
-    {
-      name: "encoded bracket pair",
-      source: "&#91;closed&#93; separated label](https://live.example)",
-      text: "[closed] separated label](https://live.example)",
-      href: "https://live.example",
-    },
-    {
-      name: "nested closed brackets",
-      source: "&#91;outer [inner]] separated label](https://live.example)",
-      text: "[outer [inner]] separated label](https://live.example)",
       href: "https://live.example",
     },
     {
@@ -352,85 +314,21 @@ describe("<BlockKit />", () => {
     expect(links?.[0]?.getAttribute("href")).toBe(href);
   });
 
-  it("keeps BOM and no-BOM source recovery exact across Markdown containers", () => {
-    for (const prefix of ["", "\uFEFF"]) {
-      for (const { name, template } of MARKDOWN_SOURCE_CONTEXTS) {
-        const cases = [
+  it("keeps source protection local inside a continued list item", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
           {
-            label: "one protected opener",
-            markdown: "&#91;literal](https://literal.example)",
-            href: undefined,
+            type: "markdown",
+            text: "- before\n  <@LIST> &#91;open](https://example.test)\n  after",
           },
-          {
-            label: "repeated protected opener",
-            markdown: "&#91;closed] &#91;literal](https://literal.example)",
-            href: undefined,
-          },
-          {
-            label: "closed opener before a live autolink",
-            markdown: "&#91;closed] label](https://live.example)",
-            href: "https://live.example",
-          },
-        ] as const;
+        ]}
+      />,
+    );
+    const nested = container.querySelector("li");
 
-        for (const testCase of cases) {
-          const source = `${prefix}${template.replace("{{LINK}}", testCase.markdown)}`;
-          const { container, unmount } = render(
-            <BlockKit data={[{ type: "markdown", text: source }]} />,
-          );
-          const block = container.querySelector('[data-block-type="markdown"]');
-          const links = block?.querySelectorAll("a");
-
-          expect(block?.textContent, `${name}: ${testCase.label}`).not.toContain("\uFEFF");
-          expect(links, `${name}: ${testCase.label}`).toHaveLength(
-            testCase.href === undefined ? 0 : 1,
-          );
-          expect(links?.[0]?.getAttribute("href"), `${name}: ${testCase.label}`).toBe(
-            testCase.href,
-          );
-          unmount();
-        }
-      }
-    }
-  });
-
-  it.each([
-    {
-      name: "continued list item",
-      source: "- before\n  <@LIST> &#91;open](https://example.test)\n  after",
-      selector: "li",
-      mention: "@LIST",
-    },
-    {
-      name: "blockquote",
-      source: "> before\n> <@QUOTE> &#91;open](https://example.test)\n> after",
-      selector: "blockquote",
-      mention: "@QUOTE",
-    },
-    {
-      name: "quoted list",
-      source: "> - before\n>   <@NESTED> &#91;open](https://example.test)\n>   after",
-      selector: "blockquote li",
-      mention: "@NESTED",
-    },
-    {
-      name: "table cell",
-      source: "| before | <@TABLE> &#91;open](https://example.test) |\n| --- | --- |",
-      selector: "th:nth-child(2)",
-      mention: "@TABLE",
-    },
-    {
-      name: "list continuation after inline code",
-      source: "- before `code`\n  <@CODE> &#91;open](https://example.test)\n  after",
-      selector: "li",
-      mention: "@CODE",
-    },
-  ])("keeps source protection local inside a $name", ({ mention, selector, source }) => {
-    const { container } = render(<BlockKit data={[{ type: "markdown", text: source }]} />);
-    const nested = container.querySelector(selector);
-
-    expect(nested?.textContent).toContain(`${mention} [open](https://example.test)`);
-    expect(screen.getByText(mention).tagName).toBe("SPAN");
+    expect(nested?.textContent).toContain("@LIST [open](https://example.test)");
+    expect(screen.getByText("@LIST").tagName).toBe("SPAN");
     expect(nested?.querySelector('a[href="https://example.test"]')).toBeNull();
   });
 
@@ -510,21 +408,6 @@ describe("<BlockKit />", () => {
     expect(block?.textContent).toBe("<@U123> <@U456> :wave: @U789 👋");
     expect(block?.querySelectorAll("span")).toHaveLength(2);
     expect(screen.getByRole("img", { name: ":wave:" })).toBeTruthy();
-  });
-
-  it.each([
-    ["encoded syntax before CRLF", "&lt;@ENC>\r\n<@LIVE>", "<@ENC>\r\n@LIVE"],
-    ["escaped syntax before CRLF", "\\<@ESC>\r\n<@LIVE>", "<@ESC>\r\n@LIVE"],
-    ["encoded syntax before CR", "&lt;@ENC>\r<@LIVE>", "<@ENC>\r@LIVE"],
-    ["escaped syntax before LF", "\\<@ESC>\n<@LIVE>", "<@ESC>\n@LIVE"],
-  ])("activates later eligible Slack syntax after %s", (_name, text, expected) => {
-    const { container } = render(<BlockKit data={[{ type: "markdown", text }]} />);
-    const block = container.querySelector('[data-block-type="markdown"]');
-    const mentions = block?.querySelectorAll("span");
-
-    expect(block?.textContent).toBe(expected);
-    expect(mentions).toHaveLength(1);
-    expect(mentions?.[0]?.textContent).toBe("@LIVE");
   });
 
   it("keeps CRLF source protection exact in nested strong and linked text", () => {

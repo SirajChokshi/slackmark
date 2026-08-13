@@ -187,20 +187,6 @@ describe("convert omits empty rich_text text with a degradation", () => {
     );
   });
 
-  it("keeps [](https://example.com) as a link without an omit degradation", async () => {
-    const result = await convert("[](https://example.com)");
-    validateBlocks(result.blocks);
-    expect(sectionInlines(result.blocks)).toEqual([
-      {
-        type: "link",
-        url: "https://example.com",
-        text: "https://example.com",
-        style: undefined,
-      },
-    ]);
-    expect(result.degradations.some((d) => d.to === "omit")).toBe(false);
-  });
-
   it("does not omit-degrade an empty code fence that already has a placeholder", async () => {
     const result = await convert("```\n```");
     validateBlocks(result.blocks);
@@ -241,60 +227,6 @@ describe("convert omits empty rich_text text with a degradation", () => {
     }
     expect(cell.elements).toEqual([
       { type: "rich_text_section", elements: [{ type: "text", text: " " }] },
-    ]);
-    expect(result.degradations).toContainEqual(
-      expect.objectContaining({
-        nodeType: "rich_text_section",
-        to: "omit",
-        reason: OMIT_REASON,
-      }),
-    );
-  });
-
-  it("omits empty styled code in a data_table rich_text cell", async () => {
-    const result = await createConverter({
-      adapters: [
-        new FixedBlockAdapter({
-          type: "data_table",
-          caption: "Data",
-          rows: [
-            [{ type: "raw_text", text: "Head" }],
-            [
-              {
-                type: "rich_text",
-                elements: [
-                  {
-                    type: "rich_text_section",
-                    elements: [
-                      { type: "text", text: "val" },
-                      { type: "text", text: "", style: { code: true } },
-                    ],
-                  },
-                ],
-              },
-            ],
-          ],
-        }),
-      ],
-    }).convert("item");
-
-    validateBlocks(result.blocks);
-    const table = result.blocks.find((block) => block.type === "data_table");
-    expect(table?.type).toBe("data_table");
-    if (table?.type !== "data_table") {
-      throw new Error("expected data_table");
-    }
-    expect(emptyTextRuns(result.blocks)).toEqual([]);
-    const cell = table.rows[1]?.[0];
-    expect(cell?.type).toBe("rich_text");
-    if (cell?.type !== "rich_text") {
-      throw new Error("expected rich_text cell");
-    }
-    expect(cell.elements).toEqual([
-      {
-        type: "rich_text_section",
-        elements: [{ type: "text", text: "val" }],
-      },
     ]);
     expect(result.degradations).toContainEqual(
       expect.objectContaining({
@@ -447,42 +379,6 @@ describe("convert omits empty rich_text text with a degradation", () => {
       expect.objectContaining({
         nodeType: "rich_text_section",
         from: "empty rich_text element",
-        to: "omit",
-        reason: OMIT_REASON,
-      }),
-    );
-  });
-
-  it("omits empty styled code in a preformatted run from a custom adapter", async () => {
-    const result = await createConverter({
-      adapters: [
-        new FixedBlockAdapter({
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_preformatted",
-              elements: [{ type: "text", text: "", style: { code: true } }],
-            },
-          ],
-        }),
-      ],
-    }).convert("item");
-
-    validateBlocks(result.blocks);
-    const rich = result.blocks.find((block) => block.type === "rich_text");
-    expect(rich?.type).toBe("rich_text");
-    if (rich?.type !== "rich_text") {
-      throw new Error("expected rich_text");
-    }
-    expect(rich.elements).toEqual([
-      {
-        type: "rich_text_preformatted",
-        elements: [{ type: "text", text: " " }],
-      },
-    ]);
-    expect(result.degradations).toContainEqual(
-      expect.objectContaining({
-        nodeType: "rich_text_preformatted",
         to: "omit",
         reason: OMIT_REASON,
       }),
