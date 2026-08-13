@@ -97,6 +97,40 @@ describe("convert omits empty rich_text text with a degradation", () => {
     expect(result.text.length).toBeGreaterThan(0);
   });
 
+  it("omits empty inline code inside a quote without touching blockquote-adapter", async () => {
+    const result = await createConverter({
+      parser: new StaticParser({
+        type: "root",
+        children: [
+          {
+            type: "blockquote",
+            children: [
+              {
+                type: "paragraph",
+                children: [
+                  { type: "text", value: "quoted " },
+                  { type: "inlineCode", value: "" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    }).convert("custom");
+
+    validateBlocks(result.blocks);
+    expect(emptyTextRuns(result.blocks)).toEqual([]);
+    const quote = firstQuoteInlines(result.blocks);
+    expect(quote).toEqual([{ type: "text", text: "quoted ", style: undefined }]);
+    expect(result.degradations).toContainEqual(
+      expect.objectContaining({
+        nodeType: "rich_text_quote",
+        to: "omit",
+        reason: OMIT_REASON,
+      }),
+    );
+  });
+
   it("omits empty inline code in a list item", async () => {
     const result = await createConverter({
       parser: new StaticParser({
@@ -307,6 +341,28 @@ describe("convert omits empty rich_text text with a degradation", () => {
     );
   });
 
+  it("leaves empty link text with a non-empty URL alone", async () => {
+    const result = await createConverter({
+      adapters: [
+        new FixedBlockAdapter({
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [{ type: "link", url: "https://example.com", text: "" }],
+            },
+          ],
+        }),
+      ],
+    }).convert("item");
+
+    validateBlocks(result.blocks);
+    expect(sectionInlines(result.blocks)).toEqual([
+      { type: "link", url: "https://example.com", text: "" },
+    ]);
+    expect(result.degradations.some((d) => d.to === "omit")).toBe(false);
+  });
+
   it("pads an already-empty section with a flagged placeholder", async () => {
     const result = await createConverter({
       adapters: [
@@ -421,6 +477,18 @@ function sectionInlines(blocks: ReadonlyArray<Block>): ReadonlyArray<RichTextInl
     throw new Error("expected rich_text_section");
   }
   return section.elements;
+}
+
+function firstQuoteInlines(blocks: ReadonlyArray<Block>): ReadonlyArray<RichTextInline> {
+  const rich = blocks.find((block) => block.type === "rich_text");
+  if (rich?.type !== "rich_text") {
+    throw new Error("expected rich_text");
+  }
+  const quote = rich.elements.find((element) => element.type === "rich_text_quote");
+  if (quote?.type !== "rich_text_quote") {
+    throw new Error("expected rich_text_quote");
+  }
+  return quote.elements;
 }
 
 function allInlines(blocks: ReadonlyArray<Block>): RichTextInline[] {
