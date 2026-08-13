@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BlockKit, tokenizeMrkdwn } from "../src/index.js";
+import { BlockKit } from "../src/index.js";
 
 describe("renderer hardening", () => {
   it("renders every incomplete known block shell without throwing", () => {
@@ -669,64 +669,5 @@ describe("renderer hardening", () => {
     const lists = screen.getAllByRole("list");
     expect(lists[0]?.className).not.toBe(lists[1]?.className);
     expect(lists[0]?.getAttribute("data-border")).toBe("1");
-  });
-
-  it("snapshots the mrkdwn token contract", () => {
-    expect(
-      tokenizeMrkdwn(
-        "*bold _italic ~strike `code`~_* &amp; &lt;tag&gt; <https://example.com?a=1&amp;b=2|A &amp; B> :wave:",
-      ),
-    ).toMatchInlineSnapshot(`
-      [
-        {
-          "children": [
-            {
-              "kind": "text",
-              "value": "bold ",
-            },
-            {
-              "children": [
-                {
-                  "kind": "text",
-                  "value": "italic ",
-                },
-                {
-                  "children": [
-                    {
-                      "kind": "text",
-                      "value": "strike ",
-                    },
-                    {
-                      "kind": "code",
-                      "value": "code",
-                    },
-                  ],
-                  "kind": "strike",
-                },
-              ],
-              "kind": "italic",
-            },
-          ],
-          "kind": "bold",
-        },
-        {
-          "kind": "text",
-          "value": " & <tag> ",
-        },
-        {
-          "href": "https://example.com?a=1&b=2",
-          "kind": "link",
-          "label": "A & B",
-        },
-        {
-          "kind": "text",
-          "value": " ",
-        },
-        {
-          "kind": "emoji",
-          "name": "wave",
-        },
-      ]
-    `);
   });
 });

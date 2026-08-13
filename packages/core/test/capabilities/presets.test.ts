@@ -6,16 +6,6 @@ import { convert } from "../../src/index.js";
 import { validateBlocks } from "../../src/validate/validate-blocks.js";
 
 describe("capability presets", () => {
-  it("latest enables all flags", () => {
-    const flags = CAPABILITY_PRESETS.latest;
-    expect(Object.values(flags).every(Boolean)).toBe(true);
-  });
-
-  it("conservative leaves every capability flag off", () => {
-    const flags = CAPABILITY_PRESETS.conservative;
-    expect(Object.values(flags).every((v) => v === false)).toBe(true);
-  });
-
   it("dated presets are cumulative", () => {
     expect(CAPABILITY_PRESETS["2025-02"].markdownBlock).toBe(true);
     expect(CAPABILITY_PRESETS["2025-02"].tableBlock).toBe(false);

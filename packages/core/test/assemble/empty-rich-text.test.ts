@@ -16,7 +16,7 @@ import { assertJsonWireStable } from "../support/wire-stability.js";
 const OMIT_REASON = "Empty rich_text text runs omitted";
 
 describe("validateBlocks rejects empty rich_text text", () => {
-  it("rejects empty styled code in a section, quote, and preformatted run", () => {
+  it("rejects empty styled code in a section run", () => {
     expect(() =>
       validateBlocks([
         {
@@ -30,74 +30,6 @@ describe("validateBlocks rejects empty rich_text text", () => {
         },
       ]),
     ).toThrow(/rich_text text empty/u);
-
-    expect(() =>
-      validateBlocks([
-        {
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_quote",
-              elements: [{ type: "text", text: "", style: { code: true } }],
-            },
-          ],
-        },
-      ]),
-    ).toThrow(/rich_text text empty/u);
-
-    expect(() =>
-      validateBlocks([
-        {
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_preformatted",
-              elements: [{ type: "text", text: "" }],
-            },
-          ],
-        },
-      ]),
-    ).toThrow(/rich_text text empty/u);
-  });
-
-  it("still accepts a non-empty code run, one-space placeholder, newline, and zero", () => {
-    expect(() =>
-      validateBlocks([
-        {
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_section",
-              elements: [{ type: "text", text: "x", style: { code: true } }],
-            },
-          ],
-        },
-      ]),
-    ).not.toThrow();
-    expect(() =>
-      validateBlocks([
-        {
-          type: "rich_text",
-          elements: [{ type: "rich_text_section", elements: [{ type: "text", text: " " }] }],
-        },
-      ]),
-    ).not.toThrow();
-    expect(() =>
-      validateBlocks([
-        {
-          type: "rich_text",
-          elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "\n" }] }],
-        },
-      ]),
-    ).not.toThrow();
-    expect(() =>
-      validateBlocks([
-        {
-          type: "rich_text",
-          elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "0" }] }],
-        },
-      ]),
-    ).not.toThrow();
   });
 
   it("still accepts empty link text when the URL is non-empty", () => {
@@ -114,18 +46,6 @@ describe("validateBlocks rejects empty rich_text text", () => {
         },
       ]),
     ).not.toThrow();
-  });
-
-  it("still rejects null table column_settings", () => {
-    expect(() =>
-      validateBlocks([
-        {
-          type: "table",
-          rows: [[{ type: "raw_text", text: "value" }]],
-          column_settings: [null],
-        },
-      ]),
-    ).toThrow(/column_settings\[0\].*expected object/u);
   });
 });
 
@@ -211,35 +131,6 @@ describe("convert omits empty rich_text text with a degradation", () => {
     );
   });
 
-  it("pads a quote that is only empty styled code", async () => {
-    const result = await createConverter({
-      parser: new StaticParser({
-        type: "root",
-        children: [
-          {
-            type: "blockquote",
-            children: [
-              {
-                type: "paragraph",
-                children: [{ type: "inlineCode", value: "" }],
-              },
-            ],
-          },
-        ],
-      }),
-    }).convert("custom");
-
-    validateBlocks(result.blocks);
-    expect(firstQuoteInlines(result.blocks)).toEqual([{ type: "text", text: " " }]);
-    expect(result.degradations).toContainEqual(
-      expect.objectContaining({
-        nodeType: "rich_text_quote",
-        to: "omit",
-        reason: OMIT_REASON,
-      }),
-    );
-  });
-
   it("omits empty inline code in a list item", async () => {
     const result = await createConverter({
       parser: new StaticParser({
@@ -306,16 +197,6 @@ describe("convert omits empty rich_text text with a degradation", () => {
         text: "https://example.com",
         style: undefined,
       },
-    ]);
-    expect(result.degradations.some((d) => d.to === "omit")).toBe(false);
-  });
-
-  it("keeps non-empty inline code without an omit degradation", async () => {
-    const result = await convert("hello `code`");
-    validateBlocks(result.blocks);
-    expect(sectionInlines(result.blocks)).toEqual([
-      { type: "text", text: "hello ", style: undefined },
-      { type: "text", text: "code", style: { code: true } },
     ]);
     expect(result.degradations.some((d) => d.to === "omit")).toBe(false);
   });

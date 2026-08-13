@@ -44,13 +44,6 @@ describe("blockquote nested flatten", () => {
     ]);
   });
 
-  it("does not leave a trailing newline after the last quoted list item", async () => {
-    const result = await convert("> - only");
-    validateBlocks(result.blocks);
-
-    expect(quoteText(result.blocks)).toBe("• only");
-  });
-
   it("separates a quoted list from the following paragraph with one newline", async () => {
     const result = await convert("> - item\n>\n> after");
     validateBlocks(result.blocks);

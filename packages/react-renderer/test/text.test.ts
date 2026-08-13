@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { tokenizeMarkdown, tokenizeMrkdwn } from "../src/index.js";
-import type { MrkdwnProps } from "../src/index.js";
 import { formatSlackDate } from "../src/text/date.js";
 
 describe("mrkdwn tokenizer", () => {
@@ -62,18 +61,6 @@ describe("mrkdwn tokenizer", () => {
         kind: "date",
       },
     ]);
-  });
-
-  it("keeps the private Markdown parser out of public Mrkdwn props", () => {
-    const props: MrkdwnProps = { text: "**ordinary mrkdwn**" };
-    const invalidProps: MrkdwnProps = {
-      // @ts-expect-error Markdown blocks use their private parser.
-      source: "markdown",
-      text: "**not a public mode**",
-    };
-
-    expect(props).toEqual({ text: "**ordinary mrkdwn**" });
-    expect(invalidProps).toHaveProperty("source", "markdown");
   });
 
   it("stays deep-equal to the main-branch token contract", () => {

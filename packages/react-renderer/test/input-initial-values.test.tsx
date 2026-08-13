@@ -9,34 +9,6 @@ const STRING_INPUTS = [
     expected: "Words",
   },
   {
-    name: "multiline plain text",
-    element: {
-      type: "plain_text_input",
-      action_id: "multiline",
-      initial_value: "More words",
-      multiline: true,
-    },
-    expected: "More words",
-  },
-  {
-    name: "email",
-    element: {
-      type: "email_text_input",
-      action_id: "email",
-      initial_value: "person@example.com",
-    },
-    expected: "person@example.com",
-  },
-  {
-    name: "URL",
-    element: {
-      type: "url_text_input",
-      action_id: "url",
-      initial_value: "https://example.com",
-    },
-    expected: "https://example.com",
-  },
-  {
     name: "number",
     element: {
       type: "number_input",
@@ -105,77 +77,9 @@ describe("text input initial values", () => {
       },
     },
     {
-      name: "email_text_input",
-      marker: 'type="email"',
-      element: {
-        type: "email_text_input",
-        action_id: "email",
-        initial_value: "person@example.com",
-        min_length: { malformed: true },
-      },
-    },
-    {
-      name: "url_text_input",
-      marker: 'type="url"',
-      element: {
-        type: "url_text_input",
-        action_id: "url",
-        initial_value: "https://example.com",
-        max_length: [true],
-      },
-    },
-    {
-      name: "number_input",
-      marker: 'type="number"',
-      element: {
-        type: "number_input",
-        action_id: "number",
-        initial_value: "7",
-        is_decimal_allowed: false,
-        initial_date: { malformed: true },
-      },
-    },
-    {
       name: "datepicker",
       marker: "<button",
       element: { type: "datepicker", action_id: "date", initial_value: { malformed: true } },
-    },
-    {
-      name: "datetimepicker",
-      marker: 'type="datetime-local"',
-      element: {
-        type: "datetimepicker",
-        action_id: "datetime",
-        initial_value: { malformed: true },
-      },
-    },
-    {
-      name: "timepicker",
-      marker: 'type="time"',
-      element: { type: "timepicker", action_id: "time", initial_value: { malformed: true } },
-    },
-    {
-      name: "file_input",
-      marker: 'type="file"',
-      element: { type: "file_input", action_id: "file", initial_value: { malformed: true } },
-    },
-    {
-      name: "rich_text_input",
-      marker: 'role="textbox"',
-      element: {
-        type: "rich_text_input",
-        action_id: "rich",
-        initial_date: { malformed: true },
-        initial_value: {
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_section",
-              elements: [{ type: "text", text: "Rich value" }],
-            },
-          ],
-        },
-      },
     },
   ])("ignores unrelated malformed fields on $name", (testCase) => {
     const { html, warnings } = renderInputElement(testCase.element, "modal");

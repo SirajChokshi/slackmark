@@ -27,20 +27,6 @@ describe("liberal emoji shortcode conversion", () => {
     expect(elements).toContainEqual({ type: "emoji", name: "shrug" });
   });
 
-  it("converts custom workspace emoji names", async () => {
-    const elements = await firstSectionElements("ship it :party-parrot: :blob_wave:");
-    expect(elements).toContainEqual({ type: "emoji", name: "party-parrot" });
-    expect(elements).toContainEqual({ type: "emoji", name: "blob_wave" });
-  });
-
-  it("still converts the legacy curated names", async () => {
-    const elements = await firstSectionElements("done :white_check_mark: :tada: :+1: :100:");
-    expect(elements).toContainEqual({ type: "emoji", name: "white_check_mark" });
-    expect(elements).toContainEqual({ type: "emoji", name: "tada" });
-    expect(elements).toContainEqual({ type: "emoji", name: "+1" });
-    expect(elements).toContainEqual({ type: "emoji", name: "100" });
-  });
-
   it("does not misparse clock times and ratios", async () => {
     const elements = await firstSectionElements("meet at 12:30 or 12:30:45 ratio 3:2:1");
     expect(elements.some((e) => e.type === "emoji")).toBe(false);

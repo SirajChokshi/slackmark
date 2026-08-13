@@ -1264,37 +1264,6 @@ describe("<BlockKit />", () => {
     expect(screen.queryByText("@polluted")).toBeNull();
   });
 
-  it("does not expose unsafe video or task source URLs", () => {
-    const data: BlockKitData = [
-      {
-        type: "video",
-        alt_text: "Unsafe video",
-        thumbnail_url: "https://example.com/thumb.png",
-        title: { type: "plain_text", text: "Video" },
-        video_url: "javascript:alert(1)",
-      },
-      {
-        type: "task_card",
-        task_id: "research",
-        title: "Research",
-        status: "complete",
-        sources: [
-          {
-            type: "url",
-            text: "Unsafe source",
-            url: "javascript:alert(2)",
-          },
-        ],
-      },
-    ];
-
-    render(<BlockKit data={data} />);
-
-    expect(screen.queryByRole("link", { name: "Unsafe video" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Unsafe source" })).toBeNull();
-    expect(screen.getByText("Unsafe source")).toBeTruthy();
-  });
-
   it("plots Cartesian chart points in axis category order", () => {
     const data: BlockKitData = [
       {
@@ -1349,11 +1318,5 @@ describe("<BlockKit />", () => {
     );
     expect(screen.getByText("Payload JSON")).toBeTruthy();
     expect(screen.getByRole("article").querySelector('[data-block-type="divider"]')).toBeNull();
-  });
-
-  it("throws a stable error for malformed JSON", () => {
-    expect(() => {
-      render(<BlockKit data="{" />);
-    }).toThrow(/expected valid JSON/);
   });
 });

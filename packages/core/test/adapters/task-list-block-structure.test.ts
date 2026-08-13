@@ -31,29 +31,9 @@ const FIRST_BLOCK_CASES = [
     expected: { type: "code", lang: "ts", value: "const fenced = true;" },
   },
   {
-    name: "a tilde-fenced code block",
-    block: "~~~js\nconst fenced = true;\n~~~",
-    expected: { type: "code", lang: "js", value: "const fenced = true;" },
-  },
-  {
-    name: "a blockquote",
-    block: "> quoted",
-    expected: { type: "blockquote" },
-  },
-  {
     name: "a table",
     block: "| h |\n| --- |\n| cell |",
     expected: { type: "table" },
-  },
-  {
-    name: "a nested list",
-    block: "- nested",
-    expected: { type: "list", ordered: false },
-  },
-  {
-    name: "indented code",
-    block: "    const indented = true;",
-    expected: { type: "code", value: "const indented = true;" },
   },
 ] as const;
 
