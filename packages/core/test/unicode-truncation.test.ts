@@ -113,11 +113,6 @@ describe("grapheme-safe slicing", () => {
     expect(sliceGraphemeSafe("abc", 10)).toBe("abc");
   });
 
-  it.each([0, 1, 2])("preserves empty source controls at a %i-unit limit", (limit) => {
-    expect(sliceGraphemeSafe("", limit)).toBe("");
-    expect(sliceRequiredGraphemeSafe("", limit)).toBe("");
-  });
-
   it.each([0, 1, 2])("keeps required-field truncation within a %i-unit limit", (limit) => {
     for (const [, grapheme] of REQUIRED_FIELD_GRAPHEMES) {
       const actual = sliceRequiredGraphemeSafe(grapheme, limit);

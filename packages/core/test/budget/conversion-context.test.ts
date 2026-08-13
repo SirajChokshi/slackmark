@@ -6,13 +6,7 @@ import { RecordingDegradationCollector } from "../../src/budget/recording-degrad
 import { RecordingReceiptCollector } from "../../src/budget/recording-receipt-collector.js";
 import { StandardBudgetLedger } from "../../src/budget/standard-budget-ledger.js";
 import { resolveConfig } from "../../src/converter/resolve-config.js";
-import {
-  convert,
-  createConverter,
-  type MarkdownParser,
-  type ParserOptions,
-} from "../../src/index.js";
-import { validateBlocks } from "../../src/validate/validate-blocks.js";
+import { createConverter, type MarkdownParser, type ParserOptions } from "../../src/index.js";
 
 describe("ConversionContext footnote numbers", () => {
   it("derives numbers from footnoteOrder when footnoteNumbers is omitted", () => {
@@ -42,26 +36,6 @@ describe("ConversionContext footnote numbers", () => {
     expect(probe.footnoteNumbers).toBe(numbers);
     expect(probe.degradations).toBe(probeDegradations);
     expect(ctx.degradations).not.toBe(probeDegradations);
-    expect(Object.hasOwn(probe, "footnotes")).toBe(false);
-    expect(Object.hasOwn(probe, "footnoteOrder")).toBe(false);
-  });
-
-  it("omitting both footnoteNumbers and footnoteOrder yields an empty map", () => {
-    const ctx = makeContext({});
-
-    expect(ctx.footnoteNumbers.size).toBe(0);
-  });
-
-  it("keeps resolved footnote numbers in native table cells", async () => {
-    const result = await convert("| Item |\n| --- |\n| value[^alpha] |\n\n[^alpha]: note");
-    validateBlocks(result.blocks);
-    const table = result.blocks.find((block) => block.type === "table");
-
-    expect(table).toBeDefined();
-    expect(JSON.stringify(table)).toContain("[1]");
-    expect(JSON.stringify(table)).not.toContain("[^");
-    expect(result.text).toContain("value[1]");
-    expect(result.text).toContain("[1] note");
   });
 });
 

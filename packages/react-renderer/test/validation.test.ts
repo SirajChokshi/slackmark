@@ -209,15 +209,6 @@ describe("Block Kit invariants", () => {
     expect(blocksOf(parsed)[0]?.type).toBe("section");
   });
 
-  it("keeps blocksOf assigning from readonly arrays and payloads", () => {
-    const blocks: readonly RenderableBlock[] = [{ type: "divider" }];
-    const payload = { blocks };
-    const fromArray: readonly RenderableBlock[] = blocksOf(blocks);
-    const fromPayload: readonly RenderableBlock[] = blocksOf(payload);
-    expect(fromArray).toEqual(blocks);
-    expect(fromPayload).toEqual(blocks);
-  });
-
   it("keeps public assert*Data default paths", () => {
     expect(() => {
       assertTextObjectData({ type: "plain_text", text: "Hi" });

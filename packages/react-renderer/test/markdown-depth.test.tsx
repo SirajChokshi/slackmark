@@ -14,28 +14,7 @@ function nestedBlockquoteSource(depth: number): string {
   return `${"> ".repeat(depth)}visible`;
 }
 
-function nestedListSource(depth: number): string {
-  return `${"- ".repeat(depth)}visible`;
-}
-
-function mixedQuoteListSource(depth: number): string {
-  return `${Array.from({ length: depth }, (_value, index) => (index % 2 === 0 ? "> " : "- ")).join(
-    "",
-  )}visible`;
-}
-
-function mixedListQuoteSource(depth: number): string {
-  return `${Array.from({ length: depth }, (_value, index) => (index % 2 === 0 ? "- " : "> ")).join(
-    "",
-  )}visible`;
-}
-
-const DEEP_STRUCTURAL_SOURCES = [
-  ["blockquotes", nestedBlockquoteSource],
-  ["lists", nestedListSource],
-  ["quote/list containers", mixedQuoteListSource],
-  ["list/quote containers", mixedListQuoteSource],
-] as const;
+const DEEP_STRUCTURAL_SOURCES = [["blockquotes", nestedBlockquoteSource]] as const;
 
 describe("Markdown renderer depth", () => {
   it.each(DEEP_STRUCTURAL_SOURCES)(

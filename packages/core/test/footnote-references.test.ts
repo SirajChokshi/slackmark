@@ -42,6 +42,18 @@ describe("footnote references inside footnote definitions", () => {
     expect(result.text).not.toContain("[^alpha]");
   });
 
+  it("keeps resolved footnote numbers in native table cells", async () => {
+    const result = await convert("| Item |\n| --- |\n| value[^alpha] |\n\n[^alpha]: note");
+    validateBlocks(result.blocks);
+    const table = result.blocks.find((block) => block.type === "table");
+
+    expect(table).toBeDefined();
+    expect(JSON.stringify(table)).toContain("[1]");
+    expect(JSON.stringify(table)).not.toContain("[^");
+    expect(result.text).toContain("value[1]");
+    expect(result.text).toContain("[1] note");
+  });
+
   it("keeps unresolved footnote-reference syntax in generated Markdown", async () => {
     const result = await convert("- [ ] unresolved[^missing]");
     const task = result.blocks.find((block) => block.type === "markdown");

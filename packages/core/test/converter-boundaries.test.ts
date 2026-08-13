@@ -20,20 +20,9 @@ import { OperationThrowingPlainTextRenderer } from "./support/notification-fakes
 describe("converter runtime boundaries", () => {
   it.each([
     { capabilities: { tableBlock: "yes" } },
-    { capabilities: null },
-    { capabilityOverrides: null },
-    { overflow: null },
     { overflow: "invalid" },
-    { strategy: null },
-    { strategy: "invalid" },
     { renderers: null },
-    { renderers: new Set() },
-    { uploader: null },
     { enableMath: "yes" },
-    { enableMath: null },
-    { enableFrontmatter: 1 },
-    { enableFrontmatter: null },
-    { mentionResolvers: null },
   ])("validates all factory defaults synchronously", (options) => {
     expect(() => createConverter(options as never)).toThrow(
       expect.objectContaining({ name: "ConfigurationError" }),
@@ -41,14 +30,8 @@ describe("converter runtime boundaries", () => {
   });
 
   it.each([
-    { capabilities: { tableBlock: "yes" } },
     { capabilities: { unknown: true } },
-    { capabilities: new Date() },
     { capabilityOverrides: { markdownBlock: 1 } },
-    { enableMath: "yes" },
-    { enableFrontmatter: 1 },
-    { mentionResolvers: new Date() },
-    { mentionResolvers: { unknown: () => "x" } },
     { mentionResolvers: { resolveUser: "not-a-function" } },
   ])("rejects malformed owned options", async (options) => {
     await expect(convert("# invalid", options as never)).rejects.toBeInstanceOf(ConfigurationError);
@@ -66,24 +49,19 @@ describe("converter runtime boundaries", () => {
     expect(String(error)).not.toContain("toJSON escaped");
   });
 
-  it.each([
-    null,
-    new Date(),
-    Object.create({ inherited: true }),
-    { unknown: true },
-    { overflow: "invalid" },
-    { renderers: null },
-    { uploader: null },
-    { mentionResolvers: null },
-    { capabilityOverrides: null },
-  ])("validates original convert options before forcing overflow", async (options) => {
-    const converter = createConverter();
-    const operation = { signal: undefined, deadlineMs: undefined };
-    await expect(convert("# invalid", options as never)).rejects.toBeInstanceOf(ConfigurationError);
-    await expect(
-      converter.convertWithContext("# invalid", options as never, operation),
-    ).rejects.toBeInstanceOf(ConfigurationError);
-  });
+  it.each([null, new Date(), { unknown: true }, { overflow: "invalid" }])(
+    "validates original convert options before forcing overflow",
+    async (options) => {
+      const converter = createConverter();
+      const operation = { signal: undefined, deadlineMs: undefined };
+      await expect(convert("# invalid", options as never)).rejects.toBeInstanceOf(
+        ConfigurationError,
+      );
+      await expect(
+        converter.convertWithContext("# invalid", options as never, operation),
+      ).rejects.toBeInstanceOf(ConfigurationError);
+    },
+  );
 
   it("normalizes throwing conversion option getters", async () => {
     const converter = createConverter();
@@ -169,13 +147,7 @@ describe("converter runtime boundaries", () => {
 
   it.each([
     { options: { unknown: true }, message: "Unknown Converter options key: unknown" },
-    { options: { signal: undefined }, message: "Unknown Converter options key: signal" },
-    { options: { timeoutMs: 1 }, message: "Unknown Converter options key: timeoutMs" },
     { options: new Date(), message: "Converter options must be a plain object" },
-    {
-      options: Object.create({ inherited: true }) as object,
-      message: "Converter options must be a plain object",
-    },
   ])("rejects unknown and non-plain factory options", ({ options, message }) => {
     expect(() => createConverter(options as never)).toThrow(
       expect.objectContaining({

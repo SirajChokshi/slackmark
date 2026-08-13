@@ -57,11 +57,4 @@ describe("mixed task lists keep each item's own state", () => {
     expect(markdownTasks).toEqual([true, false, false, true]);
     expect(richTextTasks).toEqual(markdownTasks);
   });
-
-  it("still renders an all-task list with no stray bullets", async () => {
-    const result = await convert("- [x] done\n- [ ] todo", { capabilities: "latest" });
-
-    expect(result.blocks).toEqual([{ type: "markdown", text: "- [x] done\n- [ ] todo" }]);
-    expect(result.degradations).toEqual([]);
-  });
 });

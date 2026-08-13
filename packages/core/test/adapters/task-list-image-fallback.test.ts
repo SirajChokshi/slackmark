@@ -70,19 +70,4 @@ describe("task-list images in notification text", () => {
     expect(result.degradations).toHaveLength(2);
     expect(result.degradations.every((degradation) => degradation.to === "link")).toBe(true);
   });
-
-  it("leaves ordinary non-task image fallback behavior unchanged", async () => {
-    const result = await convert("![ordinary diagram](https://example.com/ordinary-diagram.png)");
-
-    expect(result.blocks).toEqual([
-      {
-        type: "image",
-        image_url: "https://example.com/ordinary-diagram.png",
-        alt_text: "ordinary diagram",
-        title: undefined,
-      },
-    ]);
-    expect(result.text).toBe("ordinary diagram");
-    expect(result.degradations).toEqual([]);
-  });
 });

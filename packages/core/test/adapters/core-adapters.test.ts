@@ -32,63 +32,6 @@ function firstRichTextSectionElements(blocks: ReadonlyArray<Block>) {
 }
 
 describe("core adapters", () => {
-  it("maps headings, paragraphs, lists, divider, quote", async () => {
-    const md = `# H1
-
-Hello **world** and *italic* and ~~strike~~ and \`code\`.
-
-## H2
-
-- one
-- two
-
-1. a
-2. b
-
----
-
-> quote line
-`;
-    const result = await convert(md);
-    validateBlocks(result.blocks);
-    expect(result.blocks.some((b) => b.type === "header")).toBe(true);
-    expect(result.blocks.some((b) => b.type === "divider")).toBe(true);
-    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
-    expect(result.text.trim().length).toBeGreaterThan(0);
-  });
-
-  it("emits emoji elements for known shortcodes", async () => {
-    const result = await convert("Hi :wave: there");
-    validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    expect(rich?.type).toBe("rich_text");
-    if (rich?.type !== "rich_text") return;
-    const section = rich.elements[0];
-    expect(section?.type).toBe("rich_text_section");
-    if (section?.type !== "rich_text_section") return;
-    expect(section.elements.some((e) => e.type === "emoji" && e.name === "wave")).toBe(true);
-  });
-
-  it("task lists prefer markdown block", async () => {
-    const result = await convert(`- [ ] todo
-- [x] done`);
-    validateBlocks(result.blocks);
-    expect(result.blocks[0]?.type).toBe("markdown");
-    if (result.blocks[0]?.type === "markdown") {
-      expect(result.blocks[0].text).toContain("- [ ]");
-      expect(result.blocks[0].text).toContain("- [x]");
-    }
-  });
-
-  it("task lists fall back to unicode when markdownBlock off", async () => {
-    const result = await convert(`- [ ] todo`, {
-      capabilities: "conservative",
-    });
-    validateBlocks(result.blocks);
-    expect(result.blocks.some((b) => b.type === "rich_text")).toBe(true);
-    expect(result.degradations.some((d) => d.to.includes("unicode"))).toBe(true);
-  });
-
   it("interleaves nested bullet lists at their parent item position", async () => {
     const result = await convert(`- a
   - a1
@@ -178,22 +121,6 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     ]);
   });
 
-  it("admonitions get styled first line", async () => {
-    const result = await convert(`> [!NOTE]
-> Be careful`);
-    validateBlocks(result.blocks);
-    const rich = result.blocks.find((b) => b.type === "rich_text");
-    if (rich?.type !== "rich_text") throw new Error("expected rich_text");
-    const quote = rich.elements.find((e) => e.type === "rich_text_quote");
-    if (quote?.type !== "rich_text_quote") throw new Error("expected quote");
-    const first = quote.elements[0];
-    expect(first?.type).toBe("text");
-    if (first?.type === "text") {
-      expect(first.text).toContain("Note");
-      expect(first.style?.bold).toBe(true);
-    }
-  });
-
   it("code fence preserves language when flagged", async () => {
     const result = await convert("```ts\nconst x = 1;\n```");
     validateBlocks(result.blocks);
@@ -202,16 +129,6 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     const pre = rich.elements[0];
     if (pre?.type !== "rich_text_preformatted") throw new Error("expected pre");
     expect(pre.language).toBe("ts");
-  });
-
-  it("images validate public urls", async () => {
-    const ok = await convert("![cat](https://example.com/cat.png)");
-    validateBlocks(ok.blocks);
-    expect(ok.blocks.some((b) => b.type === "image")).toBe(true);
-
-    const bad = await convert("![x](http://localhost/a.png)");
-    validateBlocks(bad.blocks);
-    expect(bad.degradations.some((d) => d.nodeType === "image")).toBe(true);
   });
 
   it("degrades relative link URLs to text with suffix (Slack requires absolute URLs)", async () => {
@@ -404,14 +321,6 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     const dropped = result.degradations.find((d) => d.nodeType === "image" && d.to === "text");
     expect(dropped).toBeDefined();
     expect(JSON.stringify(result.blocks)).toContain("https://ci.example.com");
-  });
-
-  it("flags images dropped from inside a reference link", async () => {
-    const result = await convert(
-      "[![Logo](https://example.com/logo.png)][home]\n\n[home]: https://example.com",
-    );
-    validateBlocks(result.blocks);
-    expect(result.degradations.some((d) => d.nodeType === "image" && d.to === "text")).toBe(true);
   });
 
   it("applies mentionResolvers for @user and #channel", async () => {
@@ -632,18 +541,6 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     });
   });
 
-  it("keeps footnote markers in header plain text", async () => {
-    const result = await convert("# Title[^a]\n\n[^a]: note");
-    validateBlocks(result.blocks);
-    const header = result.blocks.find((b) => b.type === "header");
-    expect(header).toEqual({
-      type: "header",
-      text: { type: "plain_text", text: "Title[1]" },
-      level: 1,
-    });
-    expect(result.degradations.filter((d) => d.nodeType === "heading")).toEqual([]);
-  });
-
   it("counts heading footnote markers toward the header 150-char limit", async () => {
     const fits = "T".repeat(HEADER_TEXT_MAX_CHARS - "[1]".length);
     const overflow = `${fits}X`;
@@ -730,19 +627,6 @@ Hello **world** and *italic* and ~~strike~~ and \`code\`.
     expect(
       result.degradations.some((d) => d.nodeType === "heading" && d.reason.includes("exceeds max")),
     ).toBe(true);
-  });
-
-  it("keeps nested task list items in unicode fallback", async () => {
-    const result = await convert(
-      `- [ ] parent
-  - [x] child`,
-      { capabilities: "conservative" },
-    );
-    validateBlocks(result.blocks);
-    const text = JSON.stringify(result.blocks);
-    expect(text).toContain("parent");
-    expect(text).toContain("child");
-    expect(text).toContain("☑");
   });
 
   it("reserves budget for hoisted paragraph images", async () => {

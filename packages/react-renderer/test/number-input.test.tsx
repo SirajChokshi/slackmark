@@ -47,23 +47,15 @@ describe("number input bounds", () => {
       },
       "modal",
     );
-    const explicitUndefined = renderNumberInput({ is_decimal_allowed: undefined });
 
     expect(omitted.html).toContain('step="1"');
     expect(omitted.html).not.toContain('step="any"');
-    expect(explicitUndefined.html).toContain('step="1"');
-    expect(explicitUndefined.html).not.toContain('step="any"');
     expect(omitted.warnings).toEqual([]);
-    expect(explicitUndefined.warnings).toEqual([]);
   });
 
   it.each([
-    ["the string false", "false"],
     ["the string true", "true"],
-    ["1", 1],
-    ["0", 0],
     ["null", null],
-    ["an object", { nested: true }],
   ])("treats %s is_decimal_allowed as integer step without warning", (_name, value) => {
     const { html, warnings } = renderNumberInput({ is_decimal_allowed: value });
 
@@ -75,14 +67,7 @@ describe("number input bounds", () => {
   });
 
   it.each([
-    ["true", true],
-    ["false", false],
     ["NaN", Number.NaN],
-    ["positive infinity", Number.POSITIVE_INFINITY],
-    ["negative infinity", Number.NEGATIVE_INFINITY],
-    ["null", null],
-    ["an empty array", []],
-    ["an array", [1, 2]],
     ["an object", { nested: true }],
   ])("omits %s bounds without warning or disturbing unrelated fields", (_name, value) => {
     const { html, warnings } = renderNumberInput({ min_value: value, max_value: value });

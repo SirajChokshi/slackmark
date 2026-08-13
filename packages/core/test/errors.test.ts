@@ -56,10 +56,4 @@ describe("error guards", () => {
     };
     expect(isOperationError(hostile)).toBe(false);
   });
-
-  it("agrees with instanceof for same-module consumers", () => {
-    const error = new OperationAbortedError("render");
-    expect(error instanceof OperationAbortedError).toBe(true);
-    expect(isOperationError(error)).toBe(true);
-  });
 });

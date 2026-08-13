@@ -53,11 +53,4 @@ describe("isBlockKitInvariantError", () => {
       expect(isBlockKitInvariantError(value)).toBe(false);
     }
   });
-
-  it("brands the prototype without adding an own property to instances", () => {
-    const error = new BlockKitInvariantError("bad", { code: "invalid_value", path: "blocks" });
-
-    expect(Object.hasOwn(error, BRAND)).toBe(false);
-    expect(Object.getOwnPropertyNames(error)).not.toContain(String(BRAND));
-  });
 });

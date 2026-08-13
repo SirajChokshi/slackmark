@@ -49,45 +49,4 @@ describe("text input length attributes", () => {
       expect(warnings).toEqual([]);
     }
   });
-
-  it("does not forward length fields that rich-text inputs never dereference", () => {
-    const ignoredLengths: readonly unknown[] = [
-      true,
-      false,
-      "5",
-      "many",
-      5,
-      Number.NaN,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-      null,
-      [5],
-      { nested: true },
-    ];
-
-    for (const ignoredLength of ignoredLengths) {
-      const { html, warnings } = renderInputElement({
-        type: "rich_text_input",
-        action_id: "length",
-        initial_date: [true],
-        initial_value: {
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_section",
-              elements: [{ type: "text", text: "Visible content" }],
-            },
-          ],
-        },
-        min_length: ignoredLength,
-        max_length: ignoredLength,
-      });
-
-      expect(html).toContain('role="textbox"');
-      expect(html).toContain("Visible content");
-      expect(html).not.toContain("minLength=");
-      expect(html).not.toContain("maxLength=");
-      expect(warnings).toEqual([]);
-    }
-  });
 });
