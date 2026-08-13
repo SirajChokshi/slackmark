@@ -24,7 +24,6 @@ type TokenName =
   | "chartSeriesTint6"
   | "chartTickFontFamily"
   | "chartTickText"
-  | "codeSurface"
   | "codeText"
   | "codeBorder"
   | "controlBorder"
@@ -32,7 +31,6 @@ type TokenName =
   | "danger"
   | "dangerHover"
   | "fadedText"
-  | "focus"
   | "fontFamily"
   | "fontSize"
   | "info"
@@ -60,14 +58,12 @@ type TokenName =
   | "space3"
   | "space4"
   | "space5"
-  | "space6"
   | "success"
   | "sunkenBand"
   | "surface"
   | "surfaceRaised"
   | "surfaceSunken"
   | "text"
-  | "textFaint"
   | "textSecondary"
   | "warning";
 
@@ -79,7 +75,6 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   surfaceSunken: "#f8f8f8",
   text: "#1d1c1d",
   textSecondary: "#616061",
-  textFaint: "#868686",
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
@@ -89,7 +84,6 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
-  focus: "#1d9bd1",
   primary: "#007a5a",
   primaryHover: "#148567",
   danger: "#e01e5a",
@@ -97,7 +91,6 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
-  codeSurface: "#f8f8f8",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
@@ -121,7 +114,6 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   space3: "12px",
   space4: "16px",
   space5: "20px",
-  space6: "24px",
   chartTickText: "#5e5d60",
   chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
   chartAreaFallbackOpacity: "0.12",
@@ -151,7 +143,6 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   surfaceSunken: "#f8f8f8",
   text: "#1d1c1d",
   textSecondary: "#454447",
-  textFaint: "#5e5d60",
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
@@ -161,7 +152,6 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
-  focus: "#1d9bd1",
   primary: "#007a5a",
   primaryHover: "#148567",
   danger: "#e01e5a",
@@ -169,7 +159,6 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
-  codeSurface: "#f8f8f8",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
@@ -193,7 +182,6 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   space3: "12px",
   space4: "16px",
   space5: "20px",
-  space6: "24px",
   chartTickText: "#5e5d60",
   chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
   chartAreaFallbackOpacity: "0.12",
@@ -223,7 +211,6 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   surfaceSunken: "#212428",
   text: "#d1d2d3",
   textSecondary: "#b9babd",
-  textFaint: "#8d8e90",
   fadedText: "rgba(232, 232, 232, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
@@ -233,7 +220,6 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   outlineFaint: "rgba(121, 124, 129, 0.3)",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
-  focus: "#1d9bd1",
   primary: "#007a5a",
   primaryHover: "#148567",
   danger: "#e01e5a",
@@ -241,7 +227,6 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",
-  codeSurface: "#232529",
   codeText: "#e8912d",
   codeBorder: "rgba(232, 232, 232, 0.13)",
   inlineCodeSurface: "rgba(232, 232, 232, 0.04)",
@@ -265,7 +250,6 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   space3: "12px",
   space4: "16px",
   space5: "20px",
-  space6: "24px",
   chartTickText: "#9a9b9e",
   chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
   chartAreaFallbackOpacity: "0.24",
