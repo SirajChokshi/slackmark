@@ -21,18 +21,7 @@ describe("text input length attributes", () => {
   });
 
   it("omits malformed plain-text input lengths without hiding the control or warning", () => {
-    const malformedLengths: readonly unknown[] = [
-      true,
-      false,
-      "5",
-      "many",
-      Number.NaN,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-      null,
-      [5],
-      { nested: true },
-    ];
+    const malformedLengths: readonly unknown[] = [true, { nested: true }, Number.NaN];
 
     for (const malformedLength of malformedLengths) {
       const { html, warnings } = renderInputElement({

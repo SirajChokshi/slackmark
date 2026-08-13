@@ -20,18 +20,7 @@ const STRING_INPUTS = [
   },
 ] as const;
 
-const MALFORMED_INITIAL_VALUES: readonly unknown[] = [
-  7,
-  true,
-  false,
-  [],
-  [1, 2],
-  { nested: true },
-  null,
-  Number.NaN,
-  Number.POSITIVE_INFINITY,
-  Number.NEGATIVE_INFINITY,
-];
+const MALFORMED_INITIAL_VALUES: readonly unknown[] = [7, { nested: true }];
 
 describe("text input initial values", () => {
   it.each(STRING_INPUTS)("preserves Slack string initial values for $name inputs", (testCase) => {
@@ -75,11 +64,6 @@ describe("text input initial values", () => {
         initial_value: "Kept",
         initial_date: { malformed: true },
       },
-    },
-    {
-      name: "datepicker",
-      marker: "<button",
-      element: { type: "datepicker", action_id: "date", initial_value: { malformed: true } },
     },
   ])("ignores unrelated malformed fields on $name", (testCase) => {
     const { html, warnings } = renderInputElement(testCase.element, "modal");

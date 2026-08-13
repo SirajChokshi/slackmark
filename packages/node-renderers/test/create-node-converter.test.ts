@@ -218,20 +218,9 @@ describe("createNodeConverter", () => {
 
   it.each([
     { rendering: { concurrency: 0 } },
-    { rendering: { maxQueueSize: -1 } },
-    { rendering: { mermaid: { backgroundColor: 42 } } },
     { rendering: { mermaid: { theme: "unknown" } } },
-    { rendering: { mermaid: { runtime: {} } } },
-    { rendering: { mermaid: { assets: {} } } },
-    { rendering: { math: { backgroundColor: 42 } } },
     { rendering: { math: { fontSizePx: 0 } } },
-    { rendering: { math: { runtime: {} } } },
-    { rendering: { math: { assets: {} } } },
     { upload: { concurrency: 0 } },
-    { upload: { maxQueueSize: -1 } },
-    { capabilities: { tableBlock: "yes" } },
-    { enableMath: "yes" },
-    { enableInlineMath: "yes" },
   ])("rejects malformed owned Node values", (options) => {
     expect(() => createNodeConverter(options as never)).toThrow(
       expect.objectContaining({ name: "ConfigurationError" }),

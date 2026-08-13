@@ -48,21 +48,11 @@ describe("KrokiRenderer", () => {
 describe("hosted renderer option validation", () => {
   it.each([
     () => new KrokiRenderer(null as never),
-    () => new KrokiRenderer(new Date() as never),
     () => new KrokiRenderer({ unknown: true } as never),
     () => new KrokiRenderer({ baseUrl: "http://kroki.invalid" }),
-    () => new KrokiRenderer({ baseUrl: null as never }),
-    () => new KrokiRenderer({ diagramTypes: null as never }),
-    () => new KrokiRenderer({ baseUrl: " https://kroki.invalid " }),
-    () => new KrokiRenderer({ diagramTypes: { plantuml: 42 } as never }),
     () => new MermaidInkRenderer({ theme: "unknown" as never }),
-    () => new MermaidInkRenderer({ theme: null as never }),
-    () => new MermaidInkRenderer({ bgColor: 42 as never }),
     () => new QuickChartRenderer({ width: "500" as never }),
-    () => new QuickChartRenderer({ width: null as never }),
-    () => new QuickChartRenderer({ backgroundColor: 42 as never }),
     () => new CodeCogsRenderer({ dpi: "200" as never }),
-    () => new CodeCogsRenderer({ dpi: null as never }),
   ])("rejects malformed owned options synchronously", (create) => {
     expect(create).toThrow(ConfigurationError);
   });

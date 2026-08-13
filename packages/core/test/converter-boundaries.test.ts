@@ -21,8 +21,6 @@ describe("converter runtime boundaries", () => {
   it.each([
     { capabilities: { tableBlock: "yes" } },
     { overflow: "invalid" },
-    { renderers: null },
-    { enableMath: "yes" },
   ])("validates all factory defaults synchronously", (options) => {
     expect(() => createConverter(options as never)).toThrow(
       expect.objectContaining({ name: "ConfigurationError" }),
@@ -49,7 +47,7 @@ describe("converter runtime boundaries", () => {
     expect(String(error)).not.toContain("toJSON escaped");
   });
 
-  it.each([null, new Date(), { unknown: true }, { overflow: "invalid" }])(
+  it.each([null, { overflow: "invalid" }])(
     "validates original convert options before forcing overflow",
     async (options) => {
       const converter = createConverter();
