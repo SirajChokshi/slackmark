@@ -2,11 +2,15 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { convert } from "slackmark";
 import { describe, expect, it } from "vitest";
 import {
+  Block,
   BlockKit,
   BlockKitProvider,
   SectionBlock,
+  useBlockKitContext,
   type BlockKitAction,
   type BlockKitData,
+  type BlockKitResolvers,
+  type BlockKitTheme,
 } from "../src/index.js";
 
 const MARKDOWN_SOURCE_CONTEXTS = [
@@ -1135,26 +1139,129 @@ describe("<BlockKit />", () => {
   });
 
   it("marks light and dark themes without global state", () => {
-    const { rerender } = render(<BlockKit data={[{ type: "divider" }]} theme="light" />);
+    const { rerender } = render(<BlockKit data={[{ type: "divider" }]} />);
+    const defaultRoot = screen.getByRole("article");
+    expect(defaultRoot.getAttribute("data-theme")).toBe("light");
+    const lightClass = defaultRoot.className;
+
+    rerender(<BlockKit data={[{ type: "divider" }]} theme="light" />);
     expect(screen.getByRole("article").getAttribute("data-theme")).toBe("light");
+    expect(screen.getByRole("article").className).toBe(lightClass);
 
     rerender(<BlockKit data={[{ type: "divider" }]} theme="dark" />);
     expect(screen.getByRole("article").getAttribute("data-theme")).toBe("dark");
+    expect(screen.getByRole("article").className).not.toBe(lightClass);
   });
 
-  it("keeps every block component independently composable", () => {
+  it("throws when theme is not light or dark", () => {
+    const invalidTheme = "system" as BlockKitTheme;
+    expect(() => {
+      render(<BlockKit data={[{ type: "divider" }]} theme={invalidTheme} />);
+    }).toThrow(/Unreachable value: "system"/);
+  });
+
+  it("keeps Block and standalone blocks independently composable", () => {
     render(
       <BlockKitProvider surface="message">
+        <Block
+          block={{
+            type: "section",
+            text: { type: "plain_text", text: "Dispatched section" },
+          }}
+        />
         <SectionBlock
           block={{
             type: "section",
             text: { type: "plain_text", text: "Standalone section" },
           }}
         />
+        <Block block={{ type: "future_block", text: "Future" }} />
       </BlockKitProvider>,
     );
 
+    expect(screen.getByText("Dispatched section")).toBeTruthy();
     expect(screen.getByText("Standalone section")).toBeTruthy();
+    expect(screen.getByText("Future").closest("[data-unhandled-block]")).toBeTruthy();
+  });
+
+  it("falls back for unknown blocks inside BlockKit data", () => {
+    render(
+      <BlockKit
+        data={[{ type: "future_block", text: "Future payload" }, { type: "divider" }, null]}
+      />,
+    );
+
+    expect(screen.getByText("Future payload").closest("[data-unhandled-block]")).toBeTruthy();
+    expect(screen.getByRole("article").querySelector('[data-block-type="divider"]')).toBeTruthy();
+    expect(
+      screen
+        .getByRole("article")
+        .querySelector('[data-unhandled-block][data-block-type="unknown"]'),
+    ).toBeTruthy();
+  });
+
+  it("dispatches legal container children and falls back for unknown or illegal ones", () => {
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "container",
+            title: { type: "plain_text", text: "Box" },
+            child_blocks: [
+              {
+                type: "section",
+                text: { type: "plain_text", text: "Legal child" },
+              },
+              { type: "divider" },
+              { type: "future_child", text: "Unknown child" },
+              { type: "markdown", text: "Illegal markdown" },
+              { type: "alert", text: { type: "plain_text", text: "Illegal alert" } },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Legal child")).toBeTruthy();
+    expect(container.querySelector('[data-block-type="divider"]')).toBeTruthy();
+    expect(screen.getByText("Unknown child").closest("[data-unhandled-block]")).toBeTruthy();
+    expect(
+      container.querySelector('[data-unhandled-block][data-block-type="markdown"]')?.textContent,
+    ).toBe("Illegal markdown");
+    expect(container.querySelector('[data-unhandled-block][data-block-type="alert"]')).toBeTruthy();
+  });
+
+  it("keeps shared provider resolver defaults frozen", () => {
+    let resolvers: BlockKitResolvers | undefined;
+    function Probe() {
+      resolvers = useBlockKitContext().resolvers;
+      return null;
+    }
+
+    render(
+      <BlockKitProvider>
+        <Probe />
+      </BlockKitProvider>,
+    );
+
+    expect(resolvers).toBeDefined();
+    expect(Object.isFrozen(resolvers)).toBe(true);
+    expect(() => {
+      (resolvers as { user?: (id: string) => string }).user = () => "polluted";
+    }).toThrow(/Cannot add property user/);
+
+    render(
+      <BlockKit
+        data={[
+          {
+            type: "section",
+            text: { type: "mrkdwn", text: "<@U123>" },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("@U123")).toBeTruthy();
+    expect(screen.queryByText("@polluted")).toBeNull();
   });
 
   it("does not expose unsafe video or task source URLs", () => {
@@ -1223,6 +1330,25 @@ describe("<BlockKit />", () => {
     expect(Number.isFinite(februaryX)).toBe(true);
     // Feb was listed before Jan in the series; axis category order must win.
     expect(januaryX).toBeLessThan(februaryX);
+  });
+
+  it("renders JSON strings as a single block, a block array, or a payload", () => {
+    const { rerender } = render(<BlockKit data='{"type":"divider"}' />);
+    expect(
+      screen.getByRole("article").querySelectorAll('[data-block-type="divider"]'),
+    ).toHaveLength(1);
+
+    rerender(
+      <BlockKit data='[{"type":"divider"},{"type":"section","text":{"type":"plain_text","text":"Array JSON"}}]' />,
+    );
+    expect(screen.getByText("Array JSON")).toBeTruthy();
+    expect(screen.getByRole("article").querySelectorAll("[data-block-type]")).toHaveLength(2);
+
+    rerender(
+      <BlockKit data='{"blocks":[{"type":"section","text":{"type":"plain_text","text":"Payload JSON"}}]}' />,
+    );
+    expect(screen.getByText("Payload JSON")).toBeTruthy();
+    expect(screen.getByRole("article").querySelector('[data-block-type="divider"]')).toBeNull();
   });
 
   it("throws a stable error for malformed JSON", () => {
