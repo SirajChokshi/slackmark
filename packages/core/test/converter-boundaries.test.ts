@@ -18,14 +18,14 @@ import { FakeImageRenderer } from "./fakes/fake-image-renderer.js";
 import { OperationThrowingPlainTextRenderer } from "./support/notification-fakes.js";
 
 describe("converter runtime boundaries", () => {
-  it.each([
-    { capabilities: { tableBlock: "yes" } },
-    { overflow: "invalid" },
-  ])("validates all factory defaults synchronously", (options) => {
-    expect(() => createConverter(options as never)).toThrow(
-      expect.objectContaining({ name: "ConfigurationError" }),
-    );
-  });
+  it.each([{ capabilities: { tableBlock: "yes" } }, { overflow: "invalid" }])(
+    "validates all factory defaults synchronously",
+    (options) => {
+      expect(() => createConverter(options as never)).toThrow(
+        expect.objectContaining({ name: "ConfigurationError" }),
+      );
+    },
+  );
 
   it.each([
     { capabilities: { unknown: true } },
