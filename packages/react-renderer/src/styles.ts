@@ -78,6 +78,7 @@ type StyleKey =
   | "dataTableTitle"
   | "divider"
   | "fields"
+  | "fieldsAfterText"
   | "file"
   | "heading"
   | "heading1"
@@ -157,7 +158,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexDirection: "column",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.fontSize,
-    fontSynthesis: "weight style small-caps",
+    fontSynthesis: "none",
     lineHeight: tokens.lineHeight,
     maxWidth: "100%",
     minWidth: 0,
@@ -174,7 +175,8 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     colorScheme: "dark",
   },
   block: {
-    marginBlockEnd: "-4px",
+    // Slack's block wrapper is padding 4px 0 / margin -4px 0 (baseline).
+    marginBlock: "-4px",
     minWidth: 0,
     paddingBlock: tokens.space1,
   },
@@ -191,11 +193,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexGrow: 1,
     minWidth: 0,
   },
+  // Slack docs: fields render in a compact two-column grid. `1fr 1fr` plus
+  // a 16px column gap fills the section; `calc(50% - 16px)` left a 16px
+  // unused strip on the right. Row gap is Slack's compact 8px rhythm.
   fields: {
     display: "grid",
     columnGap: tokens.space4,
-    gridTemplateColumns: "repeat(2, minmax(0, calc(50% - 16px)))",
-    rowGap: 0,
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    rowGap: tokens.space2,
+  },
+  fieldsAfterText: {
+    marginBlockStart: tokens.space2,
   },
   // Section accessory wrapper measured at margin 0 0 4px 8px (the 8px inline
   // gap comes from the section's flex gap).
@@ -427,7 +435,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     lineHeight: tokens.lineHeight,
   },
   divider: {
-    borderBlockEndColor: tokens.border,
+    borderBlockEndColor: tokens.outlineFaint,
     borderBlockEndStyle: "solid",
     borderBlockEndWidth: "1px",
     borderBlockStartStyle: "none",

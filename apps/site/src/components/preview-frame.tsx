@@ -113,6 +113,28 @@ const PREVIEW_CHROME_CSS = `
   font-weight: 800;
 }
 
+.preview-frame-body:has([data-theme="dark"]) {
+  background: #1a1d21;
+  color: #d1d2d3;
+}
+
+.preview-frame-body:has([data-theme="dark"]) .slack-message {
+  background: #1a1d21;
+}
+
+.preview-frame-body:has([data-theme="dark"]) .message-meta {
+  color: #ababad;
+}
+
+.preview-frame-body:has([data-theme="dark"]) .message-meta strong {
+  color: #d1d2d3;
+}
+
+.preview-frame-body:has([data-theme="dark"]) .app-badge {
+  background: #35373b;
+  color: #b9babd;
+}
+
 @media (max-width: 560px) {
   .preview-frame-body {
     padding: 14px;

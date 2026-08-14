@@ -69,7 +69,9 @@ export function SectionBlock({
         <div {...stylex.props(styles.sectionContent)}>
           {block.text === undefined ? null : <Text text={block.text} />}
           {fields === undefined ? null : (
-            <div {...stylex.props(styles.fields)}>
+            <div
+              {...stylex.props(styles.fields, block.text !== undefined && styles.fieldsAfterText)}
+            >
               {fields.map((field, index) => (
                 <Text key={`${discriminator(field) ?? "unknown"}-${String(index)}`} text={field} />
               ))}
