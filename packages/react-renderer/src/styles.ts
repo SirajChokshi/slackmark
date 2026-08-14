@@ -176,8 +176,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   block: {
     // Slack's drag wrapper is padding 4px 0 / margin -4px 0. The root is a
-    // column flex, so item margins do not collapse — a start-side -4px would
-    // cancel the 4px inter-block gap. Keep the end-only offset.
+    // column flex, so item margins do not collapse — a start-side -4px on
+    // every block would cancel the 4px inter-block gap. Keep the end-only
+    // offset here; base.css restores start -4px on the first child only.
     marginBlockEnd: "-4px",
     minWidth: 0,
     paddingBlock: tokens.space1,
