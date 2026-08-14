@@ -135,6 +135,16 @@ const PREVIEW_CHROME_CSS = `
   color: #b9babd;
 }
 
+.preview-frame-body:has([data-theme="dark"]) .preview-empty {
+  color: #ababad;
+}
+
+.preview-frame-body:has([data-theme="dark"]) .preview-empty > span {
+  border-color: #35373b;
+  background: #222529;
+  color: #d1d2d3;
+}
+
 @media (max-width: 560px) {
   .preview-frame-body {
     padding: 14px;

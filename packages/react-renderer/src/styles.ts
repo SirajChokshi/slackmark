@@ -175,8 +175,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     colorScheme: "dark",
   },
   block: {
-    // Slack's block wrapper is padding 4px 0 / margin -4px 0 (baseline).
-    marginBlock: "-4px",
+    // Slack's drag wrapper is padding 4px 0 / margin -4px 0. The root is a
+    // column flex, so item margins do not collapse — a start-side -4px would
+    // cancel the 4px inter-block gap. Keep the end-only offset.
+    marginBlockEnd: "-4px",
     minWidth: 0,
     paddingBlock: tokens.space1,
   },

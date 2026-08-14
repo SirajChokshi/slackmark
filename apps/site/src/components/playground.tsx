@@ -168,7 +168,7 @@ export function Playground(): ReactElement {
 
             <div className={previewCanvasClass}>
               <PreviewFrame>
-                <SlackPreviewChrome>
+                <SlackPreviewChrome theme={theme}>
                   {parseResult.ok ? (
                     <BlockKit
                       data={parseResult.data}
