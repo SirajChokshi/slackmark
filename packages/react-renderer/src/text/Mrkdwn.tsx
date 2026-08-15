@@ -492,7 +492,7 @@ export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps
         <span {...stylex.props(styles.mention)}>@{resolvers.team?.(token.id) ?? token.id}</span>
       );
     case "broadcast":
-      return <span {...stylex.props(styles.mention)}>@{token.range}</span>;
+      return <span {...stylex.props(styles.broadcastMention)}>@{token.range}</span>;
     case "date": {
       const seconds = Number(token.id);
       const fallback = nonEmptyFallback(token.fallback);

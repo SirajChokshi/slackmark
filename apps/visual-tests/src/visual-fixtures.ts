@@ -507,7 +507,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-inline",
-    pendingParity: "mention/emoji/reference chrome not yet harvested",
+    pendingParity:
+      "styles/link/broadcast/color match the golden; the remaining diff is deliberate: the Builder cannot resolve the synthetic U…/C… ids, so its golden shows an animated loading shimmer for the user and a lock 'private channel' chip for the channel, while the renderer keeps informative @id/#id mention chips (plus emoji-font glyph differences)",
     title: "Rich text inline elements",
     surface: "message",
     data: {

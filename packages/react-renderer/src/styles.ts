@@ -33,6 +33,7 @@ type StyleKey =
   | "carousel"
   | "carouselCard"
   | "carouselFrame"
+  | "broadcastMention"
   | "carouselNav"
   | "carouselNavNext"
   | "carouselNavPrev"
@@ -294,16 +295,27 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.link,
     paddingInline: "2px",
   },
+  // Builder golden (rich-inline): broadcast mentions are bold on the yellow
+  // broadcast surface, unlike the blue entity mentions.
+  broadcastMention: {
+    backgroundColor: tokens.broadcastSurface,
+    borderRadius: "3px",
+    color: tokens.broadcastText,
+    fontWeight: 700,
+    paddingInline: "2px",
+  },
+  // Measured: 13px outer box (11px fill in a 1px context-gray ring), sitting
+  // 4px after the hex text and 1px under the baseline.
   colorSwatch: {
-    borderColor: tokens.borderStrong,
+    borderColor: tokens.contextText,
     borderRadius: "3px",
     borderStyle: "solid",
     borderWidth: "1px",
     display: "inline-block",
-    height: "12px",
-    marginInlineEnd: tokens.space1,
+    height: "13px",
+    marginInlineStart: tokens.space1,
     verticalAlign: "-1px",
-    width: "12px",
+    width: "13px",
   },
   richText: {
     display: "block",

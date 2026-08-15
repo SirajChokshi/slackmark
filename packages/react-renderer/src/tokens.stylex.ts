@@ -12,6 +12,8 @@ type TokenName =
   | "alertWarningSurface"
   | "border"
   | "borderStrong"
+  | "broadcastSurface"
+  | "broadcastText"
   | "cardBorder"
   | "chartAreaFallbackOpacity"
   | "chartSeries1"
@@ -118,6 +120,11 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   alertSuccessSurface: "#d2f1e4",
   alertWarningIcon: "#6b5000",
   alertWarningSurface: "#fff5d1",
+  // Broadcast mentions (@here/@channel/@everyone) reuse Slack's warning
+  // palette: pale yellow highlight behind bold body-color text in light,
+  // amber text on a dim amber well in dark (measured rich-inline golden).
+  broadcastSurface: "#fff5d1",
+  broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -198,6 +205,11 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   alertSuccessSurface: "#d2f1e4",
   alertWarningIcon: "#6b5000",
   alertWarningSurface: "#fff5d1",
+  // Broadcast mentions (@here/@channel/@everyone) reuse Slack's warning
+  // palette: pale yellow highlight behind bold body-color text in light,
+  // amber text on a dim amber well in dark (measured rich-inline golden).
+  broadcastSurface: "#fff5d1",
+  broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -282,6 +294,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   alertSuccessSurface: "#17382f",
   alertWarningIcon: "#dea700",
   alertWarningSurface: "#322d1b",
+  broadcastSurface: "#322d1b",
+  broadcastText: "#dea700",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",

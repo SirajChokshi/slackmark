@@ -315,7 +315,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
       );
     case "broadcast":
       return (
-        <span {...stylex.props(styles.mention)}>
+        <span {...stylex.props(styles.broadcastMention)}>
           {styledInline(`@${element.range}`, richStyle)}
         </span>
       );
@@ -335,12 +335,12 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
     case "color":
       return (
         <span>
+          {styledInline(element.value, richStyle)}
           <span
             {...stylex.props(styles.colorSwatch)}
             aria-hidden="true"
             style={{ backgroundColor: element.value }}
           />
-          {styledInline(element.value, richStyle)}
         </span>
       );
     case "citation":
