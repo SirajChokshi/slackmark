@@ -24,11 +24,18 @@ type StyleKey =
   | "cardActions"
   | "cardContent"
   | "cardHeading"
+  | "cardHeadingWithIcon"
+  | "cardFrame"
   | "cardHero"
   | "cardIcon"
+  | "cardMeta"
   | "cardTitle"
   | "carousel"
   | "carouselCard"
+  | "carouselFrame"
+  | "carouselNav"
+  | "carouselNavNext"
+  | "carouselNavPrev"
   | "chartAreaFallbackFill"
   | "chartAreaFill"
   | "chartCanvas"
@@ -905,17 +912,26 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   tableCellWrapped: {
     whiteSpace: "normal",
   },
+  // Builder golden (cards): 340px shadowless card with a 12px radius and a
+  // hairline cardBorder. Content runs a 12px rhythm; actions sit in the flow
+  // with no divider above them.
   card: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusMedium,
+    borderColor: tokens.cardBorder,
+    borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
-    boxShadow: tokens.shadow,
     display: "flex",
     flexDirection: "column",
+    maxWidth: "100%",
     minWidth: 0,
     overflow: "hidden",
+    width: "340px",
+  },
+  // Card and carousel blocks stack on a 20px rhythm (8px own margin on each
+  // side of the shared 4px block frame), like alert chips.
+  cardFrame: {
+    marginBlock: tokens.space2,
   },
   cardHero: {
     borderRadius: 0,
@@ -926,14 +942,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   cardContent: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space4,
+    gap: tokens.space3,
+    padding: tokens.space3,
   },
   cardHeading: {
     alignItems: "center",
     display: "flex",
-    gap: tokens.space2,
+  },
+  // Measured: the 24px glyph inks 19px in and the label column sits at 62px.
+  // Without an icon the title starts flush with the body, so the indent only
+  // exists on icon headings.
+  cardHeadingWithIcon: {
+    columnGap: "19px",
+    paddingInlineStart: "6px",
   },
   cardIcon: {
     borderRadius: tokens.radiusSmall,
@@ -942,34 +963,66 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "36px",
   },
   cardTitle: {
+    color: tokens.controlText,
     fontWeight: 700,
+    lineHeight: tokens.smallLineHeight,
+  },
+  // Subtitle and subtext use the 13px context gray (measured #616061 /
+  // #ababad), not the darker secondary text color.
+  cardMeta: {
+    color: tokens.contextText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
   },
   cardActions: {
-    borderBlockStartColor: tokens.border,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: "1px",
+    columnGap: tokens.space2,
     display: "flex",
-    gap: tokens.space2,
-    justifyContent: "flex-end",
-    paddingBlock: tokens.space2,
-    paddingInline: tokens.space3,
   },
+  // The rail carries 8px vertical padding (pager/shadow clearance), which is
+  // why the Builder shows a 20px gap above a carousel and 12px below it.
   carousel: {
+    columnGap: tokens.space4,
     display: "flex",
-    gap: tokens.space3,
     maxWidth: "100%",
     overflowX: "auto",
-    paddingBlockEnd: tokens.space2,
+    paddingBlock: tokens.space2,
+    scrollbarWidth: "none",
     scrollSnapType: "x mandatory",
   },
+  carouselFrame: {
+    marginBlock: tokens.space2,
+    position: "relative",
+  },
   carouselCard: {
-    flexBasis: "320px",
-    flexGrow: 0,
     flexShrink: 0,
     scrollSnapAlign: "start",
   },
-  // Centers the level glyph on the first 22px text line (the alert row
-  // itself is top-aligned so multi-line text keeps the glyph at the top).
+  // Floating 32px scroll pager: raised circle, soft shadow, context-gray
+  // chevron, centered on the rail 12px from the edge.
+  carouselNav: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: "50%",
+    borderStyle: "none",
+    boxShadow: tokens.shadow,
+    color: tokens.contextText,
+    cursor: "pointer",
+    display: "flex",
+    height: "32px",
+    insetBlockStart: "50%",
+    justifyContent: "center",
+    padding: 0,
+    position: "absolute",
+    transform: "translateY(-50%)",
+    width: "32px",
+    zIndex: 1,
+  },
+  carouselNavNext: {
+    insetInlineEnd: tokens.space3,
+  },
+  carouselNavPrev: {
+    insetInlineStart: tokens.space3,
+  },
   // Builder golden (alert): 48px content-width chips with an 8px radius,
   // 16px inline padding, a 20px level glyph 14px before controlText copy,
   // and a tinted per-level surface. Chips stack on a 20px rhythm — 8px own

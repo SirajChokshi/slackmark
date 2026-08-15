@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
 import {
   ChevronLeftIcon,
@@ -416,47 +416,46 @@ function CardSlackIcon({ name }: { readonly name: unknown }): ReactElement {
   );
 }
 
-export function CardBlock({ block, className }: BlockComponentProps<CardBlockData>): ReactElement {
+interface CardProps {
+  readonly block: CardBlockData;
+  readonly inCarousel?: boolean;
+}
+
+/** Card chrome shared by standalone card blocks and carousel entries. */
+function Card({ block, inCarousel = false }: CardProps): ReactElement {
   const actions = Array.isArray(block.actions) ? block.actions : undefined;
+  const hasIcon = block.icon !== undefined || block.slack_icon !== undefined;
   return (
-    <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.card)}>
-        {block.hero_image === undefined ? null : (
-          <ImageElement element={block.hero_image} variant="cardHero" />
-        )}
-        <div {...stylex.props(styles.cardContent)}>
-          {block.icon === undefined &&
-          block.slack_icon === undefined &&
-          block.title === undefined &&
-          block.subtitle === undefined ? null : (
-            <div {...stylex.props(styles.cardHeading)}>
-              {block.icon === undefined ? (
-                block.slack_icon === undefined ? null : (
-                  <CardSlackIcon
-                    name={isRecord(block.slack_icon) ? block.slack_icon["name"] : undefined}
-                  />
-                )
-              ) : (
-                <ImageElement element={block.icon} variant="cardIcon" />
+    <div {...stylex.props(styles.card, inCarousel && styles.carouselCard)}>
+      {block.hero_image === undefined ? null : (
+        <ImageElement element={block.hero_image} variant="cardHero" />
+      )}
+      <div {...stylex.props(styles.cardContent)}>
+        {!hasIcon && block.title === undefined && block.subtitle === undefined ? null : (
+          <div {...stylex.props(styles.cardHeading, hasIcon && styles.cardHeadingWithIcon)}>
+            {block.icon === undefined ? (
+              block.slack_icon === undefined ? null : (
+                <CardSlackIcon
+                  name={isRecord(block.slack_icon) ? block.slack_icon["name"] : undefined}
+                />
+              )
+            ) : (
+              <ImageElement element={block.icon} variant="cardIcon" />
+            )}
+            <div>
+              {block.title === undefined ? null : (
+                <Text className={stylex.props(styles.cardTitle).className} text={block.title} />
               )}
-              <div>
-                {block.title === undefined ? null : (
-                  <Text className={stylex.props(styles.cardTitle).className} text={block.title} />
-                )}
-                {block.subtitle === undefined ? null : (
-                  <Text
-                    className={stylex.props(styles.smallText).className}
-                    text={block.subtitle}
-                  />
-                )}
-              </div>
+              {block.subtitle === undefined ? null : (
+                <Text className={stylex.props(styles.cardMeta).className} text={block.subtitle} />
+              )}
             </div>
-          )}
-          {block.body === undefined ? null : <Text text={block.body} />}
-          {block.subtext === undefined ? null : (
-            <Text className={stylex.props(styles.smallText).className} text={block.subtext} />
-          )}
-        </div>
+          </div>
+        )}
+        {block.body === undefined ? null : <Text text={block.body} />}
+        {block.subtext === undefined ? null : (
+          <Text className={stylex.props(styles.cardMeta).className} text={block.subtext} />
+        )}
         {actions === undefined ? null : (
           <div {...stylex.props(styles.cardActions)}>
             {actions.map((action, index) => (
@@ -473,6 +472,18 @@ export function CardBlock({ block, className }: BlockComponentProps<CardBlockDat
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+export function CardBlock({ block, className }: BlockComponentProps<CardBlockData>): ReactElement {
+  return (
+    <Frame
+      blockId={block.block_id}
+      blockType={block.type}
+      className={joinClassNames(stylex.props(styles.cardFrame).className, className)}
+    >
+      <Card block={block} />
     </Frame>
   );
 }
@@ -481,31 +492,94 @@ function isCardBlockData(value: unknown): value is CardBlockData {
   return isRecord(value) && value["type"] === "card";
 }
 
+/** Card 340px + 16px rail gap; pagers advance one full card. */
+const CAROUSEL_SCROLL_STEP = 356;
+
+/**
+ * Scroll rail with the Builder's floating circular pagers. The pagers only
+ * exist after hydration (SSR cannot know overflow), and each side appears
+ * only when there is content to scroll toward, matching Slack.
+ */
+function CarouselScroller({ children }: { readonly children: ReactNode }): ReactElement {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (node === null) {
+      return;
+    }
+    const update = (): void => {
+      setCanScrollPrev(node.scrollLeft > 0);
+      setCanScrollNext(node.scrollLeft + node.clientWidth < node.scrollWidth - 1);
+    };
+    update();
+    node.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return (): void => {
+      node.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  const scrollByCard = (direction: 1 | -1): void => {
+    scrollerRef.current?.scrollBy({ behavior: "smooth", left: direction * CAROUSEL_SCROLL_STEP });
+  };
+  return (
+    <>
+      {canScrollPrev ? (
+        <button
+          {...stylex.props(styles.carouselNav, styles.carouselNavPrev)}
+          aria-label="Previous"
+          onClick={() => {
+            scrollByCard(-1);
+          }}
+          type="button"
+        >
+          <ChevronLeftIcon size={16} />
+        </button>
+      ) : null}
+      <div {...stylex.props(styles.carousel)} ref={scrollerRef}>
+        {children}
+      </div>
+      {canScrollNext ? (
+        <button
+          {...stylex.props(styles.carouselNav, styles.carouselNavNext)}
+          aria-label="Next"
+          onClick={() => {
+            scrollByCard(1);
+          }}
+          type="button"
+        >
+          <ChevronRightIcon size={16} />
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 export function CarouselBlock({
   block,
   className,
-  path = "block",
 }: BlockComponentProps<CarouselBlockData>): ReactElement {
   const elements: unknown = block.elements;
   const keys = Array.isArray(elements) ? blockKeys(elements) : [];
   return (
-    <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.carousel)}>
+    <Frame
+      blockId={block.block_id}
+      blockType={block.type}
+      className={joinClassNames(stylex.props(styles.carouselFrame).className, className)}
+    >
+      <CarouselScroller>
         {Array.isArray(elements)
           ? elements.map((card, index) =>
               isCardBlockData(card) ? (
-                <CardBlock
-                  block={card}
-                  className={stylex.props(styles.carouselCard).className}
-                  key={keys[index]}
-                  path={`${path}.elements[${String(index)}]`}
-                />
+                <Card block={card} inCarousel key={keys[index]} />
               ) : (
                 <UnhandledNestedBlock category="carousel card" key={keys[index]} value={card} />
               ),
             )
           : null}
-      </div>
+      </CarouselScroller>
     </Frame>
   );
 }

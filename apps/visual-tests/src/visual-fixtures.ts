@@ -790,8 +790,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "cards",
-    pendingParity:
-      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
+    maxDiffPixelRatio: 0.02,
     title: "Card and carousel",
     surface: "message",
     data: {

@@ -12,6 +12,7 @@ type TokenName =
   | "alertWarningSurface"
   | "border"
   | "borderStrong"
+  | "cardBorder"
   | "chartAreaFallbackOpacity"
   | "chartSeries1"
   | "chartSeries2"
@@ -92,6 +93,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
+  cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
@@ -171,6 +173,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
+  cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
@@ -252,6 +255,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",
+  cardBorder: "#373a3e",
   outlineFaint: "rgba(121, 124, 129, 0.3)",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
