@@ -44,7 +44,7 @@ test("markdown blockquote paragraphs space labels without changing nested geomet
     const childCheckbox = childItem?.querySelector<HTMLInputElement>(
       ':scope > span > input[type="checkbox"]',
     );
-    const childLabel = childItem?.querySelectorAll<HTMLElement>(":scope > span").item(1);
+    const childLabel = childItem?.querySelector<HTMLElement>(":scope > div");
     if (
       parentCheckbox === null ||
       content === null ||
