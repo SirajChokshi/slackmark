@@ -653,7 +653,11 @@ function renderRootNode(
     case "heading":
       return (
         <div
-          {...stylex.props(styles.heading, headingStyle(node.depth), first && styles.mdHeadingFirst)}
+          {...stylex.props(
+            styles.heading,
+            headingStyle(node.depth),
+            first && styles.mdHeadingFirst,
+          )}
         >
           {phrasingView(node.children, context, depth + 1)}
         </div>

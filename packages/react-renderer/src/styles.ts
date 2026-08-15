@@ -235,14 +235,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexGrow: 1,
     minWidth: 0,
   },
-  // Slack docs: fields render in a compact two-column grid. `1fr 1fr` plus
-  // a 16px column gap fills the section; `calc(50% - 16px)` left a 16px
-  // unused strip on the right. The Builder stacks field rows with no row
-  // gap (text-layout golden: consecutive rows sit 44px apart, one 2x22px
-  // cell with zero gap).
+  // Slack docs: fields render in a compact two-column grid. The text-layout
+  // golden puts the second column at exactly 50% of the section width with
+  // no column gap, and stacks field rows with no row gap (consecutive rows
+  // sit 44px apart, one 2x22px cell with zero gap).
   fields: {
     display: "grid",
-    columnGap: tokens.space4,
+    columnGap: 0,
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     rowGap: 0,
   },
@@ -666,6 +665,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     justifyContent: "center",
     lineHeight: "normal",
     maxWidth: "100%",
+    // Short labels center inside a 56px floor (section-accessories golden:
+    // "Open" renders 56px wide while padding-driven buttons measure 9px
+    // insets).
+    minWidth: "56px",
     paddingBlockEnd: "1px",
     paddingBlockStart: 0,
     paddingInline: tokens.space2,

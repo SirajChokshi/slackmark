@@ -512,7 +512,7 @@ function CarouselScroller({ children }: { readonly children: ReactNode }): React
   useEffect(() => {
     const node = scrollerRef.current;
     if (node === null) {
-      return;
+      return undefined;
     }
     const update = (): void => {
       setCanScrollPrev(node.scrollLeft > 0);
