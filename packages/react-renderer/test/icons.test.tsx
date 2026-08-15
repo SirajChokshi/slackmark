@@ -136,7 +136,8 @@ describe("icon glyphs", () => {
 
   it("maps alert levels onto Slack's glyph shapes", () => {
     const levels = [
-      { level: undefined, icon: "info" },
+      { level: undefined, icon: "slack-mark" },
+      { level: "default", icon: "slack-mark" },
       { level: "info", icon: "info" },
       { level: "warning", icon: "triangle-alert" },
       { level: "error", icon: "triangle-alert" },
