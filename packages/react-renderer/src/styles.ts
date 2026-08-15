@@ -790,6 +790,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   iconButton: {
     borderRadius: tokens.radiusSmall,
     height: "32px",
+    // Icon-only controls must not inherit the 56px text-button floor
+    // (overflowButton already resets to 30px).
+    minWidth: 0,
     paddingInline: tokens.space2,
   },
   // Flex slot that keeps a decorative icon glyph centered and unsquished.

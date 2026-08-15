@@ -720,11 +720,16 @@ export function SelectElement({
   element,
 }: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const [pickedValue, setPickedValue] = useState<string | undefined>(undefined);
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const { choices, initialValues, label, multiple } = selectRenderModel(element);
+  const selectedValue = pickedValue ?? initialValues[0] ?? "";
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
+    if (!multiple) {
+      setPickedValue(event.currentTarget.value);
+    }
     if (element.action_id !== undefined) {
       const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
       onAction?.({
@@ -778,7 +783,7 @@ export function SelectElement({
         {...stylex.props(
           styles.select,
           styles.selectSingle,
-          initialValues.length === 0 && styles.selectPlaceholder,
+          selectedValue === "" && styles.selectPlaceholder,
         )}
         aria-label={label}
         aria-labelledby={ariaLabelledBy}

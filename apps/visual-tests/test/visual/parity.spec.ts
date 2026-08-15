@@ -107,6 +107,34 @@ test("markdown blockquote paragraphs space labels without changing nested geomet
   expect(geometry.parentItem.bottom).toBeGreaterThanOrEqual(geometry.childItem.bottom);
 });
 
+test("empty select uses body text color after a pick", async ({ page }) => {
+  const select = page
+    .locator('[data-fixture="single-selects-light"]')
+    .getByRole("combobox", { name: "Person" });
+  await expect(select).toHaveCSS("color", "rgba(29, 28, 29, 0.7)");
+  await select.selectOption("preview");
+  await expect(select).toHaveCSS("color", "rgb(29, 28, 29)");
+});
+
+test("icon and feedback buttons do not inherit the 56px text-button floor", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="agent-blocks-light"]');
+  for (const name of ["Helpful", "Not helpful", "Delete"] as const) {
+    const box = await fixture.getByRole("button", { name }).boundingBox();
+    expect(box, name).not.toBeNull();
+    expect(box?.width, name).toBeLessThan(56);
+  }
+  const overflow = page
+    .locator('[data-fixture="section-accessories-light"]')
+    .getByRole("button", { name: "More options" });
+  const overflowBox = await overflow.boundingBox();
+  expect(overflowBox?.width).toBe(30);
+  const open = page
+    .locator('[data-fixture="section-accessories-light"]')
+    .getByRole("button", { name: "Open" });
+  const openBox = await open.boundingBox();
+  expect(openBox?.width).toBe(56);
+});
+
 test("Chrome names blank inputs and only image-shaped future fallbacks", async ({ page }) => {
   const fixture = page.locator('[data-fixture="accessibility-fallbacks-light"]');
 
