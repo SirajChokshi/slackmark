@@ -98,8 +98,9 @@ export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
   readonly cell: TableCellData;
   readonly className?: string | undefined;
-  readonly firstColumn?: boolean | undefined;
   readonly header?: boolean | undefined;
+  readonly lastColumn?: boolean | undefined;
+  readonly lastRow?: boolean | undefined;
   readonly path?: string | undefined;
   readonly scope?: "col" | "row" | undefined;
   readonly wrapped?: boolean | undefined;
@@ -109,8 +110,9 @@ export function TableCell({
   align = "left",
   cell,
   className,
-  firstColumn = false,
   header = false,
+  lastColumn = false,
+  lastRow = false,
   path = "cell",
   scope = "col",
   wrapped = false,
@@ -118,7 +120,8 @@ export function TableCell({
   const sx = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
-    firstColumn && styles.tableCellFirstColumn,
+    lastColumn && styles.tableCellLastColumn,
+    lastRow && styles.tableCellLastRow,
     wrapped && styles.tableCellWrapped,
   );
   const content = renderTableCellContent(cell, path);
@@ -155,13 +158,14 @@ export function TableBlock({
         <table {...stylex.props(styles.table)}>
           <thead>
             <tr>
-              {(rows[0] ?? []).map((cell, index) => (
+              {(rows[0] ?? []).map((cell, index, headerRow) => (
                 <TableCell
                   align={columnSettings?.[index]?.align}
                   cell={cell}
-                  firstColumn={index === 0}
                   header
                   key={`header-${String(index)}`}
+                  lastColumn={index === headerRow.length - 1}
+                  lastRow={rows.length === 1}
                   path={`${path}.rows[0][${String(index)}]`}
                   wrapped={columnSettings?.[index]?.is_wrapped}
                 />
@@ -175,8 +179,9 @@ export function TableBlock({
                   <TableCell
                     align={columnSettings?.[cellIndex]?.align}
                     cell={cell}
-                    firstColumn={cellIndex === 0}
                     key={`cell-${String(cellIndex)}`}
+                    lastColumn={cellIndex === row.length - 1}
+                    lastRow={rowIndex === rows.length - 2}
                     path={`${path}.rows[${String(rowIndex + 1)}][${String(cellIndex)}]`}
                     wrapped={columnSettings?.[cellIndex]?.is_wrapped}
                   />

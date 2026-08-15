@@ -60,6 +60,12 @@ type StyleKey =
   | "choiceCheckbox"
   | "choiceGroup"
   | "choiceRadio"
+  | "codePanel"
+  | "codePanelCopy"
+  | "codePanelHeader"
+  | "codePanelLanguage"
+  | "codePanelPre"
+  | "codePanelRichText"
   | "colorSwatch"
   | "container"
   | "containerBody"
@@ -129,7 +135,10 @@ type StyleKey =
   | "listParagraphLoose"
   | "listTaskCheckbox"
   | "listTaskContent"
+  | "listTaskDone"
   | "markdown"
+  | "mdBlockGap"
+  | "mdHeadingFirst"
   | "mention"
   | "overflowButton"
   | "picker"
@@ -163,11 +172,14 @@ type StyleKey =
   | "strike"
   | "table"
   | "tableCell"
-  | "tableCellFirstColumn"
+  | "tableCellLastColumn"
+  | "tableCellLastRow"
   | "tableCellWrapped"
   | "tableHeader"
   | "tableScroller"
   | "task"
+  | "taskCheckboxBox"
+  | "taskCheckboxBoxChecked"
   | "taskHeading"
   | "taskStatus"
   | "text"
@@ -365,13 +377,36 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     alignItems: "center",
     display: "inline-flex",
     flexShrink: 0,
-    height: "15px",
+    height: "14px",
     justifyContent: "center",
     marginBlockEnd: 0,
-    marginBlockStart: "3px",
-    marginInlineEnd: "6px",
-    marginInlineStart: "-28px",
+    marginBlockStart: "4px",
+    marginInlineEnd: "5px",
+    marginInlineStart: "-27px",
+    position: "relative",
     width: "22px",
+  },
+  // Builder golden (markdown): 14px box, 1.5px ring at 75% body ink, 4px
+  // radius; checked floods the box with the body color under a surface check.
+  taskCheckboxBox: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderColor: tokens.checkboxBorder,
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1.5px",
+    color: tokens.surface,
+    display: "inline-flex",
+    height: "14px",
+    justifyContent: "center",
+    width: "14px",
+  },
+  taskCheckboxBoxChecked: {
+    backgroundColor: tokens.text,
+    borderColor: tokens.text,
+  },
+  listTaskDone: {
+    textDecorationLine: "line-through",
   },
   listBullet: {
     "::before": {
@@ -447,6 +482,60 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlock: tokens.space1,
     overflowX: "auto",
     paddingBlock: tokens.space2,
+    paddingInline: tokens.space2,
+    tabSize: "4",
+    whiteSpace: "pre",
+  },
+  // Markdown code panel (Builder golden): sunken 12px-radius well, 12px
+  // block padding on an 8px inline inset, a bold 12px language label with
+  // the copy affordance across the header, then the code itself.
+  codePanel: {
+    backgroundColor: tokens.surfaceSunken,
+    borderRadius: tokens.radiusLarge,
+    marginBlockEnd: tokens.space3,
+    marginBlockStart: tokens.space4,
+    // Golden: 12px above the header, 15px below the last code line.
+    paddingBlockEnd: "15px",
+    paddingBlockStart: tokens.space3,
+    paddingInline: tokens.space2,
+  },
+  // Rich text preformatted panels sit 16px above the following content
+  // (rich-containers golden); markdown fences keep the default 12px.
+  codePanelRichText: {
+    marginBlockEnd: tokens.space4,
+  },
+  codePanelHeader: {
+    alignItems: "center",
+    display: "flex",
+    // Golden: the code line box starts 9px under the 18px header row.
+    marginBlockEnd: "9px",
+    paddingInline: tokens.space3,
+  },
+  codePanelLanguage: {
+    color: tokens.codeLabelText,
+    fontSize: "13px",
+    fontWeight: 700,
+    lineHeight: "18px",
+  },
+  codePanelCopy: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.codeLabelText,
+    cursor: "pointer",
+    display: "flex",
+    height: "18px",
+    marginInlineStart: "auto",
+    padding: 0,
+  },
+  // The Builder's markdown code runs 12px mono in a 22px box (measured from
+  // the golden's glyph advances).
+  codePanelPre: {
+    fontFamily: tokens.monoFamily,
+    fontSize: "12px",
+    lineHeight: "22px",
+    marginBlock: 0,
+    overflowX: "auto",
     paddingInline: tokens.space2,
     tabSize: "4",
     whiteSpace: "pre",
@@ -883,15 +972,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflowX: "auto",
     scrollbarWidth: "none",
   },
-  // Slack tables (measured): content-sized auto layout, 15px/22px text, a
-  // full hairline grid built from per-cell right/bottom borders, no header
-  // fill, and no striping.
+  // Slack tables (measured): content-sized auto layout, 15px/22px text, no
+  // header fill, no striping. The outer hairline is the table's own rounded
+  // border (both table goldens show ~4px corners); cells only draw the inner
+  // dividers so edges never double up.
   table: {
     borderCollapse: "separate",
+    borderColor: tokens.outlineFaint,
+    borderRadius: tokens.radiusSmall,
     borderSpacing: 0,
+    borderStyle: "solid",
+    borderWidth: "1px",
     fontSize: tokens.fontSize,
     lineHeight: tokens.lineHeight,
-    paddingBlock: tokens.space1,
+    marginBlock: tokens.space1,
   },
   tableCell: {
     borderInlineEndColor: tokens.outlineFaint,
@@ -911,15 +1005,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "nowrap",
   },
   tableHeader: {
-    borderBlockStartColor: tokens.outlineFaint,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: "1px",
     fontWeight: 700,
+    // Builder rows pitch 28px but the header pitch is 27px.
+    height: "27px",
   },
-  tableCellFirstColumn: {
-    borderInlineStartColor: tokens.outlineFaint,
-    borderInlineStartStyle: "solid",
-    borderInlineStartWidth: "1px",
+  tableCellLastColumn: {
+    borderInlineEndWidth: 0,
+  },
+  tableCellLastRow: {
+    borderBlockEndWidth: 0,
+    // Keep the 27px content height of bordered rows after dropping the divider.
+    height: "27px",
   },
   tableCellWrapped: {
     whiteSpace: "normal",
@@ -1154,10 +1250,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: tokens.space3,
     paddingInline: tokens.space3,
   },
+  // Markdown flows as a document (Builder golden): paragraphs, lists, and
+  // tables carry an 8px block gap, headings own their offsets, and the code
+  // panel runs a 16px/12px rhythm. A flex column with a uniform gap cannot
+  // reproduce the golden's heading-to-paragraph seam.
   markdown: {
-    display: "flex",
-    flexDirection: "column",
-    gap: tokens.space2,
+    display: "block",
+  },
+  mdBlockGap: {
+    marginBlockEnd: tokens.space2,
+  },
+  // Golden: the first markdown heading sits flush with the block's top edge.
+  mdHeadingFirst: {
+    marginBlockStart: 0,
   },
   // data_visualization card + plot chrome; every value measured in the
   // Builder (docs/slack-style-baseline.md, "data_visualization card").

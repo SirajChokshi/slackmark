@@ -116,10 +116,28 @@ export function ChevronRightIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/** Task-list check (Builder golden): a 6x5.5px mark with a 1.5px stroke in a 14px box. */
+export function CheckIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="check" size={size}>
+      <path d="m5.5 12 4.5 4.5L16.5 7" strokeWidth={2.6} />
+    </IconSvg>
+  );
+}
+
 export function CircleIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="circle" size={size}>
       <circle cx="12" cy="12" r="10" />
+    </IconSvg>
+  );
+}
+
+export function CopyIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="copy" size={size}>
+      <rect height="14" rx="2" ry="2" width="14" x="8" y="8" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </IconSvg>
   );
 }

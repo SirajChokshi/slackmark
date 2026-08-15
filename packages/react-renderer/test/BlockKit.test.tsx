@@ -54,19 +54,22 @@ describe("<BlockKit />", () => {
 
     const pending = bulletItems[0]?.querySelector('input[type="checkbox"]');
     const done = bulletItems[1]?.querySelector('input[type="checkbox"]');
+    const promoted = bulletItems[2]?.querySelector('input[type="checkbox"]');
     expect(pending).toBeInstanceOf(HTMLInputElement);
     expect(done).toBeInstanceOf(HTMLInputElement);
     expect((pending as HTMLInputElement).checked).toBe(false);
     expect((done as HTMLInputElement).checked).toBe(true);
-    expect(bulletItems[2]?.querySelector('input[type="checkbox"]')).toBeNull();
+    // Builder golden (markdown): a list with any task syntax promotes every
+    // item to a task row, so the plain bullet gains an unchecked box.
+    expect(promoted).toBeInstanceOf(HTMLInputElement);
+    expect((promoted as HTMLInputElement).checked).toBe(false);
 
-    // Task: checkbox slot + inline label. Plain/ordered: single inline label
-    // (a span, not a block div that would wrap under the marker).
+    // Task rows: checkbox slot + content block. Ordered lists without task
+    // syntax keep the single inline label (a span, not a block div that
+    // would wrap under the marker).
     expect(bulletItems[0]?.children).toHaveLength(2);
     expect(bulletItems[0]?.querySelector(":scope > span > input[type='checkbox']")).toBeTruthy();
-    expect(bulletItems[0]?.lastElementChild?.tagName).toBe("SPAN");
-    expect(bulletItems[2]?.children).toHaveLength(1);
-    expect(bulletItems[2]?.firstElementChild?.tagName).toBe("SPAN");
+    expect(bulletItems[2]?.children).toHaveLength(2);
     expect(orderedItems[0]?.children).toHaveLength(1);
     expect(orderedItems[0]?.firstElementChild?.tagName).toBe("SPAN");
     expect(bulletItems[0]?.textContent).toContain("Pending");

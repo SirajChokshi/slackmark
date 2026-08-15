@@ -1,0 +1,47 @@
+/*
+ * Capture-time font faces for the parity harness only.
+ *
+ * The Builder goldens were captured while the page used Slack's hosted
+ * Lato/Roboto Mono cuts (see goldens/manifest.json). The library's base.css
+ * now loads Google-hosted Lato (CORS-safe in isolated previews), whose glyph
+ * advances differ slightly and would add ~2% raw diff noise to every text
+ * fixture. These faces are declared after react-blockkit/styles.css so they
+ * win font matching in the harness and restore capture conditions.
+ *
+ * Lato is licensed under the SIL OFL and Roboto Mono under Apache 2.0; the
+ * woff2 files in public/fonts are byte-identical to the capture-time assets.
+ */
+@font-face {
+  font-family: Slack-Lato;
+  font-style: normal;
+  font-weight: 400;
+  src: url("/fonts/lato-regular-ef8e44a.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Slack-Lato;
+  font-style: normal;
+  font-weight: 700;
+  src: url("/fonts/lato-bold-78da5d4.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Slack-Lato;
+  font-style: normal;
+  font-weight: 900;
+  src: url("/fonts/lato-black-7b284cf.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Slack-Lato;
+  font-style: italic;
+  font-weight: 400;
+  src: url("/fonts/lato-italic-648fd7b.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Slack-Roboto-Mono;
+  font-style: normal;
+  font-weight: 400;
+  src: url("/fonts/RobotoMono-Regular-6ddf6fb.woff2") format("woff2");
+}

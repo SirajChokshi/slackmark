@@ -36,6 +36,8 @@ type TokenName =
   | "chartSeriesTint6"
   | "chartTickFontFamily"
   | "chartTickText"
+  | "checkboxBorder"
+  | "codeLabelText"
   | "codeText"
   | "codeBorder"
   | "controlBorder"
@@ -106,6 +108,10 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
+  // Markdown task checkboxes ring at 75% of the body ink (measured golden).
+  checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
+  codeLabelText: "#7c7a7f",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
@@ -191,6 +197,10 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
+  // Markdown task checkboxes ring at 75% of the body ink (measured golden).
+  checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
+  codeLabelText: "#7c7a7f",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
@@ -278,6 +288,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",
+  checkboxBorder: "rgba(209, 210, 211, 0.75)",
+  codeLabelText: "#797c81",
   codeText: "#e8912d",
   codeBorder: "rgba(232, 232, 232, 0.13)",
   inlineCodeSurface: "rgba(232, 232, 232, 0.04)",

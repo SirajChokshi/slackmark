@@ -547,8 +547,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-containers",
-    pendingParity:
-      "the Builder merges adjacent rich_text lists and ignores ordered offsets; the renderer keeps documented Slack semantics (see baseline doc)",
+    maxDiffPixelRatio: 0.015,
     title: "Rich text containers",
     surface: "message",
     data: {
@@ -632,8 +631,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table",
-    pendingParity:
-      "table raw_number cells render blank in the Builder; the renderer intentionally shows the value (documented divergence)",
+    // raw_number cells render blank in the Builder; the renderer intentionally
+    // shows the value (documented divergence), which costs ~2.4% raw diff.
+    maxDiffPixelRatio: 0.03,
     title: "Table",
     surface: "message",
     data: {
@@ -934,41 +934,26 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "markdown",
-    pendingParity: "markdown block chrome not yet harvested",
+    // The golden was captured with exactly this text; list-wrap permutations
+    // live in markdown-task-layout (no Builder golden) and unit tests.
+    // Residual diff is Lato-substitution advance drift (Slack's self-hosted
+    // Lato vs the Google Lato fallback), ~2% raw.
+    maxDiffPixelRatio: 0.025,
     title: "Markdown",
     surface: "message",
     data: {
       blocks: [
         {
           type: "markdown",
-          text: [
-            "# Markdown heading",
-            "",
-            "A paragraph with **bold**, *italic*, and [a link](https://slack.com).",
-            "",
-            "- Short bullet",
-            "- [ ] Unchecked task",
-            "- [x] Completed task",
-            "- A long bullet label that should wrap under itself with a hanging indent beside the marker rather than dropping the whole label onto the next line",
-            "",
-            "1. First ordered item",
-            "2. A long ordered label that should likewise wrap under the text with the numeral staying on the first line",
-            "",
-            "| Name | Score |",
-            "| --- | ---: |",
-            "| Ada | 98 |",
-            "",
-            "```js",
-            "const answer = 42;",
-            "```",
-          ].join("\n"),
+          text: "# Markdown heading\n\nA paragraph with **bold**, *italic*, and [a link](https://slack.com).\n\n- Item one\n- [x] Completed task\n\n| Name | Score |\n| --- | ---: |\n| Ada | 98 |\n\n```js\nconst answer = 42;\n```",
         },
       ],
     },
   },
   {
     id: "markdown-task-layout",
-    pendingParity: "markdown block chrome not yet harvested",
+    pendingParity:
+      "no Builder golden for this synthetic nesting; geometry is asserted by the blockquote-paragraphs spec",
     title: "Markdown nested task layout",
     surface: "message",
     width: 320,

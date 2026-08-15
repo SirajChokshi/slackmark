@@ -21,8 +21,10 @@ import type { ReactElement, ReactNode } from "react";
 
 import { assertNever } from "../assert-never.js";
 import { MARKDOWN_STRUCTURE_DEPTH_MAX } from "../constants.js";
+import { CheckIcon } from "../icons.js";
 import { safeHref, visibleLinkText } from "../safe-url.js";
 import { styles } from "../styles.js";
+import { CodePanel } from "./CodePanel.js";
 import { sourceForNode, sourceProtectionForText } from "./markdown-source-protection.js";
 import { MrkdwnTokenView, tokenizeSlackText } from "./Mrkdwn.js";
 
@@ -421,11 +423,13 @@ function renderListItem(
   ordered: boolean,
   depth: number,
   listSpread = false,
+  taskList = false,
 ): ReactElement {
   if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return <li>{renderDepthFallback(node, context)}</li>;
   }
-  const task = node.checked !== null && node.checked !== undefined;
+  const task = taskList || (node.checked !== null && node.checked !== undefined);
+  const checked = node.checked === true;
   const loose = listSpread || node.spread === true;
   const itemStyle = task
     ? styles.listItemTask
@@ -433,22 +437,30 @@ function renderListItem(
       ? styles.listItemOrdered
       : [styles.listItemBullet, styles.listBullet];
   const children = renderListItemChildren(node, context, loose, depth);
-  const needsTaskContent = task && (loose || node.children.length > 1);
   return (
     <li {...stylex.props(itemStyle)}>
       {task ? (
         <span {...stylex.props(styles.listTaskCheckbox)}>
           <input
+            {...stylex.props(styles.visuallyHidden)}
             aria-label={taskAccessibleName(node)}
-            checked={node.checked === true}
+            checked={checked}
             disabled
             readOnly
             type="checkbox"
           />
+          <span
+            {...stylex.props(styles.taskCheckboxBox, checked && styles.taskCheckboxBoxChecked)}
+            aria-hidden="true"
+          >
+            {checked ? <CheckIcon size={14} /> : null}
+          </span>
         </span>
       ) : null}
-      {needsTaskContent ? (
-        <div {...stylex.props(styles.listTaskContent)}>{children}</div>
+      {task ? (
+        <div {...stylex.props(styles.listTaskContent, checked && styles.listTaskDone)}>
+          {children}
+        </div>
       ) : (
         children
       )}
@@ -456,22 +468,31 @@ function renderListItem(
   );
 }
 
-function renderList(node: List, context: MarkdownRenderContext, depth: number): ReactElement {
+function renderList(
+  node: List,
+  context: MarkdownRenderContext,
+  depth: number,
+  additionalStyle?: stylex.StyleXStyles,
+): ReactElement {
   const ordered = node.ordered === true;
+  // The Builder promotes a whole unordered list to a task list as soon as any
+  // item carries task syntax: plain siblings get an unchecked checkbox.
+  const taskList =
+    !ordered && node.children.some((item) => item.checked === true || item.checked === false);
   const items = node.children.map((item, index) => (
     <Fragment key={nodeKey(item, index)}>
-      {renderListItem(item, context, ordered, depth + 1, node.spread === true)}
+      {renderListItem(item, context, ordered, depth + 1, node.spread === true, taskList)}
     </Fragment>
   ));
   return ordered ? (
     <ol
-      {...stylex.props(styles.list, styles.listOrdered)}
+      {...stylex.props(styles.list, styles.listOrdered, additionalStyle)}
       start={node.start === null ? undefined : node.start}
     >
       {items}
     </ol>
   ) : (
-    <ul {...stylex.props(styles.list)}>{items}</ul>
+    <ul {...stylex.props(styles.list, additionalStyle)}>{items}</ul>
   );
 }
 
@@ -479,14 +500,16 @@ function renderTableCell(
   node: TableCell | undefined,
   context: MarkdownRenderContext,
   header: boolean,
-  index: number,
   alignment: "center" | "left" | "right" | null | undefined,
   depth: number,
+  lastColumn = false,
+  lastRow = false,
 ): ReactElement {
   const props = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
-    index === 0 && styles.tableCellFirstColumn,
+    lastColumn && styles.tableCellLastColumn,
+    lastRow && styles.tableCellLastRow,
   );
   const content = node === undefined ? null : phrasingView(node.children, context, depth + 1);
   const style =
@@ -509,6 +532,7 @@ function renderTableRow(
   width: number,
   align: Table["align"],
   depth: number,
+  lastRow = false,
 ): ReactElement {
   return (
     <tr>
@@ -516,7 +540,15 @@ function renderTableRow(
         const cell = node.children[index];
         return (
           <Fragment key={cell === undefined ? `empty-${String(index)}` : nodeKey(cell, index)}>
-            {renderTableCell(cell, context, header, index, align?.[index], depth + 1)}
+            {renderTableCell(
+              cell,
+              context,
+              header,
+              align?.[index],
+              depth + 1,
+              index === width - 1,
+              lastRow,
+            )}
           </Fragment>
         );
       })}
@@ -524,14 +556,27 @@ function renderTableRow(
   );
 }
 
-function renderTable(node: Table, context: MarkdownRenderContext, depth: number): ReactElement {
+function renderTable(
+  node: Table,
+  context: MarkdownRenderContext,
+  depth: number,
+  additionalStyle?: stylex.StyleXStyles,
+): ReactElement {
   const [header, ...rows] = node.children;
   return (
-    <div {...stylex.props(styles.tableScroller)}>
+    <div {...stylex.props(styles.tableScroller, additionalStyle)}>
       <table {...stylex.props(styles.table)}>
         {header === undefined ? null : (
           <thead>
-            {renderTableRow(header, context, true, header.children.length, node.align, depth + 1)}
+            {renderTableRow(
+              header,
+              context,
+              true,
+              header.children.length,
+              node.align,
+              depth + 1,
+              rows.length === 0,
+            )}
           </thead>
         )}
         <tbody>
@@ -544,6 +589,7 @@ function renderTable(node: Table, context: MarkdownRenderContext, depth: number)
                 header?.children.length ?? 0,
                 node.align,
                 depth + 1,
+                index === rows.length - 1,
               )}
             </Fragment>
           ))}
@@ -557,6 +603,7 @@ function renderRootNode(
   node: RootContent,
   context: MarkdownRenderContext,
   depth: number,
+  first = false,
 ): ReactNode {
   if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return renderDepthFallback(node, context);
@@ -585,11 +632,7 @@ function renderRootNode(
     case "text":
       return phrasingView([node], context, depth, node.type !== "break");
     case "code":
-      return (
-        <pre {...stylex.props(styles.pre)} data-language={node.lang ?? undefined}>
-          {node.value}
-        </pre>
-      );
+      return <CodePanel language={node.lang ?? undefined}>{node.value}</CodePanel>;
     case "definition":
       return null;
     case "footnoteDefinition":
@@ -609,7 +652,9 @@ function renderRootNode(
       );
     case "heading":
       return (
-        <div {...stylex.props(styles.heading, headingStyle(node.depth))}>
+        <div
+          {...stylex.props(styles.heading, headingStyle(node.depth), first && styles.mdHeadingFirst)}
+        >
           {phrasingView(node.children, context, depth + 1)}
         </div>
       );
@@ -617,19 +662,27 @@ function renderRootNode(
     case "yaml":
       return <div {...stylex.props(styles.text)}>{node.value}</div>;
     case "list":
-      return renderList(node, context, depth);
+      return renderList(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
     case "listItem":
       return renderListItem(node, context, false, depth);
     case "paragraph":
-      return phrasingView(node.children, context, depth + 1);
+      return phrasingView(
+        node.children,
+        context,
+        depth + 1,
+        false,
+        depth === 0 ? styles.mdBlockGap : undefined,
+      );
     case "table":
-      return renderTable(node, context, depth);
+      return renderTable(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
     case "tableCell":
-      return renderTableCell(node, context, false, 0, undefined, depth);
+      return renderTableCell(node, context, false, undefined, depth, true, true);
     case "tableRow":
       return (
         <table {...stylex.props(styles.table)}>
-          <tbody>{renderTableRow(node, context, false, node.children.length, [], depth)}</tbody>
+          <tbody>
+            {renderTableRow(node, context, false, node.children.length, [], depth, true)}
+          </tbody>
         </table>
       );
     case "thematicBreak":
@@ -651,7 +704,9 @@ export function MarkdownDocumentView({ root, source }: MarkdownDocumentViewProps
   return (
     <>
       {root.children.map((node, index) => (
-        <Fragment key={nodeKey(node, index)}>{renderRootNode(node, context, 0)}</Fragment>
+        <Fragment key={nodeKey(node, index)}>
+          {renderRootNode(node, context, 0, index === 0)}
+        </Fragment>
       ))}
     </>
   );
