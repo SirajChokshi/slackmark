@@ -176,9 +176,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   block: {
     // Slack's drag wrapper is padding 4px 0 / margin -4px 0. The root is a
-    // column flex, so item margins do not collapse — a start-side -4px on
-    // every block would cancel the 4px inter-block gap. Keep the end-only
-    // offset here; base.css restores start -4px on the first child only.
+    // column flex, so item margins do not collapse — the end-only -4px keeps
+    // the measured 4px inter-block gap while the first block keeps its full
+    // 4px start padding (every Builder golden opens with that offset).
     marginBlockEnd: "-4px",
     minWidth: 0,
     paddingBlock: tokens.space1,
@@ -198,12 +198,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // Slack docs: fields render in a compact two-column grid. `1fr 1fr` plus
   // a 16px column gap fills the section; `calc(50% - 16px)` left a 16px
-  // unused strip on the right. Row gap is Slack's compact 8px rhythm.
+  // unused strip on the right. The Builder stacks field rows with no row
+  // gap (text-layout golden: consecutive rows sit 44px apart, one 2x22px
+  // cell with zero gap).
   fields: {
     display: "grid",
     columnGap: tokens.space4,
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    rowGap: tokens.space2,
+    rowGap: 0,
   },
   fieldsAfterText: {
     marginBlockStart: tokens.space2,
@@ -503,12 +505,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     objectFit: "cover",
     width: "20px",
   },
+  // Builder capture: 12px of space above and below the control row. With the
+  // block's 4px padding and the root's 4px end padding that is an 8px start
+  // margin (kept on the first block by base.css) and a 4px end margin.
   actions: {
     alignItems: "center",
     display: "flex",
     flexWrap: "wrap",
     gap: tokens.space2,
-    marginBlockEnd: tokens.space2,
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space2,
   },
   button: {
     alignItems: "center",
