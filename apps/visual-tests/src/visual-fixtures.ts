@@ -366,8 +366,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "text-inputs",
-    pendingParity:
-      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
+    maxDiffPixelRatio: 0.02,
     title: "Text inputs",
     surface: "modal",
     data: {
@@ -384,7 +383,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
         {
           type: "input",
           label: { type: "plain_text", text: "Multiline" },
-          hint: { type: "plain_text", text: "A helpful hint" },
+          hint: { type: "plain_text", text: "A helpful hint." },
           element: {
             type: "plain_text_input",
             action_id: "multi",

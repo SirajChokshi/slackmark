@@ -97,7 +97,11 @@ type StyleKey =
   | "inlineCode"
   | "input"
   | "inputBlock"
+  | "inputIcon"
+  | "inputIconWrap"
   | "inputLabel"
+  | "inputMultiline"
+  | "inputWithIcon"
   | "italic"
   | "link"
   | "list"
@@ -129,7 +133,6 @@ type StyleKey =
   | "pre"
   | "quote"
   | "reference"
-  | "required"
   | "richBorder"
   | "richSection"
   | "richText"
@@ -796,28 +799,59 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexDirection: "column",
     gap: tokens.space1,
   },
+  // Builder golden (text-inputs): 8px label-to-control gap (flex gap + this
+  // margin) but only the plain 4px gap before the hint below the control.
   inputLabel: {
     fontWeight: 700,
+    marginBlockEnd: tokens.space1,
   },
-  required: {
-    color: tokens.danger,
-    marginInlineStart: "2px",
-  },
+  // Builder golden (text-inputs): 28px single-line pill, 13px/18px value
+  // text, 8px inline padding, 6px control radius, same translucent control
+  // border as the select pills. No required asterisk anywhere.
   input: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.borderStrong,
-    borderRadius: tokens.radiusSmall,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusControl,
     borderStyle: "solid",
     borderWidth: "1px",
     color: tokens.text,
     fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    height: "28px",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: "4px",
+    paddingInline: tokens.space2,
+    width: "100%",
+  },
+  // Multiline keeps the 15px/22px message type on a 104px field with wider
+  // 12px inline padding (both measured from the Builder golden).
+  inputMultiline: {
     fontSize: tokens.fontSize,
+    height: "auto",
     lineHeight: tokens.lineHeight,
-    minHeight: "36px",
-    paddingBlock: "6px",
+    minHeight: "104px",
+    paddingBlock: tokens.space2,
     paddingInline: tokens.space3,
     resize: "vertical",
+  },
+  inputWithIcon: {
+    paddingInlineStart: "28px",
+  },
+  inputIconWrap: {
+    display: "block",
+    position: "relative",
     width: "100%",
+  },
+  // Email/URL glyph: same muted gray as context text (measured #616061 /
+  // #ababad), inked from 10px inside the field edge.
+  inputIcon: {
+    color: tokens.contextText,
+    display: "inline-flex",
+    insetBlockStart: "50%",
+    insetInlineStart: "8px",
+    pointerEvents: "none",
+    position: "absolute",
+    transform: "translateY(-50%)",
   },
   // Scrollbars are hidden for deterministic rendering across platforms
   // (macOS overlay scrollbars appear nondeterministically in captures).

@@ -85,9 +85,9 @@ describe("input block accessibility", () => {
 
     expect(
       document.getElementById(textInput.getAttribute("aria-labelledby") ?? "")?.textContent,
-    ).toBe("Text input*");
+    ).toBe("Text input");
     expect(document.getElementById(select.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
-      "Select an option*",
+      "Select an option",
     );
   });
 });

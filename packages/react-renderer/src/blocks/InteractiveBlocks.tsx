@@ -153,13 +153,9 @@ export function InputBlock({
       data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
+      {/* The Builder marks neither required nor optional inputs on the label. */}
       <div {...stylex.props(styles.inputLabel)} id={labelId}>
         {labelText}
-        {block.optional === true ? null : (
-          <span {...stylex.props(styles.required)} aria-hidden="true">
-            *
-          </span>
-        )}
       </div>
       <InteractiveElement
         aria-labelledby={labelId}

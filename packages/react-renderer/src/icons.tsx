@@ -208,10 +208,36 @@ export function InfoIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/**
+ * Slack's URL-input chain link (Builder golden): a compact 10x11px ink box,
+ * so the standard link glyph is scaled down inside the 24 grid while the
+ * group stroke keeps the rendered 1.33px stroke weight.
+ */
+export function LinkIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="link" size={size}>
+      <g strokeWidth={2.35} transform="translate(2.8 3.3) scale(0.85)">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 1 0 7.07 7.07l1.71-1.71" />
+      </g>
+    </IconSvg>
+  );
+}
+
 export function LoaderCircleIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="loader-circle" size={size}>
       <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </IconSvg>
+  );
+}
+
+/** Slack's email-input envelope (Builder golden): a wide 12x9px ink box. */
+export function MailIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="mail" size={size}>
+      <rect width="16" height="11.5" x="4" y="6.25" rx="1.8" />
+      <path d="m19.4 7.6-6.39 4.06a2 2 0 0 1-2.02 0L4.6 7.6" />
     </IconSvg>
   );
 }

@@ -8,7 +8,15 @@ import {
   isValidSlackTime,
   isValidSlackTimestamp,
 } from "../date-time.js";
-import { CalendarIcon, ChevronDownIcon, ClockIcon, EllipsisIcon, ImageIcon } from "../icons.js";
+import {
+  CalendarIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  EllipsisIcon,
+  ImageIcon,
+  LinkIcon,
+  MailIcon,
+} from "../icons.js";
 import {
   discriminator,
   fallbackLabel,
@@ -1009,19 +1017,23 @@ export function InputElement({
         typeof element.max_length === "number" && Number.isFinite(element.max_length)
           ? element.max_length
           : undefined;
-      return element.multiline === true ? (
-        <textarea
-          {...sx}
-          aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(sx.className, className)}
-          defaultValue={textInputInitialValue(element.initial_value)}
-          maxLength={maxLength}
-          minLength={minLength}
-          onChange={onChange}
-          placeholder={element.placeholder?.text}
-          rows={4}
-        />
-      ) : (
+      if (element.multiline === true) {
+        const multilineSx = stylex.props(styles.input, styles.inputMultiline);
+        return (
+          <textarea
+            {...multilineSx}
+            aria-labelledby={ariaLabelledBy}
+            className={joinClassNames(multilineSx.className, className)}
+            defaultValue={textInputInitialValue(element.initial_value)}
+            maxLength={maxLength}
+            minLength={minLength}
+            onChange={onChange}
+            placeholder={element.placeholder?.text}
+            rows={3}
+          />
+        );
+      }
+      return (
         <input
           {...sx}
           aria-labelledby={ariaLabelledBy}
@@ -1036,18 +1048,25 @@ export function InputElement({
       );
     }
     case "email_text_input":
-    case "url_text_input":
+    case "url_text_input": {
+      const iconSx = stylex.props(styles.input, styles.inputWithIcon);
+      const wrapSx = stylex.props(styles.inputIconWrap);
       return (
-        <input
-          {...sx}
-          aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(sx.className, className)}
-          defaultValue={textInputInitialValue(element.initial_value)}
-          onChange={onChange}
-          placeholder={element.placeholder?.text}
-          type={element.type === "email_text_input" ? "email" : "url"}
-        />
+        <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
+          <span {...stylex.props(styles.inputIcon)} aria-hidden="true">
+            {element.type === "email_text_input" ? <MailIcon size={16} /> : <LinkIcon size={16} />}
+          </span>
+          <input
+            {...iconSx}
+            aria-labelledby={ariaLabelledBy}
+            defaultValue={textInputInitialValue(element.initial_value)}
+            onChange={onChange}
+            placeholder={element.placeholder?.text}
+            type={element.type === "email_text_input" ? "email" : "url"}
+          />
+        </span>
       );
+    }
     case "number_input":
       return (
         <input
