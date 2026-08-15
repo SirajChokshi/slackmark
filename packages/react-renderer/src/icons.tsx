@@ -278,6 +278,28 @@ export function SearchIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/**
+ * Slack's octothorpe mark, shown by default-level alerts (Builder golden).
+ * Official 122.8-unit brand geometry scaled onto the 24 grid; drawn as fills,
+ * so the shared stroke is disabled to keep the lozenge gaps crisp.
+ */
+export function SlackMarkIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="slack-mark" size={size}>
+      <g stroke="none">
+        <path d="M5.04 15.17c0 1.39-1.13 2.52-2.52 2.52S0 16.55 0 15.17s1.13-2.52 2.52-2.52h2.52v2.52z" />
+        <path d="M6.31 15.17c0-1.39 1.13-2.52 2.52-2.52s2.52 1.13 2.52 2.52v6.31c0 1.39-1.13 2.52-2.52 2.52s-2.52-1.13-2.52-2.52V15.17z" />
+        <path d="M8.83 5.04c-1.39 0-2.52-1.13-2.52-2.52S7.45 0 8.83 0s2.52 1.13 2.52 2.52v2.52H8.83z" />
+        <path d="M8.83 6.31c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52H2.52C1.13 11.36 0 10.22 0 8.83s1.13-2.52 2.52-2.52h6.31z" />
+        <path d="M18.96 8.83c0-1.39 1.13-2.52 2.52-2.52s2.52 1.13 2.52 2.52-1.13 2.52-2.52 2.52h-2.52V8.83z" />
+        <path d="M17.69 8.83c0 1.39-1.13 2.52-2.52 2.52s-2.52-1.13-2.52-2.52V2.52C12.65 1.13 13.78 0 15.17 0s2.52 1.13 2.52 2.52v6.31z" />
+        <path d="M15.17 18.96c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52-2.52-1.13-2.52-2.52v-2.52h2.52z" />
+        <path d="M15.17 17.69c-1.39 0-2.52-1.13-2.52-2.52s1.13-2.52 2.52-2.52h6.31c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52h-6.31z" />
+      </g>
+    </IconSvg>
+  );
+}
+
 export function ThumbsDownIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="thumbs-down" size={size}>

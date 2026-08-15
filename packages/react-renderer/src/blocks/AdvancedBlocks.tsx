@@ -14,6 +14,7 @@ import {
   InfoIcon,
   LoaderCircleIcon,
   SearchIcon,
+  SlackMarkIcon,
   TriangleAlertIcon,
 } from "../icons.js";
 import {
@@ -525,16 +526,28 @@ export function AlertBlock({
           level === "success" && styles.alertSuccess,
         )}
       >
-        {/* Builder capture: level glyphs at ~18px ink → 20px box. Slack shows
-            a triangle for error too, and its logo for the default level (kept
-            as the info glyph — the logo is not vendorable). */}
-        <span {...stylex.props(styles.iconSlot, styles.alertIcon)} aria-hidden="true">
+        {/* Builder golden: 20px level glyphs (18px ink); warning and error
+            share the triangle, and the default level shows the Slack mark
+            (a hair smaller — its ink fills the whole box). */}
+        <span
+          {...stylex.props(
+            styles.iconSlot,
+            styles.alertIcon,
+            level === "info" && styles.alertIconInfo,
+            level === "warning" && styles.alertIconWarning,
+            level === "error" && styles.alertIconError,
+            level === "success" && styles.alertIconSuccess,
+          )}
+          aria-hidden="true"
+        >
           {level === "warning" || level === "error" ? (
             <TriangleAlertIcon size={20} />
           ) : level === "success" ? (
             <CircleCheckIcon size={20} />
-          ) : (
+          ) : level === "info" ? (
             <InfoIcon size={20} />
+          ) : (
+            <SlackMarkIcon size={18} />
           )}
         </span>
         <Text text={block.text} />

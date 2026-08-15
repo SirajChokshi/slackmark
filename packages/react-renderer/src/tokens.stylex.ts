@@ -1,6 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
 
 type TokenName =
+  | "alertDefaultIcon"
+  | "alertDefaultSurface"
+  | "alertErrorIcon"
+  | "alertErrorSurface"
+  | "alertInfoSurface"
+  | "alertSuccessIcon"
+  | "alertSuccessSurface"
+  | "alertWarningIcon"
+  | "alertWarningSurface"
   | "border"
   | "borderStrong"
   | "chartAreaFallbackOpacity"
@@ -98,6 +107,15 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
   controlText: "#1d1c1d",
+  alertDefaultIcon: "#5e5d60",
+  alertDefaultSurface: "#eaeaea",
+  alertErrorIcon: "#c01343",
+  alertErrorSurface: "#ffeff4",
+  alertInfoSurface: "#e5f7fd",
+  alertSuccessIcon: "#007a5a",
+  alertSuccessSurface: "#d2f1e4",
+  alertWarningIcon: "#6b5000",
+  alertWarningSurface: "#fff5d1",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -168,6 +186,15 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
   controlText: "#1d1c1d",
+  alertDefaultIcon: "#5e5d60",
+  alertDefaultSurface: "#eaeaea",
+  alertErrorIcon: "#c01343",
+  alertErrorSurface: "#ffeff4",
+  alertInfoSurface: "#e5f7fd",
+  alertSuccessIcon: "#007a5a",
+  alertSuccessSurface: "#d2f1e4",
+  alertWarningIcon: "#6b5000",
+  alertWarningSurface: "#fff5d1",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -242,6 +269,15 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   // Builder dark form controls brighten their labels and chevrons past the
   // body text color.
   controlText: "#f8f8f8",
+  alertDefaultIcon: "#9a9b9e",
+  alertDefaultSurface: "#212428",
+  alertErrorIcon: "#de678a",
+  alertErrorSurface: "#411b29",
+  alertInfoSurface: "#142f3e",
+  alertSuccessIcon: "#3daa7c",
+  alertSuccessSurface: "#17382f",
+  alertWarningIcon: "#dea700",
+  alertWarningSurface: "#322d1b",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",

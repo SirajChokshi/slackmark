@@ -991,8 +991,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "alert",
-    pendingParity:
-      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
+    // Level glyphs are Lucide-based approximations of Slack's set; their
+    // stroke weights differ by a hair at 20px (see baseline doc).
+    maxDiffPixelRatio: 0.02,
     title: "Alerts",
     surface: "modal",
     data: {

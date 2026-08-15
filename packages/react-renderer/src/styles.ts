@@ -8,6 +8,10 @@ type StyleKey =
   | "alert"
   | "alertError"
   | "alertIcon"
+  | "alertIconError"
+  | "alertIconInfo"
+  | "alertIconSuccess"
+  | "alertIconWarning"
   | "alertInfo"
   | "alertSuccess"
   | "alertWarning"
@@ -966,36 +970,49 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // Centers the level glyph on the first 22px text line (the alert row
   // itself is top-aligned so multi-line text keeps the glyph at the top).
-  alertIcon: {
-    height: tokens.lineHeight,
-  },
+  // Builder golden (alert): 48px content-width chips with an 8px radius,
+  // 16px inline padding, a 20px level glyph 14px before controlText copy,
+  // and a tinted per-level surface. Chips stack on a 20px rhythm — 8px own
+  // margin on each side of the shared 4px block frame.
   alert: {
-    alignItems: "flex-start",
-    backgroundColor: tokens.surfaceSunken,
-    borderColor: tokens.borderStrong,
-    borderRadius: tokens.radiusSmall,
-    borderStyle: "solid",
-    borderWidth: "1px",
+    alignItems: "center",
+    backgroundColor: tokens.alertDefaultSurface,
+    borderRadius: tokens.radiusMedium,
+    color: tokens.controlText,
+    columnGap: "14px",
     display: "flex",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space3,
+    height: "48px",
+    marginBlock: tokens.space2,
+    paddingInline: tokens.space4,
+    width: "fit-content",
+  },
+  alertIcon: {
+    color: tokens.alertDefaultIcon,
   },
   alertInfo: {
-    borderInlineStartColor: tokens.info,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertInfoSurface,
+  },
+  // The info glyph reuses the link blue (measured #1264a3 / #2ba5ce).
+  alertIconInfo: {
+    color: tokens.link,
   },
   alertWarning: {
-    borderInlineStartColor: tokens.warning,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertWarningSurface,
+  },
+  alertIconWarning: {
+    color: tokens.alertWarningIcon,
   },
   alertError: {
-    borderInlineStartColor: tokens.danger,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertErrorSurface,
+  },
+  alertIconError: {
+    color: tokens.alertErrorIcon,
   },
   alertSuccess: {
-    borderInlineStartColor: tokens.success,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertSuccessSurface,
+  },
+  alertIconSuccess: {
+    color: tokens.alertSuccessIcon,
   },
   container: {
     backgroundColor: tokens.surfaceRaised,
