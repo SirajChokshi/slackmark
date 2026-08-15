@@ -706,7 +706,6 @@ export function SelectElement({
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
-  const sx = stylex.props(styles.select);
   const { choices, initialValues, label, multiple } = selectRenderModel(element);
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
     if (element.action_id !== undefined) {
@@ -738,6 +737,7 @@ export function SelectElement({
   );
   if (multiple) {
     // Multi selects render as a native listbox, which has no dropdown arrow.
+    const sx = stylex.props(styles.select, styles.selectMulti);
     return (
       <select
         {...sx}
@@ -758,7 +758,11 @@ export function SelectElement({
   return (
     <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
       <select
-        {...stylex.props(styles.select, styles.selectWithChevron)}
+        {...stylex.props(
+          styles.select,
+          styles.selectSingle,
+          initialValues.length === 0 && styles.selectPlaceholder,
+        )}
         aria-label={label}
         aria-labelledby={ariaLabelledBy}
         defaultValue={initialValues[0] ?? ""}
@@ -767,7 +771,7 @@ export function SelectElement({
         {options}
       </select>
       <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
-        <ChevronDownIcon size={16} />
+        <ChevronDownIcon size={18} />
       </span>
     </span>
   );

@@ -130,7 +130,9 @@ type StyleKey =
   | "sectionContent"
   | "select"
   | "selectChevron"
-  | "selectWithChevron"
+  | "selectMulti"
+  | "selectPlaceholder"
+  | "selectSingle"
   | "selectWrap"
   | "smallText"
   | "strike"
@@ -614,28 +616,43 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   select: {
     appearance: "none",
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.borderStrong,
+    borderColor: tokens.controlBorder,
     borderRadius: tokens.radiusSmall,
     borderStyle: "solid",
     borderWidth: "1px",
     color: tokens.text,
     fontFamily: tokens.fontFamily,
+  },
+  // Builder golden (single-selects): 190x28 pill, 13px/400 value text 8px
+  // from the border, selected values in the text color, placeholders faded.
+  selectSingle: {
+    fontSize: tokens.smallFontSize,
+    height: "28px",
+    paddingBlock: 0,
+    paddingInlineEnd: "24px",
+    paddingInlineStart: tokens.space2,
+    width: "100%",
+  },
+  // Multi selects render as a native listbox (no Builder golden; the Builder
+  // preview fails to mount them) and keep a roomier box for the option rows.
+  selectMulti: {
     fontSize: "14px",
     height: "36px",
     maxWidth: "100%",
     minWidth: "160px",
     paddingInline: tokens.space3,
   },
+  selectPlaceholder: {
+    color: tokens.fadedText,
+  },
   // Single selects draw their own chevron-down (appearance: none removes the
-  // native arrow); the wrapper hosts the absolutely positioned glyph.
+  // native arrow); the wrapper hosts the absolutely positioned glyph and
+  // fixes the Builder's 190px control width.
   selectWrap: {
     display: "inline-flex",
     maxWidth: "100%",
     position: "relative",
-  },
-  selectWithChevron: {
-    paddingInlineEnd: "28px",
-    width: "100%",
+    width: "190px",
   },
   selectChevron: {
     color: tokens.text,
