@@ -1,13 +1,18 @@
 import type { ReactElement, ReactNode } from "react";
+import type { BlockKitTheme } from "react-blockkit";
 
 export interface SlackPreviewChromeProps {
   readonly children: ReactNode;
+  readonly theme?: BlockKitTheme | undefined;
 }
 
 /** Uses classes from PreviewFrame's injected chrome CSS (no Tailwind in the iframe). */
-export function SlackPreviewChrome({ children }: SlackPreviewChromeProps): ReactElement {
+export function SlackPreviewChrome({
+  children,
+  theme = "light",
+}: SlackPreviewChromeProps): ReactElement {
   return (
-    <article className="slack-message">
+    <article className="slack-message" data-theme={theme}>
       <div aria-hidden="true" className="app-avatar">
         <span />
         <span />

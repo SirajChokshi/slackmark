@@ -8,6 +8,7 @@ import {
   type BlockKitAction,
   type BlockKitData,
   type BlockKitSurface,
+  type BlockKitTheme,
 } from "react-blockkit";
 import { CodeMirror, EDITOR_SETUP } from "../lib/playground-editor.js";
 import {
@@ -72,6 +73,7 @@ export function Playground(): ReactElement {
   const [selectedTemplateId, setSelectedTemplateId] = useState(INITIAL_TEMPLATE.id);
   const [surface, setSurface] = useState<BlockKitSurface>(INITIAL_TEMPLATE.surface);
   const [lastAction, setLastAction] = useState<string | undefined>(undefined);
+  const [theme, setTheme] = useState<BlockKitTheme>("light");
   const deferredSource = useDeferredValue(source);
   const parseResult = useMemo(
     () => parsePayload(deferredSource, surface),
@@ -142,16 +144,31 @@ export function Playground(): ReactElement {
               <div>
                 <span className={kickerClass}>Preview</span>
               </div>
-              {lastAction === undefined ? null : (
-                <span className={actionStatusClass} role="status">
-                  Action · {lastAction}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                <Select
+                  ariaLabel="Preview theme"
+                  onValueChange={(next) => {
+                    if (next === "light" || next === "dark") {
+                      setTheme(next);
+                    }
+                  }}
+                  options={[
+                    { label: "Light", value: "light" },
+                    { label: "Dark", value: "dark" },
+                  ]}
+                  value={theme}
+                />
+                {lastAction === undefined ? null : (
+                  <span className={actionStatusClass} role="status">
+                    Action · {lastAction}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className={previewCanvasClass}>
               <PreviewFrame>
-                <SlackPreviewChrome>
+                <SlackPreviewChrome theme={theme}>
                   {parseResult.ok ? (
                     <BlockKit
                       data={parseResult.data}
@@ -159,6 +176,7 @@ export function Playground(): ReactElement {
                         setLastAction(actionLabel(action));
                       }}
                       surface={surface}
+                      theme={theme}
                     />
                   ) : (
                     <div className="preview-empty">

@@ -317,6 +317,16 @@ describe("icon glyphs", () => {
     );
     expect(iconNames(container)).toEqual(["rocket"]);
 
+    const { container: receipt } = render(
+      <BlockKit data={[{ ...card, slack_icon: { type: "icon", name: "receipt" } }]} />,
+    );
+    expect(iconNames(receipt)).toEqual(["receipt"]);
+
+    const { container: computer } = render(
+      <BlockKit data={[{ ...card, slack_icon: { type: "icon", name: "computer" } }]} />,
+    );
+    expect(iconNames(computer)).toEqual(["laptop"]);
+
     const { container: fallback } = render(
       <BlockKit data={[{ ...card, slack_icon: { type: "icon", name: "mystery_glyph" } }]} />,
     );
