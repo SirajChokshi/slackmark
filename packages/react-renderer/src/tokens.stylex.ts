@@ -27,6 +27,7 @@ type TokenName =
   | "codeText"
   | "codeBorder"
   | "controlBorder"
+  | "controlText"
   | "contextText"
   | "danger"
   | "dangerHover"
@@ -46,6 +47,7 @@ type TokenName =
   | "primary"
   | "primaryHover"
   | "quoteBar"
+  | "radiusControl"
   | "radiusLarge"
   | "radiusMedium"
   | "radiusSmall"
@@ -95,6 +97,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
+  controlText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -107,6 +110,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   largeFontSize: "18px",
   largeLineHeight: "24px",
   radiusSmall: "4px",
+  radiusControl: "6px",
   radiusMedium: "8px",
   radiusLarge: "12px",
   space1: "4px",
@@ -163,6 +167,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
+  controlText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -175,6 +180,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   largeFontSize: "18px",
   largeLineHeight: "24px",
   radiusSmall: "4px",
+  radiusControl: "6px",
   radiusMedium: "8px",
   radiusLarge: "12px",
   space1: "4px",
@@ -233,6 +239,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   codeBorder: "rgba(232, 232, 232, 0.13)",
   inlineCodeSurface: "rgba(232, 232, 232, 0.04)",
   controlBorder: "rgba(121, 124, 129, 0.5)",
+  // Builder dark form controls brighten their labels and chevrons past the
+  // body text color.
+  controlText: "#f8f8f8",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
@@ -245,6 +254,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   largeFontSize: "18px",
   largeLineHeight: "24px",
   radiusSmall: "4px",
+  radiusControl: "6px",
   radiusMedium: "8px",
   radiusLarge: "12px",
   space1: "4px",

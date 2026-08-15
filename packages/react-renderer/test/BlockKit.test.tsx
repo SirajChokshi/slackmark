@@ -849,11 +849,13 @@ describe("<BlockKit />", () => {
     const actions: BlockKitAction[] = [];
     const timestamp = 1_720_000_000;
     const date = new Date(timestamp * 1000);
-    const pad = (value: number): string => String(value).padStart(2, "0");
-    // datetime-local shows LOCAL wall time for the absolute instant.
-    const expectedDateTime = `${String(date.getFullYear())}-${pad(
-      date.getMonth() + 1,
-    )}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    // The datetimepicker time pill shows LOCAL wall time for the absolute
+    // instant.
+    const expectedTime = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      hour12: true,
+      minute: "2-digit",
+    }).format(date);
     const data: BlockKitData = [
       {
         type: "input",
@@ -892,7 +894,7 @@ describe("<BlockKit />", () => {
       />,
     );
 
-    expect(screen.getByDisplayValue(expectedDateTime)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Select a time" }).textContent).toBe(expectedTime);
     const editor = screen.getByRole("textbox");
     editor.textContent = "Edited";
     fireEvent.input(editor);

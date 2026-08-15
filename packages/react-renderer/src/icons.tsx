@@ -71,19 +71,23 @@ function IconSvg({ children, fill = "none", name, size }: IconSvgProps): ReactEl
   );
 }
 
-export function CalendarDaysIcon({ size = 16 }: IconProps): ReactElement {
+/**
+ * Slack's date-picker calendar (measured from the Builder golden): a wide
+ * ringless frame with a solid header rule and a 2/3/3 day-dot grid.
+ */
+export function CalendarIcon({ size = 16 }: IconProps): ReactElement {
   return (
-    <IconSvg name="calendar-days" size={size}>
-      <path d="M8 2v4" />
-      <path d="M16 2v4" />
-      <rect width="18" height="18" x="3" y="4" rx="2" />
-      <path d="M3 10h18" />
-      <path d="M8 14h.01" />
-      <path d="M12 14h.01" />
-      <path d="M16 14h.01" />
-      <path d="M8 18h.01" />
-      <path d="M12 18h.01" />
-      <path d="M16 18h.01" />
+    <IconSvg name="calendar" size={size}>
+      <rect width="20" height="18.5" x="2" y="2.5" rx="3" />
+      <path d="M2 6.75h20" strokeWidth={1.5} />
+      <path d="M13.25 11h.01" />
+      <path d="M17.75 11h.01" />
+      <path d="M8.75 14.25h.01" />
+      <path d="M13.25 14.25h.01" />
+      <path d="M17.75 14.25h.01" />
+      <path d="M8.75 17.5h.01" />
+      <path d="M13.25 17.5h.01" />
+      <path d="M17.75 17.5h.01" />
     </IconSvg>
   );
 }
@@ -135,6 +139,16 @@ export function CircleCheckIcon({ size = 16 }: IconProps): ReactElement {
     <IconSvg name="circle-check" size={size}>
       <circle cx="12" cy="12" r="10" />
       <path d="m9 12 2 2 4-4" />
+    </IconSvg>
+  );
+}
+
+/** Slack's time-picker clock reads quarter past (Builder golden), not Lucide's 12:20. */
+export function ClockIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="clock" size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 7v5h5" />
     </IconSvg>
   );
 }
@@ -305,7 +319,7 @@ export function TriangleAlertIcon({ size = 16 }: IconProps): ReactElement {
  * module already ships. Unknown names keep each host's existing fallback.
  */
 const SLACK_ICON_COMPONENTS: Readonly<Record<string, (props: IconProps) => ReactElement>> = {
-  calendar: CalendarDaysIcon,
+  calendar: CalendarIcon,
   computer: LaptopIcon,
   ellipsis: EllipsisIcon,
   play: PlayIcon,

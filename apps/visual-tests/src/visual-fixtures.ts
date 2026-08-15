@@ -192,8 +192,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
-    pendingParity:
-      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
+    maxDiffPixelRatio: 0.008,
     title: "Single selects",
     surface: "message",
     data: {
@@ -297,8 +296,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "choices-pickers",
-    pendingParity:
-      "control chrome not yet harvested from the Builder (pre-existing gap; see docs/slack-style-baseline.md next-harvest slices)",
+    maxDiffPixelRatio: 0.02,
     title: "Choices and pickers",
     surface: "message",
     data: {

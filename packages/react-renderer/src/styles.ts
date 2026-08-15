@@ -45,7 +45,9 @@ type StyleKey =
   | "chartYAxisLabel"
   | "chartYAxisLabelText"
   | "choice"
+  | "choiceCheckbox"
   | "choiceGroup"
+  | "choiceRadio"
   | "colorSwatch"
   | "container"
   | "containerBody"
@@ -76,6 +78,9 @@ type StyleKey =
   | "dataTableTd"
   | "dataTableTh"
   | "dataTableTitle"
+  | "dateTimeColumn"
+  | "dateTimeNote"
+  | "dateTimeRow"
   | "divider"
   | "fields"
   | "fieldsAfterText"
@@ -113,7 +118,12 @@ type StyleKey =
   | "overflowButton"
   | "picker"
   | "pickerChevron"
+  | "pickerChevronLarge"
+  | "pickerChevronLargeTime"
   | "pickerIcon"
+  | "pickerIconLarge"
+  | "pickerLarge"
+  | "pickerTime"
   | "pieSlice"
   | "plan"
   | "pre"
@@ -510,8 +520,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Builder capture: 12px of space above and below the control row. With the
   // block's 4px padding and the root's 4px end padding that is an 8px start
   // margin (kept on the first block by base.css) and a 4px end margin.
+  // Items align to the row bottom: the choices-pickers golden bottom-aligns
+  // the overflow button with a datetimepicker whose timezone note makes its
+  // flex item taller than the 28px button.
   actions: {
-    alignItems: "center",
+    alignItems: "flex-end",
     display: "flex",
     flexWrap: "wrap",
     gap: tokens.space2,
@@ -568,10 +581,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   picker: {
     backgroundColor: tokens.surfaceRaised,
     borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusMedium,
+    borderRadius: tokens.radiusControl,
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.text,
+    color: tokens.controlText,
     cursor: "pointer",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
@@ -579,28 +592,82 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     height: "28px",
     justifyContent: "flex-start",
     lineHeight: tokens.smallLineHeight,
-    marginBlockEnd: tokens.space1,
     paddingInline: "28px",
     position: "relative",
     width: "195px",
   },
-  // Datepicker glyph offsets measured from the Builder capture (calendar ink
-  // 8px from the left border, chevron ink 5px from the right border).
+  // Builder golden (choices-pickers): the standalone timepicker pill is
+  // 190px, the datepicker 195px.
+  pickerTime: {
+    width: "190px",
+  },
+  // Datetimepicker pills (Builder golden): 229x36, 15px text 34px from the
+  // left border, 18px glyphs (calendar/clock 10px in, chevron 12px in).
+  pickerLarge: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: tokens.lineHeight,
+    paddingInlineStart: "34px",
+    width: "229px",
+  },
+  // Picker glyph offsets measured from the choices-pickers golden: icon ink
+  // starts 8px inside the 28px pills (12px in the 36px pills) and chevron
+  // ink always ends 13px before the right border.
   pickerIcon: {
     color: tokens.contextText,
     display: "flex",
     insetBlockStart: "50%",
-    insetInlineStart: "6px",
+    insetInlineStart: "7px",
     position: "absolute",
     transform: "translateY(-50%)",
   },
+  pickerIconLarge: {
+    insetInlineStart: "11px",
+  },
+  // Small pill chevrons take the label color; the 36px datetimepicker pills
+  // grey theirs down to the icon color (both measured from the golden).
   pickerChevron: {
-    color: tokens.contextText,
+    color: tokens.controlText,
     display: "flex",
     insetBlockStart: "50%",
-    insetInlineEnd: tokens.space1,
+    insetInlineEnd: "10px",
+    pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+  },
+  pickerChevronLarge: {
+    color: tokens.contextText,
+    insetInlineEnd: "9px",
+  },
+  // The datetimepicker's time pill pulls its chevron 4px further in than the
+  // date pill (both themes of the Builder golden).
+  pickerChevronLargeTime: {
+    insetInlineEnd: "13px",
+  },
+  // The datetimepicker renders a date pill plus a time-pill column whose
+  // timezone note hangs under the time pill and wraps at its width.
+  dateTimeRow: {
+    alignItems: "flex-start",
+    display: "inline-flex",
+    gap: tokens.space2,
+  },
+  dateTimeColumn: {
+    display: "inline-flex",
+    flexDirection: "column",
+  },
+  // Note metrics from the choices-pickers golden: 13px/18px #616061 text in
+  // a box 4px under the pill, spanning the time pill (min-content +
+  // minWidth) and wrapping "(US and / Canada)" — the golden wrap point
+  // falls between 186px and 223px of text width, so the end padding pins it
+  // below both bounds.
+  dateTimeNote: {
+    color: tokens.contextText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    marginBlockStart: tokens.space1,
+    minWidth: "100%",
+    paddingInlineEnd: tokens.space2,
+    width: "min-content",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,
@@ -613,11 +680,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "flex",
     flexShrink: 0,
   },
+  // Selected values keep the body text color; only the chevron brightens to
+  // controlText (dark Builder golden).
   select: {
     appearance: "none",
     backgroundColor: tokens.surfaceRaised,
     borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusSmall,
+    borderRadius: tokens.radiusControl,
     borderStyle: "solid",
     borderWidth: "1px",
     color: tokens.text,
@@ -654,27 +723,73 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "relative",
     width: "190px",
   },
+  // Chevron ink sits 13px in from the pill border (10px box inset at size 16).
   selectChevron: {
-    color: tokens.text,
+    color: tokens.controlText,
     display: "flex",
     insetBlockStart: "50%",
-    insetInlineEnd: tokens.space2,
+    insetInlineEnd: "10px",
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
   },
+  // Choice groups own their actions row (Builder golden: each group renders
+  // full-width) and add 8px under the group on top of the 8px flex gap.
   choiceGroup: {
     borderStyle: "none",
     display: "flex",
     flexDirection: "column",
     gap: tokens.space2,
     margin: 0,
+    marginBlockEnd: tokens.space2,
     padding: 0,
+    width: "100%",
   },
   choice: {
     alignItems: "flex-start",
     display: "flex",
     gap: tokens.space2,
+  },
+  // Builder checkbox: 14x14, 3px radius, controlBorder when unchecked and a
+  // link-blue fill with a white check when checked, centered on the 22px
+  // first label line.
+  choiceCheckbox: {
+    appearance: "none",
+    backgroundColor: {
+      default: tokens.surfaceRaised,
+      ":checked": tokens.link,
+    },
+    backgroundImage: {
+      default: "none",
+      ":checked":
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+    },
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+    backgroundSize: "12px 12px",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":checked": tokens.link,
+    },
+    borderRadius: "3px",
+    borderStyle: "solid",
+    borderWidth: "1px",
+    cursor: "pointer",
+    flexShrink: 0,
+    height: "14px",
+    margin: 0,
+    // Golden: checkbox tops sit 3px under the row (the 13px radio uses 4px).
+    marginBlockStart: "3px",
+    width: "14px",
+  },
+  // Radios stay native (the Builder golden shows Chrome's 13px accent
+  // control); only the default margins are normalized.
+  choiceRadio: {
+    flexShrink: 0,
+    height: "13px",
+    margin: 0,
+    marginBlockStart: tokens.space1,
+    width: "13px",
   },
   inputBlock: {
     display: "flex",
