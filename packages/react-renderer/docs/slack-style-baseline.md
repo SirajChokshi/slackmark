@@ -235,15 +235,12 @@ Additional observations from the same captures:
 
 - The Builder's *error* alert shows the same triangle glyph as *warning*
   (tinted red), not a circled exclamation; the *default* alert shows the
-  Slack logo, which is not vendorable — the renderer keeps the info glyph
-  there.
-- Alert glyph tints: info `#1264a3`, warning `#6b5000`, error `#c01343`,
-  success `#007a5a`. The renderer has not adopted these yet because the
-  surrounding alert chip chrome is still unharvested (see the alert
-  fixture's pendingParity note); recolor both together.
-- Timepicker/datetimepicker glyphs (clock at 14×14) were observed but the
-  renderer keeps native `<input type="time|datetime-local">` controls whose
-  pickers draw their own indicators.
+  Slack mark. The renderer now vendors a single-color Slack-mark path
+  (`SlackMarkIcon` @ 18) for the default level and adopted the sampled
+  chip palette (see the alert slice below).
+- Timepicker/datetimepicker controls render as 28px pill buttons with a
+  clock (and calendar) glyph at 14×14; the renderer replaced its native
+  `<input type="time|datetime-local">` controls with matching pills.
 - Task-card, feedback, icon-button, file, video-play, image-placeholder,
   and container-chevron glyph sizes are inferred (16–28px against adjacent
   15px/22px text): those payloads never mount in the Builder (see open
@@ -290,10 +287,49 @@ Additional observations from the same captures:
 - Ordered-list `offset` produced no `start` attribute in the Builder DOM; the
   renderer keeps honoring the documented `offset` field.
 
+## Controls, alerts, cards, and content chrome (measured August 15, 2026)
+
+Measured offline from the 2026-07-21 golden captures (buttons,
+single-selects, choices-pickers, text-inputs, alert, cards, rich-inline,
+rich-containers, markdown, table, section-accessories, text-layout). Values
+below are adopted in `src/styles.ts`/`src/tokens.stylex.ts`; the parity
+fixtures for these slices are enforced (small `maxDiffPixelRatio` budgets
+cover glyph-edge rasterization only). Verified with grayscale antialiasing
+and the capture-time Slack CDN Lato/Roboto Mono woff2 files served locally
+by the harness (`apps/visual-tests/public/fonts` + `src/fonts.css`) —
+Google's gstatic Lato v25 that `base.css` loads for consumers has subtly
+different advance widths, which is a known ±1px text drift outside the
+harness.
+
+| Slice | Measured chrome |
+| --- | --- |
+| Buttons | 28px tall, 13px/700 label, 4px radius, 9px inline insets with a 56px minimum width, 1px bottom padding; 8px gaps between buttons; actions blocks sit on a 12px block rhythm |
+| Single selects | 190×28 pill, 4px radius, 13px/400 value 8px from the border, chevron-down at the end; placeholder uses the faded control tone (dark placeholder `#9a9b9e`) |
+| Checkboxes/radios | 14px boxes/circles, 1.5px border at 75% text alpha (`checkboxBorder`), 22px option line height with 8px label gap |
+| Date/time/datetime | 28px pill buttons with calendar/datetime glyphs (16px in datepicker, 14px in the split datetimepicker pair); the datetimepicker renders grouped date + time buttons and a 12px/18px timezone note that wraps |
+| Text inputs | single-line 28px (13px text, 4px/8px padding), multiline 104px min-height (15px text, 3 rows); email/url variants inset a 15px mail/link glyph and pad text 28px; labels 15px/700 with 4px gap, hints 13px context tone; the Builder shows no required asterisk |
+| Alert | fit-content chip, 48px tall, 8px radius, 16px inline padding, 14px icon-text gap; surfaces default `#eaeaea`, info `#e5f7fd`, warning `#fff5d1`, error `#ffeff4`, success `#d2f1e4` (dark `#212428`/`#142f3e`/`#322d1b`/`#411b29`/`#17382f`); icon tints default `#5e5d60`, error `#c01343`, warning `#6b5000`, success `#007a5a`; default level shows the Slack mark @18 |
+| Card / carousel | 340px card, 12px radius, 1px `#eaeaea` border (`#373a3e` dark), hero image on top, 24px `slack_icon`, meta line in context tone; carousels scroll horizontally with hidden scrollbars and edge-aware prev/next pagers; cards/carousels stack on a 20px rhythm |
+| Markdown flow | wrapper is `display: block` document flow (no flex gap): 8px between blocks, headings keep 16px above / 8px below (zero above when first); whole lists promote to task lists when any item has `[ ]`/`[x]` syntax — 14px drawn checkboxes (1.5px border, 4px radius, filled + white check when done) and struck labels |
+| Code panels | shared markdown fence / `rich_text_preformatted`-with-language chrome: sunken 12px-radius panel, header row with 13px language label (`#7c7a7f` light / `#797c81` dark) and a copy button (copy glyph @14, check on success), 12px/18px mono body; 12px above header, 15px below last line |
+| Tables | rounded 4px outer frame drawn by the table container, cells draw internal dividers only (no doubled borders), 27px header and body row pitch |
+| Broadcast mentions | `@here`/`@channel`/`@everyone` highlight: warning-yellow surface chip (`#fff5d1` light, `#322d1b` dark with `#dea700` text), 700 weight, 3px radius, 2px inline padding |
+| Color swatch | 13px outer box (1px context-gray ring), 3px radius, rendered 4px *after* the hex text, 1px under the baseline |
+| Section fields | two-column grid at exactly 50% each — zero column and row gap (rows sit 44px apart) |
+
+Divergences kept deliberately (documented in the affected fixtures'
+`pendingParity` notes): the Builder shows an animated loading shimmer for
+unresolvable synthetic `U…` user ids and a lock "private channel" chip for
+synthetic `C…` channel ids, while the renderer keeps informative `@id`/`#id`
+mention chips; emoji glyphs come from the platform emoji font.
+
 ## Next harvest slices
 
-The baseline does not establish pixel parity for every permutation. Continue
-with isolated fixtures for text styles, all interactive elements, remaining
-rich text inline elements, cards/carousels, containers, agent blocks,
-modal/Home chrome, and every interaction state. Follow the repository
-`block-kit-style-harvest` skill for each slice.
+The baseline does not establish pixel parity for every permutation. Still
+open: multi-selects, workflow buttons, file/rich-text/special inputs, media
+(image/video/file), containers, and agent blocks — the Builder preview
+fails to mount those payloads (see open questions) — plus modal/Home
+surface chrome and every interaction state
+(hover/focus-visible/active/disabled/selected/error/open), which the golden
+set does not capture. Follow the repository `block-kit-style-harvest` skill
+for each slice.
