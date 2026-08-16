@@ -173,7 +173,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "workflow-button",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      "the Builder preview fails to mount this payload (see baseline doc open questions); style and accessibility_label render with full button chrome",
     title: "Workflow button",
     surface: "message",
     data: {
@@ -188,6 +188,67 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                 trigger: {
                   url: "https://slack.com/shortcuts/Ft0123/456",
                 },
+              },
+            },
+            {
+              type: "workflow_button",
+              text: { type: "plain_text", text: "Approve" },
+              style: "primary",
+              accessibility_label: "Approve the request workflow",
+              workflow: {
+                trigger: {
+                  url: "https://slack.com/shortcuts/Ft0123/789",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "confirm-dialog",
+    pendingParity:
+      "the confirm dialog only appears after interaction, which the static golden flow cannot capture; dialog chrome is inferred from the Slack client pending a harvest",
+    title: "Confirmation dialog carriers",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              action_id: "confirm_danger",
+              text: { type: "plain_text", text: "Delete channel" },
+              style: "danger",
+              confirm: {
+                title: { type: "plain_text", text: "Delete this channel?" },
+                text: {
+                  type: "mrkdwn",
+                  text: "This will archive *#general-archive* for everyone.",
+                },
+                confirm: { type: "plain_text", text: "Delete" },
+                deny: { type: "plain_text", text: "Cancel" },
+                style: "danger",
+              },
+            },
+            {
+              type: "overflow",
+              action_id: "confirm_overflow",
+              options: [
+                { text: { type: "plain_text", text: "Mute" }, value: "mute" },
+                {
+                  text: { type: "plain_text", text: "Docs" },
+                  value: "docs",
+                  url: "https://example.com/docs",
+                },
+              ],
+              confirm: {
+                title: { type: "plain_text", text: "Apply this action?" },
+                text: { type: "plain_text", text: "You can undo it later." },
+                confirm: { type: "plain_text", text: "Apply" },
+                deny: { type: "plain_text", text: "Keep as is" },
               },
             },
           ],

@@ -348,8 +348,10 @@ export function VideoBlock({
             {providerIconUrl === undefined ? null : (
               <img {...stylex.props(styles.videoProviderIcon)} alt="" src={providerIconUrl} />
             )}
-            {providerName}
-            {authorName}
+            {/* Wrapped so the flex gap separates the names (raw text nodes
+                would merge). */}
+            {providerName === undefined ? null : <span>{providerName}</span>}
+            {authorName === undefined ? null : <span>{authorName}</span>}
           </span>
         )}
         <strong>

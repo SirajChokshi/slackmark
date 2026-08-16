@@ -1196,7 +1196,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // inferred pending harvest — the Builder never mounted this element).
   composer: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
+    // Slack signals composer focus on the container border, not the
+    // editable area (whose own outline stays suppressed).
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": tokens.text,
+    },
     borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
@@ -1943,9 +1948,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Video thumbnails carry a centered play badge. The Builder cannot mount
   // video payloads (baseline open questions), so the 48px scrim + 20px glyph
   // is inferred from the Slack client's player affordance.
+  // fit-content shrinks the wrapper to the thumbnail so the play scrim
+  // centers on the image, not the message column.
   videoThumbnail: {
     display: "block",
     position: "relative",
+    width: "fit-content",
   },
   videoPlayBadge: {
     alignItems: "center",
