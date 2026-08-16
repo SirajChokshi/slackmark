@@ -31,6 +31,26 @@ function fileNames(list: FileList | null): readonly string[] {
 }
 
 /**
+ * Slack `filetypes` is an array of extensions (`["png", "jpg"]`); the native
+ * `accept` hint is not enough because drag-and-drop and some browsers skip it.
+ * docs.slack.dev/reference/block-kit/block-elements/file-input-element
+ */
+function matchesFiletypes(name: string, filetypes: readonly string[] | undefined): boolean {
+  if (filetypes === undefined || filetypes.length === 0) {
+    return true;
+  }
+  const separator = name.lastIndexOf(".");
+  if (separator < 0 || separator === name.length - 1) {
+    return false;
+  }
+  const extension = name.slice(separator + 1).toLowerCase();
+  return filetypes.some((type) => {
+    const normalized = type.startsWith(".") ? type.slice(1) : type;
+    return normalized.toLowerCase() === extension;
+  });
+}
+
+/**
  * Slack's modal file input accepts drag-and-drop or click-to-browse
  * (docs.slack.dev/reference/block-kit/block-elements/file-input-element).
  * The drop-zone chrome is inferred pending a client harvest; a hidden native
@@ -61,8 +81,9 @@ export function FileInputControl({
   };
 
   const add = (names: readonly string[]): void => {
-    if (names.length > 0) {
-      apply([...files, ...names].slice(0, maxFiles));
+    const accepted = names.filter((name) => matchesFiletypes(name, element.filetypes));
+    if (accepted.length > 0) {
+      apply([...files, ...accepted].slice(0, maxFiles));
     }
   };
 

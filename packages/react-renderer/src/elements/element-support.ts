@@ -16,11 +16,11 @@ import type { InteractiveElementData, OptionData } from "../types.js";
  * malformed runtime payloads degrade to <UnhandledElement /> instead of
  * crashing, while merely over-limit payloads still render.
  */
-export function isPlainTextObject(value: unknown): boolean {
+function isPlainTextObject(value: unknown): boolean {
   return isRecord(value) && typeof value["text"] === "string";
 }
 
-export function isRenderableOption(value: unknown): boolean {
+function isRenderableOption(value: unknown): boolean {
   return (
     isRecord(value) &&
     isPlainTextObject(value["text"]) &&
@@ -33,11 +33,11 @@ export function isOptionList(value: unknown): boolean {
   return Array.isArray(value) && value.every(isRenderableOption);
 }
 
-export function isStringList(value: unknown): boolean {
+function isStringList(value: unknown): boolean {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
-export function hasRenderableButtonText(element: unknown): boolean {
+function hasRenderableButtonText(element: unknown): boolean {
   return isRecord(element) && isPlainTextObject(element["text"]);
 }
 
@@ -67,11 +67,11 @@ export function isRenderableChoiceGroup(element: unknown): boolean {
 }
 
 /** All select variants render placeholder.text as the label when placeholder is set. */
-export function hasRenderablePlaceholder(element: UnknownRecord): boolean {
+function hasRenderablePlaceholder(element: UnknownRecord): boolean {
   return element["placeholder"] === undefined || isPlainTextObject(element["placeholder"]);
 }
 
-export function hasRenderableStaticOptions(element: UnknownRecord): boolean {
+function hasRenderableStaticOptions(element: UnknownRecord): boolean {
   const optionGroups = element["option_groups"];
   return (
     (element["options"] === undefined || isOptionList(element["options"])) &&
@@ -207,7 +207,7 @@ export function isSelected(
   );
 }
 
-export function selectionOptions(
+function selectionOptions(
   element: Extract<
     InteractiveElementData,
     { readonly type: "multi_static_select" | "static_select" }
@@ -291,7 +291,7 @@ function selectedOptionValues(
   );
 }
 
-export function selectLabel(element: SelectElementData): string {
+function selectLabel(element: SelectElementData): string {
   if ("placeholder" in element && element.placeholder !== undefined) {
     return element.placeholder.text;
   }

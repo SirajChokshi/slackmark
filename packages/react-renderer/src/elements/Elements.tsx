@@ -553,6 +553,7 @@ function dateTimePickerLabels(timestamp: number, zone: string): { date: string; 
 
 interface DateTimePickerProps {
   readonly "aria-labelledby"?: string | undefined;
+  readonly autoFocus: boolean;
   readonly className: string | undefined;
   readonly initialDateTime: number | undefined;
   readonly onSelect: (value: string) => void;
@@ -569,6 +570,7 @@ interface DateTimePickerProps {
  */
 function DateTimePicker({
   "aria-labelledby": ariaLabelledBy,
+  autoFocus,
   className,
   initialDateTime,
   onSelect,
@@ -601,6 +603,7 @@ function DateTimePicker({
       <button
         {...pillSx}
         aria-label="Select a date"
+        autoFocus={autoFocus}
         onClick={() => {
           onSelect(value);
         }}
@@ -788,6 +791,7 @@ export function InputElement({
         <>
           <DateTimePicker
             aria-labelledby={ariaLabelledBy}
+            autoFocus={autoFocus}
             className={className}
             initialDateTime={element.initial_date_time}
             onSelect={emit}

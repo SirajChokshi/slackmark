@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BlockKit, type BlockKitAction, type BlockKitData } from "../src/index.js";
 
 const option = (label: string, value: string) => ({
@@ -312,6 +312,67 @@ describe("overflow menu", () => {
     // Unsafe schemes degrade to plain menu buttons.
     expect(within(menu).getByRole("menuitem", { name: "Nope" }).tagName).toBe("BUTTON");
   });
+
+  it("navigates a URL option only after confirm", () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    const actions: BlockKitAction[] = [];
+    try {
+      render(
+        <BlockKit
+          data={actionsData({
+            type: "overflow",
+            action_id: "more",
+            confirm: CONFIRM,
+            options: [
+              { ...option("Open docs", "docs"), url: "https://example.test/docs" },
+              option("Archive", "archive"),
+            ],
+          })}
+          onAction={(action) => {
+            actions.push(action);
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "More options" }));
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Open docs" }));
+      expect(actions).toEqual([]);
+      expect(assign).not.toHaveBeenCalled();
+
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Do it" }));
+      expect(actions).toEqual([{ actionId: "more", type: "overflow", value: "docs" }]);
+      expect(assign).toHaveBeenCalledWith("https://example.test/docs");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not navigate a URL option after deny", () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    try {
+      render(
+        <BlockKit
+          data={actionsData({
+            type: "overflow",
+            action_id: "more",
+            confirm: CONFIRM,
+            options: [
+              { ...option("Open docs", "docs"), url: "https://example.test/docs" },
+              option("Archive", "archive"),
+            ],
+          })}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "More options" }));
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Open docs" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop" }));
+      expect(assign).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("file input control", () => {
@@ -371,6 +432,46 @@ describe("file input control", () => {
       />,
     );
     expect(container.querySelector('input[type="file"]')?.getAttribute("accept")).toBe(".png,.jpg");
+  });
+
+  it("drops chosen files whose extension is outside filetypes", () => {
+    const actions: BlockKitAction[] = [];
+    const { container } = render(
+      <BlockKit
+        data={[
+          {
+            type: "input",
+            label: { type: "plain_text", text: "Files" },
+            element: { type: "file_input", action_id: "files", filetypes: ["png", "jpg"] },
+          },
+        ]}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+        surface="modal"
+      />,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error("file input missing");
+    }
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File(["a"], "a.png", { type: "image/png" }),
+          new File(["b"], "notes.txt", { type: "text/plain" }),
+          new File(["c"], "photo.JPG", { type: "image/jpeg" }),
+        ],
+      },
+    });
+    expect(actions.at(-1)).toEqual({
+      actionId: "files",
+      type: "file_input",
+      values: ["a.png", "photo.JPG"],
+    });
+    expect(screen.getByText("a.png")).toBeTruthy();
+    expect(screen.getByText("photo.JPG")).toBeTruthy();
+    expect(screen.queryByText("notes.txt")).toBeNull();
   });
 });
 
@@ -432,5 +533,21 @@ describe("focus_on_load", () => {
       />,
     );
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Pick many" }));
+  });
+
+  it("focuses the datetime picker date pill on mount", () => {
+    render(
+      <BlockKit
+        data={[
+          {
+            type: "input",
+            label: { type: "plain_text", text: "When" },
+            element: { type: "datetimepicker", action_id: "when", focus_on_load: true },
+          },
+        ]}
+        surface="modal"
+      />,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Select a date" }));
   });
 });

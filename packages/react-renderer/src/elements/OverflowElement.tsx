@@ -48,7 +48,7 @@ export function OverflowElement({
   const options: readonly OptionData[] = element.options;
   const hasConfirm = isRecord(element.confirm);
 
-  const choose = (value: string): void => {
+  const choose = (value: string, navigateTo?: string): void => {
     setOpen(false);
     gate.request(element.confirm, () => {
       if (element.action_id !== undefined) {
@@ -58,6 +58,9 @@ export function OverflowElement({
           value,
           ...(blockId === undefined ? {} : { blockId }),
         });
+      }
+      if (navigateTo !== undefined) {
+        window.location.assign(navigateTo);
       }
     });
   };
@@ -112,10 +115,13 @@ export function OverflowElement({
                   href={href}
                   key={value}
                   onClick={(event) => {
-                    // A confirm object must intercept the navigation; plain
-                    // URL options navigate natively after reporting.
+                    // A confirm object must intercept the navigation; resume
+                    // it only after the confirm button is pressed (same as
+                    // URL buttons). Plain URL options navigate natively.
                     if (hasConfirm) {
                       event.preventDefault();
+                      choose(value, href);
+                      return;
                     }
                     choose(value);
                   }}
