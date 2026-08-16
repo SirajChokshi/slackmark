@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
-import { ImageElement, InteractiveElement, UnhandledElement } from "../elements/Elements.js";
+import { ImageElement, InteractiveElement } from "../elements/Elements.js";
+import { UnhandledElement } from "../elements/UnhandledElement.js";
 import { PaperclipIcon, PlayIcon } from "../icons.js";
 import {
   blockIdentifier,

@@ -3,39 +3,39 @@ import { useEffect, useId, useState, type ChangeEvent, type ReactElement } from 
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import {
-  isValidIanaTimeZone,
-  isValidSlackDate,
-  isValidSlackTime,
-  isValidSlackTimestamp,
-} from "../date-time.js";
-import {
   CalendarIcon,
   ChevronDownIcon,
   ClockIcon,
-  EllipsisIcon,
   ImageIcon,
   LinkIcon,
   MailIcon,
 } from "../icons.js";
-import {
-  discriminator,
-  fallbackLabel,
-  IMAGE_FALLBACK_LABEL,
-  imageAccessibleName,
-  isOptionalString,
-  isRecord,
-} from "../runtime.js";
-import type { UnknownRecord } from "../runtime.js";
+import { discriminator, IMAGE_FALLBACK_LABEL, imageAccessibleName, isRecord } from "../runtime.js";
 import { safeHref, safeImageSrc } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
-import type {
-  ButtonElementData,
-  ImageElementData,
-  InteractiveElementData,
-  OptionData,
-} from "../types.js";
 import { Mrkdwn } from "../text/Mrkdwn.js";
-import { RichText } from "../text/RichText.js";
+import type { ButtonElementData, ImageElementData, InteractiveElementData } from "../types.js";
+import { useConfirmGate } from "./ConfirmDialog.js";
+import {
+  confirmOf,
+  isRenderableButton,
+  isRenderableChoiceGroup,
+  isRenderableInput,
+  isRenderableSelect,
+  isSelected,
+  numberInputBound,
+  optionValue,
+  selectRenderModel,
+  textInputInitialValue,
+  wantsInitialFocus,
+  type SelectElementData,
+  type SingleSelectElementData,
+} from "./element-support.js";
+import { FileInputControl } from "./FileInputControl.js";
+import { MultiSelectElement } from "./MultiSelectElement.js";
+import { OverflowElement } from "./OverflowElement.js";
+import { RichTextComposer } from "./RichTextComposer.js";
+import { UnhandledElement } from "./UnhandledElement.js";
 
 const INTERACTIVE_ELEMENT_TYPES = {
   button: true,
@@ -82,197 +82,6 @@ function imageSource(element: ImageElementData): string | undefined {
     return slackFile["url"];
   }
   return undefined;
-}
-
-/**
- * Render-path guards. Strict Slack-limit validation lives in validation.ts
- * as a standalone API and no longer runs during render (matching every
- * other component): each leaf gates only the fields it dereferences so
- * malformed runtime payloads degrade to <UnhandledElement /> instead of
- * crashing, while merely over-limit payloads still render.
- */
-function isPlainTextObject(value: unknown): boolean {
-  return isRecord(value) && typeof value["text"] === "string";
-}
-
-function isRenderableOption(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    isPlainTextObject(value["text"]) &&
-    isOptionalString(value["value"]) &&
-    (value["description"] === undefined || isPlainTextObject(value["description"]))
-  );
-}
-
-function isOptionList(value: unknown): boolean {
-  return Array.isArray(value) && value.every(isRenderableOption);
-}
-
-function isStringList(value: unknown): boolean {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
-}
-
-function hasRenderableButtonText(element: unknown): boolean {
-  return isRecord(element) && isPlainTextObject(element["text"]);
-}
-
-function isRenderableButton(element: unknown): boolean {
-  return (
-    isRecord(element) &&
-    hasRenderableButtonText(element) &&
-    isOptionalString(element["action_id"]) &&
-    isOptionalString(element["accessibility_label"]) &&
-    isOptionalString(element["url"]) &&
-    isOptionalString(element["value"])
-  );
-}
-
-/** Checkboxes read initial_options; radio buttons read initial_option — mirror that split. */
-function isRenderableChoiceGroup(element: unknown): boolean {
-  if (
-    !isRecord(element) ||
-    !isOptionalString(element["action_id"]) ||
-    !isOptionList(element["options"])
-  ) {
-    return false;
-  }
-  return discriminator(element) === "checkboxes"
-    ? element["initial_options"] === undefined || isOptionList(element["initial_options"])
-    : element["initial_option"] === undefined || isRenderableOption(element["initial_option"]);
-}
-
-/** All select variants render placeholder.text as the label when placeholder is set. */
-function hasRenderablePlaceholder(element: UnknownRecord): boolean {
-  return element["placeholder"] === undefined || isPlainTextObject(element["placeholder"]);
-}
-
-function hasRenderableStaticOptions(element: UnknownRecord): boolean {
-  const optionGroups = element["option_groups"];
-  return (
-    (element["options"] === undefined || isOptionList(element["options"])) &&
-    (optionGroups === undefined ||
-      (Array.isArray(optionGroups) &&
-        optionGroups.every((group) => isRecord(group) && isOptionList(group["options"]))))
-  );
-}
-
-/**
- * Gate only the fields the matching select render branch dereferences; the
- * default arm doubles as the type pin that keeps the exhaustive select
- * switch unreachable for junk.
- */
-function isRenderableSelect(element: unknown): boolean {
-  if (
-    !isRecord(element) ||
-    !isOptionalString(element["action_id"]) ||
-    !hasRenderablePlaceholder(element)
-  ) {
-    return false;
-  }
-  switch (discriminator(element) ?? "") {
-    case "static_select":
-      return (
-        hasRenderableStaticOptions(element) &&
-        (element["initial_option"] === undefined || isRenderableOption(element["initial_option"]))
-      );
-    case "multi_static_select":
-      return (
-        hasRenderableStaticOptions(element) &&
-        (element["initial_options"] === undefined || isOptionList(element["initial_options"]))
-      );
-    case "external_select":
-      return (
-        element["initial_option"] === undefined || isRenderableOption(element["initial_option"])
-      );
-    case "multi_external_select":
-      return element["initial_options"] === undefined || isOptionList(element["initial_options"]);
-    case "users_select":
-      return isOptionalString(element["initial_user"]);
-    case "multi_users_select":
-      return element["initial_users"] === undefined || isStringList(element["initial_users"]);
-    case "channels_select":
-      return isOptionalString(element["initial_channel"]);
-    case "multi_channels_select":
-      return element["initial_channels"] === undefined || isStringList(element["initial_channels"]);
-    case "conversations_select":
-      return isOptionalString(element["initial_conversation"]);
-    case "multi_conversations_select":
-      return (
-        element["initial_conversations"] === undefined ||
-        isStringList(element["initial_conversations"])
-      );
-    default:
-      return false;
-  }
-}
-
-/**
- * Gate only the fields the matching input branch dereferences; the default
- * arm doubles as the type pin that keeps the exhaustive input switch
- * unreachable for junk.
- */
-function isRenderableInput(element: unknown): boolean {
-  if (!isRecord(element) || !isOptionalString(element["action_id"])) {
-    return false;
-  }
-  switch (discriminator(element) ?? "") {
-    case "plain_text_input":
-    case "email_text_input":
-    case "url_text_input":
-    case "number_input":
-      return hasRenderablePlaceholder(element);
-    case "datepicker":
-      return element["initial_date"] === undefined || isValidSlackDate(element["initial_date"]);
-    case "file_input":
-      return element["filetypes"] === undefined || isStringList(element["filetypes"]);
-    case "timepicker":
-      return (
-        (element["initial_time"] === undefined || isValidSlackTime(element["initial_time"])) &&
-        (element["timezone"] === undefined || isValidIanaTimeZone(element["timezone"]))
-      );
-    case "datetimepicker":
-      return (
-        element["initial_date_time"] === undefined ||
-        isValidSlackTimestamp(element["initial_date_time"])
-      );
-    case "rich_text_input":
-      return true;
-    default:
-      return false;
-  }
-}
-
-function numberInputBound(value: unknown): string | number | undefined {
-  if (typeof value === "string") {
-    return value;
-  }
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function textInputInitialValue(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-export function UnhandledElement(props: {
-  readonly as?: "div" | "span" | undefined;
-  readonly category?: string | undefined;
-  readonly className?: string | undefined;
-  readonly element: unknown;
-}): ReactElement {
-  const { as: Element = "span", category = "Block Kit element", className, element } = props;
-  const sx = stylex.props(styles.unhandled);
-  const imageName = imageAccessibleName(element);
-  return (
-    <Element
-      {...sx}
-      aria-label={imageName}
-      className={joinClassNames(sx.className, className)}
-      data-unhandled-element={discriminator(element) ?? "unknown"}
-      role={imageName === undefined ? undefined : "img"}
-    >
-      {imageName ?? fallbackLabel(element, category)}
-    </Element>
-  );
 }
 
 export interface ImageElementProps {
@@ -329,6 +138,7 @@ export interface ButtonElementProps extends ActionElementProps {
 
 export function ButtonElement({ blockId, className, element }: ButtonElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const gate = useConfirmGate();
   if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
@@ -337,7 +147,7 @@ export function ButtonElement({ blockId, className, element }: ButtonElementProp
     element.style === "primary" && styles.buttonPrimary,
     element.style === "danger" && styles.buttonDanger,
   );
-  const action = (): void => {
+  const fire = (): void => {
     if (element.action_id !== undefined) {
       onAction?.({
         actionId: element.action_id,
@@ -348,81 +158,92 @@ export function ButtonElement({ blockId, className, element }: ButtonElementProp
     }
   };
   const href = safeHref(element.url);
+  const hasConfirm = isRecord(element.confirm);
   if (href !== undefined) {
     return (
-      <a
-        {...sx}
-        aria-label={element.accessibility_label}
-        className={joinClassNames(sx.className, className)}
-        href={href}
-        onClick={action}
-        rel="noreferrer"
-      >
-        {element.text.text}
-      </a>
+      <>
+        <a
+          {...sx}
+          aria-label={element.accessibility_label}
+          className={joinClassNames(sx.className, className)}
+          href={href}
+          onClick={(event) => {
+            if (!hasConfirm) {
+              fire();
+              return;
+            }
+            // The confirm dialog must intercept navigation; resume it only
+            // after the confirm button is pressed.
+            event.preventDefault();
+            gate.request(element.confirm, () => {
+              fire();
+              window.location.assign(href);
+            });
+          }}
+          rel="noreferrer"
+        >
+          {element.text.text}
+        </a>
+        {gate.dialog}
+      </>
     );
   }
   return (
-    <button
-      {...sx}
-      aria-label={element.accessibility_label}
-      className={joinClassNames(sx.className, className)}
-      onClick={action}
-      type="button"
-    >
-      {element.text.text}
-    </button>
+    <>
+      <button
+        {...sx}
+        aria-label={element.accessibility_label}
+        className={joinClassNames(sx.className, className)}
+        onClick={() => {
+          gate.request(element.confirm, fire);
+        }}
+        type="button"
+      >
+        {element.text.text}
+      </button>
+      {gate.dialog}
+    </>
   );
 }
 
-type OverflowElementData = Extract<InteractiveElementData, { readonly type: "overflow" }>;
+type WorkflowButtonData = Extract<InteractiveElementData, { readonly type: "workflow_button" }>;
 
-export interface OverflowElementProps extends ActionElementProps {
-  readonly element: OverflowElementData;
+interface WorkflowButtonElementProps {
+  readonly className?: string | undefined;
+  readonly element: WorkflowButtonData;
 }
 
-export function OverflowElement({
-  blockId,
-  className,
-  element,
-}: OverflowElementProps): ReactElement {
-  const { onAction } = useBlockKitContext();
-  if (!isRecord(element) || !isOptionalString(element["action_id"])) {
+/**
+ * workflow_button renders with full button chrome (style variants,
+ * accessibility label, confirm dialog). Clicking runs a link trigger inside
+ * Slack; a preview has no workflow runtime and the element carries no
+ * action_id, so confirm is the only client-side behavior.
+ */
+function WorkflowButtonElement({ className, element }: WorkflowButtonElementProps): ReactElement {
+  const gate = useConfirmGate();
+  if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
-  const sx = stylex.props(styles.button, styles.overflowButton);
-  return (
-    <button
-      {...sx}
-      aria-label="More options"
-      className={joinClassNames(sx.className, className)}
-      onClick={() => {
-        if (element.action_id !== undefined) {
-          onAction?.({
-            actionId: element.action_id,
-            type: element.type,
-            ...(blockId === undefined ? {} : { blockId }),
-          });
-        }
-      }}
-      type="button"
-    >
-      {/* Overflow dots measured 3px wide on a 12px span (Builder capture) —
-          the 16px ellipsis glyph reproduces both. */}
-      <EllipsisIcon size={16} />
-    </button>
+  const sx = stylex.props(
+    styles.button,
+    element.style === "primary" && styles.buttonPrimary,
+    element.style === "danger" && styles.buttonDanger,
   );
-}
-
-function optionValue(option: OptionData, index: number): string {
-  return option.value ?? `${option.text.text}-${String(index)}`;
-}
-
-function isSelected(option: OptionData, selected: readonly OptionData[] | undefined): boolean {
   return (
-    selected?.some(
-      (candidate) => candidate.value === option.value && candidate.text.text === option.text.text,
-    ) ?? false
+    <>
+      <button
+        {...sx}
+        aria-label={element.accessibility_label}
+        className={joinClassNames(sx.className, className)}
+        onClick={() => {
+          gate.request(element.confirm, () => undefined);
+        }}
+        type="button"
+      >
+        {element.text.text}
+      </button>
+      {gate.dialog}
+    </>
   );
 }
 
@@ -445,16 +266,51 @@ export function ChoiceGroup({
   // groups unnamed radios and keeps same-action_id groups in different blocks
   // from capturing each other's selection.
   const groupName = useId();
+  const gate = useConfirmGate();
+  const [chosen, setChosen] = useState<readonly string[] | undefined>(undefined);
   if (!isRenderableChoiceGroup(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.choiceGroup);
-  const selected =
+  const initialSelected =
     element.type === "checkboxes"
       ? element.initial_options
       : element.initial_option === undefined
         ? undefined
         : [element.initial_option];
+  // Controlled selection: a denied confirm dialog must leave the ticks
+  // unchanged, which uncontrolled inputs cannot roll back.
+  const selectedValues =
+    chosen ??
+    element.options.flatMap((option, index) =>
+      isSelected(option, initialSelected) ? [optionValue(option, index)] : [],
+    );
+  const focusFirst = wantsInitialFocus(element);
+
+  const toggle = (value: string): void => {
+    const nextSet = new Set(element.type === "checkboxes" ? selectedValues : []);
+    if (nextSet.has(value)) {
+      nextSet.delete(value);
+    } else {
+      nextSet.add(value);
+    }
+    // Report in option order (matching the payload's options array), not
+    // click order.
+    const next = element.options.flatMap((option, index) =>
+      nextSet.has(optionValue(option, index)) ? [optionValue(option, index)] : [],
+    );
+    gate.request(confirmOf(element), () => {
+      setChosen(next);
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          ...(blockId === undefined ? {} : { blockId }),
+          ...(element.type === "checkboxes" ? { values: next } : { value }),
+        });
+      }
+    });
+  };
 
   return (
     <fieldset
@@ -472,28 +328,11 @@ export function ChoiceGroup({
           <label {...stylex.props(styles.choice)} key={value}>
             <input
               {...indicatorSx}
-              defaultChecked={isSelected(option, selected)}
+              autoFocus={focusFirst && index === 0}
+              checked={selectedValues.includes(value)}
               name={groupName}
-              onChange={(event) => {
-                if (element.action_id !== undefined) {
-                  const values =
-                    element.type === "checkboxes"
-                      ? Array.from(
-                          event.currentTarget
-                            .closest("fieldset")
-                            ?.querySelectorAll<HTMLInputElement>(
-                              'input[type="checkbox"]:checked',
-                            ) ?? [],
-                          (input) => input.value,
-                        )
-                      : undefined;
-                  onAction?.({
-                    actionId: element.action_id,
-                    type: element.type,
-                    ...(blockId === undefined ? {} : { blockId }),
-                    ...(values === undefined ? { value } : { values }),
-                  });
-                }
+              onChange={() => {
+                toggle(value);
               }}
               type={element.type === "checkboxes" ? "checkbox" : "radio"}
               value={value}
@@ -511,269 +350,72 @@ export function ChoiceGroup({
           </label>
         );
       })}
+      {gate.dialog}
     </fieldset>
   );
-}
-
-function selectionOptions(
-  element: Extract<
-    InteractiveElementData,
-    { readonly type: "multi_static_select" | "static_select" }
-  >,
-): readonly OptionData[] {
-  if (element.options !== undefined) {
-    return element.options;
-  }
-  return element.option_groups?.flatMap((group) => group.options) ?? [];
-}
-
-interface SelectChoice {
-  readonly label: string;
-  readonly value: string;
-}
-
-type SelectElementData = Extract<
-  InteractiveElementData,
-  {
-    readonly type:
-      | "channels_select"
-      | "conversations_select"
-      | "external_select"
-      | "multi_channels_select"
-      | "multi_conversations_select"
-      | "multi_external_select"
-      | "multi_static_select"
-      | "multi_users_select"
-      | "static_select"
-      | "users_select";
-  }
->;
-
-function optionChoices(options: readonly OptionData[]): readonly SelectChoice[] {
-  return options.map((option, index) => ({
-    label: option.text.text,
-    value: optionValue(option, index),
-  }));
-}
-
-function identifierChoices(identifiers: readonly string[]): readonly SelectChoice[] {
-  return identifiers.map((identifier) => ({
-    label: identifier,
-    value: identifier,
-  }));
-}
-
-function selectedOptionValues(
-  options: readonly OptionData[],
-  selected: readonly OptionData[] | undefined,
-): readonly string[] {
-  return options.flatMap((option, index) =>
-    isSelected(option, selected) ? [optionValue(option, index)] : [],
-  );
-}
-
-function selectLabel(element: SelectElementData): string {
-  if ("placeholder" in element && element.placeholder !== undefined) {
-    return element.placeholder.text;
-  }
-  switch (element.type) {
-    case "users_select":
-    case "multi_users_select":
-      return "Select people";
-    case "channels_select":
-    case "multi_channels_select":
-      return "Select channels";
-    case "conversations_select":
-    case "multi_conversations_select":
-      return "Select conversations";
-    case "external_select":
-    case "multi_external_select":
-    case "multi_static_select":
-    case "static_select":
-      return "Select an option";
-  }
-  return assertNever(element);
-}
-
-interface SelectRenderModel {
-  readonly choices: readonly SelectChoice[];
-  readonly initialValues: readonly string[];
-  readonly label: string;
-  readonly multiple: boolean;
-}
-
-/**
- * Choices, initial values, and multi vs single in one exhaustive switch.
- * Replaces selectChoices + initialSelectValues + type.startsWith("multi_").
- * Label still comes from selectLabel (placeholder, then type defaults).
- */
-function selectRenderModel(element: SelectElementData): SelectRenderModel {
-  const label = selectLabel(element);
-  switch (element.type) {
-    case "static_select": {
-      const options = selectionOptions(element);
-      return {
-        choices: optionChoices(options),
-        initialValues: selectedOptionValues(
-          options,
-          element.initial_option === undefined ? undefined : [element.initial_option],
-        ),
-        label,
-        multiple: false,
-      };
-    }
-    case "multi_static_select": {
-      const options = selectionOptions(element);
-      return {
-        choices: optionChoices(options),
-        initialValues: selectedOptionValues(options, element.initial_options),
-        label,
-        multiple: true,
-      };
-    }
-    case "external_select": {
-      const choices =
-        element.initial_option === undefined ? [] : optionChoices([element.initial_option]);
-      return {
-        choices,
-        initialValues: choices.map((choice) => choice.value),
-        label,
-        multiple: false,
-      };
-    }
-    case "multi_external_select": {
-      const choices = optionChoices(element.initial_options ?? []);
-      return {
-        choices,
-        initialValues: choices.map((choice) => choice.value),
-        label,
-        multiple: true,
-      };
-    }
-    case "users_select": {
-      const initialValues = element.initial_user === undefined ? [] : [element.initial_user];
-      return {
-        choices: identifierChoices(initialValues),
-        initialValues,
-        label,
-        multiple: false,
-      };
-    }
-    case "multi_users_select": {
-      const initialValues = element.initial_users ?? [];
-      return {
-        choices: identifierChoices(initialValues),
-        initialValues,
-        label,
-        multiple: true,
-      };
-    }
-    case "channels_select": {
-      const initialValues = element.initial_channel === undefined ? [] : [element.initial_channel];
-      return {
-        choices: identifierChoices(initialValues),
-        initialValues,
-        label,
-        multiple: false,
-      };
-    }
-    case "multi_channels_select": {
-      const initialValues = element.initial_channels ?? [];
-      return {
-        choices: identifierChoices(initialValues),
-        initialValues,
-        label,
-        multiple: true,
-      };
-    }
-    case "conversations_select": {
-      const initialValues =
-        element.initial_conversation === undefined ? [] : [element.initial_conversation];
-      return {
-        choices: identifierChoices(initialValues),
-        initialValues,
-        label,
-        multiple: false,
-      };
-    }
-    case "multi_conversations_select": {
-      const initialValues = element.initial_conversations ?? [];
-      return {
-        choices: identifierChoices(initialValues),
-        initialValues,
-        label,
-        multiple: true,
-      };
-    }
-  }
-  return assertNever(element);
 }
 
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
 }
 
-export function SelectElement({
+/**
+ * Dispatch: multi selects render Slack's token field, single selects the
+ * pill dropdown. Junk that fails the shared guard degrades before either
+ * branch mounts (the branches assume guarded data).
+ */
+export function SelectElement(props: SelectElementProps): ReactElement {
+  const { className, element } = props;
+  if (!isRenderableSelect(element)) {
+    return <UnhandledElement className={className} element={element} />;
+  }
+  switch (element.type) {
+    case "multi_channels_select":
+    case "multi_conversations_select":
+    case "multi_external_select":
+    case "multi_static_select":
+    case "multi_users_select":
+      return <MultiSelectElement {...props} element={element} />;
+    case "channels_select":
+    case "conversations_select":
+    case "external_select":
+    case "static_select":
+    case "users_select":
+      return <SingleSelectElement {...props} element={element} />;
+  }
+  return assertNever(element);
+}
+
+interface SingleSelectElementProps extends ActionElementProps {
+  readonly element: SingleSelectElementData;
+}
+
+function SingleSelectElement({
   "aria-labelledby": ariaLabelledBy,
   blockId,
   className,
   element,
-}: SelectElementProps): ReactElement {
+}: SingleSelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const gate = useConfirmGate();
   const [pickedValue, setPickedValue] = useState<string | undefined>(undefined);
-  if (!isRenderableSelect(element)) {
-    return <UnhandledElement className={className} element={element} />;
-  }
-  const { choices, initialValues, label, multiple } = selectRenderModel(element);
+  const { choices, initialValues, label } = selectRenderModel(element);
+  // Controlled value: a denied confirm dialog must snap the select back.
   const selectedValue = pickedValue ?? initialValues[0] ?? "";
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
-    if (!multiple) {
-      setPickedValue(event.currentTarget.value);
-    }
-    if (element.action_id !== undefined) {
-      const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        ...(blockId === undefined ? {} : { blockId }),
-        ...(multiple ? { values } : { value: event.currentTarget.value }),
-      });
-    }
+    const value = event.currentTarget.value;
+    gate.request(confirmOf(element), () => {
+      setPickedValue(value);
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          value,
+          ...(blockId === undefined ? {} : { blockId }),
+        });
+      }
+    });
   };
-
-  const options = (
-    <>
-      <option disabled value="">
-        {label}
-      </option>
-      {choices.length === 0 ? (
-        <option value="preview">Preview option</option>
-      ) : (
-        choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.label}
-          </option>
-        ))
-      )}
-    </>
-  );
-  if (multiple) {
-    // Multi selects render as a native listbox, which has no dropdown arrow.
-    const sx = stylex.props(styles.select, styles.selectMulti);
-    return (
-      <select
-        {...sx}
-        aria-label={label}
-        aria-labelledby={ariaLabelledBy}
-        className={joinClassNames(sx.className, className)}
-        defaultValue={initialValues}
-        multiple
-        onChange={onChange}
-      >
-        {options}
-      </select>
-    );
-  }
   // appearance: none strips the native arrow, so single selects draw the
   // chevron Slack shows (Builder capture: 10×6px ink at the inline end).
   const wrapSx = stylex.props(styles.selectWrap);
@@ -787,14 +429,27 @@ export function SelectElement({
         )}
         aria-label={label}
         aria-labelledby={ariaLabelledBy}
-        defaultValue={initialValues[0] ?? ""}
+        autoFocus={wantsInitialFocus(element)}
         onChange={onChange}
+        value={selectedValue}
       >
-        {options}
+        <option disabled value="">
+          {label}
+        </option>
+        {choices.length === 0 ? (
+          <option value="preview">Preview option</option>
+        ) : (
+          choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))
+        )}
       </select>
       <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
         <ChevronDownIcon size={16} />
       </span>
+      {gate.dialog}
     </span>
   );
 }
@@ -994,11 +649,13 @@ export function InputElement({
   path = "element",
 }: InputElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const gate = useConfirmGate();
   if (!isRenderableInput(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(styles.input);
-  const emit = (value: string): void => {
+  const autoFocus = wantsInitialFocus(element);
+  const fire = (value: string): void => {
     if (element.action_id !== undefined) {
       onAction?.({
         actionId: element.action_id,
@@ -1008,8 +665,15 @@ export function InputElement({
       });
     }
   };
+  // Pickers are Confirmable; text inputs never carry confirm, so confirmOf
+  // returns undefined there and the gate fires immediately.
+  const emit = (value: string): void => {
+    gate.request(confirmOf(element), () => {
+      fire(value);
+    });
+  };
   const onChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
-    emit(event.currentTarget.value);
+    fire(event.currentTarget.value);
   };
 
   switch (element.type) {
@@ -1028,6 +692,7 @@ export function InputElement({
           <textarea
             {...multilineSx}
             aria-labelledby={ariaLabelledBy}
+            autoFocus={autoFocus}
             className={joinClassNames(multilineSx.className, className)}
             defaultValue={textInputInitialValue(element.initial_value)}
             maxLength={maxLength}
@@ -1042,6 +707,7 @@ export function InputElement({
         <input
           {...sx}
           aria-labelledby={ariaLabelledBy}
+          autoFocus={autoFocus}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           maxLength={maxLength}
@@ -1064,6 +730,7 @@ export function InputElement({
           <input
             {...iconSx}
             aria-labelledby={ariaLabelledBy}
+            autoFocus={autoFocus}
             defaultValue={textInputInitialValue(element.initial_value)}
             onChange={onChange}
             placeholder={element.placeholder?.text}
@@ -1077,6 +744,7 @@ export function InputElement({
         <input
           {...sx}
           aria-labelledby={ariaLabelledBy}
+          autoFocus={autoFocus}
           className={joinClassNames(sx.className, className)}
           defaultValue={textInputInitialValue(element.initial_value)}
           max={numberInputBound(element.max_value)}
@@ -1090,90 +758,88 @@ export function InputElement({
     case "datepicker": {
       const pickerSx = stylex.props(styles.button, styles.picker);
       return (
-        <button
-          {...pickerSx}
-          aria-label="Select a date"
-          aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(pickerSx.className, className)}
-          onClick={() => {
-            emit(element.initial_date ?? "");
-          }}
-          type="button"
-        >
-          {/* Builder capture: calendar ink 13×13, chevron ink 9×6. */}
-          <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            <CalendarIcon size={14} />
-          </span>
-          {datePickerLabel(element.initial_date)}
-          <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+        <>
+          <button
+            {...pickerSx}
+            aria-label="Select a date"
+            aria-labelledby={ariaLabelledBy}
+            autoFocus={autoFocus}
+            className={joinClassNames(pickerSx.className, className)}
+            onClick={() => {
+              emit(element.initial_date ?? "");
+            }}
+            type="button"
+          >
+            {/* Builder capture: calendar ink 13×13, chevron ink 9×6. */}
+            <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
+              <CalendarIcon size={14} />
+            </span>
+            {datePickerLabel(element.initial_date)}
+            <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
+              <ChevronDownIcon size={16} />
+            </span>
+          </button>
+          {gate.dialog}
+        </>
       );
     }
     case "datetimepicker":
       return (
-        <DateTimePicker
-          aria-labelledby={ariaLabelledBy}
-          className={className}
-          initialDateTime={element.initial_date_time}
-          onSelect={emit}
-        />
+        <>
+          <DateTimePicker
+            aria-labelledby={ariaLabelledBy}
+            className={className}
+            initialDateTime={element.initial_date_time}
+            onSelect={emit}
+          />
+          {gate.dialog}
+        </>
       );
     case "timepicker": {
       const pickerSx = stylex.props(styles.button, styles.picker, styles.pickerTime);
       return (
-        <button
-          {...pickerSx}
-          aria-label="Select a time"
-          aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(pickerSx.className, className)}
-          onClick={() => {
-            emit(element.initial_time ?? "");
-          }}
-          type="button"
-        >
-          <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            <ClockIcon size={14} />
-          </span>
-          {timePickerLabel(element.initial_time)}
-          <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+        <>
+          <button
+            {...pickerSx}
+            aria-label="Select a time"
+            aria-labelledby={ariaLabelledBy}
+            autoFocus={autoFocus}
+            className={joinClassNames(pickerSx.className, className)}
+            onClick={() => {
+              emit(element.initial_time ?? "");
+            }}
+            type="button"
+          >
+            <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
+              <ClockIcon size={14} />
+            </span>
+            {timePickerLabel(element.initial_time)}
+            <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
+              <ChevronDownIcon size={16} />
+            </span>
+          </button>
+          {gate.dialog}
+        </>
       );
     }
     case "file_input":
       return (
-        <input
-          {...sx}
+        <FileInputControl
           aria-labelledby={ariaLabelledBy}
-          accept={element.filetypes?.map((type) => `.${type}`).join(",")}
-          className={joinClassNames(sx.className, className)}
-          multiple={(element.max_files ?? 10) > 1}
-          onChange={(event) => {
-            emit(event.currentTarget.files?.[0]?.name ?? "");
-          }}
-          type="file"
+          blockId={blockId}
+          className={className}
+          element={element}
         />
       );
     case "rich_text_input":
       return (
-        <div
-          {...sx}
+        <RichTextComposer
           aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(sx.className, className)}
-          contentEditable
-          onInput={(event) => {
-            emit(event.currentTarget.textContent ?? "");
-          }}
-          role="textbox"
-          suppressContentEditableWarning
-        >
-          {element.initial_value === undefined ? null : (
-            <RichText block={element.initial_value} path={`${path}.initial_value`} />
-          )}
-        </div>
+          blockId={blockId}
+          className={className}
+          element={element}
+          path={path}
+        />
       );
   }
   return assertNever(element);
@@ -1199,6 +865,8 @@ export function InteractiveElement({
       return <ImageElement className={className} element={element} />;
     case "button":
       return <ButtonElement blockId={blockId} className={className} element={element} />;
+    case "workflow_button":
+      return <WorkflowButtonElement className={className} element={element} />;
     case "checkboxes":
     case "radio_buttons":
       return (
@@ -1247,17 +915,6 @@ export function InteractiveElement({
           path={path}
         />
       );
-    case "workflow_button": {
-      if (!hasRenderableButtonText(element)) {
-        return <UnhandledElement className={className} element={element} />;
-      }
-      const sx = stylex.props(styles.button);
-      return (
-        <button {...sx} className={joinClassNames(sx.className, className)} type="button">
-          {element.text.text}
-        </button>
-      );
-    }
   }
   return assertNever(element);
 }

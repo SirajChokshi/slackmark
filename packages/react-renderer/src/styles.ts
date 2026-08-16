@@ -19,6 +19,7 @@ type StyleKey =
   | "bold"
   | "button"
   | "buttonDanger"
+  | "buttonLarge"
   | "buttonPrimary"
   | "card"
   | "cardActions"
@@ -67,6 +68,16 @@ type StyleKey =
   | "codePanelPre"
   | "codePanelRichText"
   | "colorSwatch"
+  | "composer"
+  | "composerArea"
+  | "composerToolButton"
+  | "composerToolButtonDisabled"
+  | "composerToolbar"
+  | "confirmActions"
+  | "confirmBackdrop"
+  | "confirmDialog"
+  | "confirmText"
+  | "confirmTitle"
   | "container"
   | "containerBody"
   | "containerChevron"
@@ -103,6 +114,13 @@ type StyleKey =
   | "fields"
   | "fieldsAfterText"
   | "file"
+  | "fileCard"
+  | "fileChip"
+  | "fileChipList"
+  | "fileChipRemove"
+  | "fileDrop"
+  | "fileDropActive"
+  | "fileDropBrowse"
   | "heading"
   | "heading1"
   | "heading2"
@@ -139,8 +157,17 @@ type StyleKey =
   | "markdown"
   | "mdBlockGap"
   | "mdHeadingFirst"
+  | "mediaTitle"
   | "mention"
+  | "menu"
+  | "menuOption"
+  | "menuOptionCheck"
+  | "menuOptionDescription"
+  | "menuOptionDisabled"
+  | "menuWrap"
+  | "multiSelect"
   | "overflowButton"
+  | "overflowMenuWrap"
   | "picker"
   | "pickerChevron"
   | "pickerChevronLarge"
@@ -164,7 +191,6 @@ type StyleKey =
   | "sectionContent"
   | "select"
   | "selectChevron"
-  | "selectMulti"
   | "selectPlaceholder"
   | "selectSingle"
   | "selectWrap"
@@ -183,10 +209,16 @@ type StyleKey =
   | "taskHeading"
   | "taskStatus"
   | "text"
+  | "token"
+  | "tokenRemove"
   | "unhandled"
   | "underline"
+  | "videoMeta"
   | "videoPlayBadge"
+  | "videoProviderIcon"
+  | "videoStack"
   | "videoThumbnail"
+  | "videoTitleLink"
   | "visuallyHidden";
 
 export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.create({
@@ -691,6 +723,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderColor: tokens.danger,
     color: "#ffffff",
   },
+  // Confirmation-dialog buttons use Slack's modal control scale (inferred
+  // pending client harvest): 36px tall, 15px/700 labels.
+  buttonLarge: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    minWidth: "80px",
+    paddingInline: tokens.space3,
+  },
   overflowButton: {
     minWidth: "30px",
     paddingInline: "7px",
@@ -823,14 +863,127 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInlineStart: tokens.space2,
     width: "100%",
   },
-  // Multi selects render as a native listbox (no Builder golden; the Builder
-  // preview fails to mount them) and keep a roomier box for the option rows.
-  selectMulti: {
-    fontSize: "14px",
-    height: "36px",
+  // Multi selects render Slack's token control: a select-pill box that grows
+  // with its selection chips (docs: selections render as removable tokens).
+  // Geometry is inferred from the measured single-select pill pending a
+  // Builder/client harvest (baseline open questions) — same border, radius,
+  // and 13px type; 28px closed height provided by minHeight so token rows
+  // can wrap.
+  multiSelect: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusControl,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "flex",
+    flexWrap: "wrap",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space1,
+    lineHeight: tokens.smallLineHeight,
     maxWidth: "100%",
-    minWidth: "160px",
+    minHeight: "28px",
+    minWidth: "190px",
+    paddingBlock: "2px",
+    paddingInline: tokens.space2,
+    width: "fit-content",
+  },
+  // Selection tokens: 20px chips on the selection surface with an inline
+  // remove control (inferred pending harvest).
+  token: {
+    alignItems: "center",
+    backgroundColor: tokens.selectionSurface,
+    borderRadius: tokens.radiusSmall,
+    display: "inline-flex",
+    gap: "2px",
+    maxWidth: "100%",
+    minHeight: "20px",
+    paddingInlineEnd: "2px",
+    paddingInlineStart: "6px",
+  },
+  tokenRemove: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: "2px",
+    borderStyle: "none",
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.text,
+    },
+    cursor: "pointer",
+    display: "inline-flex",
+    height: "16px",
+    justifyContent: "center",
+    padding: 0,
+    width: "16px",
+  },
+  // Shared popover chrome for select/overflow option menus (inferred pending
+  // the open-state harvest; see baseline open questions).
+  menuWrap: {
+    display: "inline-flex",
+    maxWidth: "100%",
+    position: "relative",
+  },
+  menu: {
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.cardBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: tokens.menuShadow,
+    insetBlockStart: "100%",
+    insetInlineStart: 0,
+    marginBlockStart: tokens.space1,
+    maxWidth: "min(360px, 80vw)",
+    minWidth: "100%",
+    paddingBlock: tokens.space1,
+    position: "absolute",
+    width: "max-content",
+    zIndex: 10,
+  },
+  menuOption: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.selectionSurface,
+    },
+    borderStyle: "none",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "flex",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    gap: tokens.space2,
+    justifyContent: "space-between",
+    lineHeight: tokens.lineHeight,
+    paddingBlock: "3px",
     paddingInline: tokens.space3,
+    textAlign: "start",
+    textDecorationLine: "none",
+    whiteSpace: "nowrap",
+    width: "100%",
+  },
+  menuOptionCheck: {
+    color: tokens.link,
+    display: "inline-flex",
+    flexShrink: 0,
+  },
+  menuOptionDescription: {
+    color: tokens.contextText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    whiteSpace: "normal",
+  },
+  menuOptionDisabled: {
+    cursor: "default",
+    opacity: 0.5,
+  },
+  overflowMenuWrap: {
+    display: "inline-flex",
+    position: "relative",
   },
   selectPlaceholder: {
     color: tokens.fadedText,
@@ -970,6 +1123,167 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+  },
+  // file_input drop area. Slack docs describe "drag and drop files or click
+  // to select"; the dashed drop-zone chrome is inferred pending a client
+  // harvest (the Builder never mounted this element — baseline open
+  // questions).
+  fileDrop: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusControl,
+    borderStyle: "dashed",
+    borderWidth: "1px",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "flex",
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space2,
+    justifyContent: "center",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space4,
+    paddingInline: tokens.space3,
+    width: "100%",
+  },
+  fileDropActive: {
+    backgroundColor: tokens.selectionSurface,
+    borderColor: tokens.link,
+  },
+  fileDropBrowse: {
+    color: tokens.link,
+    fontWeight: 700,
+  },
+  fileChipList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.space1,
+    marginBlockStart: tokens.space2,
+    width: "100%",
+  },
+  fileChip: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.cardBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    display: "flex",
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space2,
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space1,
+    paddingInline: tokens.space2,
+  },
+  fileChipRemove: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: "2px",
+    borderStyle: "none",
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.text,
+    },
+    cursor: "pointer",
+    display: "inline-flex",
+    height: "16px",
+    justifyContent: "center",
+    marginInlineStart: "auto",
+    padding: 0,
+    width: "16px",
+  },
+  // rich_text_input composer: bordered box with the message editing surface
+  // on top and Slack's formatting toolbar underneath (toolbar geometry
+  // inferred pending harvest — the Builder never mounted this element).
+  composer: {
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    display: "flex",
+    flexDirection: "column",
+    width: "100%",
+  },
+  composerArea: {
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minHeight: "66px",
+    outlineStyle: "none",
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space3,
+    whiteSpace: "pre-wrap",
+  },
+  composerToolbar: {
+    alignItems: "center",
+    borderBlockStartColor: tokens.outlineFaint,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "2px",
+    paddingBlock: tokens.space1,
+    paddingInline: tokens.space2,
+  },
+  composerToolButton: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.surfaceSunken,
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "inline-flex",
+    height: "24px",
+    justifyContent: "center",
+    padding: 0,
+    width: "24px",
+  },
+  composerToolButtonDisabled: {
+    cursor: "default",
+    opacity: 0.4,
+  },
+  // Confirmation dialog (confirm composition object). Slack centers a modal
+  // card over a dimmed overlay; the geometry below is inferred pending a
+  // client harvest (the Builder golden set has no open dialogs).
+  confirmBackdrop: {
+    alignItems: "center",
+    backgroundColor: tokens.overlaySurface,
+    display: "flex",
+    inset: 0,
+    justifyContent: "center",
+    padding: tokens.space4,
+    position: "fixed",
+    zIndex: 100,
+  },
+  confirmDialog: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusMedium,
+    boxShadow: tokens.menuShadow,
+    color: tokens.text,
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.space3,
+    maxWidth: "420px",
+    padding: tokens.space5,
+    width: "100%",
+  },
+  confirmTitle: {
+    fontSize: tokens.largeFontSize,
+    fontWeight: 900,
+    lineHeight: tokens.largeLineHeight,
+    margin: 0,
+  },
+  confirmText: {
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+  },
+  confirmActions: {
+    display: "flex",
+    gap: tokens.space2,
+    justifyContent: "flex-end",
   },
   // Scrollbars are hidden for deterministic rendering across platforms
   // (macOS overlay scrollbars appear nondeterministically in captures).
@@ -1253,6 +1567,22 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderWidth: "1px",
     display: "flex",
     gap: tokens.space3,
+    paddingBlock: tokens.space3,
+    paddingInline: tokens.space3,
+  },
+  // Slack renders remote files as attachment cards (client affordance;
+  // inferred pending harvest — file blocks need a registered remote file, so
+  // neither the Builder nor a synthetic payload can mount the real card).
+  fileCard: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: tokens.cardBorder,
+    borderRadius: tokens.radiusLarge,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    display: "flex",
+    gap: tokens.space3,
+    maxWidth: "100%",
     paddingBlock: tokens.space3,
     paddingInline: tokens.space3,
   },
@@ -1584,6 +1914,40 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     paddingBlock: tokens.space2,
     paddingInline: tokens.space3,
+  },
+  // Image/video block titles render above the media in Slack's message
+  // column (client affordance; exact type pending Builder harvest).
+  mediaTitle: {
+    marginBlockEnd: tokens.space1,
+  },
+  // Video block stacks title, description, provider attribution, then the
+  // player thumbnail (docs field inventory; spacing inferred pending
+  // harvest).
+  videoStack: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.space1,
+  },
+  videoMeta: {
+    alignItems: "center",
+    color: tokens.contextText,
+    display: "flex",
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space2,
+    lineHeight: tokens.smallLineHeight,
+  },
+  videoProviderIcon: {
+    borderRadius: "2px",
+    display: "block",
+    height: "16px",
+    width: "16px",
+  },
+  videoTitleLink: {
+    color: tokens.link,
+    textDecorationLine: {
+      default: "none",
+      ":hover": "underline",
+    },
   },
   // Video thumbnails carry a centered play badge. The Builder cannot mount
   // video payloads (baseline open questions), so the 48px scrim + 20px glyph

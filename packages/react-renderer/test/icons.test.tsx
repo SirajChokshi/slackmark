@@ -57,7 +57,7 @@ describe("icon glyphs", () => {
     expect(button.querySelector('svg[data-icon="ellipsis"]')).toBeTruthy();
   });
 
-  it("gives single selects a chevron and leaves multi-select listboxes bare", () => {
+  it("gives single selects a chevron and multi selects a token field", () => {
     const options = [
       { text: { type: "plain_text" as const, text: "Alpha" }, value: "alpha" },
       { text: { type: "plain_text" as const, text: "Beta" }, value: "beta" },
@@ -84,11 +84,12 @@ describe("icon glyphs", () => {
 
     render(<BlockKit data={data} />);
     const single = screen.getByRole("combobox", { name: "Pick one" });
-    const multi = screen.getByRole("listbox", { name: "Pick many" });
+    const multi = screen.getByRole("combobox", { name: "Pick many" });
 
     expect(single.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
-    // The listbox stays unwrapped: no chevron span around the multi select.
-    expect(multi.parentElement?.tagName).toBe("DIV");
+    // The multi select is a token field, not a native listbox: no <select>.
+    expect(multi.tagName).toBe("DIV");
+    expect(multi.getAttribute("aria-haspopup")).toBe("listbox");
   });
 
   it("renders calendar and chevron glyphs in the datepicker", () => {

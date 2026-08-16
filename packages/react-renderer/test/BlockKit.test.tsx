@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { convert } from "slackmark";
 import { describe, expect, it } from "vitest";
 import {
@@ -782,22 +782,21 @@ describe("<BlockKit />", () => {
     const single = screen.getByRole<HTMLSelectElement>("combobox", {
       name: "Pick one",
     });
-    const multi = screen.getByRole<HTMLSelectElement>("listbox", {
-      name: "Pick many",
-    });
+    const multi = screen.getByRole("combobox", { name: "Pick many" });
 
     expect(single.value).toBe("beta");
-    expect(Array.from(multi.selectedOptions, (option) => option.value)).toEqual(["beta"]);
+    // The initial selection renders as a removable token.
+    expect(multi.textContent).toContain("Beta");
+    expect(screen.getByRole("button", { name: "Remove Beta" })).toBeTruthy();
 
-    for (const option of multi.options) {
-      option.selected = option.value === "alpha" || option.value === "beta";
-    }
-    fireEvent.change(multi);
+    fireEvent.click(multi);
+    const menu = screen.getByRole("listbox", { name: "Pick many" });
+    fireEvent.click(within(menu).getByRole("option", { name: "Alpha" }));
 
     expect(actions.at(-1)).toEqual({
       actionId: "multi",
       type: "multi_static_select",
-      values: ["alpha", "beta"],
+      values: ["beta", "alpha"],
     });
   });
 

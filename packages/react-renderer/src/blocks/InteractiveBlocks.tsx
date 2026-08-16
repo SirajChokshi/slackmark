@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import { useId, type ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
-import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
+import { InteractiveElement } from "../elements/Elements.js";
+import { UnhandledElement } from "../elements/UnhandledElement.js";
 import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import {
   blockIdentifier,

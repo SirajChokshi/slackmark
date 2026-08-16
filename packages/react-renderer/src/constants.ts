@@ -35,6 +35,10 @@ export const BUTTON_TEXT_MAX_CHARS = 75;
 export const BUTTON_URL_MAX_CHARS = 3000;
 export const BUTTON_VALUE_MAX_CHARS = 2000;
 export const ACTION_ID_MAX_CHARS = 255;
+// https://docs.slack.dev/reference/block-kit/block-elements/file-input-element
+export const FILE_INPUT_MAX_FILES_MIN = 1;
+export const FILE_INPUT_MAX_FILES_LIMIT = 10;
+export const FILE_INPUT_MAX_FILES_DEFAULT = 10;
 // https://docs.slack.dev/reference/block-kit/block-elements/plain-text-input-element
 export const PLAIN_TEXT_INPUT_MIN_LENGTH_MIN = 0;
 export const PLAIN_TEXT_INPUT_MAX_LENGTH_MIN = 1;

@@ -56,8 +56,10 @@ type TokenName =
   | "link"
   | "linkHover"
   | "mentionSurface"
+  | "menuShadow"
   | "monoFamily"
   | "outlineFaint"
+  | "overlaySurface"
   | "primary"
   | "primaryHover"
   | "quoteBar"
@@ -134,6 +136,10 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
+  // Popover menus and dialogs float on a stronger shadow than raised cards
+  // (inferred pending Builder open-state harvest; see baseline open questions).
+  menuShadow: "0 4px 12px rgb(0 0 0 / 0.12)",
+  overlaySurface: "rgba(29, 28, 29, 0.5)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
   fontSize: "15px",
@@ -223,6 +229,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
+  menuShadow: "0 4px 12px rgb(0 0 0 / 0.12)",
+  overlaySurface: "rgba(29, 28, 29, 0.5)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
   fontSize: "15px",
@@ -311,6 +319,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
+  menuShadow: "0 4px 12px rgb(0 0 0 / 0.5)",
+  overlaySurface: "rgba(0, 0, 0, 0.6)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
   fontSize: "15px",

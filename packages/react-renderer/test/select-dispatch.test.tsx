@@ -8,45 +8,64 @@ const option = (label: string, value: string) => ({
 });
 
 describe("select and interactive dispatch", () => {
-  it.each([
-    {
-      name: "static_select",
-      element: {
-        type: "static_select",
-        action_id: "single",
-        placeholder: { type: "plain_text", text: "Pick one" },
-        initial_option: option("Beta", "beta"),
-        options: [option("Alpha", "alpha"), option("Beta", "beta")],
-      },
-      role: "combobox" as const,
-      label: "Pick one",
-      selected: ["beta"],
-      multiple: false,
-    },
-    {
-      name: "multi_users_select",
-      element: {
-        type: "multi_users_select",
-        action_id: "users",
-        placeholder: { type: "plain_text", text: "People" },
-        initial_users: ["U1", "U2"],
-      },
-      role: "listbox" as const,
-      label: "People",
-      selected: ["U1", "U2"],
-      multiple: true,
-    },
-  ])("keeps $name initial values and multi flag", (testCase) => {
+  it("keeps static_select initial values on the native single dropdown", () => {
     render(
       <BlockKit
         data={{
-          blocks: [{ type: "actions", elements: [testCase.element] }],
+          blocks: [
+            {
+              type: "actions",
+              elements: [
+                {
+                  type: "static_select",
+                  action_id: "single",
+                  placeholder: { type: "plain_text", text: "Pick one" },
+                  initial_option: option("Beta", "beta"),
+                  options: [option("Alpha", "alpha"), option("Beta", "beta")],
+                },
+              ],
+            },
+          ],
         }}
       />,
     );
-    const control = screen.getByRole<HTMLSelectElement>(testCase.role, { name: testCase.label });
-    expect(control.multiple).toBe(testCase.multiple);
-    expect(Array.from(control.selectedOptions, (entry) => entry.value)).toEqual(testCase.selected);
+    const control = screen.getByRole<HTMLSelectElement>("combobox", { name: "Pick one" });
+    expect(control.multiple).toBe(false);
+    expect(Array.from(control.selectedOptions, (entry) => entry.value)).toEqual(["beta"]);
+  });
+
+  it("renders multi_users_select initial users as removable tokens", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [
+                {
+                  type: "multi_users_select",
+                  action_id: "users",
+                  placeholder: { type: "plain_text", text: "People" },
+                  initial_users: ["U1", "U2"],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    const control = screen.getByRole("combobox", { name: "People" });
+    expect(control.getAttribute("data-element-type")).toBe("multi_users_select");
+    expect(control.textContent).toContain("U1");
+    expect(control.textContent).toContain("U2");
+    expect(screen.getByRole("button", { name: "Remove U1" })).toBeTruthy();
+
+    fireEvent.click(control);
+    const menu = screen.getByRole("listbox", { name: "People" });
+    expect(menu.getAttribute("aria-multiselectable")).toBe("true");
+    expect(
+      screen.getAllByRole("option").map((entry) => entry.getAttribute("aria-selected")),
+    ).toEqual(["true", "true"]);
   });
 
   it("renders actions image elements instead of unhandled fallback", () => {

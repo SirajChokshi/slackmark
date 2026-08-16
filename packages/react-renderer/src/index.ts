@@ -28,13 +28,14 @@ export {
 export { ActionsBlock, ContextActionsBlock, InputBlock } from "./blocks/InteractiveBlocks.js";
 export { BlockKitProvider, useBlockKitContext } from "./context.js";
 export type { BlockKitProviderProps } from "./context.js";
+export { ConfirmDialog } from "./elements/ConfirmDialog.js";
+export type { ConfirmDialogProps } from "./elements/ConfirmDialog.js";
 export {
   ButtonElement,
   ChoiceGroup,
   ImageElement,
   InputElement,
   InteractiveElement,
-  OverflowElement,
   SelectElement,
 } from "./elements/Elements.js";
 export type {
@@ -42,9 +43,16 @@ export type {
   ImageElementProps,
   InputElementProps,
   InteractiveElementProps,
-  OverflowElementProps,
   SelectElementProps,
 } from "./elements/Elements.js";
+export { FileInputControl } from "./elements/FileInputControl.js";
+export type { FileInputControlProps } from "./elements/FileInputControl.js";
+export { MultiSelectElement } from "./elements/MultiSelectElement.js";
+export type { MultiSelectElementProps } from "./elements/MultiSelectElement.js";
+export { OverflowElement } from "./elements/OverflowElement.js";
+export type { OverflowElementProps } from "./elements/OverflowElement.js";
+export { RichTextComposer } from "./elements/RichTextComposer.js";
+export type { RichTextComposerProps } from "./elements/RichTextComposer.js";
 export { BlockKitInvariantError, isBlockKitInvariantError } from "./errors.js";
 export type { BlockKitInvariantCode, BlockKitInvariantDetails } from "./errors.js";
 export { Markdown, tokenizeMarkdown } from "./text/Markdown.js";
