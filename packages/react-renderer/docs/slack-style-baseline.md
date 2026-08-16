@@ -323,12 +323,35 @@ unresolvable synthetic `U…` user ids and a lock "private channel" chip for
 synthetic `C…` channel ids, while the renderer keeps informative `@id`/`#id`
 mention chips; emoji glyphs come from the platform emoji font.
 
+## Working implementations pending harvest (August 16, 2026)
+
+Every Builder-enumerable element now has a working renderer path; the slices
+the Builder cannot mount (open questions above) are implemented from
+docs.slack.dev field inventories and the Slack client's affordances, reusing
+measured chrome where it transfers. Their geometry is inferred, flagged in
+the affected fixtures' `pendingParity` notes, and stays open for a
+client-surface harvest:
+
+| Component | Working behavior | Inferred chrome |
+| --- | --- | --- |
+| Multi selects (all five flavors) | Token pills with remove buttons, placeholder, popover option menu with check marks, `max_selected_items` cap, confirm, `focus_on_load` | Token/menu geometry extrapolated from the measured 28px single-select pill |
+| Overflow menu | Ellipsis trigger opens the 2–5 option menu; option URLs navigate (safe schemes only); confirm intercepts | Menu panel radius/shadow/option padding |
+| Confirmation dialog | Documented composition object on buttons, selects, choice groups, pickers, overflow; deny rolls controlled selection back; `style: "danger"` turns the confirm button red | Dialog width/padding/backdrop tone |
+| `workflow_button` | Full button chrome (`style`, `accessibility_label`, confirm); no action fires (element carries no `action_id`) | None beyond measured buttons |
+| `file_input` | Drop-zone with drag-over state, hidden native input for real browsing, removable file chips, `max_files` (1–10) and `filetypes` enforced | Drop-zone/chip geometry |
+| `rich_text_input` | Editable composer with initial rich text and a formatting toolbar (bold/italic/strike/lists work via editing commands; link/code render honestly disabled) | Composer/toolbar geometry |
+| `focus_on_load` | Honored on every Focusable element (text/number inputs, pickers, selects, choice groups, rich text input) | n/a (behavioral) |
+| Image block title | Above the image with the inline-media collapse caret | Title type ramp |
+| Video block | Unfurl-style stack: provider icon + provider/author row, linked title, description, player thumbnail with centered play scrim | Stack spacing, scrim size |
+| File block | Bordered attachment card (icon, name, meta); name stays the honest "Remote file" placeholder because remote files cannot resolve in a preview | Card metrics |
+
 ## Next harvest slices
 
 The baseline does not establish pixel parity for every permutation. Still
-open: multi-selects, workflow buttons, file/rich-text/special inputs, media
-(image/video/file), containers, and agent blocks — the Builder preview
-fails to mount those payloads (see open questions) — plus modal/Home
+open: measured geometry for the implemented-but-unmountable slices above
+(multi-selects, workflow buttons, file/rich-text/special inputs, media
+image/video/file, containers, agent blocks — the Builder preview fails to
+mount those payloads, see open questions), plus modal/Home
 surface chrome and every interaction state
 (hover/focus-visible/active/disabled/selected/error/open), which the golden
 set does not capture. Follow the repository `block-kit-style-harvest` skill

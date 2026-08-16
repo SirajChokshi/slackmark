@@ -250,7 +250,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "multi-selects",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      "the Builder preview fails to mount this payload (see baseline doc open questions); the renderer shows Slack's token field (pills + popover menu) with geometry inferred from the measured single-select pill pending a client harvest",
     title: "Multi selects",
     surface: "message",
     data: {
@@ -459,7 +459,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "special-inputs",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      "the Builder preview fails to mount this payload (see baseline doc open questions); the renderer shows the drop-zone file input and rich-text composer with chrome inferred from the Slack client pending a harvest",
     title: "Special inputs",
     surface: "modal",
     data: {
@@ -606,7 +606,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "media",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      "the Builder preview fails to mount this payload (see baseline doc open questions); image titles sit above the media with the collapse caret, video renders the unfurl-style stack (attribution, linked title, description, player), and file renders the attachment card — all inferred from the Slack client pending a harvest",
     title: "Image, video, and file",
     surface: "message",
     data: {
@@ -620,11 +620,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
         {
           type: "video",
           video_url: "https://example.com/video",
+          title_url: "https://example.com/video",
           thumbnail_url: IMAGE_URL,
           alt_text: "Video thumbnail",
           title: { type: "plain_text", text: "Video title" },
           description: { type: "plain_text", text: "Video description" },
+          provider_icon_url: IMAGE_URL,
           provider_name: "Example",
+          author_name: "Sam Author",
         },
         {
           type: "file",

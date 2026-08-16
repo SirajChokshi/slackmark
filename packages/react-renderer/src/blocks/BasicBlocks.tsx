@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactElement, ReactNode } from "react";
 import { ImageElement, InteractiveElement } from "../elements/Elements.js";
 import { UnhandledElement } from "../elements/UnhandledElement.js";
-import { PaperclipIcon, PlayIcon } from "../icons.js";
+import { ChevronDownIcon, PaperclipIcon, PlayIcon } from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
@@ -154,10 +154,16 @@ export function ImageBlock({
 }: BlockComponentProps<ImageBlockData>): ReactElement {
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <ImageElement element={block} />
+      {/* Slack shows the title above the image with the inline-media collapse
+          caret, mirroring upload filename chrome (client affordance; exact
+          type pending harvest — the Builder cannot mount this payload). */}
       {block.title === undefined ? null : (
-        <Text className={stylex.props(styles.smallText).className} text={block.title} />
+        <div {...stylex.props(styles.mediaTitle, styles.smallText)}>
+          <Text text={block.title} />
+          <ChevronDownIcon size={13} />
+        </div>
       )}
+      <ImageElement element={block} />
     </Frame>
   );
 }
@@ -254,9 +260,11 @@ export function MarkdownBlock({
 export function FileBlock({ block, className }: BlockComponentProps<FileBlockData>): ReactElement {
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.file)}>
-        {/* File media never mounts in the Builder (baseline open questions);
-            20px sits between the two text lines it fronts (inferred). */}
+      {/* Slack renders remote files as bordered attachment cards. The real
+          card needs a registered remote file to resolve name/type, which no
+          preview payload can provide, so the chrome is inferred and the name
+          stays the honest "Remote file" placeholder. */}
+      <div {...stylex.props(styles.fileCard)}>
         <span {...stylex.props(styles.iconSlot)} aria-hidden="true">
           <PaperclipIcon size={20} />
         </span>
@@ -273,6 +281,13 @@ export function FileBlock({ block, className }: BlockComponentProps<FileBlockDat
   );
 }
 
+/**
+ * Slack renders video blocks as an unfurl-style stack, not a side-by-side
+ * card: provider attribution row (icon, provider, author), linked title,
+ * description, then the player thumbnail with a centered play scrim
+ * (docs field inventory; spacing inferred — the Builder cannot mount video
+ * payloads, see baseline open questions).
+ */
 export function VideoBlock({
   block,
   className,
@@ -298,36 +313,68 @@ export function VideoBlock({
   const thumbnailUrl = safeImageSrc(
     typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined,
   );
-  const content: ReactNode = (
+  const providerIconUrl = safeImageSrc(
+    typeof block.provider_icon_url === "string" ? block.provider_icon_url : undefined,
+  );
+  const providerName = typeof block.provider_name === "string" ? block.provider_name : undefined;
+  const authorName = typeof block.author_name === "string" ? block.author_name : undefined;
+  const player = (
     <>
-      {thumbnailUrl === undefined ? null : (
-        <span {...stylex.props(styles.videoThumbnail)}>
-          <img {...stylex.props(styles.image, styles.cardHero)} alt={altText} src={thumbnailUrl} />
+      {thumbnailUrl === undefined ? (
+        <span
+          {...stylex.props(styles.image, styles.imagePlaceholder)}
+          aria-label={altText}
+          role="img"
+        >
+          <PlayIcon size={28} />
+        </span>
+      ) : (
+        <>
+          <img {...stylex.props(styles.image)} alt={altText} src={thumbnailUrl} />
           <span {...stylex.props(styles.videoPlayBadge)} aria-hidden="true">
             <PlayIcon size={20} />
           </span>
-        </span>
+        </>
       )}
-      <div {...stylex.props(styles.cardContent)}>
-        <strong>{titleText}</strong>
-        {descriptionText}
-        {typeof block.provider_name !== "string" ? null : (
-          <span {...stylex.props(styles.smallText)}>{block.provider_name}</span>
-        )}
-      </div>
     </>
   );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      {href === undefined ? (
-        <div {...stylex.props(styles.card)} aria-label={altText}>
-          {content}
-        </div>
-      ) : (
-        <a {...stylex.props(styles.card)} aria-label={altText} href={href} rel="noreferrer">
-          {content}
-        </a>
-      )}
+      <div {...stylex.props(styles.videoStack)}>
+        {providerIconUrl === undefined &&
+        providerName === undefined &&
+        authorName === undefined ? null : (
+          <span {...stylex.props(styles.videoMeta)}>
+            {providerIconUrl === undefined ? null : (
+              <img {...stylex.props(styles.videoProviderIcon)} alt="" src={providerIconUrl} />
+            )}
+            {providerName}
+            {authorName}
+          </span>
+        )}
+        <strong>
+          {href === undefined ? (
+            titleText
+          ) : (
+            <a {...stylex.props(styles.videoTitleLink)} href={href} rel="noreferrer">
+              {titleText}
+            </a>
+          )}
+        </strong>
+        {descriptionText === undefined ? null : <span>{descriptionText}</span>}
+        {href === undefined ? (
+          <span {...stylex.props(styles.videoThumbnail)}>{player}</span>
+        ) : (
+          <a
+            {...stylex.props(styles.videoThumbnail)}
+            aria-label={altText}
+            href={href}
+            rel="noreferrer"
+          >
+            {player}
+          </a>
+        )}
+      </div>
     </Frame>
   );
 }

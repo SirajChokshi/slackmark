@@ -2,8 +2,26 @@
 
 Audited against `slackmark`'s `packages/core/src/blocks/types.ts`,
 `@slack/types` 3.0.0, and the `react-blockkit` implementation on July 20, 2026.
-“Fallback” means the renderer keeps a visible DOM node and human-readable
-label; it never silently drops the value or stringifies an object.
+Interactive-element rows re-audited August 16, 2026 after the working-element
+sweep. “Fallback” means the renderer keeps a visible DOM node and
+human-readable label; it never silently drops the value or stringifies an
+object.
+
+## Interactive elements (August 16, 2026 sweep)
+
+| Element | Before | After |
+| --- | --- | --- |
+| `button` | Rendered; `confirm` ignored | Full chrome plus working confirm dialog; URL buttons resume navigation only after confirm |
+| `workflow_button` | Bare default button; `style`/`accessibility_label`/`confirm` ignored | Full button chrome with all documented fields |
+| `checkboxes` / `radio_buttons` | Uncontrolled inputs; `confirm`/`focus_on_load` ignored | Controlled groups: deny rolls back, values report in option order, first control honors `focus_on_load` |
+| Single selects (5 flavors) | Native pill dropdown | Same, plus `confirm` (deny snaps back) and `focus_on_load` |
+| Multi selects (5 flavors) | Native `<select multiple>` listbox (not Slack UI) | Slack token field: pills with remove, popover menu, `max_selected_items`, `confirm`, `focus_on_load` |
+| `overflow` | Ellipsis button only; menu never opened | Opens the option menu; option URLs navigate safely; `confirm` supported |
+| `datepicker` / `timepicker` / `datetimepicker` | Pill buttons | Same, plus `confirm` and `focus_on_load` |
+| Text/number/email/url inputs | Rendered | Same, plus `focus_on_load` |
+| `file_input` | Bare native file input | Slack drop-zone: drag-and-drop, hidden native browse, removable chips, `max_files` and `filetypes` enforced |
+| `rich_text_input` | Bare contenteditable div | Composer chrome: editable rich-text surface, formatting toolbar (working bold/italic/strike/lists; link/code honestly disabled), placeholder, `focus_on_load` |
+| `image` (element) | Full | Full |
 
 ## Blocks
 

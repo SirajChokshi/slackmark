@@ -113,7 +113,6 @@ type StyleKey =
   | "divider"
   | "fields"
   | "fieldsAfterText"
-  | "file"
   | "fileCard"
   | "fileChip"
   | "fileChipList"
@@ -1559,17 +1558,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexDirection: "column",
     gap: tokens.space2,
   },
-  file: {
-    alignItems: "center",
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusSmall,
-    borderStyle: "solid",
-    borderWidth: "1px",
-    display: "flex",
-    gap: tokens.space3,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space3,
-  },
   // Slack renders remote files as attachment cards (client affordance;
   // inferred pending harvest — file blocks need a registered remote file, so
   // neither the Builder nor a synthetic payload can mount the real card).
@@ -1918,6 +1906,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Image/video block titles render above the media in Slack's message
   // column (client affordance; exact type pending Builder harvest).
   mediaTitle: {
+    alignItems: "center",
+    display: "flex",
+    gap: tokens.space1,
     marginBlockEnd: tokens.space1,
   },
   // Video block stacks title, description, provider attribution, then the
