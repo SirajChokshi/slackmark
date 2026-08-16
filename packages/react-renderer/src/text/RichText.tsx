@@ -12,6 +12,7 @@ import type {
   RichTextInlineElementData,
   RichTextReferenceElementData,
 } from "../types.js";
+import { CodePanel } from "./CodePanel.js";
 import { formatSlackDate } from "./date.js";
 import { coreEmojiGlyph, unicodeEmoji } from "./emoji.js";
 
@@ -315,7 +316,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
       );
     case "broadcast":
       return (
-        <span {...stylex.props(styles.mention)}>
+        <span {...stylex.props(styles.broadcastMention)}>
           {styledInline(`@${element.range}`, richStyle)}
         </span>
       );
@@ -335,12 +336,12 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
     case "color":
       return (
         <span>
+          {styledInline(element.value, richStyle)}
           <span
             {...stylex.props(styles.colorSwatch)}
             aria-hidden="true"
             style={{ backgroundColor: element.value }}
           />
-          {styledInline(element.value, richStyle)}
         </span>
       );
     case "citation":
@@ -485,21 +486,31 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
           ))}
         </blockquote>
       );
-    case "rich_text_preformatted":
+    case "rich_text_preformatted": {
+      const code = element.elements.map((inline, index) => (
+        <PreformattedInline
+          element={inline}
+          key={`${discriminator(inline) ?? "unknown"}-${String(index)}`}
+        />
+      ));
+      // The Builder promotes language-tagged code to the captioned panel and
+      // keeps the plain sunken pre otherwise.
+      if (element.language !== undefined && element.language !== "") {
+        return (
+          <CodePanel bordered={element.border === 1} language={element.language} spacing="richText">
+            {code}
+          </CodePanel>
+        );
+      }
       return (
         <pre
           {...stylex.props(styles.pre, element.border === 1 && styles.richBorder)}
           data-border={element.border ?? 0}
-          data-language={element.language}
         >
-          {element.elements.map((inline, index) => (
-            <PreformattedInline
-              element={inline}
-              key={`${discriminator(inline) ?? "unknown"}-${String(index)}`}
-            />
-          ))}
+          {code}
         </pre>
       );
+    }
     case "rich_text_list": {
       const rawIndent = Number.isFinite(element.indent) ? Math.trunc(element.indent ?? 0) : 0;
       const indent = Math.min(8, Math.max(0, rawIndent));

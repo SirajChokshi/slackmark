@@ -136,14 +136,10 @@
   }
 }
 
-/* Slack drag wrappers use margin -4px 0. The shared frame only keeps the
-   end-side offset (flex items do not collapse). Restore the start-side
-   -4px on the first block so the header/section first-child rules still
-   hit the measured 4px / 0 baseline. */
-[data-block-kit-root] > [data-block-type]:first-child {
-  margin-block-start: -4px;
-}
-
+/* Slack drag wrappers use margin -4px 0; the shared frame keeps only the
+   end-side offset (flex items do not collapse). The first block keeps its
+   full 4px start padding: every Builder golden opens with the pre-#214
+   4px/8px offsets, so no start-side negative margin is applied. */
 [data-block-kit-root] > [data-block-type="section"]:first-child > div {
   margin-block-start: 0;
 }

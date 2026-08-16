@@ -12,6 +12,9 @@ export default defineConfig({
     colorScheme: "light",
     deviceScaleFactor: 1,
     headless: process.env.PLAYWRIGHT_HEADED !== "1",
+    // The choices-pickers goldens bake Pacific-time datetimepicker labels;
+    // pinning the zone keeps the suite deterministic across machines.
+    timezoneId: "America/Los_Angeles",
     viewport: {
       width: 1200,
       height: 900,

@@ -8,6 +8,10 @@ type StyleKey =
   | "alert"
   | "alertError"
   | "alertIcon"
+  | "alertIconError"
+  | "alertIconInfo"
+  | "alertIconSuccess"
+  | "alertIconWarning"
   | "alertInfo"
   | "alertSuccess"
   | "alertWarning"
@@ -20,11 +24,19 @@ type StyleKey =
   | "cardActions"
   | "cardContent"
   | "cardHeading"
+  | "cardHeadingWithIcon"
+  | "cardFrame"
   | "cardHero"
   | "cardIcon"
+  | "cardMeta"
   | "cardTitle"
   | "carousel"
   | "carouselCard"
+  | "carouselFrame"
+  | "broadcastMention"
+  | "carouselNav"
+  | "carouselNavNext"
+  | "carouselNavPrev"
   | "chartAreaFallbackFill"
   | "chartAreaFill"
   | "chartCanvas"
@@ -45,7 +57,15 @@ type StyleKey =
   | "chartYAxisLabel"
   | "chartYAxisLabelText"
   | "choice"
+  | "choiceCheckbox"
   | "choiceGroup"
+  | "choiceRadio"
+  | "codePanel"
+  | "codePanelCopy"
+  | "codePanelHeader"
+  | "codePanelLanguage"
+  | "codePanelPre"
+  | "codePanelRichText"
   | "colorSwatch"
   | "container"
   | "containerBody"
@@ -76,6 +96,9 @@ type StyleKey =
   | "dataTableTd"
   | "dataTableTh"
   | "dataTableTitle"
+  | "dateTimeColumn"
+  | "dateTimeNote"
+  | "dateTimeRow"
   | "divider"
   | "fields"
   | "fieldsAfterText"
@@ -92,7 +115,11 @@ type StyleKey =
   | "inlineCode"
   | "input"
   | "inputBlock"
+  | "inputIcon"
+  | "inputIconWrap"
   | "inputLabel"
+  | "inputMultiline"
+  | "inputWithIcon"
   | "italic"
   | "link"
   | "list"
@@ -108,18 +135,25 @@ type StyleKey =
   | "listParagraphLoose"
   | "listTaskCheckbox"
   | "listTaskContent"
+  | "listTaskDone"
   | "markdown"
+  | "mdBlockGap"
+  | "mdHeadingFirst"
   | "mention"
   | "overflowButton"
   | "picker"
   | "pickerChevron"
+  | "pickerChevronLarge"
+  | "pickerChevronLargeTime"
   | "pickerIcon"
+  | "pickerIconLarge"
+  | "pickerLarge"
+  | "pickerTime"
   | "pieSlice"
   | "plan"
   | "pre"
   | "quote"
   | "reference"
-  | "required"
   | "richBorder"
   | "richSection"
   | "richText"
@@ -130,17 +164,22 @@ type StyleKey =
   | "sectionContent"
   | "select"
   | "selectChevron"
-  | "selectWithChevron"
+  | "selectMulti"
+  | "selectPlaceholder"
+  | "selectSingle"
   | "selectWrap"
   | "smallText"
   | "strike"
   | "table"
   | "tableCell"
-  | "tableCellFirstColumn"
+  | "tableCellLastColumn"
+  | "tableCellLastRow"
   | "tableCellWrapped"
   | "tableHeader"
   | "tableScroller"
   | "task"
+  | "taskCheckboxBox"
+  | "taskCheckboxBoxChecked"
   | "taskHeading"
   | "taskStatus"
   | "text"
@@ -176,9 +215,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   block: {
     // Slack's drag wrapper is padding 4px 0 / margin -4px 0. The root is a
-    // column flex, so item margins do not collapse — a start-side -4px on
-    // every block would cancel the 4px inter-block gap. Keep the end-only
-    // offset here; base.css restores start -4px on the first child only.
+    // column flex, so item margins do not collapse — the end-only -4px keeps
+    // the measured 4px inter-block gap while the first block keeps its full
+    // 4px start padding (every Builder golden opens with that offset).
     marginBlockEnd: "-4px",
     minWidth: 0,
     paddingBlock: tokens.space1,
@@ -196,14 +235,15 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexGrow: 1,
     minWidth: 0,
   },
-  // Slack docs: fields render in a compact two-column grid. `1fr 1fr` plus
-  // a 16px column gap fills the section; `calc(50% - 16px)` left a 16px
-  // unused strip on the right. Row gap is Slack's compact 8px rhythm.
+  // Slack docs: fields render in a compact two-column grid. The text-layout
+  // golden puts the second column at exactly 50% of the section width with
+  // no column gap, and stacks field rows with no row gap (consecutive rows
+  // sit 44px apart, one 2x22px cell with zero gap).
   fields: {
     display: "grid",
-    columnGap: tokens.space4,
+    columnGap: 0,
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    rowGap: tokens.space2,
+    rowGap: 0,
   },
   fieldsAfterText: {
     marginBlockStart: tokens.space2,
@@ -266,16 +306,27 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.link,
     paddingInline: "2px",
   },
+  // Builder golden (rich-inline): broadcast mentions are bold on the yellow
+  // broadcast surface, unlike the blue entity mentions.
+  broadcastMention: {
+    backgroundColor: tokens.broadcastSurface,
+    borderRadius: "3px",
+    color: tokens.broadcastText,
+    fontWeight: 700,
+    paddingInline: "2px",
+  },
+  // Measured: 13px outer box (11px fill in a 1px context-gray ring), sitting
+  // 4px after the hex text and 1px under the baseline.
   colorSwatch: {
-    borderColor: tokens.borderStrong,
+    borderColor: tokens.contextText,
     borderRadius: "3px",
     borderStyle: "solid",
     borderWidth: "1px",
     display: "inline-block",
-    height: "12px",
-    marginInlineEnd: tokens.space1,
+    height: "13px",
+    marginInlineStart: tokens.space1,
     verticalAlign: "-1px",
-    width: "12px",
+    width: "13px",
   },
   richText: {
     display: "block",
@@ -325,13 +376,36 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     alignItems: "center",
     display: "inline-flex",
     flexShrink: 0,
-    height: "15px",
+    height: "14px",
     justifyContent: "center",
     marginBlockEnd: 0,
-    marginBlockStart: "3px",
-    marginInlineEnd: "6px",
-    marginInlineStart: "-28px",
+    marginBlockStart: "4px",
+    marginInlineEnd: "5px",
+    marginInlineStart: "-27px",
+    position: "relative",
     width: "22px",
+  },
+  // Builder golden (markdown): 14px box, 1.5px ring at 75% body ink, 4px
+  // radius; checked floods the box with the body color under a surface check.
+  taskCheckboxBox: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderColor: tokens.checkboxBorder,
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1.5px",
+    color: tokens.surface,
+    display: "inline-flex",
+    height: "14px",
+    justifyContent: "center",
+    width: "14px",
+  },
+  taskCheckboxBoxChecked: {
+    backgroundColor: tokens.text,
+    borderColor: tokens.text,
+  },
+  listTaskDone: {
+    textDecorationLine: "line-through",
   },
   listBullet: {
     "::before": {
@@ -407,6 +481,60 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlock: tokens.space1,
     overflowX: "auto",
     paddingBlock: tokens.space2,
+    paddingInline: tokens.space2,
+    tabSize: "4",
+    whiteSpace: "pre",
+  },
+  // Markdown code panel (Builder golden): sunken 12px-radius well, 12px
+  // block padding on an 8px inline inset, a bold 12px language label with
+  // the copy affordance across the header, then the code itself.
+  codePanel: {
+    backgroundColor: tokens.surfaceSunken,
+    borderRadius: tokens.radiusLarge,
+    marginBlockEnd: tokens.space3,
+    marginBlockStart: tokens.space4,
+    // Golden: 12px above the header, 15px below the last code line.
+    paddingBlockEnd: "15px",
+    paddingBlockStart: tokens.space3,
+    paddingInline: tokens.space2,
+  },
+  // Rich text preformatted panels sit 16px above the following content
+  // (rich-containers golden); markdown fences keep the default 12px.
+  codePanelRichText: {
+    marginBlockEnd: tokens.space4,
+  },
+  codePanelHeader: {
+    alignItems: "center",
+    display: "flex",
+    // Golden: the code line box starts 9px under the 18px header row.
+    marginBlockEnd: "9px",
+    paddingInline: tokens.space3,
+  },
+  codePanelLanguage: {
+    color: tokens.codeLabelText,
+    fontSize: "13px",
+    fontWeight: 700,
+    lineHeight: "18px",
+  },
+  codePanelCopy: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.codeLabelText,
+    cursor: "pointer",
+    display: "flex",
+    height: "18px",
+    marginInlineStart: "auto",
+    padding: 0,
+  },
+  // The Builder's markdown code runs 12px mono in a 22px box (measured from
+  // the golden's glyph advances).
+  codePanelPre: {
+    fontFamily: tokens.monoFamily,
+    fontSize: "12px",
+    lineHeight: "22px",
+    marginBlock: 0,
+    overflowX: "auto",
     paddingInline: tokens.space2,
     tabSize: "4",
     whiteSpace: "pre",
@@ -503,12 +631,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     objectFit: "cover",
     width: "20px",
   },
+  // Builder capture: 12px of space above and below the control row. With the
+  // block's 4px padding and the root's 4px end padding that is an 8px start
+  // margin (kept on the first block by base.css) and a 4px end margin.
+  // Items align to the row bottom: the choices-pickers golden bottom-aligns
+  // the overflow button with a datetimepicker whose timezone note makes its
+  // flex item taller than the 28px button.
   actions: {
-    alignItems: "center",
+    alignItems: "flex-end",
     display: "flex",
     flexWrap: "wrap",
     gap: tokens.space2,
-    marginBlockEnd: tokens.space2,
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space2,
   },
   button: {
     alignItems: "center",
@@ -530,6 +665,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     justifyContent: "center",
     lineHeight: "normal",
     maxWidth: "100%",
+    // Short labels center inside a 56px floor (section-accessories golden:
+    // "Open" renders 56px wide while padding-driven buttons measure 9px
+    // insets).
+    minWidth: "56px",
     paddingBlockEnd: "1px",
     paddingBlockStart: 0,
     paddingInline: tokens.space2,
@@ -560,10 +699,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   picker: {
     backgroundColor: tokens.surfaceRaised,
     borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusMedium,
+    borderRadius: tokens.radiusControl,
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.text,
+    color: tokens.controlText,
     cursor: "pointer",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
@@ -571,32 +710,89 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     height: "28px",
     justifyContent: "flex-start",
     lineHeight: tokens.smallLineHeight,
-    marginBlockEnd: tokens.space1,
     paddingInline: "28px",
     position: "relative",
     width: "195px",
   },
-  // Datepicker glyph offsets measured from the Builder capture (calendar ink
-  // 8px from the left border, chevron ink 5px from the right border).
+  // Builder golden (choices-pickers): the standalone timepicker pill is
+  // 190px, the datepicker 195px.
+  pickerTime: {
+    width: "190px",
+  },
+  // Datetimepicker pills (Builder golden): 229x36, 15px text 34px from the
+  // left border, 18px glyphs (calendar/clock 10px in, chevron 12px in).
+  pickerLarge: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: tokens.lineHeight,
+    paddingInlineStart: "34px",
+    width: "229px",
+  },
+  // Picker glyph offsets measured from the choices-pickers golden: icon ink
+  // starts 8px inside the 28px pills (12px in the 36px pills) and chevron
+  // ink always ends 13px before the right border.
   pickerIcon: {
     color: tokens.contextText,
     display: "flex",
     insetBlockStart: "50%",
-    insetInlineStart: "6px",
+    insetInlineStart: "7px",
     position: "absolute",
     transform: "translateY(-50%)",
   },
+  pickerIconLarge: {
+    insetInlineStart: "11px",
+  },
+  // Small pill chevrons take the label color; the 36px datetimepicker pills
+  // grey theirs down to the icon color (both measured from the golden).
   pickerChevron: {
-    color: tokens.contextText,
+    color: tokens.controlText,
     display: "flex",
     insetBlockStart: "50%",
-    insetInlineEnd: tokens.space1,
+    insetInlineEnd: "10px",
+    pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+  },
+  pickerChevronLarge: {
+    color: tokens.contextText,
+    insetInlineEnd: "9px",
+  },
+  // The datetimepicker's time pill pulls its chevron 4px further in than the
+  // date pill (both themes of the Builder golden).
+  pickerChevronLargeTime: {
+    insetInlineEnd: "13px",
+  },
+  // The datetimepicker renders a date pill plus a time-pill column whose
+  // timezone note hangs under the time pill and wraps at its width.
+  dateTimeRow: {
+    alignItems: "flex-start",
+    display: "inline-flex",
+    gap: tokens.space2,
+  },
+  dateTimeColumn: {
+    display: "inline-flex",
+    flexDirection: "column",
+  },
+  // Note metrics from the choices-pickers golden: 13px/18px #616061 text in
+  // a box 4px under the pill, spanning the time pill (min-content +
+  // minWidth) and wrapping "(US and / Canada)" — the golden wrap point
+  // falls between 186px and 223px of text width, so the end padding pins it
+  // below both bounds.
+  dateTimeNote: {
+    color: tokens.contextText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    marginBlockStart: tokens.space1,
+    minWidth: "100%",
+    paddingInlineEnd: tokens.space2,
+    width: "min-content",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,
     height: "32px",
+    // Icon-only controls must not inherit the 56px text-button floor
+    // (overflowButton already resets to 30px).
+    minWidth: 0,
     paddingInline: tokens.space2,
   },
   // Flex slot that keeps a decorative icon glyph centered and unsquished.
@@ -605,81 +801,175 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "flex",
     flexShrink: 0,
   },
+  // Selected values keep the body text color; only the chevron brightens to
+  // controlText (dark Builder golden).
   select: {
     appearance: "none",
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.borderStrong,
-    borderRadius: tokens.radiusSmall,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusControl,
     borderStyle: "solid",
     borderWidth: "1px",
     color: tokens.text,
     fontFamily: tokens.fontFamily,
+  },
+  // Builder golden (single-selects): 190x28 pill, 13px/400 value text 8px
+  // from the border, selected values in the text color, placeholders faded.
+  selectSingle: {
+    fontSize: tokens.smallFontSize,
+    height: "28px",
+    paddingBlock: 0,
+    paddingInlineEnd: "24px",
+    paddingInlineStart: tokens.space2,
+    width: "100%",
+  },
+  // Multi selects render as a native listbox (no Builder golden; the Builder
+  // preview fails to mount them) and keep a roomier box for the option rows.
+  selectMulti: {
     fontSize: "14px",
     height: "36px",
     maxWidth: "100%",
     minWidth: "160px",
     paddingInline: tokens.space3,
   },
+  selectPlaceholder: {
+    color: tokens.fadedText,
+  },
   // Single selects draw their own chevron-down (appearance: none removes the
-  // native arrow); the wrapper hosts the absolutely positioned glyph.
+  // native arrow); the wrapper hosts the absolutely positioned glyph and
+  // fixes the Builder's 190px control width.
   selectWrap: {
     display: "inline-flex",
     maxWidth: "100%",
     position: "relative",
+    width: "190px",
   },
-  selectWithChevron: {
-    paddingInlineEnd: "28px",
-    width: "100%",
-  },
+  // Chevron ink sits 13px in from the pill border (10px box inset at size 16).
   selectChevron: {
-    color: tokens.text,
+    color: tokens.controlText,
     display: "flex",
     insetBlockStart: "50%",
-    insetInlineEnd: tokens.space2,
+    insetInlineEnd: "10px",
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
   },
+  // Choice groups own their actions row (Builder golden: each group renders
+  // full-width) and add 8px under the group on top of the 8px flex gap.
   choiceGroup: {
     borderStyle: "none",
     display: "flex",
     flexDirection: "column",
     gap: tokens.space2,
     margin: 0,
+    marginBlockEnd: tokens.space2,
     padding: 0,
+    width: "100%",
   },
   choice: {
     alignItems: "flex-start",
     display: "flex",
     gap: tokens.space2,
   },
+  // Builder checkbox: 14x14, 3px radius, controlBorder when unchecked and a
+  // link-blue fill with a white check when checked, centered on the 22px
+  // first label line.
+  choiceCheckbox: {
+    appearance: "none",
+    backgroundColor: {
+      default: tokens.surfaceRaised,
+      ":checked": tokens.link,
+    },
+    backgroundImage: {
+      default: "none",
+      ":checked":
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+    },
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+    backgroundSize: "12px 12px",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":checked": tokens.link,
+    },
+    borderRadius: "3px",
+    borderStyle: "solid",
+    borderWidth: "1px",
+    cursor: "pointer",
+    flexShrink: 0,
+    height: "14px",
+    margin: 0,
+    // Golden: checkbox tops sit 3px under the row (the 13px radio uses 4px).
+    marginBlockStart: "3px",
+    width: "14px",
+  },
+  // Radios stay native (the Builder golden shows Chrome's 13px accent
+  // control); only the default margins are normalized.
+  choiceRadio: {
+    flexShrink: 0,
+    height: "13px",
+    margin: 0,
+    marginBlockStart: tokens.space1,
+    width: "13px",
+  },
   inputBlock: {
     display: "flex",
     flexDirection: "column",
     gap: tokens.space1,
   },
+  // Builder golden (text-inputs): 8px label-to-control gap (flex gap + this
+  // margin) but only the plain 4px gap before the hint below the control.
   inputLabel: {
     fontWeight: 700,
+    marginBlockEnd: tokens.space1,
   },
-  required: {
-    color: tokens.danger,
-    marginInlineStart: "2px",
-  },
+  // Builder golden (text-inputs): 28px single-line pill, 13px/18px value
+  // text, 8px inline padding, 6px control radius, same translucent control
+  // border as the select pills. No required asterisk anywhere.
   input: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.borderStrong,
-    borderRadius: tokens.radiusSmall,
+    borderColor: tokens.controlBorder,
+    borderRadius: tokens.radiusControl,
     borderStyle: "solid",
     borderWidth: "1px",
     color: tokens.text,
     fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    height: "28px",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: "4px",
+    paddingInline: tokens.space2,
+    width: "100%",
+  },
+  // Multiline keeps the 15px/22px message type on a 104px field with wider
+  // 12px inline padding (both measured from the Builder golden).
+  inputMultiline: {
     fontSize: tokens.fontSize,
+    height: "auto",
     lineHeight: tokens.lineHeight,
-    minHeight: "36px",
-    paddingBlock: "6px",
+    minHeight: "104px",
+    paddingBlock: tokens.space2,
     paddingInline: tokens.space3,
     resize: "vertical",
+  },
+  inputWithIcon: {
+    paddingInlineStart: "28px",
+  },
+  inputIconWrap: {
+    display: "block",
+    position: "relative",
     width: "100%",
+  },
+  // Email/URL glyph: same muted gray as context text (measured #616061 /
+  // #ababad), inked from 10px inside the field edge.
+  inputIcon: {
+    color: tokens.contextText,
+    display: "inline-flex",
+    insetBlockStart: "50%",
+    insetInlineStart: "8px",
+    pointerEvents: "none",
+    position: "absolute",
+    transform: "translateY(-50%)",
   },
   // Scrollbars are hidden for deterministic rendering across platforms
   // (macOS overlay scrollbars appear nondeterministically in captures).
@@ -688,15 +978,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflowX: "auto",
     scrollbarWidth: "none",
   },
-  // Slack tables (measured): content-sized auto layout, 15px/22px text, a
-  // full hairline grid built from per-cell right/bottom borders, no header
-  // fill, and no striping.
+  // Slack tables (measured): content-sized auto layout, 15px/22px text, no
+  // header fill, no striping. The outer hairline is the table's own rounded
+  // border (both table goldens show ~4px corners); cells only draw the inner
+  // dividers so edges never double up.
   table: {
     borderCollapse: "separate",
+    borderColor: tokens.outlineFaint,
+    borderRadius: tokens.radiusSmall,
     borderSpacing: 0,
+    borderStyle: "solid",
+    borderWidth: "1px",
     fontSize: tokens.fontSize,
     lineHeight: tokens.lineHeight,
-    paddingBlock: tokens.space1,
+    marginBlock: tokens.space1,
   },
   tableCell: {
     borderInlineEndColor: tokens.outlineFaint,
@@ -716,30 +1011,41 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "nowrap",
   },
   tableHeader: {
-    borderBlockStartColor: tokens.outlineFaint,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: "1px",
     fontWeight: 700,
+    // Builder rows pitch 28px but the header pitch is 27px.
+    height: "27px",
   },
-  tableCellFirstColumn: {
-    borderInlineStartColor: tokens.outlineFaint,
-    borderInlineStartStyle: "solid",
-    borderInlineStartWidth: "1px",
+  tableCellLastColumn: {
+    borderInlineEndWidth: 0,
+  },
+  tableCellLastRow: {
+    borderBlockEndWidth: 0,
+    // Keep the 27px content height of bordered rows after dropping the divider.
+    height: "27px",
   },
   tableCellWrapped: {
     whiteSpace: "normal",
   },
+  // Builder golden (cards): 340px shadowless card with a 12px radius and a
+  // hairline cardBorder. Content runs a 12px rhythm; actions sit in the flow
+  // with no divider above them.
   card: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusMedium,
+    borderColor: tokens.cardBorder,
+    borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
-    boxShadow: tokens.shadow,
     display: "flex",
     flexDirection: "column",
+    maxWidth: "100%",
     minWidth: 0,
     overflow: "hidden",
+    width: "340px",
+  },
+  // Card and carousel blocks stack on a 20px rhythm (8px own margin on each
+  // side of the shared 4px block frame), like alert chips.
+  cardFrame: {
+    marginBlock: tokens.space2,
   },
   cardHero: {
     borderRadius: 0,
@@ -750,14 +1056,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   cardContent: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space4,
+    gap: tokens.space3,
+    padding: tokens.space3,
   },
   cardHeading: {
     alignItems: "center",
     display: "flex",
-    gap: tokens.space2,
+  },
+  // Measured: the 24px glyph inks 19px in and the label column sits at 62px.
+  // Without an icon the title starts flush with the body, so the indent only
+  // exists on icon headings.
+  cardHeadingWithIcon: {
+    columnGap: "19px",
+    paddingInlineStart: "6px",
   },
   cardIcon: {
     borderRadius: tokens.radiusSmall,
@@ -766,64 +1077,109 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "36px",
   },
   cardTitle: {
+    color: tokens.controlText,
     fontWeight: 700,
+    lineHeight: tokens.smallLineHeight,
+  },
+  // Subtitle and subtext use the 13px context gray (measured #616061 /
+  // #ababad), not the darker secondary text color.
+  cardMeta: {
+    color: tokens.contextText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
   },
   cardActions: {
-    borderBlockStartColor: tokens.border,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: "1px",
+    columnGap: tokens.space2,
     display: "flex",
-    gap: tokens.space2,
-    justifyContent: "flex-end",
-    paddingBlock: tokens.space2,
-    paddingInline: tokens.space3,
   },
+  // The rail carries 8px vertical padding (pager/shadow clearance), which is
+  // why the Builder shows a 20px gap above a carousel and 12px below it.
   carousel: {
+    columnGap: tokens.space4,
     display: "flex",
-    gap: tokens.space3,
     maxWidth: "100%",
     overflowX: "auto",
-    paddingBlockEnd: tokens.space2,
+    paddingBlock: tokens.space2,
+    scrollbarWidth: "none",
     scrollSnapType: "x mandatory",
   },
+  carouselFrame: {
+    marginBlock: tokens.space2,
+    position: "relative",
+  },
   carouselCard: {
-    flexBasis: "320px",
-    flexGrow: 0,
     flexShrink: 0,
     scrollSnapAlign: "start",
   },
-  // Centers the level glyph on the first 22px text line (the alert row
-  // itself is top-aligned so multi-line text keeps the glyph at the top).
-  alertIcon: {
-    height: tokens.lineHeight,
-  },
-  alert: {
-    alignItems: "flex-start",
-    backgroundColor: tokens.surfaceSunken,
-    borderColor: tokens.borderStrong,
-    borderRadius: tokens.radiusSmall,
-    borderStyle: "solid",
-    borderWidth: "1px",
+  // Floating 32px scroll pager: raised circle, soft shadow, context-gray
+  // chevron, centered on the rail 12px from the edge.
+  carouselNav: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: "50%",
+    borderStyle: "none",
+    boxShadow: tokens.shadow,
+    color: tokens.contextText,
+    cursor: "pointer",
     display: "flex",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space3,
+    height: "32px",
+    insetBlockStart: "50%",
+    justifyContent: "center",
+    padding: 0,
+    position: "absolute",
+    transform: "translateY(-50%)",
+    width: "32px",
+    zIndex: 1,
+  },
+  carouselNavNext: {
+    insetInlineEnd: tokens.space3,
+  },
+  carouselNavPrev: {
+    insetInlineStart: tokens.space3,
+  },
+  // Builder golden (alert): 48px content-width chips with an 8px radius,
+  // 16px inline padding, a 20px level glyph 14px before controlText copy,
+  // and a tinted per-level surface. Chips stack on a 20px rhythm — 8px own
+  // margin on each side of the shared 4px block frame.
+  alert: {
+    alignItems: "center",
+    backgroundColor: tokens.alertDefaultSurface,
+    borderRadius: tokens.radiusMedium,
+    color: tokens.controlText,
+    columnGap: "14px",
+    display: "flex",
+    height: "48px",
+    marginBlock: tokens.space2,
+    paddingInline: tokens.space4,
+    width: "fit-content",
+  },
+  alertIcon: {
+    color: tokens.alertDefaultIcon,
   },
   alertInfo: {
-    borderInlineStartColor: tokens.info,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertInfoSurface,
+  },
+  // The info glyph reuses the link blue (measured #1264a3 / #2ba5ce).
+  alertIconInfo: {
+    color: tokens.link,
   },
   alertWarning: {
-    borderInlineStartColor: tokens.warning,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertWarningSurface,
+  },
+  alertIconWarning: {
+    color: tokens.alertWarningIcon,
   },
   alertError: {
-    borderInlineStartColor: tokens.danger,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertErrorSurface,
+  },
+  alertIconError: {
+    color: tokens.alertErrorIcon,
   },
   alertSuccess: {
-    borderInlineStartColor: tokens.success,
-    borderInlineStartWidth: "4px",
+    backgroundColor: tokens.alertSuccessSurface,
+  },
+  alertIconSuccess: {
+    color: tokens.alertSuccessIcon,
   },
   container: {
     backgroundColor: tokens.surfaceRaised,
@@ -900,10 +1256,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: tokens.space3,
     paddingInline: tokens.space3,
   },
+  // Markdown flows as a document (Builder golden): paragraphs, lists, and
+  // tables carry an 8px block gap, headings own their offsets, and the code
+  // panel runs a 16px/12px rhythm. A flex column with a uniform gap cannot
+  // reproduce the golden's heading-to-paragraph seam.
   markdown: {
-    display: "flex",
-    flexDirection: "column",
-    gap: tokens.space2,
+    display: "block",
+  },
+  mdBlockGap: {
+    marginBlockEnd: tokens.space2,
+  },
+  // Golden: the first markdown heading sits flush with the block's top edge.
+  mdHeadingFirst: {
+    marginBlockStart: 0,
   },
   // data_visualization card + plot chrome; every value measured in the
   // Builder (docs/slack-style-baseline.md, "data_visualization card").

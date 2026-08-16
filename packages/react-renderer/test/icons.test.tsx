@@ -102,7 +102,7 @@ describe("icon glyphs", () => {
     render(<BlockKit data={data} />);
     const button = screen.getByRole("button", { name: "Select a date" });
 
-    expect(button.querySelector('svg[data-icon="calendar-days"]')).toBeTruthy();
+    expect(button.querySelector('svg[data-icon="calendar"]')).toBeTruthy();
     expect(button.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
   });
 
@@ -136,7 +136,8 @@ describe("icon glyphs", () => {
 
   it("maps alert levels onto Slack's glyph shapes", () => {
     const levels = [
-      { level: undefined, icon: "info" },
+      { level: undefined, icon: "slack-mark" },
+      { level: "default", icon: "slack-mark" },
       { level: "info", icon: "info" },
       { level: "warning", icon: "triangle-alert" },
       { level: "error", icon: "triangle-alert" },

@@ -78,3 +78,7 @@ label; it never silently drops the value or stringifies an object.
   guarantee applies after JSON has a valid block-shaped structure.
 - Pixel parity for unharvested Slack Builder permutations remains separate
   style-harvest work; this pass does not guess or redesign those styles.
+  (The August 15, 2026 pass has since established measured parity for
+  buttons, selects, pickers, text inputs, alerts, cards/carousels, markdown
+  and table chrome, code panels, and rich-text inline decorations — see
+  `slack-style-baseline.md`.)

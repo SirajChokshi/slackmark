@@ -71,19 +71,23 @@ function IconSvg({ children, fill = "none", name, size }: IconSvgProps): ReactEl
   );
 }
 
-export function CalendarDaysIcon({ size = 16 }: IconProps): ReactElement {
+/**
+ * Slack's date-picker calendar (measured from the Builder golden): a wide
+ * ringless frame with a solid header rule and a 2/3/3 day-dot grid.
+ */
+export function CalendarIcon({ size = 16 }: IconProps): ReactElement {
   return (
-    <IconSvg name="calendar-days" size={size}>
-      <path d="M8 2v4" />
-      <path d="M16 2v4" />
-      <rect width="18" height="18" x="3" y="4" rx="2" />
-      <path d="M3 10h18" />
-      <path d="M8 14h.01" />
-      <path d="M12 14h.01" />
-      <path d="M16 14h.01" />
-      <path d="M8 18h.01" />
-      <path d="M12 18h.01" />
-      <path d="M16 18h.01" />
+    <IconSvg name="calendar" size={size}>
+      <rect width="20" height="18.5" x="2" y="2.5" rx="3" />
+      <path d="M2 6.75h20" strokeWidth={1.5} />
+      <path d="M13.25 11h.01" />
+      <path d="M17.75 11h.01" />
+      <path d="M8.75 14.25h.01" />
+      <path d="M13.25 14.25h.01" />
+      <path d="M17.75 14.25h.01" />
+      <path d="M8.75 17.5h.01" />
+      <path d="M13.25 17.5h.01" />
+      <path d="M17.75 17.5h.01" />
     </IconSvg>
   );
 }
@@ -112,10 +116,28 @@ export function ChevronRightIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/** Task-list check (Builder golden): a 6x5.5px mark with a 1.5px stroke in a 14px box. */
+export function CheckIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="check" size={size}>
+      <path d="m5.5 12 4.5 4.5L16.5 7" strokeWidth={2.6} />
+    </IconSvg>
+  );
+}
+
 export function CircleIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="circle" size={size}>
       <circle cx="12" cy="12" r="10" />
+    </IconSvg>
+  );
+}
+
+export function CopyIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="copy" size={size}>
+      <rect height="14" rx="2" ry="2" width="14" x="8" y="8" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </IconSvg>
   );
 }
@@ -135,6 +157,16 @@ export function CircleCheckIcon({ size = 16 }: IconProps): ReactElement {
     <IconSvg name="circle-check" size={size}>
       <circle cx="12" cy="12" r="10" />
       <path d="m9 12 2 2 4-4" />
+    </IconSvg>
+  );
+}
+
+/** Slack's time-picker clock reads quarter past (Builder golden), not Lucide's 12:20. */
+export function ClockIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="clock" size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 7v5h5" />
     </IconSvg>
   );
 }
@@ -194,10 +226,36 @@ export function InfoIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/**
+ * Slack's URL-input chain link (Builder golden): a compact 10x11px ink box,
+ * so the standard link glyph is scaled down inside the 24 grid while the
+ * group stroke keeps the rendered 1.33px stroke weight.
+ */
+export function LinkIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="link" size={size}>
+      <g strokeWidth={2.35} transform="translate(2.8 3.3) scale(0.85)">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 1 0 7.07 7.07l1.71-1.71" />
+      </g>
+    </IconSvg>
+  );
+}
+
 export function LoaderCircleIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="loader-circle" size={size}>
       <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </IconSvg>
+  );
+}
+
+/** Slack's email-input envelope (Builder golden): a wide 12x9px ink box. */
+export function MailIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="mail" size={size}>
+      <rect width="16" height="11.5" x="4" y="6.25" rx="1.8" />
+      <path d="m19.4 7.6-6.39 4.06a2 2 0 0 1-2.02 0L4.6 7.6" />
     </IconSvg>
   );
 }
@@ -234,6 +292,28 @@ export function SearchIcon({ size = 16 }: IconProps): ReactElement {
     <IconSvg name="search" size={size}>
       <path d="m21 21-4.34-4.34" />
       <circle cx="11" cy="11" r="8" />
+    </IconSvg>
+  );
+}
+
+/**
+ * Slack's octothorpe mark, shown by default-level alerts (Builder golden).
+ * Official 122.8-unit brand geometry scaled onto the 24 grid; drawn as fills,
+ * so the shared stroke is disabled to keep the lozenge gaps crisp.
+ */
+export function SlackMarkIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="slack-mark" size={size}>
+      <g stroke="none">
+        <path d="M5.04 15.17c0 1.39-1.13 2.52-2.52 2.52S0 16.55 0 15.17s1.13-2.52 2.52-2.52h2.52v2.52z" />
+        <path d="M6.31 15.17c0-1.39 1.13-2.52 2.52-2.52s2.52 1.13 2.52 2.52v6.31c0 1.39-1.13 2.52-2.52 2.52s-2.52-1.13-2.52-2.52V15.17z" />
+        <path d="M8.83 5.04c-1.39 0-2.52-1.13-2.52-2.52S7.45 0 8.83 0s2.52 1.13 2.52 2.52v2.52H8.83z" />
+        <path d="M8.83 6.31c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52H2.52C1.13 11.36 0 10.22 0 8.83s1.13-2.52 2.52-2.52h6.31z" />
+        <path d="M18.96 8.83c0-1.39 1.13-2.52 2.52-2.52s2.52 1.13 2.52 2.52-1.13 2.52-2.52 2.52h-2.52V8.83z" />
+        <path d="M17.69 8.83c0 1.39-1.13 2.52-2.52 2.52s-2.52-1.13-2.52-2.52V2.52C12.65 1.13 13.78 0 15.17 0s2.52 1.13 2.52 2.52v6.31z" />
+        <path d="M15.17 18.96c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52-2.52-1.13-2.52-2.52v-2.52h2.52z" />
+        <path d="M15.17 17.69c-1.39 0-2.52-1.13-2.52-2.52s1.13-2.52 2.52-2.52h6.31c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52h-6.31z" />
+      </g>
     </IconSvg>
   );
 }
@@ -305,7 +385,7 @@ export function TriangleAlertIcon({ size = 16 }: IconProps): ReactElement {
  * module already ships. Unknown names keep each host's existing fallback.
  */
 const SLACK_ICON_COMPONENTS: Readonly<Record<string, (props: IconProps) => ReactElement>> = {
-  calendar: CalendarDaysIcon,
+  calendar: CalendarIcon,
   computer: LaptopIcon,
   ellipsis: EllipsisIcon,
   play: PlayIcon,

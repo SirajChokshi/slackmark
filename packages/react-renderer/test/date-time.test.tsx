@@ -28,7 +28,7 @@ function useTimeZone(timeZone: string): void {
   vi.stubEnv("TZ", timeZone);
 }
 
-function datetimeValue(timestamp: unknown): string | null {
+function datetimeLabels(timestamp: unknown): { date: string | null; time: string | null } {
   const { html, warnings } = renderInputElement(
     {
       type: "datetimepicker",
@@ -41,7 +41,10 @@ function datetimeValue(timestamp: unknown): string | null {
   container.innerHTML = html;
 
   expect(warnings).toEqual([]);
-  return container.querySelector('input[type="datetime-local"]')?.getAttribute("value") ?? null;
+  return {
+    date: container.querySelector('button[aria-label="Select a date"]')?.textContent ?? null,
+    time: container.querySelector('button[aria-label="Select a time"]')?.textContent ?? null,
+  };
 }
 
 function renderRichDates(timestamps: readonly number[]): string {
@@ -120,7 +123,7 @@ describe("date and time rendering", () => {
               action_id: `datetime-${String(index)}`,
               initial_date_time: timestamp,
             },
-            label: 'aria-label="Select a date and time"',
+            label: "Time zone: ",
           },
           {
             element: {
@@ -190,17 +193,20 @@ describe("date and time rendering", () => {
     }
   });
 
-  it("uses local wall time across DST gaps and repeated hours", () => {
-    useTimeZone("America/Los_Angeles");
-
-    expect(datetimeValue(SPRING_FORWARD_BEFORE)).toBe("2024-03-10T01:59");
-    expect(datetimeValue(SPRING_FORWARD_AFTER)).toBe("2024-03-10T03:00");
-    expect(datetimeValue(FALL_BACK_FIRST)).toBe("2024-11-03T01:30");
-    expect(datetimeValue(FALL_BACK_SECOND)).toBe("2024-11-03T01:30");
-
-    useTimeZone("UTC");
-    expect(datetimeValue(SPRING_FORWARD_BEFORE)).toBe("2024-03-10T09:59");
-    expect(datetimeValue(SPRING_FORWARD_AFTER)).toBe("2024-03-10T10:00");
+  it("renders SSR datetime labels in UTC regardless of server zone", () => {
+    // Hydration swaps in the viewer's zone (covered by the reconciliation
+    // test below); the server markup must not leak the server's zone.
+    for (const timeZone of ["America/Los_Angeles", "UTC", "Asia/Kathmandu"]) {
+      useTimeZone(timeZone);
+      expect(datetimeLabels(SPRING_FORWARD_BEFORE)).toEqual({
+        date: "March 10th, 2024",
+        time: "9:59 AM",
+      });
+      expect(datetimeLabels(FALL_BACK_SECOND)).toEqual({
+        date: "November 3rd, 2024",
+        time: "9:30 AM",
+      });
+    }
   });
 
   it("rejects malformed datetime defaults without coercion or crashes", () => {
@@ -232,7 +238,7 @@ describe("date and time rendering", () => {
 
       expect(warnings).toEqual([]);
       expect(html).toContain("data-unhandled-element");
-      expect(html).not.toContain('type="datetime-local"');
+      expect(html).not.toContain('aria-label="Select a date"');
     }
   });
 
@@ -287,35 +293,39 @@ describe("date and time rendering", () => {
       />,
     );
 
-    expect(within(container).getByRole("button", { name: "Select a date" })).toBeTruthy();
-    expect(within(container).getByLabelText("Select a date and time")).toHaveProperty(
-      "value",
-      "2024-03-10T03:00",
-    );
-    expect(within(container).getByLabelText("Select a time")).toHaveProperty("value", "03:00");
+    // Buttons in DOM order: datepicker, datetimepicker date+time pills,
+    // timepicker. SSR shows the UTC sentinel for the absolute instant
+    // (2024-03-10T10:00Z) until hydration resolves the viewer zone.
+    const dateButtons = within(container).getAllByRole("button", { name: "Select a date" });
+    const timeButtons = within(container).getAllByRole("button", { name: "Select a time" });
+    expect(dateButtons.map((button) => button.textContent)).toEqual([
+      "03/10/2024",
+      "March 10th, 2024",
+    ]);
+    expect(timeButtons.map((button) => button.textContent)).toEqual(["10:00 AM", "3:00 AM"]);
   });
 
   it("reconciles server and viewer timezones after hydration across DST boundaries", async () => {
     for (const testCase of [
       {
         timestamp: SPRING_FORWARD_BEFORE,
-        serverValue: "2024-03-10T09:59",
-        viewerValue: "2024-03-10T01:59",
+        serverTime: "9:59 AM",
+        viewerTime: "1:59 AM",
       },
       {
         timestamp: SPRING_FORWARD_AFTER,
-        serverValue: "2024-03-10T10:00",
-        viewerValue: "2024-03-10T03:00",
+        serverTime: "10:00 AM",
+        viewerTime: "3:00 AM",
       },
       {
         timestamp: FALL_BACK_FIRST,
-        serverValue: "2024-11-03T08:30",
-        viewerValue: "2024-11-03T01:30",
+        serverTime: "8:30 AM",
+        viewerTime: "1:30 AM",
       },
       {
         timestamp: FALL_BACK_SECOND,
-        serverValue: "2024-11-03T09:30",
-        viewerValue: "2024-11-03T01:30",
+        serverTime: "9:30 AM",
+        viewerTime: "1:30 AM",
       },
     ]) {
       useTimeZone("UTC");
@@ -339,11 +349,12 @@ describe("date and time rendering", () => {
       );
       const container = document.createElement("div");
       container.innerHTML = renderToString(element);
-      const input = container.querySelector<HTMLInputElement>('input[type="datetime-local"]');
+      const timePill = container.querySelector('button[aria-label="Select a time"]');
       const recoverableErrors: unknown[] = [];
       const consoleErrors: unknown[][] = [];
 
-      expect(input?.value).toBe(testCase.serverValue);
+      expect(timePill?.textContent).toBe(testCase.serverTime);
+      expect(container.textContent).toContain("Time zone: GMT");
 
       useTimeZone("America/Los_Angeles");
       // React reports hydration mismatches through this process boundary.
@@ -361,7 +372,8 @@ describe("date and time rendering", () => {
 
       await act(async () => {});
 
-      expect(input?.value).toBe(testCase.viewerValue);
+      expect(timePill?.textContent).toBe(testCase.viewerTime);
+      expect(container.textContent).toContain("Time zone: Pacific Time (US and Canada)");
       expect(recoverableErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
 

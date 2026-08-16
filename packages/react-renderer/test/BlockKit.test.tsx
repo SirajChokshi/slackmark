@@ -54,19 +54,22 @@ describe("<BlockKit />", () => {
 
     const pending = bulletItems[0]?.querySelector('input[type="checkbox"]');
     const done = bulletItems[1]?.querySelector('input[type="checkbox"]');
+    const promoted = bulletItems[2]?.querySelector('input[type="checkbox"]');
     expect(pending).toBeInstanceOf(HTMLInputElement);
     expect(done).toBeInstanceOf(HTMLInputElement);
     expect((pending as HTMLInputElement).checked).toBe(false);
     expect((done as HTMLInputElement).checked).toBe(true);
-    expect(bulletItems[2]?.querySelector('input[type="checkbox"]')).toBeNull();
+    // Builder golden (markdown): a list with any task syntax promotes every
+    // item to a task row, so the plain bullet gains an unchecked box.
+    expect(promoted).toBeInstanceOf(HTMLInputElement);
+    expect((promoted as HTMLInputElement).checked).toBe(false);
 
-    // Task: checkbox slot + inline label. Plain/ordered: single inline label
-    // (a span, not a block div that would wrap under the marker).
+    // Task rows: checkbox slot + content block. Ordered lists without task
+    // syntax keep the single inline label (a span, not a block div that
+    // would wrap under the marker).
     expect(bulletItems[0]?.children).toHaveLength(2);
     expect(bulletItems[0]?.querySelector(":scope > span > input[type='checkbox']")).toBeTruthy();
-    expect(bulletItems[0]?.lastElementChild?.tagName).toBe("SPAN");
-    expect(bulletItems[2]?.children).toHaveLength(1);
-    expect(bulletItems[2]?.firstElementChild?.tagName).toBe("SPAN");
+    expect(bulletItems[2]?.children).toHaveLength(2);
     expect(orderedItems[0]?.children).toHaveLength(1);
     expect(orderedItems[0]?.firstElementChild?.tagName).toBe("SPAN");
     expect(bulletItems[0]?.textContent).toContain("Pending");
@@ -849,11 +852,13 @@ describe("<BlockKit />", () => {
     const actions: BlockKitAction[] = [];
     const timestamp = 1_720_000_000;
     const date = new Date(timestamp * 1000);
-    const pad = (value: number): string => String(value).padStart(2, "0");
-    // datetime-local shows LOCAL wall time for the absolute instant.
-    const expectedDateTime = `${String(date.getFullYear())}-${pad(
-      date.getMonth() + 1,
-    )}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    // The datetimepicker time pill shows LOCAL wall time for the absolute
+    // instant.
+    const expectedTime = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      hour12: true,
+      minute: "2-digit",
+    }).format(date);
     const data: BlockKitData = [
       {
         type: "input",
@@ -892,7 +897,7 @@ describe("<BlockKit />", () => {
       />,
     );
 
-    expect(screen.getByDisplayValue(expectedDateTime)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Select a time" }).textContent).toBe(expectedTime);
     const editor = screen.getByRole("textbox");
     editor.textContent = "Edited";
     fireEvent.input(editor);

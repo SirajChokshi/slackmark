@@ -1,8 +1,20 @@
 import * as stylex from "@stylexjs/stylex";
 
 type TokenName =
+  | "alertDefaultIcon"
+  | "alertDefaultSurface"
+  | "alertErrorIcon"
+  | "alertErrorSurface"
+  | "alertInfoSurface"
+  | "alertSuccessIcon"
+  | "alertSuccessSurface"
+  | "alertWarningIcon"
+  | "alertWarningSurface"
   | "border"
   | "borderStrong"
+  | "broadcastSurface"
+  | "broadcastText"
+  | "cardBorder"
   | "chartAreaFallbackOpacity"
   | "chartSeries1"
   | "chartSeries2"
@@ -24,9 +36,12 @@ type TokenName =
   | "chartSeriesTint6"
   | "chartTickFontFamily"
   | "chartTickText"
+  | "checkboxBorder"
+  | "codeLabelText"
   | "codeText"
   | "codeBorder"
   | "controlBorder"
+  | "controlText"
   | "contextText"
   | "danger"
   | "dangerHover"
@@ -46,6 +61,7 @@ type TokenName =
   | "primary"
   | "primaryHover"
   | "quoteBar"
+  | "radiusControl"
   | "radiusLarge"
   | "radiusMedium"
   | "radiusSmall"
@@ -81,6 +97,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
+  cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
@@ -91,10 +108,29 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
+  // Markdown task checkboxes ring at 75% of the body ink (measured golden).
+  checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
+  codeLabelText: "#7c7a7f",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
+  controlText: "#1d1c1d",
+  alertDefaultIcon: "#5e5d60",
+  alertDefaultSurface: "#eaeaea",
+  alertErrorIcon: "#c01343",
+  alertErrorSurface: "#ffeff4",
+  alertInfoSurface: "#e5f7fd",
+  alertSuccessIcon: "#007a5a",
+  alertSuccessSurface: "#d2f1e4",
+  alertWarningIcon: "#6b5000",
+  alertWarningSurface: "#fff5d1",
+  // Broadcast mentions (@here/@channel/@everyone) reuse Slack's warning
+  // palette: pale yellow highlight behind bold body-color text in light,
+  // amber text on a dim amber well in dark (measured rich-inline golden).
+  broadcastSurface: "#fff5d1",
+  broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -107,6 +143,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   largeFontSize: "18px",
   largeLineHeight: "24px",
   radiusSmall: "4px",
+  radiusControl: "6px",
   radiusMedium: "8px",
   radiusLarge: "12px",
   space1: "4px",
@@ -149,6 +186,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
+  cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
@@ -159,10 +197,29 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
+  // Markdown task checkboxes ring at 75% of the body ink (measured golden).
+  checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
+  codeLabelText: "#7c7a7f",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
+  controlText: "#1d1c1d",
+  alertDefaultIcon: "#5e5d60",
+  alertDefaultSurface: "#eaeaea",
+  alertErrorIcon: "#c01343",
+  alertErrorSurface: "#ffeff4",
+  alertInfoSurface: "#e5f7fd",
+  alertSuccessIcon: "#007a5a",
+  alertSuccessSurface: "#d2f1e4",
+  alertWarningIcon: "#6b5000",
+  alertWarningSurface: "#fff5d1",
+  // Broadcast mentions (@here/@channel/@everyone) reuse Slack's warning
+  // palette: pale yellow highlight behind bold body-color text in light,
+  // amber text on a dim amber well in dark (measured rich-inline golden).
+  broadcastSurface: "#fff5d1",
+  broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -175,6 +232,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   largeFontSize: "18px",
   largeLineHeight: "24px",
   radiusSmall: "4px",
+  radiusControl: "6px",
   radiusMedium: "8px",
   radiusLarge: "12px",
   space1: "4px",
@@ -211,12 +269,15 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   surfaceSunken: "#212428",
   text: "#d1d2d3",
   textSecondary: "#b9babd",
-  fadedText: "rgba(232, 232, 232, 0.7)",
+  // Builder dark placeholders composite to rgb(154,156,158) over the canvas:
+  // the dark text color at 70%, not white at 70%.
+  fadedText: "rgba(209, 210, 211, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",
+  cardBorder: "#373a3e",
   outlineFaint: "rgba(121, 124, 129, 0.3)",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
@@ -227,10 +288,26 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",
+  checkboxBorder: "rgba(209, 210, 211, 0.75)",
+  codeLabelText: "#797c81",
   codeText: "#e8912d",
   codeBorder: "rgba(232, 232, 232, 0.13)",
   inlineCodeSurface: "rgba(232, 232, 232, 0.04)",
   controlBorder: "rgba(121, 124, 129, 0.5)",
+  // Builder dark form controls brighten their labels and chevrons past the
+  // body text color.
+  controlText: "#f8f8f8",
+  alertDefaultIcon: "#9a9b9e",
+  alertDefaultSurface: "#212428",
+  alertErrorIcon: "#de678a",
+  alertErrorSurface: "#411b29",
+  alertInfoSurface: "#142f3e",
+  alertSuccessIcon: "#3daa7c",
+  alertSuccessSurface: "#17382f",
+  alertWarningIcon: "#dea700",
+  alertWarningSurface: "#322d1b",
+  broadcastSurface: "#322d1b",
+  broadcastText: "#dea700",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
@@ -243,6 +320,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   largeFontSize: "18px",
   largeLineHeight: "24px",
   radiusSmall: "4px",
+  radiusControl: "6px",
   radiusMedium: "8px",
   radiusLarge: "12px",
   space1: "4px",

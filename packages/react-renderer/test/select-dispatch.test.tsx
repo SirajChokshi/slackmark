@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BlockKit } from "../src/index.js";
 
@@ -93,5 +93,41 @@ describe("select and interactive dispatch", () => {
     expect(container.querySelector('[data-unhandled-element="future_widget"]')).toBeTruthy();
     expect(container.querySelector('[data-unhandled-element="multi_fake_select"]')).toBeTruthy();
     expect(container.querySelector("select")).toBeNull();
+  });
+
+  it("drops the placeholder class after a choice is picked", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [
+                {
+                  type: "static_select",
+                  action_id: "empty",
+                  placeholder: { type: "plain_text", text: "Choose one" },
+                  options: [option("Alpha", "alpha"), option("Beta", "beta")],
+                },
+                {
+                  type: "static_select",
+                  action_id: "filled",
+                  placeholder: { type: "plain_text", text: "Already chosen" },
+                  initial_option: option("Alpha", "alpha"),
+                  options: [option("Alpha", "alpha"), option("Beta", "beta")],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    const empty = screen.getByRole<HTMLSelectElement>("combobox", { name: "Choose one" });
+    const filled = screen.getByRole<HTMLSelectElement>("combobox", { name: "Already chosen" });
+    expect(empty.value).toBe("");
+    expect(empty.className).not.toBe(filled.className);
+    fireEvent.change(empty, { target: { value: "alpha" } });
+    expect(empty.value).toBe("alpha");
+    expect(empty.className).toBe(filled.className);
   });
 });
