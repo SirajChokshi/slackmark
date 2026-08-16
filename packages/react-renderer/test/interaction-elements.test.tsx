@@ -314,7 +314,7 @@ describe("overflow menu", () => {
   });
 
   it("navigates a URL option only after confirm", () => {
-    const assign = vi.fn();
+    const assign = vi.fn<(url: string | URL) => void>();
     vi.stubGlobal("location", { assign });
     const actions: BlockKitAction[] = [];
     try {
@@ -348,7 +348,7 @@ describe("overflow menu", () => {
   });
 
   it("does not navigate a URL option after deny", () => {
-    const assign = vi.fn();
+    const assign = vi.fn<(url: string | URL) => void>();
     vi.stubGlobal("location", { assign });
     try {
       render(
