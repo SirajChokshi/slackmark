@@ -335,7 +335,9 @@ describe("overflow menu", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: "More options" }));
-      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Open docs" }));
+      fireEvent.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", { name: "Open docs" }),
+      );
       expect(actions).toEqual([]);
       expect(assign).not.toHaveBeenCalled();
 
@@ -365,7 +367,9 @@ describe("overflow menu", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: "More options" }));
-      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Open docs" }));
+      fireEvent.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", { name: "Open docs" }),
+      );
       fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop" }));
       expect(assign).not.toHaveBeenCalled();
       expect(screen.queryByRole("dialog")).toBeNull();
