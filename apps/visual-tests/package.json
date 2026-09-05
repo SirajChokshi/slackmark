@@ -9,6 +9,9 @@
     "start": "waku start",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots",
+    "capture:builder": "node --experimental-strip-types scripts/capture-builder.mjs",
+    "capture:harness": "node --experimental-strip-types scripts/capture-harness.mjs",
+    "compare": "node scripts/compare-captures.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

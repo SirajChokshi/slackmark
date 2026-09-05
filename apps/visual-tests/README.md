@@ -26,3 +26,38 @@ renderer root against Builder goldens with `threshold: 0.2` and
 `maxDiffPixels: 0` (unless a fixture opts into a ratio). Missing goldens and any
 differing pixel fail the suite; local snapshots must never be accepted as
 Builder goldens — see `.cursor/skills/block-kit-style-harvest/SKILL.md`.
+
+## Harvesting Builder goldens
+
+The goldens come from the real Block Kit Builder, which needs a Slack session.
+The harvest runs against a Chrome you have signed in to, never against a
+headless profile with stored credentials:
+
+```bash
+# 1. Start Chrome with a dedicated profile and a CDP port, open the Builder,
+#    and sign in to a workspace in that window.
+google-chrome --remote-debugging-port=9222 \
+  --user-data-dir="$HOME/.config/google-chrome-bkb" \
+  --force-device-scale-factor=1 --window-size=1800,1150 \
+  https://app.slack.com/block-kit-builder/
+
+# 2. Capture every fixture (or a subset by id) from the Builder preview.
+pnpm --filter @slackmark/visual-tests capture:builder -- buttons single-selects
+
+# 3. Capture the same fixtures from the running harness and diff them.
+pnpm --filter @slackmark/visual-tests capture:harness -- buttons single-selects
+pnpm --filter @slackmark/visual-tests compare -- \
+  test-results/builder/buttons-light.png test-results/harness/buttons-light.png \
+  test-results/buttons-light
+```
+
+`capture:builder` loads each fixture payload through the Builder URL hash,
+forces the fixture's theme with the Builder's theme toggle, screenshots
+`.p-block_kit_renderer` at DPR 1 (the same capture the existing goldens use;
+see `test/visual/goldens/manifest.json`), and writes a `.dom.json` next to each
+PNG with the bounding box and computed styles of every element in the preview
+subtree. Measure from that dump, not from pixels. `compare` writes a
+`-diff.png`, a three-up `-sheet.png` (Builder | renderer | diff), and a JSON
+summary using the suite's pixel rule. A capture becomes a golden only when the
+fixture JSON, theme, and renderer width match, and the manifest entry is
+updated with the new sha256.

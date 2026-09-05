@@ -104,7 +104,9 @@ const requested = process.argv.slice(2);
 
 function selectFixtures() {
   if (requested.length === 0) {
-    return VISUAL_FIXTURES.filter((fixture) => includePending || fixture.pendingParity === undefined);
+    return VISUAL_FIXTURES.filter(
+      (fixture) => includePending || fixture.pendingParity === undefined,
+    );
   }
   const wanted = new Set(requested);
   const selected = VISUAL_FIXTURES.filter(
@@ -123,7 +125,11 @@ function selectFixtures() {
 
 function builderPayload(fixture) {
   const data = fixture.data;
-  const blocks = Array.isArray(data) ? data : typeof data === "string" ? JSON.parse(data).blocks : data.blocks;
+  const blocks = Array.isArray(data)
+    ? data
+    : typeof data === "string"
+      ? JSON.parse(data).blocks
+      : data.blocks;
   if (fixture.surface === "modal") {
     return {
       type: "modal",
@@ -239,7 +245,23 @@ async function dumpDom(page) {
           classes: Array.from(element.classList),
           attrs: Object.fromEntries(
             Array.from(element.attributes)
-              .filter((attr) => ["role", "type", "aria-label", "aria-checked", "aria-pressed", "aria-expanded", "aria-disabled", "disabled", "data-qa", "href", "alt", "placeholder", "value"].includes(attr.name))
+              .filter((attr) =>
+                [
+                  "role",
+                  "type",
+                  "aria-label",
+                  "aria-checked",
+                  "aria-pressed",
+                  "aria-expanded",
+                  "aria-disabled",
+                  "disabled",
+                  "data-qa",
+                  "href",
+                  "alt",
+                  "placeholder",
+                  "value",
+                ].includes(attr.name),
+              )
               .map((attr) => [attr.name, attr.value]),
           ),
           text: text.length > 120 ? `${text.slice(0, 117)}...` : text,
@@ -339,7 +361,8 @@ async function captureFixture(page, origin, team, fixture) {
     // Slack's column caps below 900px; force the preview column like the
     // golden run did so the chart reflows at that width.
     await page.addStyleTag({
-      content: ".p-bkb_preview__content, .p-block_kit_renderer { width: 900px !important; max-width: 900px !important; }",
+      content:
+        ".p-bkb_preview__content, .p-block_kit_renderer { width: 900px !important; max-width: 900px !important; }",
     });
   }
   await page.evaluate(() => document.fonts.ready);
@@ -389,7 +412,11 @@ async function captureFixture(page, origin, team, fixture) {
       2,
     ),
   );
-  return { id: fixture.id, width: observedWidth, height: box === null ? undefined : Math.round(box.height) };
+  return {
+    id: fixture.id,
+    width: observedWidth,
+    height: box === null ? undefined : Math.round(box.height),
+  };
 }
 
 async function main() {
