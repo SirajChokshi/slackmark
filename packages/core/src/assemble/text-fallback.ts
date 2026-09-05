@@ -305,8 +305,6 @@ function inlinesToPlain(elements: ReadonlyArray<RichTextInline>): string {
       case "emoji":
         parts.push(`:${element.name}:`);
         break;
-      // Slack only pings on bracketed tokens in the top-level `text` field.
-      // docs.slack.dev/messaging/formatting-message-text
       case "user":
         parts.push(`<@${element.user_id}>`);
         break;

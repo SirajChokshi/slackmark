@@ -339,6 +339,7 @@ describe("core adapters", () => {
     expect(section.elements.some((e) => e.type === "channel" && e.channel_id === "C456")).toBe(
       true,
     );
+    expect(result.text).toBe("Hi <@U123> and <#C456>");
   });
 
   it("resolves mentions in headings via rich_text (header is plain_text only)", async () => {
