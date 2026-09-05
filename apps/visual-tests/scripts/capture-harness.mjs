@@ -6,16 +6,76 @@
 // and therefore never produce a `-actual.png` in test-results.
 //
 // Usage (from apps/visual-tests):
-//   node --experimental-strip-types scripts/capture-harness.mjs [fixture-id ...]
+//   node --experimental-strip-types scripts/capture-harness.mjs [--state <kind>:<selector>] [fixture-id ...]
 //   BKB_HARNESS_URL=http://127.0.0.1:3011/visual  BKB_OUT=test-results/harness
+//
+// `--state` mirrors capture-builder.mjs (hover | focus | active | open, scoped
+// to the fixture's renderer root, repeatable, `--<kind>` output suffix) so a
+// renderer state capture lines up with its Builder counterpart.
 
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { VISUAL_FIXTURES } from "../src/visual-fixtures.ts";
+import { dumpDom } from "./lib/dom-dump.mjs";
 
 const harnessUrl = process.env["BKB_HARNESS_URL"] ?? "http://127.0.0.1:3011/visual";
 const outDir = process.env["BKB_OUT"] ?? "test-results/harness";
-const requested = process.argv.slice(2);
+
+function parseArgs(argv) {
+  const states = [];
+  const ids = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--state") {
+      const value = argv[index + 1];
+      index += 1;
+      const separator = value === undefined ? -1 : value.indexOf(":");
+      if (value === undefined || separator <= 0) {
+        throw new Error("--state expects <kind>:<selector>");
+      }
+      const kind = value.slice(0, separator);
+      if (!["hover", "focus", "active", "open"].includes(kind)) {
+        throw new Error(`Unknown --state kind ${kind}`);
+      }
+      states.push({ kind, selector: value.slice(separator + 1) });
+    } else if (arg.startsWith("--")) {
+      throw new Error(`Unknown option ${arg}`);
+    } else {
+      ids.push(arg);
+    }
+  }
+  return { ids, states };
+}
+
+const { ids: requested, states } = parseArgs(process.argv.slice(2));
+
+async function applyState(page, renderer, state) {
+  const target = renderer.locator(state.selector).first();
+  await target.waitFor({ state: "visible", timeout: 10_000 });
+  switch (state.kind) {
+    case "hover":
+      await target.hover();
+      return async () => {};
+    case "focus":
+      await target.focus();
+      return async () => {
+        await target.blur();
+      };
+    case "active":
+      await target.hover();
+      await page.mouse.down();
+      return async () => {
+        await page.mouse.up();
+      };
+    case "open":
+      await target.click();
+      return async () => {
+        await page.keyboard.press("Escape");
+      };
+    default:
+      throw new Error(`Unknown state kind ${state.kind}`);
+  }
+}
 
 function selectFixtures() {
   if (requested.length === 0) {
@@ -65,11 +125,37 @@ async function main() {
           ),
         );
       });
-      const path = `${outDir}/${fixture.id}.png`;
+      const releases = [];
+      for (const state of states) {
+        releases.push(await applyState(page, renderer, state));
+      }
+      const outputId = `${fixture.id}${states.map((state) => `--${state.kind}`).join("")}`;
+      const path = `${outDir}/${outputId}.png`;
       await renderer.screenshot({ path, animations: "disabled", caret: "hide", scale: "css" });
+      if (states.some((state) => state.kind === "open")) {
+        await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
+      }
+      const dom = await dumpDom(page, `[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
+      for (const release of releases.reverse()) {
+        await release();
+      }
+      await writeFile(
+        `${outDir}/${outputId}.dom.json`,
+        JSON.stringify(
+          {
+            fixture: fixture.id,
+            states,
+            theme: fixture.theme,
+            capturedAt: new Date().toISOString(),
+            ...dom,
+          },
+          null,
+          2,
+        ),
+      );
       const box = await renderer.boundingBox();
       process.stdout.write(
-        `${fixture.id}: ${String(box === null ? "?" : Math.round(box.width))}x${String(
+        `${outputId}: ${String(box === null ? "?" : Math.round(box.width))}x${String(
           box === null ? "?" : Math.round(box.height),
         )} -> ${path}\n`,
       );

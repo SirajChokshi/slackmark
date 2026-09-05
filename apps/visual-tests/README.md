@@ -56,8 +56,15 @@ forces the fixture's theme with the Builder's theme toggle, screenshots
 `.p-block_kit_renderer` at DPR 1 (the same capture the existing goldens use;
 see `test/visual/goldens/manifest.json`), and writes a `.dom.json` next to each
 PNG with the bounding box and computed styles of every element in the preview
-subtree. Measure from that dump, not from pixels. `compare` writes a
-`-diff.png`, a three-up `-sheet.png` (Builder | renderer | diff), and a JSON
-summary using the suite's pixel rule. A capture becomes a golden only when the
-fixture JSON, theme, and renderer width match, and the manifest entry is
-updated with the new sha256.
+subtree. `capture:harness` writes the same dump for the renderer, so a
+mismatch is read off the two JSON files rather than guessed from pixels.
+`compare` writes a `-diff.png`, a three-up `-sheet.png` (Builder | renderer |
+diff), and a JSON summary using the suite's pixel rule. A capture becomes a
+golden only when the fixture JSON, theme, and renderer width match, and the
+manifest entry is updated with the new sha256.
+
+Both capture tools accept `--state <kind>:<selector>` (`hover`, `focus`,
+`active`, `open`; repeatable) to record interaction states, and
+`capture:builder` takes `--json <file>` for one-off probe payloads that are not
+fixtures yet (`--id`, `--theme`, `--width`, `--surface` refine it). See the
+header comments of the scripts for the full option list.

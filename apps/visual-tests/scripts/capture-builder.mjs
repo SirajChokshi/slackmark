@@ -9,17 +9,35 @@
 // preview subtree so measurements never have to be eyeballed off pixels.
 //
 // Usage (from apps/visual-tests):
-//   node --experimental-strip-types scripts/capture-builder.mjs [fixture-id ...]
+//   node --experimental-strip-types scripts/capture-builder.mjs [options] [fixture-id ...]
 //   BKB_CDP_URL=http://127.0.0.1:9222  BKB_OUT=test-results/builder
 //   BKB_TEAM=T0123456  (optional; defaults to the team in the open Builder tab)
 //
 // Fixture ids may be full ids (`buttons-light`) or base ids (`buttons`, which
 // expands to both themes). No arguments captures every fixture that carries
 // no `pendingParity` note plus every fixture named in BKB_INCLUDE_PENDING=1.
+//
+// Options:
+//   --json <file>            capture an ad-hoc payload instead of fixtures: a
+//                            block array, `{ blocks }`, or a full modal/home view
+//   --id <name>              output id for --json captures (default: file stem)
+//   --theme light|dark|both  themes for --json captures (default: both)
+//   --width <px>             renderer width for --json captures (default: 580)
+//   --surface message|modal|home  surface for --json block arrays
+//   --state <kind>:<selector>  hover | focus | active | open — applied inside the
+//                            Builder preview before the screenshot; repeatable.
+//                            Output ids get a `--<kind>` suffix.
+//   --image-base <url>       rewrite the harness image origin
+//                            (http://127.0.0.1:3011/img/) to <url> in payloads
+//                            sent to the Builder
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { basename, extname } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { VISUAL_FIXTURES } from "../src/visual-fixtures.ts";
+import { dumpDom } from "./lib/dom-dump.mjs";
+
+const HARNESS_IMAGE_BASE = "http://127.0.0.1:3011/img/";
 
 const BUILDER_PATH = "/block-kit-builder/";
 const RENDERER_SELECTOR = ".p-block_kit_renderer";
@@ -33,74 +51,75 @@ const VIEWPORT_BY_RENDERER_WIDTH = {
   900: { width: 1800, height: 1400 },
 };
 const DEFAULT_RENDERER_WIDTH = 580;
-// Computed properties recorded for every element of the preview subtree.
-const RECORDED_STYLES = [
-  "display",
-  "position",
-  "flexDirection",
-  "alignItems",
-  "justifyContent",
-  "gap",
-  "rowGap",
-  "columnGap",
-  "gridTemplateColumns",
-  "width",
-  "height",
-  "minWidth",
-  "minHeight",
-  "maxWidth",
-  "marginTop",
-  "marginRight",
-  "marginBottom",
-  "marginLeft",
-  "paddingTop",
-  "paddingRight",
-  "paddingBottom",
-  "paddingLeft",
-  "borderTopWidth",
-  "borderRightWidth",
-  "borderBottomWidth",
-  "borderLeftWidth",
-  "borderTopStyle",
-  "borderTopColor",
-  "borderRightColor",
-  "borderBottomColor",
-  "borderLeftColor",
-  "borderTopLeftRadius",
-  "borderTopRightRadius",
-  "borderBottomRightRadius",
-  "borderBottomLeftRadius",
-  "boxShadow",
-  "backgroundColor",
-  "backgroundImage",
-  "color",
-  "fill",
-  "stroke",
-  "opacity",
-  "fontFamily",
-  "fontSize",
-  "fontWeight",
-  "fontStyle",
-  "lineHeight",
-  "letterSpacing",
-  "textAlign",
-  "textDecorationLine",
-  "textOverflow",
-  "whiteSpace",
-  "overflowX",
-  "overflowY",
-  "verticalAlign",
-  "cursor",
-  "outlineWidth",
-  "outlineColor",
-  "outlineStyle",
-];
-const MAX_DOM_NODES = 4000;
 
 const cdpUrl = process.env["BKB_CDP_URL"] ?? "http://127.0.0.1:9222";
 const outDir = process.env["BKB_OUT"] ?? "test-results/builder";
 const includePending = process.env["BKB_INCLUDE_PENDING"] === "1";
-const requested = process.argv.slice(2);
+
+function parseArgs(argv) {
+  const options = {
+    id: undefined,
+    imageBase: undefined,
+    json: undefined,
+    states: [],
+    surface: "message",
+    theme: "both",
+    width: DEFAULT_RENDERER_WIDTH,
+  };
+  const ids = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    const next = () => {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw new Error(`${arg} needs a value`);
+      }
+      index += 1;
+      return value;
+    };
+    switch (arg) {
+      case "--json":
+        options.json = next();
+        break;
+      case "--id":
+        options.id = next();
+        break;
+      case "--theme":
+        options.theme = next();
+        break;
+      case "--width":
+        options.width = Number(next());
+        break;
+      case "--surface":
+        options.surface = next();
+        break;
+      case "--image-base":
+        options.imageBase = next();
+        break;
+      case "--state": {
+        const value = next();
+        const separator = value.indexOf(":");
+        if (separator <= 0) {
+          throw new Error(`--state expects <kind>:<selector>, got ${value}`);
+        }
+        const kind = value.slice(0, separator);
+        if (!["hover", "focus", "active", "open"].includes(kind)) {
+          throw new Error(`Unknown --state kind ${kind}`);
+        }
+        options.states.push({ kind, selector: value.slice(separator + 1) });
+        break;
+      }
+      default:
+        if (arg.startsWith("--")) {
+          throw new Error(`Unknown option ${arg}`);
+        }
+        ids.push(arg);
+    }
+  }
+  return { ids, options };
+}
+
+const { ids: requested, options } = parseArgs(process.argv.slice(2));
 
 function selectFixtures() {
   if (requested.length === 0) {
@@ -123,13 +142,39 @@ function selectFixtures() {
   return selected;
 }
 
+/** Ad-hoc `--json` captures become synthetic fixtures with the same shape. */
+async function adHocFixtures() {
+  const raw = JSON.parse(await readFile(options.json, "utf8"));
+  const id = options.id ?? basename(options.json, extname(options.json));
+  const themes = options.theme === "both" ? ["light", "dark"] : [options.theme];
+  const isView = !Array.isArray(raw) && (raw.type === "modal" || raw.type === "home");
+  return themes.map((theme) => ({
+    data: isView ? raw : Array.isArray(raw) ? { blocks: raw } : raw,
+    id: `${id}-${theme}`,
+    pendingParity: undefined,
+    surface: isView ? raw.type : options.surface,
+    theme,
+    title: id,
+    view: isView ? raw : undefined,
+    width: options.width,
+  }));
+}
+
+function rewriteImages(value) {
+  if (options.imageBase === undefined) {
+    return value;
+  }
+  return JSON.parse(JSON.stringify(value).replaceAll(HARNESS_IMAGE_BASE, options.imageBase));
+}
+
 function builderPayload(fixture) {
+  if (fixture.view !== undefined) {
+    return rewriteImages(fixture.view);
+  }
   const data = fixture.data;
-  const blocks = Array.isArray(data)
-    ? data
-    : typeof data === "string"
-      ? JSON.parse(data).blocks
-      : data.blocks;
+  const blocks = rewriteImages(
+    Array.isArray(data) ? data : typeof data === "string" ? JSON.parse(data).blocks : data.blocks,
+  );
   if (fixture.surface === "modal") {
     return {
       type: "modal",
@@ -141,6 +186,45 @@ function builderPayload(fixture) {
     return { type: "home", blocks };
   }
   return { blocks };
+}
+
+/**
+ * Applies one interaction state inside the Builder preview. `active` leaves the
+ * mouse button down; the returned release function is awaited after the
+ * screenshot so the pressed chrome is what gets captured.
+ */
+async function applyState(page, renderer, state) {
+  const target = renderer.locator(state.selector).first();
+  await target.waitFor({ state: "visible", timeout: 10_000 });
+  switch (state.kind) {
+    case "hover":
+      await target.hover();
+      return async () => {};
+    case "focus": {
+      await target.focus();
+      const focusVisible = await target.evaluate((element) => element.matches(":focus-visible"));
+      if (!focusVisible) {
+        process.stderr.write(`warning: ${state.selector} is focused but not :focus-visible\n`);
+      }
+      return async () => {
+        await target.blur();
+      };
+    }
+    case "active": {
+      await target.hover();
+      await page.mouse.down();
+      return async () => {
+        await page.mouse.up();
+      };
+    }
+    case "open":
+      await target.click();
+      return async () => {
+        await page.keyboard.press("Escape");
+      };
+    default:
+      throw new Error(`Unknown state kind ${state.kind}`);
+  }
 }
 
 function builderUrl(origin, team, payload) {
@@ -212,135 +296,6 @@ async function installCaptureCss(page) {
   });
 }
 
-async function dumpDom(page) {
-  return page.evaluate(
-    ({ selector, props, max }) => {
-      const root = document.querySelector(selector);
-      if (root === null) {
-        return null;
-      }
-      const rootRect = root.getBoundingClientRect();
-      const nodes = [];
-      const walk = (element, depth, path) => {
-        if (nodes.length >= max) {
-          return;
-        }
-        const rect = element.getBoundingClientRect();
-        const style = getComputedStyle(element);
-        const computed = {};
-        for (const prop of props) {
-          computed[prop] = style[prop];
-        }
-        const before = getComputedStyle(element, "::before");
-        const after = getComputedStyle(element, "::after");
-        const text = Array.from(element.childNodes)
-          .filter((node) => node.nodeType === Node.TEXT_NODE)
-          .map((node) => node.textContent ?? "")
-          .join("")
-          .trim();
-        nodes.push({
-          path,
-          depth,
-          tag: element.tagName.toLowerCase(),
-          classes: Array.from(element.classList),
-          attrs: Object.fromEntries(
-            Array.from(element.attributes)
-              .filter((attr) =>
-                [
-                  "role",
-                  "type",
-                  "aria-label",
-                  "aria-checked",
-                  "aria-pressed",
-                  "aria-expanded",
-                  "aria-disabled",
-                  "disabled",
-                  "data-qa",
-                  "href",
-                  "alt",
-                  "placeholder",
-                  "value",
-                ].includes(attr.name),
-              )
-              .map((attr) => [attr.name, attr.value]),
-          ),
-          text: text.length > 120 ? `${text.slice(0, 117)}...` : text,
-          rect: {
-            x: Math.round((rect.x - rootRect.x) * 100) / 100,
-            y: Math.round((rect.y - rootRect.y) * 100) / 100,
-            width: Math.round(rect.width * 100) / 100,
-            height: Math.round(rect.height * 100) / 100,
-          },
-          computed,
-          before:
-            before.content === "none" || before.content === ""
-              ? undefined
-              : {
-                  content: before.content,
-                  width: before.width,
-                  height: before.height,
-                  backgroundColor: before.backgroundColor,
-                  backgroundImage: before.backgroundImage,
-                  borderTopLeftRadius: before.borderTopLeftRadius,
-                  margin: `${before.marginTop} ${before.marginRight} ${before.marginBottom} ${before.marginLeft}`,
-                  fontFamily: before.fontFamily,
-                  fontSize: before.fontSize,
-                  color: before.color,
-                },
-          after:
-            after.content === "none" || after.content === ""
-              ? undefined
-              : {
-                  content: after.content,
-                  width: after.width,
-                  height: after.height,
-                  backgroundColor: after.backgroundColor,
-                  color: after.color,
-                },
-        });
-        let index = 0;
-        for (const child of element.children) {
-          walk(child, depth + 1, `${path}/${child.tagName.toLowerCase()}[${String(index)}]`);
-          index += 1;
-        }
-      };
-      walk(root, 0, root.tagName.toLowerCase());
-      const variables = {};
-      const rootStyle = getComputedStyle(document.documentElement);
-      const bodyStyle = getComputedStyle(document.body);
-      for (const sheet of Array.from(document.styleSheets)) {
-        let rules;
-        try {
-          rules = sheet.cssRules;
-        } catch {
-          continue;
-        }
-        for (const rule of Array.from(rules)) {
-          if (!("style" in rule)) {
-            continue;
-          }
-          for (const name of Array.from(rule.style)) {
-            if (name.startsWith("--dt_") && variables[name] === undefined) {
-              const value = rootStyle.getPropertyValue(name) || bodyStyle.getPropertyValue(name);
-              if (value !== "") {
-                variables[name] = value.trim();
-              }
-            }
-          }
-        }
-      }
-      return {
-        rendererRect: { width: rootRect.width, height: rootRect.height },
-        devicePixelRatio: window.devicePixelRatio,
-        viewport: { width: window.innerWidth, height: window.innerHeight },
-        variables,
-        nodes,
-      };
-    },
-    { selector: RENDERER_SELECTOR, props: RECORDED_STYLES, max: MAX_DOM_NODES },
-  );
-}
-
 async function captureFixture(page, origin, team, fixture) {
   const rendererWidth = fixture.width ?? DEFAULT_RENDERER_WIDTH;
   const viewport = VIEWPORT_BY_RENDERER_WIDTH[rendererWidth];
@@ -390,14 +345,28 @@ async function captureFixture(page, origin, team, fixture) {
       `warning: ${fixture.id} renderer width ${String(observedWidth)}px (wanted ${String(rendererWidth)}px)\n`,
     );
   }
-  const pngPath = `${outDir}/${fixture.id}.png`;
+  const releases = [];
+  for (const state of options.states) {
+    releases.push(await applyState(page, renderer, state));
+  }
+  const stateSuffix = options.states.map((state) => `--${state.kind}`).join("");
+  const outputId = `${fixture.id}${stateSuffix}`;
+  const pngPath = `${outDir}/${outputId}.png`;
   await renderer.screenshot({ path: pngPath, animations: "disabled", caret: "hide", scale: "css" });
-  const dom = await dumpDom(page);
+  if (options.states.some((state) => state.kind === "open")) {
+    // Menus and popovers portal outside the renderer; keep the whole page too.
+    await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
+  }
+  const dom = await dumpDom(page, RENDERER_SELECTOR);
+  for (const release of releases.reverse()) {
+    await release();
+  }
   await writeFile(
-    `${outDir}/${fixture.id}.dom.json`,
+    `${outDir}/${outputId}.dom.json`,
     JSON.stringify(
       {
         fixture: fixture.id,
+        states: options.states,
         surface: fixture.surface,
         theme: fixture.theme,
         rendererWidth,
@@ -413,14 +382,14 @@ async function captureFixture(page, origin, team, fixture) {
     ),
   );
   return {
-    id: fixture.id,
+    id: outputId,
     width: observedWidth,
     height: box === null ? undefined : Math.round(box.height),
   };
 }
 
 async function main() {
-  const fixtures = selectFixtures();
+  const fixtures = options.json === undefined ? selectFixtures() : await adHocFixtures();
   await mkdir(outDir, { recursive: true });
   const browser = await chromium.connectOverCDP(cdpUrl);
   try {
