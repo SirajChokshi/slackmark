@@ -366,16 +366,6 @@ function ReceiptIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
-/** Multi-select token remove glyph (Builder: 12px ink in an 18px slot). */
-export function XIcon({ size = 16 }: IconProps): ReactElement {
-  return (
-    <IconSvg name="x" size={size}>
-      <path d="M19 5 5 19" />
-      <path d="m5 5 14 14" />
-    </IconSvg>
-  );
-}
-
 export function TriangleAlertIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="triangle-alert" size={size}>

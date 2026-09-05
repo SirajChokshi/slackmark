@@ -88,7 +88,6 @@ export function SectionBlock({
             className={stylex.props(styles.accessory).className}
             element={block.accessory}
             path={`${path}.accessory`}
-            placement="accessory"
           />
         )}
       </div>

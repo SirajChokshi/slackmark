@@ -196,22 +196,6 @@
       "rendererWidth": 580,
       "sha256": "9e8996f819cc8f3babed4b7d6583aca26441feb5b5c10e061e5b8edb2e6e5d63"
     },
-    "multi-selects-dark.png": {
-      "fixture": "multi-selects-dark",
-      "rendererWidth": 580,
-      "sha256": "dccaa0ad45bc8146e9f9193bf854290cb503271890277385aae37f7e1ee536b2",
-      "capturedAt": "2026-09-05",
-      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
-      "surface": "message"
-    },
-    "multi-selects-light.png": {
-      "fixture": "multi-selects-light",
-      "rendererWidth": 580,
-      "sha256": "50c97ebd2457bc5c6dffb495684be150d2fe294abe2ae2cae33146060a2999e5",
-      "capturedAt": "2026-09-05",
-      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
-      "surface": "message"
-    },
     "rich-containers-dark.png": {
       "fixture": "rich-containers-dark",
       "rendererWidth": 580,
@@ -255,18 +239,12 @@
     "single-selects-dark.png": {
       "fixture": "single-selects-dark",
       "rendererWidth": 580,
-      "sha256": "22d3717b186f864e944b612cacc2f33a1effe7f08edc2b52980d069be74967c9",
-      "capturedAt": "2026-09-05",
-      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
-      "surface": "message"
+      "sha256": "b3bf7e7d608ab7532b28a7db477a1a32c64431029122346d891a5028c29d3c87"
     },
     "single-selects-light.png": {
       "fixture": "single-selects-light",
       "rendererWidth": 580,
-      "sha256": "e027e6e95136de79de764a8c806d900c87abf9efb12a5f36540599eebde1c916",
-      "capturedAt": "2026-09-05",
-      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
-      "surface": "message"
+      "sha256": "1aca98803b9b1d88535315b36620505a6125a36a4f8868d9e133fdb6aba93a9d"
     },
     "spacing-rhythm-w580-dark.png": {
       "fixture": "spacing-rhythm-w580-dark",

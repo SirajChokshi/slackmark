@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, useEffect, useId, useState, type ChangeEvent, type ReactElement } from "react";
+import { useEffect, useId, useState, type ChangeEvent, type ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import {
@@ -16,7 +16,6 @@ import {
   ImageIcon,
   LinkIcon,
   MailIcon,
-  XIcon,
 } from "../icons.js";
 import {
   discriminator,
@@ -710,59 +709,29 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
   return assertNever(element);
 }
 
-/** Where the element is mounted; Slack sizes selects differently per host block. */
-export type ElementPlacement = "accessory" | "actions" | "input";
-
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
-  readonly placement?: ElementPlacement | undefined;
 }
 
-const PREVIEW_CHOICE: SelectChoice = { label: "Preview option", value: "preview" };
-
-function selectedLabels(
-  choices: readonly SelectChoice[],
-  selected: readonly string[],
-): readonly SelectChoice[] {
-  return choices.filter((choice) => selected.includes(choice.value));
-}
-
-/**
- * Slack paints selects as a styled face (value text, chevron, tokens) over a
- * hidden text input. The renderer keeps a real `<select>` for semantics and
- * `onAction`, but paints it fully transparent on top of an aria-hidden face
- * that reproduces the Builder's boxes (measured 2026-09-05, light and dark):
- *
- * - single select: 190x28 pill in actions/accessories, full width in input
- *   blocks; 13px value on a 19.5px line, 20px caret slot at the inline end.
- * - multi select in an input block: 36px field with a 15px placeholder, or
- *   29px option tokens with a remove glyph, separated by no-break spaces.
- * - multi select as a section accessory: outline button reading the
- *   placeholder or "N selected".
- *
- * The transparent `<select>` still owns focus (its `:focus-visible` ring is
- * the visible one) and the native dropdown for single selects; multi selects
- * ignore the pointer because Slack opens a popover the preview does not
- * emulate, but stay keyboard-operable.
- */
 export function SelectElement({
   "aria-labelledby": ariaLabelledBy,
   blockId,
   className,
   element,
-  placement = "actions",
 }: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  const [pickedValues, setPickedValues] = useState<readonly string[] | undefined>(undefined);
+  const [pickedValue, setPickedValue] = useState<string | undefined>(undefined);
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const { choices, initialValues, label, multiple } = selectRenderModel(element);
-  const selectedValues = pickedValues ?? initialValues;
+  const selectedValue = pickedValue ?? initialValues[0] ?? "";
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
-    const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
-    setPickedValues(values);
+    if (!multiple) {
+      setPickedValue(event.currentTarget.value);
+    }
     if (element.action_id !== undefined) {
+      const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
       onAction?.({
         actionId: element.action_id,
         type: element.type,
@@ -772,112 +741,59 @@ export function SelectElement({
     }
   };
 
-  // Workspace-backed selects have no options until Slack resolves them; the
-  // preview offers one stand-in so the control stays operable.
-  const effectiveChoices = choices.length === 0 ? [PREVIEW_CHOICE] : choices;
   const options = (
     <>
       <option disabled value="">
         {label}
       </option>
-      {effectiveChoices.map((choice) => (
-        <option key={choice.value} value={choice.value}>
-          {choice.label}
-        </option>
-      ))}
+      {choices.length === 0 ? (
+        <option value="preview">Preview option</option>
+      ) : (
+        choices.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))
+      )}
     </>
   );
-  const selectedChoices = selectedLabels(effectiveChoices, selectedValues);
-
   if (multiple) {
-    const tokens = placement === "input";
-    const wrapSx = stylex.props(
-      styles.selectWrap,
-      tokens ? styles.selectWrapFull : styles.selectWrapAuto,
-    );
-    const faceSx = tokens
-      ? stylex.props(styles.multiField, selectedChoices.length > 0 && styles.multiFieldWithTokens)
-      : stylex.props(styles.button, styles.multiSummaryButton);
+    // Multi selects render as a native listbox, which has no dropdown arrow.
+    const sx = stylex.props(styles.select, styles.selectMulti);
     return (
-      <span
-        {...wrapSx}
-        className={joinClassNames(wrapSx.className, className)}
-        data-select={element.type}
+      <select
+        {...sx}
+        aria-label={label}
+        aria-labelledby={ariaLabelledBy}
+        className={joinClassNames(sx.className, className)}
+        defaultValue={initialValues}
+        multiple
+        onChange={onChange}
       >
-        <span {...faceSx} data-select-face>
-          {/* The listbox is opacity 0 (its selection highlight cannot be
-              painted transparent), so the face draws the ring on focus. */}
-          <select
-            {...stylex.props(styles.selectNative, styles.selectNativeMulti)}
-            aria-label={label}
-            aria-labelledby={ariaLabelledBy}
-            defaultValue={initialValues}
-            multiple
-            onChange={onChange}
-          >
-            {options}
-          </select>
-          {tokens ? (
-            selectedChoices.length === 0 ? (
-              <span {...stylex.props(styles.multiPlaceholder)} aria-hidden="true" data-select-value>
-                {label}
-              </span>
-            ) : (
-              <span {...stylex.props(styles.multiTokenRow)} aria-hidden="true">
-                {selectedChoices.map((choice) => (
-                  <Fragment key={choice.value}>
-                    <span {...stylex.props(styles.multiToken)}>
-                      <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
-                      <span {...stylex.props(styles.multiTokenRemove)}>
-                        <XIcon size={18} />
-                      </span>
-                    </span>
-                    {"\u00A0"}
-                  </Fragment>
-                ))}
-              </span>
-            )
-          ) : (
-            <span aria-hidden="true" data-select-value>
-              {selectedChoices.length === 0 ? label : `${String(selectedChoices.length)} selected`}
-            </span>
-          )}
-        </span>
-      </span>
+        {options}
+      </select>
     );
   }
-
-  const selectedChoice = selectedChoices[0];
-  const wrapSx = stylex.props(styles.selectWrap, placement === "input" && styles.selectWrapFull);
+  // appearance: none strips the native arrow, so single selects draw the
+  // chevron Slack shows (Builder capture: 10×6px ink at the inline end).
+  const wrapSx = stylex.props(styles.selectWrap);
   return (
-    <span
-      {...wrapSx}
-      className={joinClassNames(wrapSx.className, className)}
-      data-select={element.type}
-    >
-      <span {...stylex.props(styles.selectFace)} data-select-face>
-        <select
-          {...stylex.props(styles.selectNative)}
-          aria-label={label}
-          aria-labelledby={ariaLabelledBy}
-          defaultValue={initialValues[0] ?? ""}
-          onChange={onChange}
-        >
-          {options}
-        </select>
-        <span
-          {...stylex.props(
-            styles.selectValue,
-            selectedChoice === undefined && styles.selectPlaceholder,
-          )}
-          aria-hidden="true"
-          data-select-value
-        >
-          {selectedChoice === undefined ? label : selectedChoice.label}
-        </span>
-        <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
-          <ChevronDownIcon size={16} />
-        </span>
+    <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
+      <select
+        {...stylex.props(
+          styles.select,
+          styles.selectSingle,
+          selectedValue === "" && styles.selectPlaceholder,
+        )}
+        aria-label={label}
+        aria-labelledby={ariaLabelledBy}
+        defaultValue={initialValues[0] ?? ""}
+        onChange={onChange}
+      >
+        {options}
+      </select>
+      <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
+        <ChevronDownIcon size={16} />
       </span>
     </span>
   );
@@ -1266,7 +1182,6 @@ export function InputElement({
 export interface InteractiveElementProps extends ActionElementProps {
   readonly element: unknown;
   readonly path?: string | undefined;
-  readonly placement?: ElementPlacement | undefined;
 }
 
 export function InteractiveElement({
@@ -1275,7 +1190,6 @@ export function InteractiveElement({
   className,
   element,
   path = "element",
-  placement = "actions",
 }: InteractiveElementProps): ReactElement {
   if (!isKnownInteractiveElement(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -1313,7 +1227,6 @@ export function InteractiveElement({
           blockId={blockId}
           className={className}
           element={element}
-          placement={placement}
         />
       );
     case "datepicker":

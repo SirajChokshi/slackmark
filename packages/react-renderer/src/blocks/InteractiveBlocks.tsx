@@ -162,13 +162,10 @@ export function InputBlock({
         blockId={blockIdentifier(block)}
         element={block.element}
         path={`${path}.element`}
-        placement="input"
       />
       {block.hint === undefined ? null : (
-        <div {...stylex.props(styles.inputHintLine)}>
-          <span {...stylex.props(styles.smallText, styles.inputHint)}>
-            {textObjectText(block.hint) ?? fallbackLabel(block.hint, "input hint")}
-          </span>
+        <div {...stylex.props(styles.smallText)}>
+          {textObjectText(block.hint) ?? fallbackLabel(block.hint, "input hint")}
         </div>
       )}
     </div>
