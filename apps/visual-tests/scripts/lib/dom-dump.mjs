@@ -170,11 +170,16 @@ export async function dumpDom(page, selector) {
           continue;
         }
         for (const rule of Array.from(rules)) {
-          if (!("style" in rule)) {
+          if (!("style" in rule) || typeof rule.style?.length !== "number") {
             continue;
           }
-          for (const name of Array.from(rule.style)) {
-            if (name.startsWith("--dt_") && variables[name] === undefined) {
+          for (let index = 0; index < rule.style.length; index += 1) {
+            const name = rule.style.item(index);
+            if (
+              typeof name === "string" &&
+              name.startsWith("--dt_") &&
+              variables[name] === undefined
+            ) {
               const value = rootStyle.getPropertyValue(name) || bodyStyle.getPropertyValue(name);
               if (value !== "") {
                 variables[name] = value.trim();

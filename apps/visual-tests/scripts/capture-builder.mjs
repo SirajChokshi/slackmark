@@ -42,6 +42,17 @@ const HARNESS_IMAGE_BASE = "http://127.0.0.1:3011/img/";
 const BUILDER_PATH = "/block-kit-builder/";
 const RENDERER_SELECTOR = ".p-block_kit_renderer";
 const THEME_TOGGLE_SELECTOR = "[data-qa='bkb-theme-toggle']";
+// "There's an issue with your JSON: …" — shown instead of the preview.
+const ERROR_BANNER_SELECTOR = ".c-alert--level_error";
+const MOUNT_TIMEOUT_MS = 60_000;
+
+class BuilderRejectedError extends Error {
+  constructor(fixtureId, message) {
+    super(`${fixtureId}: Builder rejected the payload: ${message}`);
+    this.name = "BuilderRejectedError";
+    this.fixtureId = fixtureId;
+  }
+}
 // Viewport widths that give the Builder message column the fixture's renderer
 // width (measured for the 2026-07-21 goldens; see goldens/manifest.json).
 const VIEWPORT_BY_RENDERER_WIDTH = {
@@ -227,8 +238,7 @@ async function applyState(page, renderer, state) {
   }
 }
 
-function builderUrl(origin, team, payload) {
-  const base = team === undefined ? `${origin}${BUILDER_PATH}` : `${origin}${BUILDER_PATH}${team}`;
+function builderUrl(base, payload) {
   return `${base}#${encodeURIComponent(JSON.stringify(payload))}`;
 }
 
@@ -244,27 +254,14 @@ async function findBuilderPage(browser) {
 }
 
 async function currentTheme(page) {
-  // The Builder mirrors its theme on the document; fall back to the canvas
-  // luminance when that attribute is absent so the check never guesses.
-  return page.evaluate(() => {
-    const attr =
-      document.documentElement.dataset["theme"] ??
-      document.body.dataset["theme"] ??
-      (document.documentElement.classList.contains("sk_dark_theme") ? "dark" : undefined);
-    if (attr === "dark" || attr === "light") {
-      return attr;
-    }
-    const renderer = document.querySelector(".p-block_kit_renderer");
-    const target = renderer?.closest(".p-bkb_preview__message") ?? document.body;
-    const rgb = getComputedStyle(target).color.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
-    // Light preview text is near-black, dark preview text is near-white.
-    return rgb[0] > 128 ? "dark" : "light";
-  });
+  // The Builder mirrors the active theme on <body> as sk-client-theme--{light,dark}.
+  return page.evaluate(() =>
+    document.body.classList.contains("sk-client-theme--dark") ? "dark" : "light",
+  );
 }
 
 async function ensureTheme(page, theme) {
-  const observed = await currentTheme(page);
-  if (observed === theme) {
+  if ((await currentTheme(page)) === theme) {
     return;
   }
   const toggle = page.locator(THEME_TOGGLE_SELECTOR);
@@ -273,12 +270,8 @@ async function ensureTheme(page, theme) {
   }
   await toggle.first().click();
   await page.waitForFunction(
-    (wanted) => {
-      const renderer = document.querySelector(".p-block_kit_renderer");
-      const target = renderer?.closest(".p-bkb_preview__message") ?? document.body;
-      const rgb = getComputedStyle(target).color.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
-      return (rgb[0] > 128 ? "dark" : "light") === wanted;
-    },
+    (wanted) =>
+      (document.body.classList.contains("sk-client-theme--dark") ? "dark" : "light") === wanted,
     theme,
     { timeout: 10_000 },
   );
@@ -296,20 +289,48 @@ async function installCaptureCss(page) {
   });
 }
 
-async function captureFixture(page, origin, team, fixture) {
+async function captureFixture(page, base, fixture) {
   const rendererWidth = fixture.width ?? DEFAULT_RENDERER_WIDTH;
   const viewport = VIEWPORT_BY_RENDERER_WIDTH[rendererWidth];
   if (viewport === undefined) {
     throw new Error(`No Builder viewport calibrated for renderer width ${String(rendererWidth)}`);
   }
   await page.setViewportSize(viewport);
-  const url = builderUrl(origin, team, builderPayload(fixture));
+  const url = builderUrl(base, builderPayload(fixture));
   // Hash-only navigations do not remount the Builder editor; bounce through
   // about:blank so every fixture starts from a cold preview.
   await page.goto("about:blank");
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const renderer = page.locator(RENDERER_SELECTOR).first();
-  await renderer.waitFor({ state: "visible", timeout: 60_000 });
+  const errorBanner = page.locator(ERROR_BANNER_SELECTOR).first();
+  // The Builder validates the payload before it mounts the preview; surface
+  // its message instead of timing out on a preview that will never appear.
+  let mountTimedOut = false;
+  try {
+    await Promise.race([
+      renderer.waitFor({ state: "visible", timeout: MOUNT_TIMEOUT_MS }),
+      errorBanner.waitFor({ state: "visible", timeout: MOUNT_TIMEOUT_MS }),
+    ]);
+  } catch {
+    mountTimedOut = true;
+  }
+  if (mountTimedOut || (await renderer.count()) === 0) {
+    const bannerText = (await errorBanner.count()) > 0 ? await errorBanner.textContent() : null;
+    const previewText = await page
+      .locator("[data-qa='bkb-preview']")
+      .first()
+      .innerText()
+      .catch(() => "");
+    const message =
+      bannerText?.trim() ??
+      `preview never mounted; preview text: ${previewText.replaceAll(/\s+/g, " ").trim().slice(0, 300)}`;
+    await page.screenshot({ path: `${outDir}/${fixture.id}.error.png` });
+    await writeFile(
+      `${outDir}/${fixture.id}.error.json`,
+      JSON.stringify({ fixture: fixture.id, builderUrl: url, error: message }, null, 2),
+    );
+    throw new BuilderRejectedError(fixture.id, message);
+  }
   await ensureTheme(page, fixture.theme);
   await installCaptureCss(page);
   if (rendererWidth === 900) {
@@ -400,13 +421,33 @@ async function main() {
         `The Slack tab is at ${current.pathname}; sign in and open ${BUILDER_PATH} first`,
       );
     }
+    // The signed-in tab sits at /block-kit-builder/T…/builder; reuse that
+    // path (BKB_TEAM overrides the workspace) so every capture stays in the
+    // operator's session.
     const teamFromPath = current.pathname.slice(BUILDER_PATH.length).split("/")[0];
     const team = process.env["BKB_TEAM"] ?? (teamFromPath === "" ? undefined : teamFromPath);
+    const base =
+      team === undefined
+        ? `${current.origin}${BUILDER_PATH}`
+        : `${current.origin}${BUILDER_PATH}${team}/builder`;
+    const rejected = [];
     for (const fixture of fixtures) {
-      const result = await captureFixture(page, current.origin, team, fixture);
-      process.stdout.write(
-        `${result.id}: ${String(result.width)}x${String(result.height)} -> ${outDir}/${result.id}.png\n`,
-      );
+      try {
+        const result = await captureFixture(page, base, fixture);
+        process.stdout.write(
+          `${result.id}: ${String(result.width)}x${String(result.height)} -> ${outDir}/${result.id}.png\n`,
+        );
+      } catch (error) {
+        if (!(error instanceof BuilderRejectedError)) {
+          throw error;
+        }
+        rejected.push(error.message);
+        process.stderr.write(`${error.message}\n`);
+      }
+    }
+    if (rejected.length > 0) {
+      process.stderr.write(`${String(rejected.length)} payload(s) rejected by the Builder\n`);
+      process.exitCode = 1;
     }
   } finally {
     // connectOverCDP: close() only disconnects; the operator's Chrome stays up.
