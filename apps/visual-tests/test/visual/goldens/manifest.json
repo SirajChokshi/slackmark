@@ -33,12 +33,18 @@
     "buttons-dark.png": {
       "fixture": "buttons-dark",
       "rendererWidth": 580,
-      "sha256": "de98e347fef319d4ae7251b8a02dea0094998bdd49aad46a604f66f11e7cbf2a"
+      "sha256": "0089fd2146a34707fbf50fd872f9792dddf508689690a8c9b492ecf47fbbb8cc",
+      "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
     },
     "buttons-light.png": {
       "fixture": "buttons-light",
       "rendererWidth": 580,
-      "sha256": "11e82e3d37b9b15edc3701c9a4329f18be847302903d9bf358abff4afb42253f"
+      "sha256": "ba3df5b43f33df1fc582180e364c378cd173c81e59c5a59a00e3d808307a6d1b",
+      "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
     },
     "cards-dark.png": {
       "fixture": "cards-dark",

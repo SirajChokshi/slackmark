@@ -14,6 +14,9 @@ type TokenName =
   | "borderStrong"
   | "broadcastSurface"
   | "broadcastText"
+  | "buttonDangerSurface"
+  | "buttonHoverSurface"
+  | "buttonPrimarySurface"
   | "cardBorder"
   | "chartAreaFallbackOpacity"
   | "chartSeries1"
@@ -41,11 +44,12 @@ type TokenName =
   | "codeText"
   | "codeBorder"
   | "controlBorder"
+  | "controlHoverShadow"
   | "controlText"
   | "contextText"
   | "danger"
-  | "dangerHover"
   | "fadedText"
+  | "focusRing"
   | "fontFamily"
   | "fontSize"
   | "info"
@@ -59,7 +63,6 @@ type TokenName =
   | "monoFamily"
   | "outlineFaint"
   | "primary"
-  | "primaryHover"
   | "quoteBar"
   | "radiusControl"
   | "radiusLarge"
@@ -102,9 +105,16 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
-  primaryHover: "#148567",
   danger: "#e01e5a",
-  dangerHover: "#c7194f",
+  // Builder buttons (measured 2026-09-05): outline hovers/presses onto the
+  // sunken tone, primary/danger keep their fill and only gain the hover
+  // shadow; dark filled buttons use lighter fills than the light palette.
+  buttonHoverSurface: "#f8f8f8",
+  buttonPrimarySurface: "#007a5a",
+  buttonDangerSurface: "#e01e5a",
+  controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
+  // Keyboard focus ring: 1px link ring plus a 5px 30% halo, border hidden.
+  focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -191,9 +201,16 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
-  primaryHover: "#148567",
   danger: "#e01e5a",
-  dangerHover: "#c7194f",
+  // Builder buttons (measured 2026-09-05): outline hovers/presses onto the
+  // sunken tone, primary/danger keep their fill and only gain the hover
+  // shadow; dark filled buttons use lighter fills than the light palette.
+  buttonHoverSurface: "#f8f8f8",
+  buttonPrimarySurface: "#007a5a",
+  buttonDangerSurface: "#e01e5a",
+  controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
+  // Keyboard focus ring: 1px link ring plus a 5px 30% halo, border hidden.
+  focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -282,9 +299,12 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
   primary: "#007a5a",
-  primaryHover: "#148567",
   danger: "#e01e5a",
-  dangerHover: "#f0436d",
+  buttonHoverSurface: "#1a1d21",
+  buttonPrimarySurface: "#177e56",
+  buttonDangerSurface: "#d3305d",
+  controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
+  focusRing: "0 0 0 1px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",

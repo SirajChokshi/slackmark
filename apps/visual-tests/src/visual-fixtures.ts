@@ -131,10 +131,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "buttons",
-    // Label advances round ±1px differently than the Builder's rasterizer,
-    // shifting each button edge; geometry (28px height, 8px gaps, 56px
-    // minimum width, palette) matches the golden.
-    maxDiffPixelRatio: 0.03,
     title: "Buttons",
     surface: "message",
     data: {

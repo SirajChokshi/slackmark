@@ -645,17 +645,35 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlockEnd: tokens.space1,
     marginBlockStart: tokens.space2,
   },
+  // Builder c-button (measured 2026-09-05, light/dark): 28px outline pill;
+  // hover adds a two-layer drop shadow and, in light, the sunken fill; a
+  // press keeps the fill and drops the shadow; keyboard focus swaps the
+  // border for the link-colored focus ring. Filled variants override the
+  // fill and never change it on hover.
   button: {
     alignItems: "center",
     backgroundColor: {
       default: tokens.surfaceRaised,
-      ":hover": tokens.surfaceSunken,
+      ":hover": tokens.buttonHoverSurface,
+      ":active": tokens.buttonHoverSurface,
     },
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusSmall,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: {
+      default: tokens.radiusSmall,
+      ":focus-visible": tokens.radiusMedium,
+    },
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.text,
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":active": "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: tokens.controlText,
     cursor: "pointer",
     display: "inline-flex",
     fontFamily: tokens.fontFamily,
@@ -669,6 +687,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     // "Open" renders 56px wide while padding-driven buttons measure 9px
     // insets).
     minWidth: "56px",
+    outlineStyle: "none",
     paddingBlockEnd: "1px",
     paddingBlockStart: 0,
     paddingInline: tokens.space2,
@@ -676,19 +695,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "nowrap",
   },
   buttonPrimary: {
-    backgroundColor: {
-      default: tokens.primary,
-      ":hover": tokens.primaryHover,
-    },
+    backgroundColor: tokens.buttonPrimarySurface,
     borderWidth: 0,
     color: "#ffffff",
   },
   buttonDanger: {
-    backgroundColor: {
-      default: tokens.danger,
-      ":hover": tokens.dangerHover,
-    },
-    borderColor: tokens.danger,
+    backgroundColor: tokens.buttonDangerSurface,
+    borderWidth: 0,
     color: "#ffffff",
   },
   overflowButton: {
