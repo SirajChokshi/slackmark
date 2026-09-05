@@ -49,6 +49,23 @@ function parseArgs(argv) {
 
 const { ids: requested, states } = parseArgs(process.argv.slice(2));
 
+const MAX_TAB_PRESSES = 200;
+
+/** Tabs through the page until `target` owns focus (falls back to element.focus()). */
+async function keyboardFocus(page, target) {
+  await page.evaluate(() => {
+    document.activeElement?.blur?.();
+  });
+  for (let press = 0; press < MAX_TAB_PRESSES; press += 1) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return;
+    }
+  }
+  process.stderr.write("warning: Tab never reached the focus target; using element.focus()\n");
+  await target.focus();
+}
+
 async function applyState(page, renderer, state) {
   const target = renderer.locator(state.selector).first();
   await target.waitFor({ state: "visible", timeout: 10_000 });
@@ -56,11 +73,13 @@ async function applyState(page, renderer, state) {
     case "hover":
       await target.hover();
       return async () => {};
-    case "focus":
-      await target.focus();
+    case "focus": {
+      // Keyboard focus, so :focus-visible rings render the way a user sees them.
+      await keyboardFocus(page, target);
       return async () => {
         await target.blur();
       };
+    }
     case "active":
       await target.hover();
       await page.mouse.down();

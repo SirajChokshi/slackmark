@@ -178,6 +178,12 @@ function rewriteImages(value) {
   return JSON.parse(JSON.stringify(value).replaceAll(HARNESS_IMAGE_BASE, options.imageBase));
 }
 
+// Goldens are message-surface captures (the harness renders every fixture at
+// the 580px message column and the renderer does not branch on surface).
+// BKB_SURFACE=fixture wraps modal/home fixtures in their view for reference
+// captures of the Builder's surface-specific chrome.
+const honorFixtureSurface = process.env["BKB_SURFACE"] === "fixture";
+
 function builderPayload(fixture) {
   if (fixture.view !== undefined) {
     return rewriteImages(fixture.view);
@@ -186,6 +192,9 @@ function builderPayload(fixture) {
   const blocks = rewriteImages(
     Array.isArray(data) ? data : typeof data === "string" ? JSON.parse(data).blocks : data.blocks,
   );
+  if (!honorFixtureSurface) {
+    return { blocks };
+  }
   if (fixture.surface === "modal") {
     return {
       type: "modal",
@@ -197,6 +206,23 @@ function builderPayload(fixture) {
     return { type: "home", blocks };
   }
   return { blocks };
+}
+
+const MAX_TAB_PRESSES = 200;
+
+/** Tabs through the page until `target` owns focus (falls back to element.focus()). */
+async function keyboardFocus(page, target) {
+  await page.evaluate(() => {
+    document.activeElement?.blur?.();
+  });
+  for (let press = 0; press < MAX_TAB_PRESSES; press += 1) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return;
+    }
+  }
+  process.stderr.write("warning: Tab never reached the focus target; using element.focus()\n");
+  await target.focus();
 }
 
 /**
@@ -212,11 +238,8 @@ async function applyState(page, renderer, state) {
       await target.hover();
       return async () => {};
     case "focus": {
-      await target.focus();
-      const focusVisible = await target.evaluate((element) => element.matches(":focus-visible"));
-      if (!focusVisible) {
-        process.stderr.write(`warning: ${state.selector} is focused but not :focus-visible\n`);
-      }
+      // Keyboard focus, so :focus-visible rings render the way a user sees them.
+      await keyboardFocus(page, target);
       return async () => {
         await target.blur();
       };
@@ -291,11 +314,12 @@ async function installCaptureCss(page) {
 
 async function captureFixture(page, base, fixture) {
   const rendererWidth = fixture.width ?? DEFAULT_RENDERER_WIDTH;
+  // Calibrated widths come from the viewport (the Builder's own column
+  // sizing); any other width is forced onto the renderer with CSS, like the
+  // 900px chart goldens were.
   const viewport = VIEWPORT_BY_RENDERER_WIDTH[rendererWidth];
-  if (viewport === undefined) {
-    throw new Error(`No Builder viewport calibrated for renderer width ${String(rendererWidth)}`);
-  }
-  await page.setViewportSize(viewport);
+  const forceWidth = viewport === undefined || rendererWidth === 900;
+  await page.setViewportSize(viewport ?? VIEWPORT_BY_RENDERER_WIDTH[DEFAULT_RENDERER_WIDTH]);
   const url = builderUrl(base, builderPayload(fixture));
   // Hash-only navigations do not remount the Builder editor; bounce through
   // about:blank so every fixture starts from a cold preview.
@@ -333,12 +357,9 @@ async function captureFixture(page, base, fixture) {
   }
   await ensureTheme(page, fixture.theme);
   await installCaptureCss(page);
-  if (rendererWidth === 900) {
-    // Slack's column caps below 900px; force the preview column like the
-    // golden run did so the chart reflows at that width.
+  if (forceWidth) {
     await page.addStyleTag({
-      content:
-        ".p-bkb_preview__content, .p-block_kit_renderer { width: 900px !important; max-width: 900px !important; }",
+      content: `.p-bkb_preview__content, .p-block_kit_renderer { width: ${String(rendererWidth)}px !important; max-width: ${String(rendererWidth)}px !important; }`,
     });
   }
   await page.evaluate(() => document.fonts.ready);
