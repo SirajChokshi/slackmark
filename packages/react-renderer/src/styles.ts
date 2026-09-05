@@ -116,6 +116,8 @@ type StyleKey =
   | "input"
   | "inputBlock"
   | "inputIcon"
+  | "inputHint"
+  | "inputHintLine"
   | "inputIconWrap"
   | "inputLabel"
   | "inputMultiline"
@@ -162,12 +164,23 @@ type StyleKey =
   | "rootLight"
   | "section"
   | "sectionContent"
-  | "select"
+  | "multiField"
+  | "multiFieldWithTokens"
+  | "multiPlaceholder"
+  | "multiSummaryButton"
+  | "multiToken"
+  | "multiTokenLabel"
+  | "multiTokenRemove"
+  | "multiTokenRow"
   | "selectChevron"
-  | "selectMulti"
+  | "selectFace"
+  | "selectNative"
+  | "selectNativeMulti"
   | "selectPlaceholder"
-  | "selectSingle"
+  | "selectValue"
   | "selectWrap"
+  | "selectWrapAuto"
+  | "selectWrapFull"
   | "smallText"
   | "strike"
   | "table"
@@ -814,58 +827,205 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "flex",
     flexShrink: 0,
   },
-  // Selected values keep the body text color; only the chevron brightens to
-  // controlText (dark Builder golden).
-  select: {
-    appearance: "none",
-    backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusControl,
-    borderStyle: "solid",
-    borderWidth: "1px",
-    color: tokens.text,
-    fontFamily: tokens.fontFamily,
-  },
-  // Builder golden (single-selects): 190x28 pill, 13px/400 value text 8px
-  // from the border, selected values in the text color, placeholders faded.
-  selectSingle: {
-    fontSize: tokens.smallFontSize,
-    height: "28px",
-    paddingBlock: 0,
-    paddingInlineEnd: "24px",
-    paddingInlineStart: tokens.space2,
-    width: "100%",
-  },
-  // Multi selects render as a native listbox (no Builder golden; the Builder
-  // preview fails to mount them) and keep a roomier box for the option rows.
-  selectMulti: {
-    fontSize: "14px",
-    height: "36px",
-    maxWidth: "100%",
-    minWidth: "160px",
-    paddingInline: tokens.space3,
-  },
-  selectPlaceholder: {
-    color: tokens.fadedText,
-  },
-  // Single selects draw their own chevron-down (appearance: none removes the
-  // native arrow); the wrapper hosts the absolutely positioned glyph and
-  // fixes the Builder's 190px control width.
+  // Builder select (measured 2026-09-05): the visible pill is an aria-hidden
+  // face; the real <select> sits on top painted fully transparent so it keeps
+  // focus, the native dropdown, and the focus ring (same ring as buttons).
   selectWrap: {
     display: "inline-flex",
     maxWidth: "100%",
     position: "relative",
+    verticalAlign: "top",
     width: "190px",
   },
-  // Chevron ink sits 13px in from the pill border (10px box inset at size 16).
+  // Input blocks stretch selects to the block width.
+  selectWrapFull: {
+    width: "100%",
+  },
+  // Multi-select accessories are content-sized buttons.
+  selectWrapAuto: {
+    width: "auto",
+  },
+  // For single selects the transparent control also draws the pill border so
+  // the focus ring can replace it, exactly as the Builder's input does.
+  selectNative: {
+    appearance: "none",
+    backgroundColor: "transparent",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: "transparent",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    insetBlockEnd: 0,
+    insetBlockStart: 0,
+    insetInlineEnd: 0,
+    insetInlineStart: 0,
+    margin: 0,
+    outlineStyle: "none",
+    padding: 0,
+    position: "absolute",
+    zIndex: 1,
+  },
+  // Slack opens a popover for multi selects; the preview keeps the listbox
+  // keyboard-operable but invisible (a listbox paints its own selection
+  // highlight) and lets the pointer fall through to the face.
+  selectNativeMulti: {
+    opacity: 0,
+    pointerEvents: "none",
+  },
+  // 190x28 (or full-width) pill: 1px control border, 8px radius, 4px 8px
+  // padding, 13px value on a 19.5px line, 20px caret slot 8px after it.
+  selectFace: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusMedium,
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space2,
+    height: "28px",
+    lineHeight: "18px",
+    paddingBlock: tokens.space1,
+    paddingInline: tokens.space2,
+    position: "relative",
+    width: "100%",
+  },
+  selectValue: {
+    flexGrow: 1,
+    lineHeight: "19.5px",
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // The Builder paints placeholders through the hidden text input's
+  // ::placeholder: tertiary gray, 1px further in and 1px lower than a value.
+  selectPlaceholder: {
+    color: tokens.textTertiary,
+    insetBlockStart: "1px",
+    insetInlineStart: "1px",
+    position: "relative",
+  },
+  // Caret slot 20x20 (Builder caret-down); the glyph brightens to controlText
+  // in dark while the value keeps the body tone.
   selectChevron: {
+    alignItems: "center",
     color: tokens.controlText,
     display: "flex",
-    insetBlockStart: "50%",
-    insetInlineEnd: "10px",
-    pointerEvents: "none",
-    position: "absolute",
-    transform: "translateY(-50%)",
+    flexShrink: 0,
+    height: "20px",
+    justifyContent: "center",
+    width: "20px",
+  },
+  // Multi select in an input block: 36px field, 15px placeholder in the
+  // secondary tone, 1px control border, 8px radius, 12px start padding and a
+  // 26px end gutter.
+  multiField: {
+    alignItems: "center",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minHeight: "36px",
+    overflowX: "hidden",
+    overflowY: "hidden",
+    paddingBlock: 0,
+    paddingInlineEnd: "26px",
+    paddingInlineStart: tokens.space3,
+    position: "relative",
+    width: "100%",
+  },
+  // Tokens pull the start padding in to 4px and add 4px under the last row.
+  multiFieldWithTokens: {
+    paddingBlockEnd: tokens.space1,
+    paddingInlineStart: tokens.space1,
+  },
+  multiPlaceholder: {
+    color: tokens.textTertiary,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  multiTokenRow: {
+    alignItems: "center",
+    display: "flex",
+    flexWrap: "wrap",
+    minWidth: 0,
+    width: "100%",
+  },
+  // 29px token: 1px transparent border, 4px radius, 4px top/start margin,
+  // tinted link surface, 15px/700 label on a 26px line with 4px insets.
+  multiToken: {
+    alignItems: "center",
+    backgroundColor: tokens.tokenSurface,
+    borderColor: "transparent",
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.controlText,
+    display: "inline-flex",
+    marginBlockStart: tokens.space1,
+    marginInlineStart: tokens.space1,
+    paddingInlineEnd: tokens.space1,
+    whiteSpace: "nowrap",
+  },
+  multiTokenLabel: {
+    alignItems: "center",
+    display: "flex",
+    fontWeight: 700,
+    height: "27px",
+    lineHeight: "26px",
+    paddingInline: tokens.space1,
+  },
+  multiTokenRemove: {
+    display: "flex",
+    flexShrink: 0,
+    height: "18px",
+    width: "18px",
+  },
+  // Multi select as a section accessory: an outline button with 12px insets
+  // reading the placeholder or "N selected".
+  multiSummaryButton: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: {
+      default: tokens.radiusSmall,
+      ":focus-within": tokens.radiusMedium,
+    },
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":focus-within": tokens.focusRing,
+    },
+    paddingInline: tokens.space3,
+    position: "relative",
   },
   // Choice groups own their actions row (Builder golden: each group renders
   // full-width) and add 8px under the group on top of the 8px flex gap.
@@ -928,13 +1088,21 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   inputBlock: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space1,
   },
-  // Builder golden (text-inputs): 8px label-to-control gap (flex gap + this
-  // margin) but only the plain 4px gap before the hint below the control.
+  // Builder (measured 2026-09-05): the label container is 30px tall — a 22px
+  // line plus 8px before the control.
   inputLabel: {
     fontWeight: 700,
-    marginBlockEnd: tokens.space1,
+    marginBlockEnd: tokens.space2,
+  },
+  // The hint sits in a 22px body line directly under the control; its 13px
+  // inline text takes the tertiary tone. Keeping the body strut (instead of a
+  // 4px gap plus an 18px block) puts the glyphs where the Builder draws them.
+  inputHintLine: {
+    lineHeight: tokens.lineHeight,
+  },
+  inputHint: {
+    color: tokens.textTertiary,
   },
   // Builder golden (text-inputs): 28px single-line pill, 13px/18px value
   // text, 8px inline padding, 6px control radius, same translucent control

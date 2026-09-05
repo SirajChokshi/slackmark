@@ -193,7 +193,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
-    maxDiffPixelRatio: 0.008,
+    // Builder caret-down glyph vs the vendored chevron: 6 anti-aliased pixels
+    // per select.
+    maxDiffPixelRatio: 0.001,
     title: "Single selects",
     surface: "message",
     data: {
@@ -240,57 +242,122 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             },
           ],
         },
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: "*Select accessory*\nStatic select." },
+          accessory: {
+            type: "static_select",
+            action_id: "accessory_select",
+            placeholder: { type: "plain_text", text: "Choose" },
+            options: [{ text: { type: "plain_text", text: "One" }, value: "one" }],
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Select in input" },
+          element: {
+            type: "static_select",
+            action_id: "input_select",
+            placeholder: { type: "plain_text", text: "Choose" },
+            options: [{ text: { type: "plain_text", text: "One" }, value: "one" }],
+          },
+        },
       ],
     },
   },
   {
     id: "multi-selects",
-    pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+    // Slack only allows multi selects as section accessories and input
+    // elements (the Builder rejects them inside actions blocks).
     title: "Multi selects",
     surface: "message",
     data: {
       blocks: [
         {
-          type: "actions",
-          elements: [
-            {
-              type: "multi_static_select",
-              action_id: "multi_static",
-              placeholder: { type: "plain_text", text: "Static options" },
-              initial_options: [{ text: { type: "plain_text", text: "Alpha" }, value: "alpha" }],
-              options: [
-                { text: { type: "plain_text", text: "Alpha" }, value: "alpha" },
-                { text: { type: "plain_text", text: "Beta" }, value: "beta" },
-              ],
-            },
-            {
-              type: "multi_external_select",
-              action_id: "multi_external",
-              placeholder: { type: "plain_text", text: "External options" },
-              initial_options: [
-                {
-                  text: { type: "plain_text", text: "Loaded option" },
-                  value: "loaded",
-                },
-              ],
-            },
-            {
-              type: "multi_users_select",
-              action_id: "multi_users",
-              placeholder: { type: "plain_text", text: "People" },
-            },
-            {
-              type: "multi_conversations_select",
-              action_id: "multi_conversations",
-              placeholder: { type: "plain_text", text: "Conversations" },
-            },
-            {
-              type: "multi_channels_select",
-              action_id: "multi_channels",
-              placeholder: { type: "plain_text", text: "Channels" },
-            },
-          ],
+          type: "section",
+          text: { type: "mrkdwn", text: "*Multi accessory*\nNo selection." },
+          accessory: {
+            type: "multi_users_select",
+            action_id: "multi_users_accessory",
+            placeholder: { type: "plain_text", text: "People" },
+          },
+        },
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: "*Multi accessory*\nTwo selected." },
+          accessory: {
+            type: "multi_static_select",
+            action_id: "multi_static_accessory",
+            placeholder: { type: "plain_text", text: "Static options" },
+            initial_options: [
+              { text: { type: "plain_text", text: "Alpha" }, value: "alpha" },
+              { text: { type: "plain_text", text: "Beta" }, value: "beta" },
+            ],
+            options: [
+              { text: { type: "plain_text", text: "Alpha" }, value: "alpha" },
+              { text: { type: "plain_text", text: "Beta" }, value: "beta" },
+            ],
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Static options" },
+          element: {
+            type: "multi_static_select",
+            action_id: "multi_static",
+            placeholder: { type: "plain_text", text: "Static options" },
+            initial_options: [
+              { text: { type: "plain_text", text: "Alpha" }, value: "alpha" },
+              { text: { type: "plain_text", text: "Beta" }, value: "beta" },
+            ],
+            options: [
+              { text: { type: "plain_text", text: "Alpha" }, value: "alpha" },
+              { text: { type: "plain_text", text: "Beta" }, value: "beta" },
+            ],
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "External options" },
+          element: {
+            type: "multi_external_select",
+            action_id: "multi_external",
+            placeholder: { type: "plain_text", text: "External options" },
+            initial_options: [
+              {
+                text: { type: "plain_text", text: "Loaded option" },
+                value: "loaded",
+              },
+            ],
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "People" },
+          hint: { type: "plain_text", text: "Pick several." },
+          element: {
+            type: "multi_users_select",
+            action_id: "multi_users",
+            placeholder: { type: "plain_text", text: "People" },
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Conversations" },
+          element: {
+            type: "multi_conversations_select",
+            action_id: "multi_conversations",
+            placeholder: { type: "plain_text", text: "Conversations" },
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Channels" },
+          element: {
+            type: "multi_channels_select",
+            action_id: "multi_channels",
+            placeholder: { type: "plain_text", text: "Channels" },
+          },
         },
       ],
     },

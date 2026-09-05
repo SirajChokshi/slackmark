@@ -124,10 +124,16 @@ describe("select and interactive dispatch", () => {
     );
     const empty = screen.getByRole<HTMLSelectElement>("combobox", { name: "Choose one" });
     const filled = screen.getByRole<HTMLSelectElement>("combobox", { name: "Already chosen" });
+    // The visible value lives on the aria-hidden face beside the control; a
+    // placeholder face carries the faded style until a pick lands.
+    const faceValue = (control: HTMLSelectElement): HTMLElement | null =>
+      control.parentElement?.querySelector<HTMLElement>("[data-select-value]") ?? null;
     expect(empty.value).toBe("");
-    expect(empty.className).not.toBe(filled.className);
+    expect(faceValue(empty)?.textContent).toBe("Choose one");
+    expect(faceValue(empty)?.className).not.toBe(faceValue(filled)?.className);
     fireEvent.change(empty, { target: { value: "alpha" } });
     expect(empty.value).toBe("alpha");
-    expect(empty.className).toBe(filled.className);
+    expect(faceValue(empty)?.textContent).toBe("Alpha");
+    expect(faceValue(empty)?.className).toBe(faceValue(filled)?.className);
   });
 });
