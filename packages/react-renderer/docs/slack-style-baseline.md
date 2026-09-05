@@ -58,6 +58,28 @@ renderer capture.
 | URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
 | `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
 
+### Selects (measured September 5, 2026)
+
+Slack paints every select as a styled face over a hidden text input. The
+renderer mirrors that: an aria-hidden face plus a transparent native
+`<select>` on top (single) or an invisible, keyboard-only listbox (multi). The
+`single-selects` and `multi-selects` goldens are re-harvested; multi is
+pixel-exact and single differs only in the caret glyph's anti-aliasing.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Single select pill | `190px × 28px` in actions and section accessories, `100%` of the block in input blocks; `padding: 4px 8px`; `1px` control border; radius `8px` | same |
+| Value text | `13px/19.5px`, body color, ellipsis; content box `20px` tall | same |
+| Placeholder | `#5e5d60` (tertiary), drawn 1px further in and 1px lower than a value (the Builder's `::placeholder` sits in the input box) | `#9a9b9e` |
+| Caret | `20px × 20px` slot at the inline end, 8px after the value; body color | `#f8f8f8` |
+| Hover | no change | no change |
+| Keyboard focus | border transparent, same `1px + 5px` link ring as buttons | same |
+| Multi select in input block | `36px` field, `1px` control border, radius `8px`, `padding: 0 26px 0 12px`; `15px/22px` placeholder in the tertiary tone | same |
+| Multi select tokens | field padding `0 26px 4px 4px`; token `margin: 4px 0 0 4px`, `1px` transparent border, radius `4px`, `27px` content (label `15px/700` on a `26px` line, `4px` insets) plus an `18px` remove glyph with a `4px` end inset; consecutive tokens separated by a no-break space; surface `rgba(54, 197, 240, 0.13)` | surface `rgba(3, 102, 150, 0.25)`, label `#f8f8f8` |
+| Multi select as section accessory | outline button with `12px` insets reading the placeholder, or `"N selected"` once options are selected | same |
+| Multi select in actions | rejected by the Builder ("Unsupported element: multiselect"); Slack only allows multi selects in sections and inputs | same |
+| Input block label / hint | label row `30px` (`22px` line + `8px`); hint is `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the control | hint `#9a9b9e` |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
