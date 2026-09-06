@@ -58,6 +58,15 @@ renderer capture.
 | URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
 | `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
 
+### Overflow menu (verified September 5, 2026)
+
+The `overflow` golden matches the Builder except for 16 anti-aliased pixels of
+the ellipsis glyph. The 30px × 28px outline pill, its 13px filled-dot glyph
+centered at the same point as the renderer's 16px ellipsis, and its hover
+(shadow + sunken fill) and keyboard-focus (link ring) states all reproduce the
+Builder; the Builder's option menu opens in a popover the preview does not
+emulate.
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
