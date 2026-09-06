@@ -295,7 +295,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   textSecondary: "#b9babd",
   // Builder dark placeholders composite to rgb(154,156,158) over the canvas:
   // the dark text color at 70%, not white at 70%.
-  fadedText: "rgba(209, 210, 211, 0.7)",
+  // Measured 2026-09-05 (card subtext, pagination): Slack fades #e8e8e8, not
+  // the body ink, in dark.
+  fadedText: "rgba(232, 232, 232, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
   linkHover: "#36c5f0",

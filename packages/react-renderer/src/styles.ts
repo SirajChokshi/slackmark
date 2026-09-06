@@ -18,17 +18,19 @@ type StyleKey =
   | "block"
   | "bold"
   | "button"
+  | "buttonCompact"
   | "buttonDanger"
   | "buttonPrimary"
   | "card"
   | "cardActions"
   | "cardContent"
   | "cardHeading"
-  | "cardHeadingWithIcon"
-  | "cardFrame"
   | "cardHero"
   | "cardIcon"
-  | "cardMeta"
+  | "cardIconSlot"
+  | "cardStandalone"
+  | "cardSubtext"
+  | "cardSubtitle"
   | "cardTitle"
   | "carousel"
   | "carouselCard"
@@ -701,6 +703,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     textDecorationLine: "none",
     whiteSpace: "nowrap",
   },
+  buttonCompact: {
+    minWidth: 0,
+  },
   buttonPrimary: {
     backgroundColor: tokens.buttonPrimarySurface,
     borderWidth: 0,
@@ -1106,6 +1111,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
+    color: tokens.controlText,
     display: "flex",
     flexDirection: "column",
     maxWidth: "100%",
@@ -1113,9 +1119,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflow: "hidden",
     width: "340px",
   },
-  // Card and carousel blocks stack on a 20px rhythm (8px own margin on each
-  // side of the shared 4px block frame), like alert chips.
-  cardFrame: {
+  // Standalone cards and carousels stack on a 20px rhythm (8px own margin on
+  // each side of the shared 4px block frame), like alert chips. The margin
+  // lives on the card, not the frame, so the frame's -4px end margin (a
+  // longhand StyleX would let win over a shorthand) stays intact.
+  cardStandalone: {
     marginBlock: tokens.space2,
   },
   cardHero: {
@@ -1130,16 +1138,21 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space3,
     padding: tokens.space3,
   },
+  // Builder card header (measured 2026-09-05): a 36px icon slot (24px glyph
+  // centred) 12px before the text column; title 15px/700 on a 22.5px line,
+  // subtitle 13px on a 16.25px line in the tertiary tone.
   cardHeading: {
     alignItems: "center",
+    columnGap: tokens.space3,
     display: "flex",
   },
-  // Measured: the 24px glyph inks 19px in and the label column sits at 62px.
-  // Without an icon the title starts flush with the body, so the indent only
-  // exists on icon headings.
-  cardHeadingWithIcon: {
-    columnGap: "19px",
-    paddingInlineStart: "6px",
+  cardIconSlot: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "36px",
+    justifyContent: "center",
+    width: "36px",
   },
   cardIcon: {
     borderRadius: tokens.radiusSmall,
@@ -1150,27 +1163,33 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   cardTitle: {
     color: tokens.controlText,
     fontWeight: 700,
-    lineHeight: tokens.smallLineHeight,
+    lineHeight: "22.5px",
   },
-  // Subtitle and subtext use the 13px context gray (measured #616061 /
-  // #ababad), not the darker secondary text color.
-  cardMeta: {
-    color: tokens.contextText,
+  cardSubtitle: {
+    color: tokens.textTertiary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "16.25px",
+  },
+  // Subtext runs 13px/18px at 70% of the body ink.
+  cardSubtext: {
+    color: tokens.fadedText,
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
+  // Actions sit at the end of the card, 8px apart, with no button width floor.
   cardActions: {
     columnGap: tokens.space2,
     display: "flex",
+    justifyContent: "flex-end",
   },
-  // The rail carries 8px vertical padding (pager/shadow clearance), which is
-  // why the Builder shows a 20px gap above a carousel and 12px below it.
+  // Carousel rail: 340px cards 16px apart; the block keeps 8px margins and
+  // the Builder's scroller reserves 8px above the rail (padding cancelled by
+  // a negative margin), which is where its pager centres.
   carousel: {
     columnGap: tokens.space4,
     display: "flex",
     maxWidth: "100%",
     overflowX: "auto",
-    paddingBlock: tokens.space2,
     scrollbarWidth: "none",
     scrollSnapType: "x mandatory",
   },
@@ -1182,19 +1201,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexShrink: 0,
     scrollSnapAlign: "start",
   },
-  // Floating 32px scroll pager: raised circle, soft shadow, context-gray
-  // chevron, centered on the rail 12px from the edge.
+  // Floating 32px pager: raised circle with the control shadow, 20px caret in
+  // the secondary tone, 12px from the edge, centred 4px above the rail's
+  // midline.
   carouselNav: {
     alignItems: "center",
     backgroundColor: tokens.surfaceRaised,
     borderRadius: "50%",
     borderStyle: "none",
-    boxShadow: tokens.shadow,
-    color: tokens.contextText,
+    boxShadow: tokens.controlHoverShadow,
+    color: tokens.textSecondary,
     cursor: "pointer",
     display: "flex",
     height: "32px",
-    insetBlockStart: "50%",
+    insetBlockStart: "calc(50% - 4px)",
     justifyContent: "center",
     padding: 0,
     position: "absolute",

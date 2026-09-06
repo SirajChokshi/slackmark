@@ -16,7 +16,8 @@
       "other": "1800x1400 plus a forced renderer CSS override"
     },
     "images": "harness-served fixture images are rewritten to the public Slack-hosted originals in BUILDER_IMAGE_SOURCES (identical bytes) because Slack's servers download every image URL before the preview mounts",
-    "captureCss": "preview app label hidden; .p-block_kit_renderer scrollbars hidden; animations/transitions disabled; caret hidden"
+    "captureCss": "preview app label hidden; .p-block_kit_renderer scrollbars hidden; animations/transitions disabled; caret hidden",
+    "timezone": "Builder tab emulated to America/Los_Angeles (the harness zone) via CDP Emulation.setTimezoneOverride"
   },
   "capture": {
     "method": "Playwright element screenshot (CDP Page.captureScreenshot)",
