@@ -1208,8 +1208,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "markdown",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Task-list check glyphs and the copy icon are vendored approximations.
+    maxDiffPixelRatio: 0.002,
     title: "Markdown",
     surface: "message",
     data: {
@@ -1224,7 +1224,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "markdown-task-layout",
     pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+      "the Builder's markdown converter flattens a blockquote nested in a task item into the item's text and drops the nested task list; the renderer keeps the CommonMark structure (geometry asserted by the blockquote-paragraphs spec)",
     title: "Markdown nested task layout",
     surface: "message",
     width: 320,

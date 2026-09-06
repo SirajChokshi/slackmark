@@ -599,25 +599,40 @@ function renderTable(
   );
 }
 
+/**
+ * The Builder converts a markdown block into Block Kit blocks: headings,
+ * tables, and thematic breaks become header/table/divider blocks, everything
+ * else runs inside rich_text blocks where each blank line is an 8px spacer
+ * (measured 2026-09-05). Top-level rendering therefore adds that spacer after
+ * every rich node that has a successor, while standalone blocks carry only
+ * their own margins.
+ */
+function isStandaloneBlock(node: RootContent): boolean {
+  return node.type === "heading" || node.type === "table" || node.type === "thematicBreak";
+}
+
 function renderRootNode(
   node: RootContent,
   context: MarkdownRenderContext,
   depth: number,
-  first = false,
+  spacerAfter = false,
 ): ReactNode {
   if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return renderDepthFallback(node, context);
   }
+  const gap = spacerAfter ? styles.mdSpacerAfter : undefined;
   switch (node.type) {
     case "blockquote":
       return (
-        <blockquote {...stylex.props(styles.quote)}>
-          {node.children.map((child, index) => (
-            <Fragment key={nodeKey(child, index)}>
-              {renderRootNode(child, context, depth + 1)}
-            </Fragment>
-          ))}
-        </blockquote>
+        <div {...stylex.props(gap)}>
+          <blockquote {...stylex.props(styles.quote)}>
+            {node.children.map((child, index) => (
+              <Fragment key={nodeKey(child, index)}>
+                {renderRootNode(child, context, depth + 1)}
+              </Fragment>
+            ))}
+          </blockquote>
+        </div>
       );
     case "break":
     case "delete":
@@ -632,12 +647,16 @@ function renderRootNode(
     case "text":
       return phrasingView([node], context, depth, node.type !== "break");
     case "code":
-      return <CodePanel language={node.lang ?? undefined}>{node.value}</CodePanel>;
+      return (
+        <div {...stylex.props(gap)}>
+          <CodePanel language={node.lang ?? undefined}>{node.value}</CodePanel>
+        </div>
+      );
     case "definition":
       return null;
     case "footnoteDefinition":
       return (
-        <div {...stylex.props(styles.text)}>
+        <div {...stylex.props(styles.text, gap)}>
           <sup>{`[^${node.label ?? node.identifier}]:`}</sup>
           {node.children.map((child, index) => (
             <Fragment key={nodeKey(child, index)}>
@@ -652,33 +671,21 @@ function renderRootNode(
       );
     case "heading":
       return (
-        <div
-          {...stylex.props(
-            styles.heading,
-            headingStyle(node.depth),
-            first && styles.mdHeadingFirst,
-          )}
-        >
+        <div {...stylex.props(styles.heading, headingStyle(node.depth), styles.mdHeading)}>
           {phrasingView(node.children, context, depth + 1)}
         </div>
       );
     case "html":
     case "yaml":
-      return <div {...stylex.props(styles.text)}>{node.value}</div>;
+      return <div {...stylex.props(styles.text, gap)}>{node.value}</div>;
     case "list":
-      return renderList(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
+      return renderList(node, context, depth, gap);
     case "listItem":
       return renderListItem(node, context, false, depth);
     case "paragraph":
-      return phrasingView(
-        node.children,
-        context,
-        depth + 1,
-        false,
-        depth === 0 ? styles.mdBlockGap : undefined,
-      );
+      return phrasingView(node.children, context, depth + 1, false, gap);
     case "table":
-      return renderTable(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
+      return renderTable(node, context, depth);
     case "tableCell":
       return renderTableCell(node, context, false, undefined, depth, true, true);
     case "tableRow":
@@ -709,7 +716,12 @@ export function MarkdownDocumentView({ root, source }: MarkdownDocumentViewProps
     <>
       {root.children.map((node, index) => (
         <Fragment key={nodeKey(node, index)}>
-          {renderRootNode(node, context, 0, index === 0)}
+          {renderRootNode(
+            node,
+            context,
+            0,
+            !isStandaloneBlock(node) && index < root.children.length - 1,
+          )}
         </Fragment>
       ))}
     </>

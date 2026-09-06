@@ -38,11 +38,19 @@ interface FrameProps {
   readonly blockType: string;
   readonly children: ReactNode;
   readonly className?: string | undefined;
+  /** Markdown blocks lay out flush: the Builder gives them no 4px frame. */
+  readonly flush?: boolean | undefined;
 }
 
 /** Shared per-block wrapper (data attributes + base style); internal to blocks/. */
-export function Frame({ blockId, blockType, children, className }: FrameProps): ReactElement {
-  const sx = stylex.props(styles.block);
+export function Frame({
+  blockId,
+  blockType,
+  children,
+  className,
+  flush = false,
+}: FrameProps): ReactElement {
+  const sx = stylex.props(styles.block, flush && styles.blockFlush);
   const runtimeBlockId: unknown = blockId;
   return (
     <div
@@ -244,7 +252,7 @@ export function MarkdownBlock({
   const markdown =
     typeof block.text === "string" ? block.text : fallbackLabel(block, "markdown block");
   return (
-    <Frame blockId={block.block_id} blockType={block.type} className={className}>
+    <Frame blockId={block.block_id} blockType={block.type} className={className} flush>
       <Markdown markdown={markdown} />
     </Frame>
   );

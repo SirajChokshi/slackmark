@@ -58,6 +58,30 @@ and the platform emoji face).
 | Color swatch | `13px` box, `1px` context-gray ring, radius `3px`, `2px` after the hex text, 1px under the baseline | same |
 | Lists, quotes | unchanged from the July measurements (`li` margin `28px`, `::before` `22px × 15px` glyph gutter; quote `padding-left: 16px`, `4px` bar) — verified exact | same |
 
+### Markdown block (measured September 5, 2026)
+
+The Builder converts a `markdown` block into Block Kit blocks laid out flush
+(no 4px frame): `#`–`####` headings become header blocks (`margin: 4px 0`,
+never the 15px top margin), tables become table blocks (`padding: 4px 0`),
+`---` becomes a divider (`margin: 4px 0 8px`), and everything else runs in
+rich_text where every blank line is an 8px `c-mrkdwn__br` spacer. Code fences
+share the rich-text code panel; task lists are `rich_text_list` check lists
+(16px icon slot, 8px before the text). The `markdown` golden matches except
+for the task-check and copy glyphs.
+
+| Boundary | Gap |
+| --- | --- |
+| paragraph → list, list → paragraph | `8px` |
+| paragraph → code fence, code fence → paragraph | `8px` spacer + `4px` panel margin |
+| paragraph → quote, quote → paragraph | `8px` spacer + `4px` quote margin |
+| paragraph → table, list → table | `8px` spacer + `4px` table padding |
+| table → paragraph, heading → paragraph, rule → paragraph | the block's own margin only (`4px`, `4px`, `8px`) |
+| paragraph → heading | `8px` spacer + `4px` heading margin |
+
+Divergence kept: the Builder flattens a blockquote nested inside a task item
+into the item's text and drops the nested task list; the renderer keeps the
+CommonMark structure (`markdown-task-layout` stays pending with that reason).
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
