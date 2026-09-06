@@ -39,6 +39,18 @@
   src: url("/fonts/lato-italic-648fd7b.woff2") format("woff2");
 }
 
+/*
+ * Chart tick text asks for "Lato" first (tokens.chartTickFontFamily), and the
+ * Builder serves it from its own latin + latin-ext cut rather than Slack-Lato;
+ * the glyph AA differs, so the harness vendors that cut too.
+ */
+@font-face {
+  font-family: Lato;
+  font-style: normal;
+  font-weight: 400;
+  src: url("/fonts/lato-latin-latin-ext-bff7dd0.woff2") format("woff2");
+}
+
 @font-face {
   font-family: Slack-Roboto-Mono;
   font-style: normal;

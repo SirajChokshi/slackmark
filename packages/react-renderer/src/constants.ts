@@ -67,6 +67,21 @@ export const CHART_SVG_HEIGHT = 360;
 export const CHART_PLOT_GUTTER = 74;
 export const CHART_PLOT_TOP = 9;
 export const CHART_PLOT_BOTTOM = 334;
+/**
+ * Line and area plots end where the last category label still fits: 3px
+ * short of the SVG edge less half the label's advance width (measured
+ * 2026-09-06 across 3- and 6-point charts; Slack measures the label with the
+ * canvas at the tick font).
+ */
+export const CHART_LAST_LABEL_MARGIN = 3;
+/**
+ * Slack measures tick labels with the body font (Slack-Lato) even though the
+ * ticks themselves render Lato-first (tokens.chartTickFontFamily): the
+ * Builder's label boxes are 19.812px for "Jun" where Lato advances 20.228px.
+ */
+export const CHART_TICK_MEASURE_FONT = "13px Slack-Lato, appleLogo, sans-serif";
+/** Server-side stand-in for the tick label advance width (Lato 13px averages ~6.7px a glyph). */
+export const CHART_TICK_GLYPH_ESTIMATE = 6.7;
 export const PIE_CENTER_Y = 180;
 export const PIE_RADIUS = 144;
 

@@ -390,18 +390,18 @@ values below are computed-style observations unless marked inferred.
 | --- | --- |
 | Drawing tech | Inline SVG, absolute pixel coordinates, `width = card − 26`, `height: 360` fixed |
 | Responsiveness | Reflow: coordinates recomputed per width; tick count and legend unchanged at 380/580/900; no label rotation or truncation with short labels |
-| Plot x-range | `[74, svgWidth]` (74px left gutter for y ticks + y label) |
-| Plot y-range | `[9, 334]`; grid lines drawn at `round(y) + 0.5` |
-| Gridlines | Horizontal only, `#5e5d6021` light / `#797c814d` dark, from `x=74` to `svgWidth` |
+| Plot x-range | Bars: `[74, svgWidth]` (74px left gutter for y ticks + y label). Lines/areas: `[74, svgWidth − 3 − w/2]` where `w` is the last category label's advance width measured with the body font (`13px Slack-Lato`) — the Builder emits an 18px-tall invisible box of exactly that width behind every tick label. Verified 2026-09-06 on "Jun" (19.812 → 541.094), "Wed" (26.871 → 537.5645) and "12:00" (33.41 → 534.295) |
+| Plot y-range | `[9, 334]`; grid lines snapped to `floor(y + 0.25) + 0.5` (fractions below .75 fall to their own row; fitted to 14 gridlines across 80-, 120- and 500-max axes, 2026-09-06) |
+| Gridlines | Horizontal only, `#5e5d6021` light / `#797c814d` dark, from `x=74` to the plot's right edge (bars: `svgWidth`; lines/areas: the last point). The bottom gridline is stroked twice — gridline plus the axis domain line — so its alpha composites to `rgb(215, 215, 215)` on white |
 | Y ticks | ~5 "nice" ticks (0/20/40/60/80 for max 83); labels right-anchored at `x=66`, vertically centered |
 | X ticks | Bar charts: one per category at band centers of `[74, svgWidth]`. Line/area charts: at the point positions themselves. Baseline `y=351`; anchor middle |
-| Tick text | `13px`, `Lato, Slack-Lato, appleLogo, sans-serif`, fill `#5e5d60` light / `#9a9b9e` dark |
+| Tick text | `13px`, `Lato, Slack-Lato, appleLogo, sans-serif`, `text-rendering: optimizeLegibility`, fill `#5e5d60` light / `#9a9b9e` dark. "Lato" resolves to a dedicated latin + latin-ext face the Builder loads (`lato-latin-latin-ext-bff7dd0.woff2`), not Slack-Lato; the parity harness vendors it. `color` on all chart text (title, axis titles, legend) is `#1d1c1d` light / `#f8f8f8` dark — brighter than body text in dark |
 | X axis label | Below ticks: `text-align: center`, `13px` weight `700`, content color, `padding: 8px 0 0 74px`. Cartesian charts always reserve this strip (8px tall when `x_label` is absent) |
-| Y axis label | Absolute strip `left: 0, top: 8, width: 18px, height: 326px`, flex-centered, text rotated to read bottom-up, `13px` weight `700` |
+| Y axis label | Absolute strip `left: 0, top: 8, width: 18px, height: 326px`, flex-centered; a horizontal `13px/18px` weight `700` box turned with `rotate: -90deg` (not a vertical writing mode — the glyph rasterization differs) |
 | Bars | Rounded top corners `4px`; flat bottom at `y=334`; grouped per category |
 | Bar group padding | Outer margin per band: `12.4px` (1 series), `9.2px` (3), `6px` (6) of an 80px band; gap between bars `= 0.1 × bar width`. Interpolation for other counts is inferred: `outer = band × clamp(0.175 − 0.02 × series, 0.075, 0.155)` |
-| Lines | `stroke-width: 2`, `stroke-linejoin: bevel`, no fill; smooth cubic curve with zeroed end tangents (exact spline formula not identified — see open questions); points span `[74, svgWidth − 13]` |
-| Areas | Same curve closed to the baseline; fill is a per-series pastel tint at `fill-opacity: 0.7`, plus the 2px stroke on top |
+| Lines | `stroke-width: 2`, `stroke-linejoin: bevel`, no fill; one cubic Bézier per segment. Control points (fitted 2026-09-06, every control point of nine series reproduced to 0.001px): for interior point `P` with neighbours `A`, `B`, `d1 = |P − A|`, `d2 = |B − P|`, the control before `P` is `P − 0.5 · d1/(d1 + d2) · (B − A)` and the one after is `P + 0.5 · d2/(d1 + d2) · (B − A)` (Chart.js `splineCurve`, tension 0.5); at a local peak or trough both controls take `P.y`; the first and last controls collapse onto their points. Coordinates are serialised to 4 decimals. Series are stroked in data order |
+| Areas | Same curve, closed along the baseline (`L x 334` through every point, then `Z`); fill is the per-series pastel tint at `fill-opacity: 0.7`. All fills are painted before any stroke, and the series are ordered by their peak value, highest first (ties keep data order), so a taller area never hides a shorter one |
 | Pie | Center `(svgWidth/2, 180)`, radius `144`; slices clockwise from 12 o'clock in data order; slice stroke `2px` in card background color, `stroke-linejoin: round`; no data labels |
 | Legend | Below plot; flex, wrap, `justify-content: center`, `gap: 8px`, `padding: 8px 0 0 74px` (cartesian) / `8px 0 0 0` (pie) |
 | Legend item | Swatch `10px × 10px`, fully rounded; label `13px/18px`; swatch–label gap `8px`; 12 segments wrap to 2 rows at 580px |
@@ -574,11 +574,8 @@ Additional observations from the same captures:
   remains unmeasured; current styling is retained as-is. The same applies to
   the workflow-button, multi-select, file/rich-text-input, video/file media,
   and agent-block fixtures.
-- Chart line/area spline: control points show zeroed end tangents and
-  non-uniform interior tangent factors (~0.21–0.29 of the neighbor chord);
-  the exact algorithm was not identified. The renderer approximates it with a
-  cardinal-style curve; chart parity fixtures allow a small diff budget for
-  this.
+- Chart line/area spline: resolved 2026-09-06 (see "Lines" above) — the
+  chart fixtures now match without a diff budget.
 - Area tints for series 7–12 (max 6 series captured).
 - Bar group outer padding for series counts other than 1/3/6 (formula above
   is a fit through the three observed counts).
