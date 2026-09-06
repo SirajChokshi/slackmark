@@ -663,8 +663,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-inline",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The platform emoji glyph is not Slack's emoji image; its 22px box is.
+    maxDiffPixelRatio: 0.004,
     title: "Rich text inline elements",
     surface: "message",
     data: {
@@ -723,8 +723,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-containers",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Bullet discs and the copy glyph are vendored approximations.
+    maxDiffPixelRatio: 0.0015,
     title: "Rich text containers",
     surface: "message",
     data: {
@@ -2526,8 +2526,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-text-full-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Bullet glyphs (disc, ring, square) are vendored approximations.
+    maxDiffPixelRatio: 0.001,
     title: "Rich text containers, measured",
     surface: "message",
     width: 580,

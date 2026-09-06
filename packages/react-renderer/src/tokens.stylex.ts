@@ -38,6 +38,7 @@ type TokenName =
   | "chartTickText"
   | "checkboxBorder"
   | "codeLabelText"
+  | "codePanelBorder"
   | "codeText"
   | "codeBorder"
   | "controlBorder"
@@ -48,6 +49,7 @@ type TokenName =
   | "fadedText"
   | "fontFamily"
   | "fontSize"
+  | "iconButtonHoverSurface"
   | "info"
   | "inlineCodeSurface"
   | "largeFontSize"
@@ -112,6 +114,10 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   checkboxBorder: "rgba(29, 28, 29, 0.75)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
+  // Code-panel hairline (measured 2026-09-05).
+  codePanelBorder: "rgba(29, 28, 29, 0.06)",
+  // Unstyled icon buttons (code copy) on hover (measured 2026-09-05).
+  iconButtonHoverSurface: "#eaeaea",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
@@ -201,6 +207,10 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   checkboxBorder: "rgba(29, 28, 29, 0.75)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
+  // Code-panel hairline (measured 2026-09-05).
+  codePanelBorder: "rgba(29, 28, 29, 0.06)",
+  // Unstyled icon buttons (code copy) on hover (measured 2026-09-05).
+  iconButtonHoverSurface: "#eaeaea",
   codeText: "#c01343",
   codeBorder: "rgba(29, 28, 29, 0.13)",
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
@@ -290,6 +300,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   success: "#2eb67d",
   checkboxBorder: "rgba(209, 210, 211, 0.75)",
   codeLabelText: "#797c81",
+  codePanelBorder: "rgba(248, 248, 248, 0.06)",
+  iconButtonHoverSurface: "#212428",
   codeText: "#e8912d",
   codeBorder: "rgba(232, 232, 232, 0.13)",
   inlineCodeSurface: "rgba(232, 232, 232, 0.04)",
