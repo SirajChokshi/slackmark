@@ -323,7 +323,7 @@ async function installCaptureCss(page) {
   await page.addStyleTag({
     content: [
       // Same capture conditions the goldens were made under.
-      ".p-bkb_preview__app { visibility: hidden; }",
+      ".p-bkb_preview__app, .p-bkb_preview__app_icon { visibility: hidden; }",
       ".p-block_kit_renderer *::-webkit-scrollbar { display: none; }",
       ".p-block_kit_renderer * { scrollbar-width: none; }",
       // The modal preview body overflows its 640px card by a few pixels for
@@ -382,8 +382,14 @@ async function captureFixture(page, base, fixture) {
   await ensureTheme(page, fixture.theme);
   await installCaptureCss(page);
   if (forceWidth) {
+    // A forced width runs past the preview pane under the JSON editor, whose
+    // CodeMirror gutter would otherwise land in the golden; the payload is
+    // already applied, so the editor can be hidden for the shot.
     await page.addStyleTag({
-      content: `.p-bkb_preview__content, .p-block_kit_renderer { width: ${String(rendererWidth)}px !important; max-width: ${String(rendererWidth)}px !important; }`,
+      content: [
+        `.p-bkb_preview__content, .p-block_kit_renderer { width: ${String(rendererWidth)}px !important; max-width: ${String(rendererWidth)}px !important; }`,
+        ".CodeMirror { visibility: hidden !important; }",
+      ].join("\n"),
     });
   }
   await page.evaluate(() => document.fonts.ready);
