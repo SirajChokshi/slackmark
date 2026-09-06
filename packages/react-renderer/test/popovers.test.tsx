@@ -56,6 +56,77 @@ describe("control popovers", () => {
     expect(combobox.parentElement?.querySelector("[data-select-value]")?.textContent).toBe("Gamma");
   });
 
+  it("renders option groups, descriptions and the input block's Clear selection row", () => {
+    const actions: BlockKitAction[] = [];
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "input",
+              label: { type: "plain_text", text: "Produce" },
+              element: {
+                type: "static_select",
+                action_id: "produce",
+                placeholder: { type: "plain_text", text: "Pick produce" },
+                initial_option: {
+                  text: { type: "plain_text", text: "Banana" },
+                  value: "banana",
+                },
+                option_groups: [
+                  {
+                    label: { type: "plain_text", text: "Fruit" },
+                    options: [
+                      {
+                        text: { type: "plain_text", text: "Apple" },
+                        value: "apple",
+                        description: { type: "plain_text", text: "Crisp and sweet" },
+                      },
+                      option("Banana", "banana"),
+                    ],
+                  },
+                  {
+                    label: { type: "plain_text", text: "Vegetables" },
+                    options: [option("Carrot", "carrot")],
+                  },
+                ],
+              },
+            },
+          ],
+        }}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    const combobox = screen.getByRole("combobox", { name: "Produce" });
+    fireEvent.mouseDown(combobox.parentElement as HTMLElement);
+    const list = screen.getByRole("listbox");
+    // Group headers and the divider are presentational; the four options
+    // (Clear selection + three produce) are the selectable rows.
+    expect(list.querySelectorAll("[role='presentation']")).toHaveLength(3);
+    const options = screen.getAllByRole("option");
+    // Grouped lists use the tinted active row with the Enter keycap.
+    expect(options.map((entry) => entry.textContent)).toEqual([
+      "Clear selection",
+      "AppleCrisp and sweetEnter",
+      "Banana",
+      "Carrot",
+    ]);
+    // The cursor opens on the first real option, not on Clear selection.
+    expect(combobox.getAttribute("aria-activedescendant")).toBe(options[1]?.id);
+    expect(options[2]?.getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.click(options[0] as HTMLElement);
+    expect(actions.at(-1)).toEqual({ actionId: "produce", type: "static_select", value: "" });
+    expect(combobox.parentElement?.querySelector("[data-select-value]")?.textContent).toBe(
+      "Pick produce",
+    );
+    // Without a value there is nothing to clear.
+    fireEvent.mouseDown(combobox.parentElement as HTMLElement);
+    expect(screen.getAllByRole("option")[0]?.getAttribute("data-option-value")).toBe("apple");
+  });
+
   it("closes the list on Escape without picking", () => {
     render(
       <BlockKit

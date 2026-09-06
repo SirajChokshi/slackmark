@@ -261,6 +261,13 @@ type StyleKey =
   | "listOptionActiveMulti"
   | "listOptionCheck"
   | "listOptionLabel"
+  | "listDividerRule"
+  | "listDivider"
+  | "listGroupOption"
+  | "listGroupHeader"
+  | "listOptionDescription"
+  | "listOptionText"
+  | "listOptionMuted"
   | "listOptionSelected"
   | "listOptionShortcut"
   | "listPopover"
@@ -1363,6 +1370,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   listOptionSelected: {
     color: tokens.listSelectedText,
   },
+  // Input-block selects lead with a muted "Clear selection" row while they
+  // hold a value (the datetimepicker's time list too).
+  listOptionMuted: {
+    color: tokens.listMutedText,
+  },
   // Slack's check glyph sits 18px before the label (a 15px icon-font glyph
   // with a 2px trailing gap); ours is a 16px stroke check in the same slot.
   listOptionCheck: {
@@ -1379,6 +1391,44 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflowY: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  // Label and description sit on one 22px flex line (Slack's
+  // p-block-kit-select_options), the 13px/18px description 4px after.
+  listOptionText: {
+    alignItems: "center",
+    display: "flex",
+  },
+  listOptionDescription: {
+    color: tokens.listMutedText,
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    marginInlineStart: tokens.space1,
+  },
+  // Option groups: a 28px header in the secondary tone, options indented 8px
+  // more, and a 16px divider row (1px rule, 5px margins) between groups.
+  listGroupHeader: {
+    color: tokens.textSecondary,
+    cursor: "default",
+  },
+  listGroupOption: {
+    paddingInlineStart: "32px",
+  },
+  listDivider: {
+    alignItems: "center",
+    display: "flex",
+    height: "16px",
+  },
+  listDividerRule: {
+    borderBlockEndStyle: "none",
+    borderBlockStartColor: tokens.border,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    borderInlineStyle: "none",
+    height: 0,
+    marginBlock: "5px",
+    marginInline: 0,
+    width: "100%",
   },
   // 20px keycap: 13px/13px label, 4px insets, 4px radius, 1px inset shadow.
   keyboardKey: {

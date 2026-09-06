@@ -12,8 +12,39 @@ import { styles } from "../styles.js";
  */
 
 interface MenuChoice {
+  /** Secondary text after the label (option `description`). */
+  readonly description?: string | undefined;
+  /** Option-group label; consecutive choices sharing one sit under its header. */
+  readonly group?: string | undefined;
   readonly label: string;
+  /** Drawn in the muted tone (Slack's "Clear selection" row). */
+  readonly muted?: boolean | undefined;
   readonly value: string;
+}
+
+type ListRow =
+  | { readonly kind: "divider"; readonly key: string }
+  | { readonly kind: "header"; readonly key: string; readonly label: string }
+  | { readonly choice: MenuChoice; readonly index: number; readonly kind: "option" };
+
+/**
+ * Rows of the list: option groups get a header row and, between groups, a
+ * divider row; `index` counts selectable options only (the keyboard cursor).
+ */
+function listRows(choices: readonly MenuChoice[]): readonly ListRow[] {
+  const rows: ListRow[] = [];
+  let group: string | undefined;
+  choices.forEach((choice, index) => {
+    if (choice.group !== undefined && choice.group !== group) {
+      if (group !== undefined) {
+        rows.push({ key: `divider-${String(index)}`, kind: "divider" });
+      }
+      rows.push({ key: `header-${String(index)}`, kind: "header", label: choice.group });
+    }
+    group = choice.group;
+    rows.push({ choice, index, kind: "option" });
+  });
+  return rows;
 }
 
 /** Close an open popover when the pointer lands outside its anchor. */
@@ -57,9 +88,12 @@ export interface OptionListProps {
 
 /**
  * The listbox popover: 28px rows with 24px insets on a 12px-padded list that
- * scrolls past 240px. Single lists fill the active row link-blue; multi
- * lists tint it and show the Enter keycap. Selected rows turn link-blue with
- * a check in the 18px gutter before the label. The active row follows the
+ * scrolls past 240px. Single flat lists fill the active row link-blue; multi
+ * and grouped lists tint it and show the Enter keycap. Selected rows turn
+ * link-blue with a check in the 18px gutter before the label; descriptions
+ * follow the label 4px later at 13px in the muted tone. Option groups add a
+ * 28px header row in the secondary tone, indent their options 8px more, and
+ * separate groups with a 16px divider row. The active row follows the
  * keyboard only — in the Builder, hovering a row changes nothing.
  */
 export function OptionList({
@@ -73,6 +107,10 @@ export function OptionList({
   variant,
 }: OptionListProps): ReactElement {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const rows = listRows(choices);
+  const grouped = choices.some((choice) => choice.group !== undefined);
+  // Multi and grouped lists use Slack's tinted "pseudo-active" row.
+  const tinted = multiple || grouped;
   useEffect(() => {
     const active = scrollerRef.current?.querySelector<HTMLElement>(
       `[id="${optionId(id, activeIndex)}"]`,
@@ -95,15 +133,36 @@ export function OptionList({
         ref={scrollerRef}
         role="listbox"
       >
-        {choices.map((choice, index) => {
+        {rows.map((row) => {
+          if (row.kind === "divider") {
+            return (
+              <div {...stylex.props(styles.listDivider)} key={row.key} role="presentation">
+                <hr {...stylex.props(styles.listDividerRule)} />
+              </div>
+            );
+          }
+          if (row.kind === "header") {
+            return (
+              <div
+                {...stylex.props(styles.listOption, styles.listGroupHeader)}
+                key={row.key}
+                role="presentation"
+              >
+                <span {...stylex.props(styles.listOptionLabel)}>{row.label}</span>
+              </div>
+            );
+          }
+          const { choice, index } = row;
           const active = index === activeIndex;
           const isSelected = selected.includes(choice.value);
           return (
             <div
               {...stylex.props(
                 styles.listOption,
-                active && (multiple ? styles.listOptionActiveMulti : styles.listOptionActive),
-                (!active || multiple) && isSelected && styles.listOptionSelected,
+                choice.group !== undefined && styles.listGroupOption,
+                active && (tinted ? styles.listOptionActiveMulti : styles.listOptionActive),
+                (!active || tinted) && isSelected && styles.listOptionSelected,
+                !active && choice.muted === true && styles.listOptionMuted,
               )}
               aria-selected={isSelected}
               data-option-value={choice.value}
@@ -123,8 +182,13 @@ export function OptionList({
                   <CheckIcon size={16} />
                 </span>
               ) : null}
-              <span {...stylex.props(styles.listOptionLabel)}>{choice.label}</span>
-              {multiple && active ? (
+              <span {...stylex.props(styles.listOptionLabel, styles.listOptionText)}>
+                <span>{choice.label}</span>
+                {choice.description === undefined ? null : (
+                  <span {...stylex.props(styles.listOptionDescription)}>{choice.description}</span>
+                )}
+              </span>
+              {tinted && active ? (
                 <span {...stylex.props(styles.listOptionShortcut)} aria-hidden="true">
                   <span {...stylex.props(styles.keyboardKey)}>Enter</span>
                 </span>

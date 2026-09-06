@@ -71,6 +71,7 @@ type TokenName =
   | "link"
   | "listActiveMultiSurface"
   | "listActiveSurface"
+  | "listMutedText"
   | "listOptionText"
   | "listSelectedText"
   | "listSurface"
@@ -124,6 +125,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   keyboardKeyText: "#1d1c1d",
   listActiveMultiSurface: "rgba(29, 28, 29, 0.06)",
   listActiveSurface: "#1264a3",
+  listMutedText: "rgba(29, 28, 29, 0.7)",
   listOptionText: "#1d1c1d",
   listSelectedText: "#1264a3",
   listSurface: "#f8f8f8",
@@ -254,6 +256,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   keyboardKeyText: "#1d1c1d",
   listActiveMultiSurface: "rgba(29, 28, 29, 0.06)",
   listActiveSurface: "#1264a3",
+  listMutedText: "rgba(29, 28, 29, 0.7)",
   listOptionText: "#1d1c1d",
   listSelectedText: "#1264a3",
   listSurface: "#f8f8f8",
@@ -382,6 +385,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   keyboardKeyText: "#f8f8f8",
   listActiveMultiSurface: "rgba(248, 248, 248, 0.06)",
   listActiveSurface: "#1264a3",
+  listMutedText: "rgba(232, 232, 232, 0.7)",
   listOptionText: "#d1d2d3",
   listSelectedText: "#1d9bd1",
   listSurface: "#1a1d21",
