@@ -326,6 +326,11 @@ async function installCaptureCss(page) {
       ".p-bkb_preview__app { visibility: hidden; }",
       ".p-block_kit_renderer *::-webkit-scrollbar { display: none; }",
       ".p-block_kit_renderer * { scrollbar-width: none; }",
+      // The modal preview body overflows its 640px card by a few pixels for
+      // some payloads; its scrollbar would otherwise steal 8px of the 472px
+      // column that the goldens are measured at.
+      ".p-bkb_preview_modal__body::-webkit-scrollbar { display: none; }",
+      ".p-bkb_preview_modal__body { scrollbar-width: none; }",
       "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }",
     ].join("\n"),
   });
