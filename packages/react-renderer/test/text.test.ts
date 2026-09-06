@@ -85,6 +85,18 @@ describe("formatSlackDate", () => {
 
   it("falls back for unsupported tokens", () => {
     expect(formatSlackDate(STAMP, "{ago}", "3 years ago")).toBe("3 years ago");
+    // With a clock and zone the Builder's 12-hour, ordinal forms apply.
+    const context = { now: STAMP + 2 * 365 * 86_400 + 86_400, timeZone: "America/Los_Angeles" };
+    expect(formatSlackDate(STAMP, "{time}", undefined, context)).toBe("6:39 AM");
+    expect(formatSlackDate(STAMP, "{time_secs}", undefined, context)).toBe("6:39:42 AM");
+    expect(formatSlackDate(STAMP, "{date_long_full}", undefined, context)).toBe(
+      "February 18th, 2014",
+    );
+    expect(formatSlackDate(STAMP, "{ago}", undefined, context)).toBe("2 years ago");
+    expect(formatSlackDate(STAMP, "{date_short_pretty}", undefined, { now: STAMP })).toBe("today");
+    expect(formatSlackDate(STAMP, "{date_pretty}", undefined, { now: STAMP + 86_400 })).toBe(
+      "yesterday",
+    );
   });
 });
 

@@ -173,7 +173,7 @@ describe("date and time rendering", () => {
     });
 
     expect(new Set(renders).size).toBe(1);
-    expect(renders[0]).toContain("2024-03-10 09:59:00");
+    expect(renders[0]).toContain("2024-03-10 9:59:00 AM");
     expect(renders[0]).toContain("Unavailable");
   });
 

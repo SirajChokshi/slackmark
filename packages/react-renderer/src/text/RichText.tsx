@@ -24,6 +24,7 @@ import {
 } from "../icons.js";
 import { CodePanel } from "./CodePanel.js";
 import { formatSlackDate } from "./date.js";
+import { useViewerClock } from "./use-viewer-clock.js";
 import { coreEmojiGlyph, unicodeEmoji } from "./emoji.js";
 
 const INLINE_ELEMENT_TYPES = {
@@ -407,6 +408,39 @@ function RichTextInlineFallback({ element }: InlineElementProps): ReactElement {
   );
 }
 
+interface RichDateProps {
+  readonly element: Extract<RichTextInlineElementData, { readonly type: "date" }>;
+  readonly richStyle: InlineStyle | undefined;
+}
+
+/**
+ * Slack's `c-mrkdwn__date`: the formatted date inline (a link when the
+ * element carries a url), re-read in the viewer's zone once the client mounts.
+ */
+function RichDate({ element, richStyle }: RichDateProps): ReactElement {
+  const { resolvers } = useBlockKitContext();
+  const clock = useViewerClock();
+  const content =
+    resolvers.date?.(element.timestamp, element.format) ??
+    formatSlackDate(element.timestamp, element.format, element.fallback, clock);
+  const href = safeHref(element.url);
+  return href === undefined ? (
+    <span data-date suppressHydrationWarning>
+      {styledInline(content, richStyle)}
+    </span>
+  ) : (
+    <a
+      {...stylex.props(styles.link)}
+      data-date
+      href={href}
+      rel="noreferrer"
+      suppressHydrationWarning
+    >
+      {styledInline(content, richStyle)}
+    </a>
+  );
+}
+
 function InlineElement({ element }: InlineElementProps): ReactNode {
   const { resolvers } = useBlockKitContext();
   if (!isKnownInlineElement(element)) {
@@ -476,19 +510,8 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
           {styledInline(`@${element.range}`, richStyle)}
         </span>
       );
-    case "date": {
-      const content =
-        resolvers.date?.(element.timestamp, element.format) ??
-        formatSlackDate(element.timestamp, element.format, element.fallback);
-      const href = safeHref(element.url);
-      return href === undefined ? (
-        styledInline(content, richStyle)
-      ) : (
-        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
-          {styledInline(content, richStyle)}
-        </a>
-      );
-    }
+    case "date":
+      return <RichDate element={element} richStyle={richStyle} />;
     case "color":
       return (
         <span>
