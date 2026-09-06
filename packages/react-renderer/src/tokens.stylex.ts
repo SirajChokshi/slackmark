@@ -89,6 +89,10 @@ type TokenName =
   | "monoFamily"
   | "outlineFaint"
   | "pageText"
+  | "posterBacking"
+  | "posterInk"
+  | "posterScrim"
+  | "posterShade"
   | "primary"
   | "quoteBar"
   | "radiusControl"
@@ -181,6 +185,12 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   highlight: "#1264a3",
   filterHighlight: "rgba(255, 198, 0, 0.18)",
   filterHighlightText: "#1d1c1d",
+  // Video posters (measured 2026-09-05, both themes): black letterbox backing,
+  // white controls on an 80% ink scrim, and a hover shade fading to 70% ink.
+  posterBacking: "#000000",
+  posterInk: "#ffffff",
+  posterScrim: "rgba(29, 28, 29, 0.8)",
+  posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -316,6 +326,10 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   highlight: "#1264a3",
   filterHighlight: "rgba(255, 198, 0, 0.18)",
   filterHighlightText: "#1d1c1d",
+  posterBacking: "#000000",
+  posterInk: "#ffffff",
+  posterScrim: "rgba(29, 28, 29, 0.8)",
+  posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -448,6 +462,10 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   highlight: "#1d9bd1",
   filterHighlight: "rgba(160, 115, 0, 0.18)",
   filterHighlightText: "#dea700",
+  posterBacking: "#000000",
+  posterInk: "#ffffff",
+  posterScrim: "rgba(29, 28, 29, 0.8)",
+  posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",

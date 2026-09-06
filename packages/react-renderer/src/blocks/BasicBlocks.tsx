@@ -372,6 +372,34 @@ function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps
   );
 }
 
+interface MediaToggleProps {
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  /** Names the media in the accessible label ("Hide image"). */
+  readonly subject: string;
+}
+
+/**
+ * Slack's expandable-media caret (image and video captions): a 15px button in
+ * the highlight tone whose glyph swaps between down and right, as the Builder
+ * swaps icons rather than rotating one.
+ */
+function MediaToggle({ expanded, onToggle, subject }: MediaToggleProps): ReactElement {
+  return (
+    <button
+      {...stylex.props(styles.mediaToggle)}
+      aria-expanded={expanded}
+      aria-label={`${expanded ? "Hide" : "Show"} ${subject}`}
+      onClick={onToggle}
+      type="button"
+    >
+      <span {...stylex.props(styles.mediaToggleGlyph)} aria-hidden="true">
+        {expanded ? <CaretDownIcon size={15} /> : <CaretRightIcon size={15} />}
+      </span>
+    </button>
+  );
+}
+
 /**
  * Slack's image block (measured 2026-09-05): a 22px caption row — the title in
  * the 13px context tone, the file size in parentheses when the host's
@@ -453,19 +481,13 @@ export function ImageBlock({
               {block.title === undefined ? "" : " "}({formatImageSize(size)})
             </span>
           )}
-          <button
-            {...stylex.props(styles.imageBlockToggle)}
-            aria-expanded={expanded}
-            aria-label={expanded ? "Hide image" : "Show image"}
-            onClick={() => {
+          <MediaToggle
+            expanded={expanded}
+            onToggle={() => {
               setExpanded((open) => !open);
             }}
-            type="button"
-          >
-            <span {...stylex.props(styles.imageBlockToggleGlyph)} aria-hidden="true">
-              {expanded ? <CaretDownIcon size={15} /> : <CaretRightIcon size={15} />}
-            </span>
-          </button>
+            subject="image"
+          />
         </div>
         {expanded ? (
           <ImageHoverChrome
@@ -600,17 +622,21 @@ export function FileBlock({ block, className }: BlockComponentProps<FileBlockDat
   );
 }
 
+/**
+ * Slack's video block (measured 2026-09-05): 8px of padding around a byline
+ * (provider icon and name in black weight, " | ", author), the description,
+ * the title (a link when `title_url` is given) with the collapse caret, and a
+ * fixed 360x283 poster box that letterboxes the thumbnail on black and plays
+ * through a full-size control with a "Video" pill. The renderer cannot embed
+ * the player, so the control links to `video_url`.
+ */
 export function VideoBlock({
   block,
   className,
 }: BlockComponentProps<VideoBlockData>): ReactElement {
-  const href = safeHref(
-    typeof block.title_url === "string"
-      ? block.title_url
-      : typeof block.video_url === "string"
-        ? block.video_url
-        : undefined,
-  );
+  const [expanded, setExpanded] = useState(true);
+  const titleHref = safeHref(typeof block.title_url === "string" ? block.title_url : undefined);
+  const videoHref = safeHref(typeof block.video_url === "string" ? block.video_url : undefined);
   const title: unknown = block.title;
   const titleText =
     isRecord(title) && typeof title["text"] === "string"
@@ -621,40 +647,86 @@ export function VideoBlock({
     isRecord(description) && typeof description["text"] === "string"
       ? description["text"]
       : undefined;
+  const providerName = typeof block.provider_name === "string" ? block.provider_name : undefined;
+  const providerIcon = safeImageSrc(
+    typeof block.provider_icon_url === "string" ? block.provider_icon_url : undefined,
+  );
+  const authorName = typeof block.author_name === "string" ? block.author_name : undefined;
   const altText = imageAccessibleName(block) ?? IMAGE_FALLBACK_LABEL;
   const thumbnailUrl = safeImageSrc(
     typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined,
   );
-  const content: ReactNode = (
-    <>
-      {thumbnailUrl === undefined ? null : (
-        <span {...stylex.props(styles.videoThumbnail)}>
-          <img {...stylex.props(styles.image, styles.cardHero)} alt={altText} src={thumbnailUrl} />
-          <span {...stylex.props(styles.videoPlayBadge)} aria-hidden="true">
-            <PlayIcon size={20} />
-          </span>
-        </span>
-      )}
-      <div {...stylex.props(styles.cardContent)}>
-        <strong>{titleText}</strong>
-        {descriptionText}
-        {typeof block.provider_name !== "string" ? null : (
-          <span {...stylex.props(styles.smallText)}>{block.provider_name}</span>
-        )}
-      </div>
-    </>
+  const playLabel = `Play ${titleText}`;
+  const controls = (
+    <div {...stylex.props(styles.videoControls)}>
+      <span {...stylex.props(styles.videoPlayPill)}>
+        <PlayIcon size={20} />
+        <span {...stylex.props(styles.videoPlayLabel)}>Video</span>
+      </span>
+    </div>
   );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      {href === undefined ? (
-        <div {...stylex.props(styles.card)} aria-label={altText}>
-          {content}
+      <div {...stylex.props(styles.video)}>
+        {providerName === undefined && authorName === undefined ? null : (
+          <div {...stylex.props(styles.videoByline)}>
+            {providerName === undefined ? null : (
+              <span {...stylex.props(styles.videoProvider)}>
+                {providerIcon === undefined ? null : (
+                  <img {...stylex.props(styles.videoProviderIcon)} alt="" src={providerIcon} />
+                )}
+                <span {...stylex.props(styles.videoProviderName)}>{providerName}</span>
+              </span>
+            )}
+            {providerName === undefined || authorName === undefined ? null : " | "}
+            {authorName === undefined ? null : (
+              <span {...stylex.props(styles.videoAuthor)}>{authorName}</span>
+            )}
+          </div>
+        )}
+        {descriptionText === undefined ? null : (
+          <div {...stylex.props(styles.videoDescription)}>{descriptionText}</div>
+        )}
+        <div {...stylex.props(styles.videoTitleRow)}>
+          {titleHref === undefined ? (
+            <span {...stylex.props(styles.videoTitle)}>{titleText}</span>
+          ) : (
+            <a {...stylex.props(styles.link)} href={titleHref} rel="noreferrer">
+              {titleText}
+            </a>
+          )}
+          <span {...stylex.props(styles.videoTrigger)}>
+            {" "}
+            <MediaToggle
+              expanded={expanded}
+              onToggle={() => {
+                setExpanded((open) => !open);
+              }}
+              subject="video"
+            />
+          </span>
         </div>
-      ) : (
-        <a {...stylex.props(styles.card)} aria-label={altText} href={href} rel="noreferrer">
-          {content}
-        </a>
-      )}
+        {expanded ? (
+          <div {...stylex.props(styles.videoRow)}>
+            <div {...stylex.props(styles.videoFrame)}>
+              {thumbnailUrl === undefined ? null : (
+                <img {...stylex.props(styles.videoPoster)} alt={altText} src={thumbnailUrl} />
+              )}
+              <div {...stylex.props(styles.videoOverlay)}>
+                {videoHref === undefined ? null : (
+                  <a
+                    {...stylex.props(styles.videoPlayHit)}
+                    aria-label={playLabel}
+                    href={videoHref}
+                    rel="noreferrer"
+                  />
+                )}
+                {controls}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </Frame>
   );
 }

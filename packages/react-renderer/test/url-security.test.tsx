@@ -144,9 +144,10 @@ describe("rendered URL safety", () => {
     const links = [...container.querySelectorAll("a")];
     const images = [...container.querySelectorAll("img")];
 
-    // Eight content links plus the image block's "Open in new window" toolbar
-    // link, the only one allowed a new window (with noreferrer).
-    expect(links).toHaveLength(9);
+    // Eight content links, the video block's play control (video_url) and the
+    // image block's "Open in new window" toolbar link — the only one allowed a
+    // new window (with noreferrer).
+    expect(links).toHaveLength(10);
     for (const link of links) {
       expect(link.getAttribute("href")).toBe(SAFE_URL);
       expect(link.getAttribute("rel")).toBe("noreferrer");
@@ -197,7 +198,7 @@ describe("rendered URL safety", () => {
     const mailto = "mailto:security@example.test";
     const { container } = render(<BlockKit data={urlSurfaceData(mailto)} />);
 
-    expect(container.querySelectorAll(`a[href="${mailto}"]`)).toHaveLength(8);
+    expect(container.querySelectorAll(`a[href="${mailto}"]`)).toHaveLength(9);
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("[src]")).toBeNull();
     expect(container.querySelector('[role="img"][aria-label="Image block"]')).toBeTruthy();
