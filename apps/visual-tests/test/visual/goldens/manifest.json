@@ -1004,7 +1004,7 @@
     "rich-mentions-dark.png": {
       "fixture": "rich-mentions-dark",
       "rendererWidth": 580,
-      "sha256": "2c3a0b38be6baf25e27a114f5076ee57c0bec94c96081b54e9a1e06f9f2a476e",
+      "sha256": "45d6860b8ef66056c452df465b512ebd72fd0fc040181e3085517c672ef75be2",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
@@ -1012,7 +1012,7 @@
     "rich-mentions-light.png": {
       "fixture": "rich-mentions-light",
       "rendererWidth": 580,
-      "sha256": "97b59049d40a90b1e34a2df15fe9f3e962009d9d96aedcd00717b3e598dd0e7e",
+      "sha256": "3b57f9e7631fd6e6cf57f748a87076c29c13f34647ddbfd70753f700be194632",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"

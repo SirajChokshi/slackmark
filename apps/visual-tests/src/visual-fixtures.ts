@@ -87,6 +87,21 @@ export const HARNESS_IMAGE_SIZES: Readonly<Record<string, number>> = {
   "video-thumb.jpg": 20_558,
   "flag-italy.png": 3034,
 };
+/**
+ * Mention ids the Builder can resolve while signed in to the capture
+ * workspace (T03DB59AR8T): Slackbot and its #general channel. The harness
+ * resolves the same ids to the same names.
+ * @public
+ */
+const MENTION_USER_ID = "USLACKBOT";
+const MENTION_CHANNEL_ID = "C03DPPM55B3";
+export const HARNESS_MENTIONS: {
+  readonly channel: Readonly<Record<string, string>>;
+  readonly user: Readonly<Record<string, string>>;
+} = {
+  channel: { [MENTION_CHANNEL_ID]: "general" },
+  user: { [MENTION_USER_ID]: "Slackbot" },
+};
 const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
 const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
 const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
@@ -1349,8 +1364,11 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-mentions",
-    pendingParity:
-      "the Builder cannot resolve synthetic U…/C… ids: it shows an animated loading shimmer for the user and a lock 'private channel' chip for the channel (and refuses to render synthetic usergroup ids at all), while the renderer keeps informative @id/#id mention chips; resolved-mention chrome needs a resolver-backed harvest",
+    // The Builder only renders mentions it can resolve in the signed-in
+    // workspace: Slackbot exists everywhere, and the channel is that
+    // workspace's #general (see HARNESS_MENTIONS). Synthetic usergroup ids
+    // are rejected outright and `team` mentions render as nothing, so those
+    // two element kinds stay unmeasured.
     title: "Rich text mentions",
     surface: "message",
     data: {
@@ -1361,9 +1379,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             {
               type: "rich_text_section",
               elements: [
-                { type: "user", user_id: "U012ABCDEF" },
-                { type: "text", text: " " },
-                { type: "channel", channel_id: "C012ABCDEF" },
+                { type: "text", text: "Ping " },
+                { type: "user", user_id: MENTION_USER_ID },
+                { type: "text", text: " in " },
+                { type: "channel", channel_id: MENTION_CHANNEL_ID },
+                { type: "text", text: " and " },
+                { type: "user", user_id: MENTION_USER_ID, style: { bold: true } },
+                { type: "text", text: " or " },
+                { type: "channel", channel_id: MENTION_CHANNEL_ID, style: { italic: true } },
+                { type: "text", text: "." },
               ],
             },
           ],

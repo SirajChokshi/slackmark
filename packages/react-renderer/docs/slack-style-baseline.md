@@ -339,6 +339,7 @@ and the platform emoji face).
 | Panel code | row `padding: 0 12px 8px 0`; `pre` `padding: 0 8px 8px`, `12px/18px` Roboto Mono | same |
 | Emoji | `22px × 22px` inline box filling the line (Slack draws an image; the renderer keeps the platform glyph at 17px inside the same box) | same |
 | Broadcast mention | `padding: 1px 2px`, radius `3px`, `700`, surface `rgba(255,198,0,.18)` | `rgba(160,115,0,.18)`, text `#dea700` |
+| User / channel mention (resolved `@Slackbot`, `#general`; 2026-09-06) | Inline link, `padding: 1px 2px`, radius `3px`, no underline, weight inherited (bold/italic wrap the chip); text `#1264a3` on `rgba(54,197,240,.13)`; hover text `#0b4c8c` on `rgba(29,155,209,.2)` | text `#2ba5ce` on `rgba(3,102,150,.25)`; hover `#40b3e4` on the same `rgba(29,155,209,.2)` |
 | Color swatch | `13px` box, `1px` context-gray ring, radius `3px`, `2px` after the hex text, 1px under the baseline | same |
 | Lists, quotes | unchanged from the July measurements (`li` margin `28px`, `::before` `22px × 15px` glyph gutter; quote `padding-left: 16px`, `4px` bar) — verified exact | same |
 
@@ -659,7 +660,11 @@ Divergences kept deliberately (documented in the affected fixtures'
 `pendingParity` notes): the Builder shows an animated loading shimmer for
 unresolvable synthetic `U…` user ids and a lock "private channel" chip for
 synthetic `C…` channel ids, while the renderer keeps informative `@id`/`#id`
-mention chips; emoji glyphs come from the platform emoji font.
+mention chips; emoji glyphs come from the platform emoji font. Resolved
+mention chrome was measured on 2026-09-06 with ids the signed-in workspace
+can resolve (Slackbot, #general); the Builder rejects synthetic usergroup ids
+outright and renders `team` mentions as nothing, so those two kinds keep the
+same chip unmeasured.
 
 ## Next harvest slices
 

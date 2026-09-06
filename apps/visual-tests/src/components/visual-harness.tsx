@@ -2,13 +2,20 @@
 
 import { BlockKit } from "react-blockkit";
 import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
-import { HARNESS_IMAGE_ORIGIN, HARNESS_IMAGE_SIZES, VISUAL_FIXTURES } from "../visual-fixtures.js";
+import {
+  HARNESS_IMAGE_ORIGIN,
+  HARNESS_IMAGE_SIZES,
+  HARNESS_MENTIONS,
+  VISUAL_FIXTURES,
+} from "../visual-fixtures.js";
 
 const resolvers = {
+  channel: (id: string): string | undefined => HARNESS_MENTIONS.channel[id],
   imageSize: (url: string): number | undefined =>
     url.startsWith(HARNESS_IMAGE_ORIGIN)
       ? HARNESS_IMAGE_SIZES[url.slice(HARNESS_IMAGE_ORIGIN.length)]
       : undefined,
+  user: (id: string): string | undefined => HARNESS_MENTIONS.user[id],
 };
 
 export function VisualHarness(): ReactElement {
