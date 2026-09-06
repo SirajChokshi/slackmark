@@ -6,8 +6,18 @@ themes against Builder-captured goldens. No site chrome, no Tailwind — only th
 minimal CSS environment the goldens expect.
 
 The corpus covers every current layout block and the complete interactive-element
-families. Fixtures marked `pendingParity` are skipped until a Builder golden
-exists for them.
+families, one fixture per component family so a parity fix owns its own golden.
+Fixtures marked `pendingParity` are reported as expected failures; the string
+says why — the renderer has not reached the re-harvested golden yet, or the
+Builder cannot preview the payload at all (synthetic workflow triggers, remote
+files, malformed shapes, unresolvable mention ids).
+
+Every golden is a message-surface capture at the 580px column unless the
+fixture sets `builderView` (modal-only payloads such as `file_input` are
+captured in the Builder's modal view, whose 472px content column the fixture
+mirrors with `width: 472`). Fixture images are served from `public/img` and
+mapped to their public Slack-hosted originals in `BUILDER_IMAGE_SOURCES`, since
+Slack's servers download every image URL before the preview mounts.
 
 ## Development
 
