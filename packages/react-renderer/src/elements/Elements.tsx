@@ -498,14 +498,21 @@ export function ChoiceGroup({
               type={element.type === "checkboxes" ? "checkbox" : "radio"}
               value={value}
             />
-            <span>
+            <span {...stylex.props(styles.choiceText)}>
               {discriminator(option.text) === "mrkdwn" ? (
                 <Mrkdwn inline text={option.text.text} />
               ) : (
                 option.text.text
               )}
               {option.description === undefined ? null : (
-                <span {...stylex.props(styles.smallText)}> {option.description.text}</span>
+                <span
+                  {...stylex.props(
+                    styles.choiceDescription,
+                    element.type === "radio_buttons" && styles.choiceDescriptionRadio,
+                  )}
+                >
+                  {option.description.text}
+                </span>
               )}
             </span>
           </label>

@@ -40,6 +40,9 @@ type TokenName =
   | "chartTickFontFamily"
   | "chartTickText"
   | "checkboxBorder"
+  | "checkboxCheck"
+  | "checkboxCheckedSurface"
+  | "checkboxFocusRing"
   | "codeLabelText"
   | "codeText"
   | "codeBorder"
@@ -84,6 +87,7 @@ type TokenName =
   | "surfaceSunken"
   | "text"
   | "textSecondary"
+  | "textTertiary"
   | "warning";
 
 type TokenValues = Readonly<Record<TokenName, string>>;
@@ -102,6 +106,9 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   borderStrong: "#b7b7b7",
   cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
+  // Slack's tertiary content tone: select placeholders and input hints
+  // (measured 2026-09-05).
+  textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
@@ -120,6 +127,12 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   success: "#2eb67d",
   // Markdown task checkboxes ring at 75% of the body ink (measured golden).
   checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Checked Block Kit checkbox fill and check glyph (measured 2026-09-05).
+  checkboxCheck: "#ffffff",
+  checkboxCheckedSurface: "#1264a3",
+  // Checkbox keyboard focus: a 3px link ring plus a 2px 30% halo (buttons and
+  // fields use the 1px + 5px ring instead).
+  checkboxFocusRing: "0 0 0 3px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
   codeText: "#c01343",
@@ -198,6 +211,9 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   borderStrong: "#b7b7b7",
   cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
+  // Slack's tertiary content tone: select placeholders and input hints
+  // (measured 2026-09-05).
+  textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
@@ -216,6 +232,12 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   success: "#2eb67d",
   // Markdown task checkboxes ring at 75% of the body ink (measured golden).
   checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Checked Block Kit checkbox fill and check glyph (measured 2026-09-05).
+  checkboxCheck: "#ffffff",
+  checkboxCheckedSurface: "#1264a3",
+  // Checkbox keyboard focus: a 3px link ring plus a 2px 30% halo (buttons and
+  // fields use the 1px + 5px ring instead).
+  checkboxFocusRing: "0 0 0 3px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
   codeText: "#c01343",
@@ -296,6 +318,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   borderStrong: "#5b5e62",
   cardBorder: "#373a3e",
   outlineFaint: "rgba(121, 124, 129, 0.3)",
+  textTertiary: "#9a9b9e",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
   primary: "#007a5a",
@@ -309,6 +332,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   info: "#36c5f0",
   success: "#2eb67d",
   checkboxBorder: "rgba(209, 210, 211, 0.75)",
+  checkboxCheck: "#f8f8f8",
+  checkboxCheckedSurface: "#0a77a7",
+  checkboxFocusRing: "0 0 0 3px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
   codeLabelText: "#797c81",
   codeText: "#e8912d",
   codeBorder: "rgba(232, 232, 232, 0.13)",
