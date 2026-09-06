@@ -354,7 +354,8 @@ describe("date and time rendering", () => {
       const consoleErrors: unknown[][] = [];
 
       expect(timePill?.textContent).toBe(testCase.serverTime);
-      expect(container.textContent).toContain("Time zone: GMT");
+      // Slack labels UTC the way its timezone picker does (Builder, 2026-09-05).
+      expect(container.textContent).toContain("Time zone: Monrovia, Reykjavik");
 
       useTimeZone("America/Los_Angeles");
       // React reports hydration mismatches through this process boundary.

@@ -58,6 +58,24 @@ renderer capture.
 | URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
 | `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
 
+### Date, time, and datetime pickers (measured September 5, 2026)
+
+Captured with the Builder tab emulated to `America/Los_Angeles` (the zone the
+harness pins), so datetimepicker labels match the renderer's. The `pickers`
+golden is exact except for the calendar, clock, and caret glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Datepicker (actions) | `220px × 28px` text field: `1px` control border, radius `8px`, `13px/18px` value with `28px` insets, calendar glyph (`13px`, `#616061`) `8px` in, caret slot `20px` in a `28px` button flush right (glyph `4px` from the edge) in `#454447` | glyph `#ababad`, caret `#b9babd` |
+| Timepicker (actions) | the `190px` select pill: clock glyph `8px` in, value on the `19.5px` line `29px` in, caret `8px` from the end in the body tone | same |
+| Datetimepicker row | `display: flex; gap: 8px`, columns `flex: 1 1 0; min-width: min(200px, 100%)`; Chrome sizes the row to the sum of the columns' max-content widths and splits it evenly. The date field is a 20-character `<input>` (max-content `256px` at 15px Lato); the time column's max-content is its timezone caption | same |
+| Datetimepicker pills | `36px` tall, radius `8px`, `15px` text; date pads `32px / 36px` with a `15px` calendar glyph `12px` in and a `#454447` caret `8px` from the end; time pads `33px / 33px` with a clock glyph and a body-tone caret `12px` from the end | same |
+| Timezone caption | `13px/18px` `#616061`, `4px` under the time pill, e.g. "Time zone: Pacific Time (US and Canada)"; UTC reads "Monrovia, Reykjavik" | `#ababad` |
+| Placeholders | `#5e5d60` ("Select a date", or the element's `placeholder`) | `#9a9b9e` |
+| Text baselines | date values and placeholders sit 1px below a flex-centered line (text input), 28px time values 1px above it (select line), time placeholders on it | same |
+| Hover | no change on any picker | same |
+| Keyboard focus | `1px + 5px` link ring replaces the border (the Builder's date input also selects its text, which the renderer's button does not emulate) | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

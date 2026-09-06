@@ -84,6 +84,7 @@ type TokenName =
   | "surfaceSunken"
   | "text"
   | "textSecondary"
+  | "textTertiary"
   | "warning";
 
 type TokenValues = Readonly<Record<TokenName, string>>;
@@ -102,6 +103,9 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   borderStrong: "#b7b7b7",
   cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
+  // Slack's tertiary content tone: select placeholders and input hints
+  // (measured 2026-09-05).
+  textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
@@ -198,6 +202,9 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   borderStrong: "#b7b7b7",
   cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
+  // Slack's tertiary content tone: select placeholders and input hints
+  // (measured 2026-09-05).
+  textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
@@ -296,6 +303,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   borderStrong: "#5b5e62",
   cardBorder: "#373a3e",
   outlineFaint: "rgba(121, 124, 129, 0.3)",
+  textTertiary: "#9a9b9e",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
   primary: "#007a5a",

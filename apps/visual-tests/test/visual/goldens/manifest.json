@@ -395,16 +395,16 @@
     "pickers-dark.png": {
       "fixture": "pickers-dark",
       "rendererWidth": 580,
-      "sha256": "7daa2541f0a1815c2a1f86f35d28a3b8572647dc74521db3cd9937cce5048c7c",
-      "capturedAt": "2026-09-05",
+      "sha256": "8d4ac60d94187fe9499ec036a87b5a08a75c3d7c5e53921305d6679562d19ffc",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
     "pickers-light.png": {
       "fixture": "pickers-light",
       "rendererWidth": 580,
-      "sha256": "4d42c4fb57dfb95d41cb87606ba8f0462ddeb7b007270b7a82746d0e78ea1aa3",
-      "capturedAt": "2026-09-05",
+      "sha256": "f8170331027968e7e1baca951a55cdb0c5d4e480223d239795f14ba7e3bf93d6",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
