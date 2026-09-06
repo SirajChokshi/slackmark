@@ -1017,7 +1017,7 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("Ada")).toBeTruthy();
     expect(screen.queryByText("Linus")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Linus")).toBeTruthy();
     expect(screen.queryByText("Ada")).toBeNull();
   });

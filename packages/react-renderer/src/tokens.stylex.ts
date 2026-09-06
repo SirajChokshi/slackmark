@@ -58,6 +58,8 @@ type TokenName =
   | "focusRing"
   | "fontFamily"
   | "fontSize"
+  | "filterHighlight"
+  | "filterHighlightText"
   | "highlight"
   | "iconButtonHoverSurface"
   | "imageEdge"
@@ -171,6 +173,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   // Slack's highlight tone (the image/video caption caret): the link blue in
   // light, a brighter #1d9bd1 in dark (measured 2026-09-05).
   highlight: "#1264a3",
+  filterHighlight: "rgba(255, 198, 0, 0.18)",
+  filterHighlightText: "#1d1c1d",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -301,6 +305,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   composerBorder: "rgba(29, 28, 29, 0.13)",
   composerToolbarSurface: "#f8f8f8",
   highlight: "#1264a3",
+  filterHighlight: "rgba(255, 198, 0, 0.18)",
+  filterHighlightText: "#1d1c1d",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -428,6 +434,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   composerBorder: "#565856",
   composerToolbarSurface: "#222529",
   highlight: "#1d9bd1",
+  filterHighlight: "rgba(160, 115, 0, 0.18)",
+  filterHighlightText: "#dea700",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",

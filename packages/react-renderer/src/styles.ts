@@ -120,6 +120,28 @@ type StyleKey =
   | "dataTableBandUnpaginated"
   | "dataTableFilter"
   | "dataTableFilterInput"
+  | "dataTableDialogGrid"
+  | "dataTableDialogFilter"
+  | "dataTableDialogBody"
+  | "dataTableDialogClose"
+  | "dataTableDialogHeader"
+  | "dataTableDialog"
+  | "dataTablePaginationHidden"
+  | "dataTableTdDivided"
+  | "dataTableTdFiller"
+  | "dataTableTdTall"
+  | "dataTableTdDividedTall"
+  | "dataTableThFullscreen"
+  | "dataTableThFullscreenLast"
+  | "dataTableThFullscreenFirst"
+  | "dataTableSortArrow"
+  | "dataTableSortButton"
+  | "dataTableSortWrap"
+  | "dataTableMoreWrap"
+  | "dataTableHighlight"
+  | "dataTableFilterClear"
+  | "dataTableFilterIcon"
+  | "dataTableFilterFill"
   | "dataTableHeaderBar"
   | "dataTableIconButton"
   | "dataTablePageButton"
@@ -316,6 +338,11 @@ type StyleKey =
   | "menuItem"
   | "menuItemLabel"
   | "menuItems"
+  | "menuItemIcon"
+  | "menuHeader"
+  | "menuPopoverFlush"
+  | "menuPopoverWide"
+  | "menuPopoverNarrow"
   | "menuPopover"
   | "multiSearchInput"
   | "selectInput"
@@ -1516,8 +1543,34 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "250px",
     zIndex: 20,
   },
+  menuPopoverNarrow: {
+    width: "200px",
+  },
+  menuPopoverWide: {
+    width: "300px",
+  },
+  menuPopoverFlush: {
+    insetBlockStart: "100%",
+  },
   menuItems: {
     paddingBlock: tokens.space3,
+  },
+  // Slack's c-menu_item__header: a 26px muted 13px caption (4px/24px padding).
+  menuHeader: {
+    color: tokens.listMutedText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space1,
+    paddingInline: "24px",
+  },
+  // 16px glyph in a 20px slot, 8px before the label (Slack's c-menu_item__icon).
+  menuItemIcon: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "16px",
+    marginInlineEnd: tokens.space2,
+    width: "20px",
   },
   menuItem: {
     alignItems: "center",
@@ -2907,32 +2960,88 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  // Slack's c-filter_input (measured 2026-09-06): 28px, radius 8, control
+  // border, 4px insets; 256px in the header bar; focused, the link-blue ring.
   dataTableFilter: {
     alignItems: "center",
+    position: "relative",
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
+    // Focused, the ring stands in for the border.
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
     borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    boxSizing: "border-box",
     color: tokens.text,
     display: "flex",
     flexShrink: 0,
     fontSize: tokens.smallFontSize,
     height: "28px",
     paddingInline: tokens.space1,
-    width: "188px",
+    width: "256px",
+  },
+  dataTableFilterFill: {
+    width: "100%",
+  },
+  // The 20px search glyph slot before the input.
+  dataTableFilterIcon: {
+    alignItems: "center",
+    color: tokens.text,
+    display: "flex",
+    flexShrink: 0,
+    height: "20px",
+    justifyContent: "center",
+    width: "20px",
   },
   dataTableFilterInput: {
     backgroundColor: "transparent",
     borderStyle: "none",
     color: tokens.text,
+    flexGrow: 1,
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
+    height: "16px",
+    lineHeight: "16px",
     minWidth: 0,
     outline: "none",
     paddingBlock: 0,
     paddingInline: tokens.space1,
-    width: "100%",
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
+  // The underlined 13px "Clear" link, 8px from the field's end.
+  dataTableFilterClear: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.textTertiary,
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    // 8px from the field's outer end and 5px under its outer top (the
+    // offsets are from the padding box, inside the 1px border).
+    insetBlockStart: "4px",
+    insetInlineEnd: "7px",
+    lineHeight: tokens.smallLineHeight,
+    padding: 0,
+    position: "absolute",
+    textDecorationLine: "underline",
+  },
+  // Filter matches wear Slack's c-mrkdwn__highlight tint.
+  dataTableHighlight: {
+    backgroundColor: tokens.filterHighlight,
+    color: tokens.filterHighlightText,
+  },
+  dataTableMoreWrap: {
+    display: "inline-flex",
+    position: "relative",
   },
   dataTableIconButton: {
     alignItems: "center",
@@ -2957,9 +3066,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: 0,
     width: "28px",
   },
+  // The band keeps its full height (header, page_size rows, footer) on every
+  // page; the footer stays pinned to its bottom.
   dataTableBand: {
     backgroundColor: tokens.sunkenBand,
     borderRadius: tokens.radiusLarge,
+    display: "flex",
+    flexDirection: "column",
     paddingInline: tokens.space1,
   },
   // Without a pagination row the Builder keeps a 4px strip under the last
@@ -2982,29 +3095,102 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontWeight: 700,
     height: "36px",
     lineHeight: tokens.smallLineHeight,
-    paddingBlock: 0,
-    paddingInline: tokens.space3,
+    padding: 0,
     textAlign: "start",
     verticalAlign: "middle",
   },
-  // Header labels sit in a 28px sort button; its 18px text box is 5px down.
+  // Header labels sit in a 28px sort button (`padding: 0 12px`, 4px gap) that
+  // grows a 16px arrow once the column is sorted; its menu hangs flush below.
+  dataTableSortWrap: {
+    display: "block",
+    position: "relative",
+  },
+  dataTableSortButton: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: "inherit",
+    cursor: "pointer",
+    display: "flex",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    gap: tokens.space1,
+    height: "28px",
+    lineHeight: tokens.smallLineHeight,
+    margin: 0,
+    paddingBlock: 0,
+    paddingInline: tokens.space3,
+    textAlign: "start",
+    width: "100%",
+  },
   dataTableSortLabel: {
     display: "block",
+    minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  dataTableSortArrow: {
+    display: "flex",
+    flexShrink: 0,
+    height: "16px",
+    width: "16px",
+  },
+  // The full-screen view's header row is its own 50px box: the tinted band,
+  // a control-border hairline all round, radius 8; the body card hangs off it
+  // without a top border, its rows parted by faint dividers.
+  dataTableThFullscreen: {
+    backgroundColor: tokens.sunkenBand,
+    borderBlockColor: tokens.controlBorder,
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    height: "50px",
+  },
+  dataTableThFullscreenFirst: {
+    borderEndStartRadius: tokens.radiusMedium,
+    borderInlineStartColor: tokens.controlBorder,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "1px",
+    borderStartStartRadius: tokens.radiusMedium,
+  },
+  dataTableThFullscreenLast: {
+    borderEndEndRadius: tokens.radiusMedium,
+    borderInlineEndColor: tokens.controlBorder,
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: "1px",
+    borderStartEndRadius: tokens.radiusMedium,
+  },
+  dataTableTdDivided: {
+    borderBlockStartColor: tokens.outlineFaint,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+  },
+  dataTableTdFiller: {
+    height: "48px",
+    padding: 0,
+  },
+  dataTableTdDividedTall: {
+    height: "49px",
+  },
+  dataTableTdTall: {
+    height: "50px",
+  },
   // Row-header cells are <th scope="row"> for semantics but Slack paints them
   // like any other cell (regular weight).
+  // Cell text sits 13px under the cell's top edge whether or not the row also
+  // carries a bottom border (a one-row page), so it is padded, not centred.
   dataTableTd: {
     backgroundColor: tokens.surfaceRaised,
     color: tokens.controlText,
     fontWeight: 400,
     height: "48px",
-    paddingBlock: 0,
+    paddingBlockEnd: 0,
+    paddingBlockStart: "13px",
     paddingInline: tokens.space3,
     textAlign: "start",
-    verticalAlign: "middle",
+    verticalAlign: "top",
   },
   dataTableTdFirstRow: {
     borderBlockStartColor: tokens.controlBorder,
@@ -3047,7 +3233,53 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     justifyContent: "center",
     lineHeight: tokens.smallLineHeight,
+    marginBlockStart: "auto",
     paddingBlock: "6px",
+  },
+  // A filter that leaves one page hides the pager but keeps the footer.
+  dataTablePaginationHidden: {
+    visibility: "hidden",
+  },
+  // "View <caption>" dialog (measured 2026-09-06): inset 28px from every
+  // viewport edge, at most 1280px wide; 70px title bar; 28px side padding.
+  dataTableDialog: {
+    display: "flex",
+    flexDirection: "column",
+    height: "calc(100vh - 56px)",
+    maxWidth: "1280px",
+    overflow: "hidden",
+    width: "calc(100vw - 56px)",
+  },
+  dataTableDialogHeader: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "70px",
+    paddingBlock: "20px",
+    paddingInlineEnd: "76px",
+    paddingInlineStart: "28px",
+    position: "relative",
+  },
+  dataTableDialogClose: {
+    insetBlockStart: "20px",
+    insetInlineEnd: "20px",
+    position: "absolute",
+  },
+  dataTableDialogBody: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minHeight: 0,
+    paddingInline: "28px",
+  },
+  dataTableDialogFilter: {
+    flexShrink: 0,
+    paddingBlockEnd: tokens.space2,
+  },
+  dataTableDialogGrid: {
+    flexGrow: 1,
+    minHeight: 0,
+    overflowY: "auto",
   },
   dataTablePageChevron: {
     alignItems: "center",

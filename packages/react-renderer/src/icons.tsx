@@ -171,6 +171,24 @@ export function ChevronRightIcon({ size = 16 }: IconProps): ReactElement {
 }
 
 /** Task-list check (Builder golden): a 6x5.5px mark with a 1.5px stroke in a 14px box. */
+export function ArrowDownIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="arrow-down" size={size}>
+      <path d="M12 5v14" />
+      <path d="m19 12-7 7-7-7" />
+    </IconSvg>
+  );
+}
+
+export function ArrowUpIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="arrow-up" size={size}>
+      <path d="m5 12 7-7 7 7" />
+      <path d="M12 19V5" />
+    </IconSvg>
+  );
+}
+
 export function CheckIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="check" size={size}>
@@ -221,6 +239,16 @@ export function ClockIcon({ size = 16 }: IconProps): ReactElement {
     <IconSvg name="clock" size={size}>
       <circle cx="12" cy="12" r="10" />
       <path d="M12 7v5h5" />
+    </IconSvg>
+  );
+}
+
+export function DownloadIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="download" size={size}>
+      <path d="M12 15V3" />
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m7 10 5 5 5-5" />
     </IconSvg>
   );
 }

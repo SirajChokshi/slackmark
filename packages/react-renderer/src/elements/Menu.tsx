@@ -1,5 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, type KeyboardEvent, type ReactElement, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { CheckIcon } from "../icons.js";
 import { styles } from "../styles.js";
 
@@ -201,16 +208,36 @@ export function OptionList({
   );
 }
 
+interface MenuItem extends MenuChoice {
+  /** A 16px glyph in the 20px slot before the label (Slack's c-menu_item__icon). */
+  readonly icon?: ReactNode;
+}
+
 export interface ActionMenuProps {
+  /** Sits directly under its anchor instead of 4px below (data table menus). */
+  readonly flush?: boolean | undefined;
+  /** A muted 13px caption row above the items (Slack's c-menu_item__header). */
+  readonly header?: string | undefined;
   readonly id: string;
-  readonly items: readonly MenuChoice[];
+  readonly items: readonly MenuItem[];
   readonly label: string;
   readonly onClose: () => void;
-  readonly onPick: (item: MenuChoice) => void;
+  readonly onPick: (item: MenuItem) => void;
+  /** Menu width: the overflow menu's 250px, or 200px / 300px. */
+  readonly width?: "narrow" | "regular" | "wide" | undefined;
 }
 
 /** The overflow button's menu: focus lands on the first item, arrows move it. */
-export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProps): ReactElement {
+export function ActionMenu({
+  flush = false,
+  header,
+  id,
+  items,
+  label,
+  onClose,
+  onPick,
+  width = "regular",
+}: ActionMenuProps): ReactElement {
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
@@ -247,7 +274,15 @@ export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProp
     }
   };
   return (
-    <div {...stylex.props(styles.menuPopover)} data-popover="menu">
+    <div
+      {...stylex.props(
+        styles.menuPopover,
+        width === "narrow" && styles.menuPopoverNarrow,
+        width === "wide" && styles.menuPopoverWide,
+        flush && styles.menuPopoverFlush,
+      )}
+      data-popover="menu"
+    >
       <div
         {...stylex.props(styles.menuItems)}
         aria-label={label}
@@ -256,6 +291,11 @@ export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProp
         ref={menuRef}
         role="menu"
       >
+        {header === undefined ? null : (
+          <div {...stylex.props(styles.menuHeader)} role="presentation">
+            {header}
+          </div>
+        )}
         {items.map((item) => (
           <button
             {...stylex.props(styles.menuItem)}
@@ -268,6 +308,11 @@ export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProp
             tabIndex={-1}
             type="button"
           >
+            {item.icon === undefined ? null : (
+              <span {...stylex.props(styles.menuItemIcon)} aria-hidden="true">
+                {item.icon}
+              </span>
+            )}
             <span {...stylex.props(styles.menuItemLabel)}>{item.label}</span>
           </button>
         ))}
