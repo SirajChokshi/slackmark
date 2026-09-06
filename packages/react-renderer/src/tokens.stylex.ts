@@ -105,6 +105,9 @@ type TokenName =
   | "radiusMedium"
   | "radiusSmall"
   | "selectionSurface"
+  | "slugSurface"
+  | "slugText"
+  | "tagSurface"
   | "shadow"
   | "smallFontSize"
   | "smallLineHeight"
@@ -240,6 +243,9 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   selectionSurface: "#f1f2f3",
   // Multi-select option tokens (measured 2026-09-05).
   tokenSurface: "rgba(54, 197, 240, 0.13)",
+  slugSurface: "rgba(29, 28, 29, 0.06)",
+  slugText: "#1d1c1d",
+  tagSurface: "rgba(29, 28, 29, 0.06)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
@@ -386,6 +392,9 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   selectionSurface: "#f1f2f3",
   // Multi-select option tokens (measured 2026-09-05).
   tokenSurface: "rgba(54, 197, 240, 0.13)",
+  slugSurface: "rgba(29, 28, 29, 0.06)",
+  slugText: "#1d1c1d",
+  tagSurface: "rgba(29, 28, 29, 0.06)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
@@ -519,6 +528,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   mentionHoverText: "#40b3e4",
   selectionSurface: "#35373b",
   tokenSurface: "rgba(3, 102, 150, 0.25)",
+  slugSurface: "rgba(232, 232, 232, 0.06)",
+  slugText: "#f8f8f8",
+  tagSurface: "rgba(248, 248, 248, 0.06)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",

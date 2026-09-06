@@ -996,6 +996,110 @@ describe("<BlockKit />", () => {
     expect(resolved.getByText("@Bob Real")).toBeTruthy();
   });
 
+  it("renders citations, tags and entity slugs as Slack's inline chips", () => {
+    const data: BlockKitData = {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                {
+                  type: "citation",
+                  index: 1,
+                  text: "Source title",
+                  url: "https://example.com/source",
+                  details: { citation_type: "web", display_name: "example.com" },
+                },
+                {
+                  type: "citation",
+                  index: 2,
+                  text: "Memory",
+                  from_llm: true,
+                  details: { citation_type: "memory", memory_id: "M1" },
+                },
+                { type: "tag", text: "urgent" },
+                { type: "canvas", file_id: "F1", text: "Roadmap" },
+                {
+                  type: "work_object_mention",
+                  url: "https://example.com/issue/1",
+                  text: "PROJ-1",
+                },
+                { type: "work_object_mention", url: "javascript:alert(1)", text: "Unsafe" },
+                { type: "canvas_user_mention", user_id: "U1" },
+                {
+                  type: "attachment_mention",
+                  url: "https://example.com/file.pdf",
+                  text: "file.pdf",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <BlockKit data={data} resolvers={{ user: (id) => (id === "U1" ? "Ada" : id) }} />,
+    );
+
+    const web = container.querySelector('a[data-citation="web"]');
+    expect(web?.getAttribute("href")).toBe("https://example.com/source");
+    expect(web?.querySelector("b")?.textContent).toBe("1");
+    expect(web?.textContent).toContain("example.com");
+    expect(web?.querySelector("svg[data-icon='link']")).toBeTruthy();
+    const memory = container.querySelector('[data-citation="memory"]');
+    expect(memory?.tagName).toBe("SPAN");
+    expect(memory?.textContent).toBe("2· Memory");
+    expect(screen.getByText("urgent").getAttribute("data-reference")).toBe("tag");
+    const canvas = container.querySelector('[data-reference="canvas"]');
+    expect(canvas?.tagName).toBe("SPAN");
+    expect(canvas?.textContent).toBe("Roadmap");
+    expect(canvas?.querySelector("svg[data-icon='notebook-text']")).toBeTruthy();
+    const links = container.querySelectorAll('a[data-reference="work_object_mention"]');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("https://example.com/issue/1");
+    expect(screen.getByText("Unsafe").closest("a")).toBeNull();
+    expect(screen.getByText("@Ada").getAttribute("data-mention")).toBe("canvas_user");
+    expect(screen.getByText("file.pdf").getAttribute("href")).toBe("https://example.com/file.pdf");
+  });
+
+  it("degrades malformed citations and references without throwing", () => {
+    const malformed = render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "rich_text",
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    { type: "citation", index: 4 } as unknown as { type: "citation" },
+                    { type: "citation", index: 5, details: null } as unknown as {
+                      type: "citation";
+                    },
+                    { type: "attachment_mention", url: { nested: true } } as unknown as {
+                      type: "attachment_mention";
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(malformed.container.querySelectorAll("[data-citation]")).toHaveLength(2);
+    expect(malformed.getByText("4")).toBeTruthy();
+    expect(malformed.getByText("5")).toBeTruthy();
+    expect(
+      malformed.container.querySelector('[data-unhandled-rich-text-element="attachment_mention"]'),
+    ).toBeTruthy();
+  });
+
   it("renders and paginates data tables", () => {
     const data: BlockKitData = {
       blocks: [
