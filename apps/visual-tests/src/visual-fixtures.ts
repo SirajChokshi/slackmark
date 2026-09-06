@@ -1247,8 +1247,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "alert",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Level glyphs are vendored approximations of Slack's icon set.
+    maxDiffPixelRatio: 0.001,
     title: "Alerts",
     surface: "modal",
     data: {

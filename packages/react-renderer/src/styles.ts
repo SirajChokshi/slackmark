@@ -1141,12 +1141,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // 16px inline padding, a 20px level glyph 14px before controlText copy,
   // and a tinted per-level surface. Chips stack on a 20px rhythm — 8px own
   // margin on each side of the shared 4px block frame.
+  // Builder alert (measured 2026-09-05): 48px fit-content chip, padding
+  // 12px 16px inside a 1px border (transparent except the dark default
+  // level), 8px radius, 20px glyph then 12px to the 15px/22px message.
   alert: {
     alignItems: "center",
     backgroundColor: tokens.alertDefaultSurface,
+    borderColor: tokens.alertDefaultBorder,
     borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
     color: tokens.controlText,
-    columnGap: "14px",
+    columnGap: tokens.space3,
     display: "flex",
     height: "48px",
     marginBlock: tokens.space2,
@@ -1158,6 +1165,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   alertInfo: {
     backgroundColor: tokens.alertInfoSurface,
+    borderColor: "transparent",
   },
   // The info glyph reuses the link blue (measured #1264a3 / #2ba5ce).
   alertIconInfo: {
@@ -1165,18 +1173,21 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   alertWarning: {
     backgroundColor: tokens.alertWarningSurface,
+    borderColor: "transparent",
   },
   alertIconWarning: {
     color: tokens.alertWarningIcon,
   },
   alertError: {
     backgroundColor: tokens.alertErrorSurface,
+    borderColor: "transparent",
   },
   alertIconError: {
     color: tokens.alertErrorIcon,
   },
   alertSuccess: {
     backgroundColor: tokens.alertSuccessSurface,
+    borderColor: "transparent",
   },
   alertIconSuccess: {
     color: tokens.alertSuccessIcon,

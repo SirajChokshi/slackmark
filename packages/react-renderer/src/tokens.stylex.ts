@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 
 type TokenName =
+  | "alertDefaultBorder"
   | "alertDefaultIcon"
   | "alertDefaultSurface"
   | "alertErrorIcon"
@@ -117,6 +118,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
   controlText: "#1d1c1d",
+  // Only the dark default alert shows its hairline (measured 2026-09-05).
+  alertDefaultBorder: "transparent",
   alertDefaultIcon: "#5e5d60",
   alertDefaultSurface: "#eaeaea",
   alertErrorIcon: "#c01343",
@@ -206,6 +209,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   inlineCodeSurface: "rgba(29, 28, 29, 0.04)",
   controlBorder: "rgba(94, 93, 96, 0.45)",
   controlText: "#1d1c1d",
+  // Only the dark default alert shows its hairline (measured 2026-09-05).
+  alertDefaultBorder: "transparent",
   alertDefaultIcon: "#5e5d60",
   alertDefaultSurface: "#eaeaea",
   alertErrorIcon: "#c01343",
@@ -297,6 +302,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   // Builder dark form controls brighten their labels and chevrons past the
   // body text color.
   controlText: "#f8f8f8",
+  alertDefaultBorder: "rgba(121, 124, 129, 0.5)",
   alertDefaultIcon: "#9a9b9e",
   alertDefaultSurface: "#212428",
   alertErrorIcon: "#de678a",
