@@ -175,6 +175,11 @@ for (const fixture of VISUAL_FIXTURES) {
         ),
       );
     });
+    // Centre the fixture: a fractional-height fixture flush with the viewport
+    // edge would capture its last row as white instead of the surface.
+    await renderer.evaluate((element) => {
+      element.scrollIntoView({ block: "center" });
+    });
     // threshold is the per-pixel YIQ tolerance (0.2 absorbs sub-threshold
     // anti-aliasing noise between two same-version Chrome rasterizations);
     // maxDiffPixels 0 still requires every pixel to be within it.
