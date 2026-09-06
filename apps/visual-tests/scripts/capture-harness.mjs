@@ -150,6 +150,12 @@ async function main() {
       }
       const outputId = `${fixture.id}${states.map((state) => `--${state.kind}`).join("")}`;
       const path = `${outDir}/${outputId}.png`;
+      // Centre the fixture so a fractional last row is still inside the
+      // viewport (an element flush with the viewport edge captures that row
+      // as white).
+      await renderer.evaluate((element) => {
+        element.scrollIntoView({ block: "center" });
+      });
       await renderer.screenshot({ path, animations: "disabled", caret: "hide", scale: "css" });
       if (states.some((state) => state.kind === "open")) {
         await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
