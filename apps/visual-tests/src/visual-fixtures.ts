@@ -490,8 +490,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "overflow",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The vendored ellipsis glyph rasterizes 16 edge pixels differently from
+    // Slack's filled dots; the 30x28 pill and its states are exact.
+    maxDiffPixelRatio: 0.001,
     title: "Overflow menus",
     surface: "message",
     data: {

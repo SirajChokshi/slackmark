@@ -128,6 +128,15 @@ The `choices` golden is exact except for the check glyph's anti-aliased edges.
 | Checkbox keyboard focus | `box-shadow: 0 0 0 3px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` (a wider ring than buttons) | `#2ba5ce` |
 | Radio | native `13px` Chrome control, `4px` under the row top, `12px` before the label; native focus ring | same |
 
+### Overflow menu (verified September 5, 2026)
+
+The `overflow` golden matches the Builder except for 16 anti-aliased pixels of
+the ellipsis glyph. The 30px × 28px outline pill, its 13px filled-dot glyph
+centered at the same point as the renderer's 16px ellipsis, and its hover
+(shadow + sunken fill) and keyboard-focus (link ring) states all reproduce the
+Builder; the Builder's option menu opens in a popover the preview does not
+emulate.
+
 ### Card and carousel (measured September 5, 2026)
 
 The `cards` golden matches except for the rocket and pager glyphs (and, in
