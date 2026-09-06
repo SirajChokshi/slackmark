@@ -30,6 +30,7 @@ type StyleKey =
   | "alertSuccess"
   | "alertWarning"
   | "block"
+  | "blockFlush"
   | "bold"
   | "button"
   | "buttonAccessoryModal"
@@ -234,7 +235,9 @@ type StyleKey =
   | "listTaskDone"
   | "markdown"
   | "mdBlockGap"
+  | "mdHeading"
   | "mdHeadingFirst"
+  | "mdSpacerAfter"
   | "mediaToggle"
   | "mediaToggleGlyph"
   | "mention"
@@ -471,6 +474,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     minWidth: 0,
     paddingBlock: tokens.space1,
   },
+  // The Builder renders a markdown block's converted blocks without the
+  // 4px frame padding: a leading paragraph starts at 0, a leading heading at
+  // its own 4px margin (measured 2026-09-05).
+  blockFlush: {
+    paddingBlock: 0,
+  },
   section: {
     alignItems: "flex-start",
     display: "flex",
@@ -688,7 +697,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     alignItems: "center",
     backgroundColor: "transparent",
     borderColor: tokens.checkboxBorder,
-    borderRadius: tokens.radiusSmall,
+    borderRadius: "3px",
     borderStyle: "solid",
     borderWidth: "1.5px",
     color: tokens.surface,
@@ -3239,13 +3248,18 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   markdown: {
     display: "block",
   },
-  mdBlockGap: {
-    marginBlockEnd: tokens.space2,
+  // A blank markdown line becomes an 8px spacer inside Slack's rich text
+  // (padding, so neighbouring block margins add to it instead of collapsing).
+  mdSpacerAfter: {
+    paddingBlockEnd: tokens.space2,
   },
-  // Golden: the first markdown heading sits flush with the block's top edge.
-  mdHeadingFirst: {
-    marginBlockStart: 0,
+  // Markdown headings become header blocks with 4px margins on both sides
+  // (unlike standalone header blocks, they never take the 15px top margin).
+  mdHeading: {
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space1,
   },
+
   // data_visualization card + plot chrome; every value measured in the
   // Builder (docs/slack-style-baseline.md, "data_visualization card").
   chartScroller: {
