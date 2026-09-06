@@ -157,7 +157,7 @@ test("icon and feedback buttons do not inherit the 56px text-button floor", asyn
   expect(overflowBox?.width).toBe(30);
   const open = page
     .locator('[data-fixture="section-accessories-light"]')
-    .getByRole("button", { name: "Open" });
+    .getByRole("button", { name: "Open", exact: true });
   const openBox = await open.boundingBox();
   expect(openBox?.width).toBe(56);
 });
@@ -193,19 +193,23 @@ for (const fixture of VISUAL_FIXTURES) {
       const goldenPath = testInfo.snapshotPath(name);
       expect(existsSync(goldenPath), `Missing Builder golden: ${goldenPath}`).toBe(true);
       const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
+      // Same framing as scripts/capture-harness.mjs: flat surface, neighbours
+      // hidden, room for popovers past the start edge — installed before the
+      // control opens so nothing moves under the pointer afterwards.
+      await page.addStyleTag({
+        content: [
+          `.visual-suite { background: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
+          `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
+          ".visual-suite { padding-inline-start: 240px !important; }",
+          `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
+        ].join("\n"),
+      });
       await renderer.evaluate((element) => {
         element.scrollIntoView({ block: "center" });
       });
       await renderer.locator(popover.selector).first().click();
       const opened = renderer.locator("[data-popover]").first();
       await expect(opened).toBeVisible();
-      await page.addStyleTag({
-        content: [
-          `.visual-suite { background: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
-          `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
-          `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
-        ].join("\n"),
-      });
       const boxes = [await renderer.boundingBox(), await opened.boundingBox()].filter(
         (box): box is NonNullable<typeof box> => box !== null,
       );

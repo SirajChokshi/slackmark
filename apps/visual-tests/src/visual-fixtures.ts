@@ -430,13 +430,29 @@ const SURFACE_FIXTURES: readonly BaseFixture[] = [
     0.0007,
   ),
   surfaceFixture("home", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0007),
-  surfaceFixture(
-    "home",
-    "inputs",
-    "Input blocks",
-    [...SURFACE_TEXT_INPUT_BLOCKS, ...SURFACE_SELECT_INPUT_BLOCKS, ...SURFACE_PICKER_INPUT_BLOCKS],
-    0.0005,
-  ),
+  {
+    ...surfaceFixture(
+      "home",
+      "inputs",
+      "Input blocks",
+      [
+        ...SURFACE_TEXT_INPUT_BLOCKS,
+        ...SURFACE_SELECT_INPUT_BLOCKS,
+        ...SURFACE_PICKER_INPUT_BLOCKS,
+      ],
+      0.0005,
+    ),
+    popovers: [
+      {
+        id: "date",
+        // The 36px field sits near the bottom of the tab, so the Builder flips
+        // the calendar above it; the harness does the same.
+        builderSelector: "[data-qa='date_picker_dropdown_trigger']",
+        selector: "[data-picker='date'] button[aria-label='Open calendar']",
+        maxDiffPixelRatio: 0.0015,
+      },
+    ],
+  },
   surfaceFixture(
     "home",
     "layout",
@@ -854,6 +870,28 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
         selector: "[data-picker='time']",
         // Clock, caret and the vendored glyphs of the neighbouring pickers.
         maxDiffPixelRatio: 0.0015,
+      },
+      {
+        id: "date",
+        builderSelector: "[data-qa='date_picker_dropdown_trigger']",
+        selector: "[data-picker='date'] button[aria-label='Open calendar']",
+        // Calendar nav chevrons and the picker glyphs are ours.
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "datetime-date",
+        builderSelector: "[data-qa='bk_datetime_picker_date_picker_dropdown_trigger']",
+        selector: "span[role='group'] [data-picker='date'] button[aria-label='Open calendar']",
+        // Glyphs, plus Slack's popover sits at the datetimepicker's fractional
+        // column edge (x.328) and rasterises its text with that sub-pixel
+        // offset; the harness layer snaps to whole pixels.
+        maxDiffPixelRatio: 0.007,
+      },
+      {
+        id: "datetime-time",
+        builderSelector: "[data-qa='bk_datetime_picker_time_picker-wrapper']",
+        selector: "span[role='group'] [data-picker='time']",
+        maxDiffPixelRatio: 0.001,
       },
     ],
     // Calendar, clock, and caret glyphs are vendored approximations of
