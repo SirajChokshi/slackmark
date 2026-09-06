@@ -47,9 +47,17 @@ interface IconSvgProps {
   /** Lucide source icon name, exposed as data-icon for tests and debugging. */
   readonly name: string;
   readonly size: number;
+  /** Lucide's 2-unit stroke by default; Slack's composer glyphs are lighter. */
+  readonly strokeWidth?: number | undefined;
 }
 
-function IconSvg({ children, fill = "none", name, size }: IconSvgProps): ReactElement {
+function IconSvg({
+  children,
+  fill = "none",
+  name,
+  size,
+  strokeWidth = 2,
+}: IconSvgProps): ReactElement {
   return (
     <svg
       {...stylex.props(iconStyles.icon)}
@@ -61,7 +69,7 @@ function IconSvg({ children, fill = "none", name, size }: IconSvgProps): ReactEl
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
-      strokeWidth={2}
+      strokeWidth={strokeWidth}
       viewBox="0 0 24 24"
       width={size}
       xmlns="http://www.w3.org/2000/svg"
@@ -395,6 +403,133 @@ function ReceiptIcon({ size = 16 }: IconProps): ReactElement {
 }
 
 /** Multi-select token remove glyph (Builder: 12px ink in an 18px slot). */
+/** Rich text composer toolbar glyphs (Lucide bold, italic, underline, strikethrough, list-ordered, list, text-quote, code, square-code, case-sensitive, smile, file-up). */
+export function BoldIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="bold" size={size} strokeWidth={1.5}>
+      <path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" />
+    </IconSvg>
+  );
+}
+
+export function ItalicIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="italic" size={size} strokeWidth={1.5}>
+      <line x1="19" x2="10" y1="4" y2="4" />
+      <line x1="14" x2="5" y1="20" y2="20" />
+      <line x1="15" x2="9" y1="4" y2="20" />
+    </IconSvg>
+  );
+}
+
+export function UnderlineIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="underline" size={size} strokeWidth={1.5}>
+      <path d="M6 4v6a6 6 0 0 0 12 0V4" />
+      <line x1="4" x2="20" y1="20" y2="20" />
+    </IconSvg>
+  );
+}
+
+export function StrikethroughIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="strikethrough" size={size} strokeWidth={1.5}>
+      <path d="M16 4H9a3 3 0 0 0-2.83 4" />
+      <path d="M14 12a4 4 0 0 1 0 8H6" />
+      <line x1="4" x2="20" y1="12" y2="12" />
+    </IconSvg>
+  );
+}
+
+export function ListOrderedIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="list-ordered" size={size} strokeWidth={1.5}>
+      <path d="M10 12h11" />
+      <path d="M10 18h11" />
+      <path d="M10 6h11" />
+      <path d="M4 10h2" />
+      <path d="M4 6h1v4" />
+      <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+    </IconSvg>
+  );
+}
+
+export function ListIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="list" size={size} strokeWidth={1.5}>
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+      <path d="M3 6h.01" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M8 6h13" />
+    </IconSvg>
+  );
+}
+
+export function TextQuoteIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="text-quote" size={size} strokeWidth={1.5}>
+      <path d="M17 6H3" />
+      <path d="M21 12H8" />
+      <path d="M21 18H8" />
+      <path d="M3 12v6" />
+    </IconSvg>
+  );
+}
+
+export function CodeIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="code" size={size} strokeWidth={1.5}>
+      <path d="m16 18 6-6-6-6" />
+      <path d="m8 6-6 6 6 6" />
+    </IconSvg>
+  );
+}
+
+export function CodeBlockIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="code-block" size={size} strokeWidth={1.5}>
+      <path d="m10 9-3 3 3 3" />
+      <path d="m14 15 3-3-3-3" />
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+    </IconSvg>
+  );
+}
+
+export function FormattingIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="formatting" size={size} strokeWidth={1.5}>
+      <path d="m3 15 4-8 4 8" />
+      <path d="M4 13h6" />
+      <circle cx="18" cy="12" r="3" />
+      <path d="M21 9v6" />
+    </IconSvg>
+  );
+}
+
+export function SmileIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="smile" size={size} strokeWidth={1.5}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+      <line x1="9" x2="9.01" y1="9" y2="9" />
+      <line x1="15" x2="15.01" y1="9" y2="9" />
+    </IconSvg>
+  );
+}
+
+export function UploadIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="file-upload" size={size}>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M12 12v6" />
+      <path d="m15 15-3-3-3 3" />
+    </IconSvg>
+  );
+}
+
 export function XIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="x" size={size}>

@@ -101,6 +101,19 @@ type StyleKey =
   | "contextImageModal"
   | "contextModal"
   | "contextText"
+  | "fileInputContent"
+  | "fileInputLabel"
+  | "fileInput"
+  | "composerToolbar"
+  | "composerToolbarButton"
+  | "composerSeparator"
+  | "composerFooterButtons"
+  | "composerFooterButtonActive"
+  | "composerFooterButton"
+  | "composerFooter"
+  | "composerEditor"
+  | "composerButton"
+  | "composer"
   | "controlFill"
   | "dataTable"
   | "dataTableBand"
@@ -761,6 +774,126 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     outlineOffset: "-1px",
     outlineStyle: "solid",
     outlineWidth: "1px",
+  },
+  // file_input (measured 2026-09-05, modal only): an outline "Upload File"
+  // button with a 16px glyph 4px before its label, inside a fieldset that ends
+  // with Slack's 20px margin.
+  fileInput: {
+    marginBlockEnd: "20px",
+  },
+  fileInputContent: {
+    alignItems: "center",
+    display: "inline-flex",
+    gap: tokens.space1,
+  },
+  // The label hosts the hidden file input, so focus shows via :focus-within.
+  fileInputLabel: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":focus-within": tokens.focusRing,
+    },
+  },
+  // rich_text_input composer (measured 2026-09-05): a 4px-radius card with a
+  // 38px formatting bar (28px icon buttons 4px apart on 2px margins, 1x20px
+  // separators), the editor padded 8px 12px on a 38px minimum, and a 40px
+  // footer with the formatting toggle and emoji buttons.
+  composer: {
+    backgroundColor: tokens.composerSurface,
+    borderColor: {
+      default: tokens.composerBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    color: tokens.text,
+    width: "100%",
+  },
+  composerToolbar: {
+    backgroundColor: tokens.composerToolbarSurface,
+    borderStartEndRadius: tokens.radiusMedium,
+    borderStartStartRadius: tokens.radiusMedium,
+    display: "flex",
+    height: "38px",
+    padding: tokens.space1,
+  },
+  composerButton: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.fadedText,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "28px",
+    justifyContent: "center",
+    marginBlockStart: "2px",
+    marginInline: "2px",
+    padding: "2px",
+    width: "28px",
+  },
+  // The formatting tools sit at 30% until the editor is focused.
+  composerToolbarButton: {
+    opacity: {
+      default: 0.3,
+      ":focus-visible": 1,
+    },
+  },
+  composerSeparator: {
+    backgroundColor: tokens.codeBorder,
+    flexShrink: 0,
+    height: "20px",
+    marginBlock: "2px",
+    marginInline: tokens.space1,
+    width: "1px",
+  },
+  composerEditor: {
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minHeight: "38px",
+    outlineStyle: "none",
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space3,
+  },
+  composerFooter: {
+    alignItems: "center",
+    display: "flex",
+    height: "40px",
+    justifyContent: "space-between",
+    paddingInlineEnd: tokens.space1,
+    paddingInlineStart: "6px",
+  },
+  composerFooterButtons: {
+    alignItems: "center",
+    display: "flex",
+  },
+  composerFooterButton: {
+    color: tokens.textSecondary,
+    marginBlockEnd: "2px",
+    position: "relative",
+  },
+  // The active formatting toggle underlines its glyph with a 21x1.5px bar.
+  composerFooterButtonActive: {
+    "::after": {
+      backgroundColor: tokens.textSecondary,
+      content: '""',
+      height: "1.5px",
+      insetBlockEnd: tokens.space1,
+      insetInlineStart: "3.5px",
+      position: "absolute",
+      width: "21px",
+    },
   },
   // Sourceless images (e.g. slack_file by id) render a placeholder frame;
   // unmeasured chrome (inferred), sized to stay visible at every variant.
