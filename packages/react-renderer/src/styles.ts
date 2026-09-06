@@ -1295,8 +1295,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: tokens.space3,
     paddingInline: tokens.space3,
   },
+  // Chart text is brighter than body text in the dark theme (#f8f8f8 vs
+  // #d1d2d3) — title, axis titles and legend alike (measured 2026-09-06).
   chartTitle: {
-    color: tokens.text,
+    color: tokens.chartText,
     fontSize: tokens.largeFontSize,
     fontWeight: 900,
     lineHeight: tokens.largeLineHeight,
@@ -1310,16 +1312,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "relative",
   },
   chartSvg: {
+    color: tokens.chartText,
     display: "block",
     userSelect: "none",
   },
   chartGridline: {
     stroke: tokens.outlineFaint,
   },
+  // Slack's tick labels render without kerning ("Jan" measures 19.6px, the
+  // kerned run 18.9px).
   chartTickText: {
     fill: tokens.chartTickText,
     fontFamily: tokens.chartTickFontFamily,
     fontSize: tokens.smallFontSize,
+    textRendering: "optimizeLegibility",
   },
   chartLinePath: {
     strokeLinejoin: "bevel",
@@ -1339,7 +1345,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     strokeWidth: "2px",
   },
   chartXAxisLabel: {
-    color: tokens.text,
+    color: tokens.chartText,
     fontSize: tokens.smallFontSize,
     fontWeight: 700,
     lineHeight: tokens.smallLineHeight,
@@ -1357,16 +1363,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "absolute",
     width: "18px",
   },
+  // Slack rotates a horizontal text box (`rotate: -90deg`) rather than using
+  // a vertical writing mode; the two rasterize glyphs differently.
   chartYAxisLabelText: {
-    color: tokens.text,
+    color: tokens.chartText,
+    flexShrink: 0,
     fontSize: tokens.smallFontSize,
     fontWeight: 700,
     lineHeight: tokens.smallLineHeight,
+    rotate: "-90deg",
     whiteSpace: "nowrap",
-    writingMode: "sideways-lr",
   },
   chartLegend: {
     alignItems: "center",
+    color: tokens.chartText,
     display: "flex",
     flexWrap: "wrap",
     fontSize: tokens.smallFontSize,
