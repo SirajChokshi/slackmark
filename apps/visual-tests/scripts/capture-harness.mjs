@@ -144,24 +144,25 @@ async function main() {
           ),
         );
       });
+      // Centre the fixture so a fractional last row is still inside the
+      // viewport (an element flush with the viewport edge captures that row
+      // as white) — before any state is applied, since scrolling afterwards
+      // would move a hovered element out from under the pointer.
+      await renderer.evaluate((element) => {
+        element.scrollIntoView({ block: "center" });
+      });
       const releases = [];
       for (const state of states) {
         releases.push(await applyState(page, renderer, state));
       }
       const outputId = `${fixture.id}${states.map((state) => `--${state.kind}`).join("")}`;
       const path = `${outDir}/${outputId}.png`;
-      // Centre the fixture so a fractional last row is still inside the
-      // viewport (an element flush with the viewport edge captures that row
-      // as white).
-      await renderer.evaluate((element) => {
-        element.scrollIntoView({ block: "center" });
-      });
       await renderer.screenshot({ path, animations: "disabled", caret: "hide", scale: "css" });
       if (states.some((state) => state.kind === "open")) {
         await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
       }
       const dom = await dumpDom(page, `[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
-      for (const release of releases.reverse()) {
+      for (const release of releases.toReversed()) {
         await release();
       }
       await writeFile(

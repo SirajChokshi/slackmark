@@ -41,9 +41,16 @@ import * as fixtures from "../src/visual-fixtures.ts";
 import { dumpDom } from "./lib/dom-dump.mjs";
 
 const { VISUAL_FIXTURES } = fixtures;
-// Older fixture modules predate the image table; treat them as having none.
-const HARNESS_IMAGE_ORIGIN = fixtures.HARNESS_IMAGE_ORIGIN ?? "http://127.0.0.1:3011/img/";
-const BUILDER_IMAGE_SOURCES = fixtures.BUILDER_IMAGE_SOURCES ?? {};
+// The image table is exported by the fixture module once the goldens hub
+// lands; fixture modules that predate it are treated as having none.
+function optionalFixtureExport(name, fallback) {
+  return name in fixtures ? Reflect.get(fixtures, name) : fallback;
+}
+const HARNESS_IMAGE_ORIGIN = optionalFixtureExport(
+  "HARNESS_IMAGE_ORIGIN",
+  "http://127.0.0.1:3011/img/",
+);
+const BUILDER_IMAGE_SOURCES = optionalFixtureExport("BUILDER_IMAGE_SOURCES", {});
 
 const BUILDER_PATH = "/block-kit-builder/";
 const RENDERER_SELECTOR = ".p-block_kit_renderer";
@@ -412,7 +419,7 @@ async function captureFixture(page, base, fixture) {
     await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
   }
   const dom = await dumpDom(page, RENDERER_SELECTOR);
-  for (const release of releases.reverse()) {
+  for (const release of releases.toReversed()) {
     await release();
   }
   await writeFile(

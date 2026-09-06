@@ -59,8 +59,10 @@ async function main() {
         const load = (b64) =>
           new Promise((resolve, reject) => {
             const image = new Image();
-            image.onload = () => resolve(image);
-            image.onerror = () => reject(new Error("image decode failed"));
+            image.addEventListener("load", () => resolve(image), { once: true });
+            image.addEventListener("error", () => reject(new Error("image decode failed")), {
+              once: true,
+            });
             image.src = `data:image/png;base64,${b64}`;
           });
         const [fullA, fullB] = await Promise.all([load(expectedB64), load(actualB64)]);

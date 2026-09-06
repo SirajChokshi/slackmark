@@ -55,7 +55,7 @@ async function main() {
     process.stdout.write(`${id}: promoted (${String(bytes.length)} bytes)\n`);
   }
   const sorted = Object.fromEntries(
-    Object.entries(manifest.goldens).sort(([a], [b]) => a.localeCompare(b)),
+    Object.entries(manifest.goldens).toSorted(([a], [b]) => a.localeCompare(b)),
   );
   manifest.goldens = sorted;
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
