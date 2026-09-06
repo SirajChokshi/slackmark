@@ -44,9 +44,13 @@ interface BaseFixture {
  * Fixture images are served from public/img so the harness never depends on
  * the network, while the Builder (whose servers download every image URL)
  * gets the public Slack-hosted original with identical bytes. The capture
- * tooling rewrites the harness origin through this table.
+ * tooling (scripts/capture-builder.mjs) rewrites the harness origin through
+ * this table.
+ *
+ * @public
  */
 export const HARNESS_IMAGE_ORIGIN = "http://127.0.0.1:3011/img/";
+/** Consumed by scripts/capture-builder.mjs (the Builder capture tooling). @public */
 export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
   "new-device.png": "https://api.slack.com/img/blocks/bkb_template_images/approvalsNewDevice.png",
   "notifications.png": "https://api.slack.com/img/blocks/bkb_template_images/notifications.png",
@@ -1004,8 +1008,10 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "cards",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The rocket and pager caret glyphs are vendored; in dark, Chrome also
+    // rasterizes the text rows at Slack's fractional card offsets (22.5px +
+    // 16.25px header lines) with a one-row anti-aliasing smear.
+    maxDiffPixelRatio: 0.006,
     title: "Card and carousel",
     surface: "message",
     data: {
