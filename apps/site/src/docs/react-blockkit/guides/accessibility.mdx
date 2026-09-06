@@ -70,7 +70,10 @@ without description"` as their accessible name. A missing, unusable, or
   `role="combobox"` (`aria-expanded`, `aria-activedescendant`) over the
   painted pill, token field, or summary button, and a `role="listbox"` popover
   that opens on focus or click, filters as you type, and closes on Enter,
-  Escape, Tab, or an outside press. Overflow buttons open a `role="menu"` of
+  Escape, Tab, or an outside press. A multi-select in a section accessory or
+  actions block is a summary button (`aria-haspopup="dialog"`) that opens
+  Slack's picker dialog (`role="dialog"`, `aria-modal`) holding the same
+  token field, with Cancel and Confirm. Overflow buttons open a `role="menu"` of
   `menuitem`s with arrow-key focus movement. Workspace-backed selects (users,
   channels, conversations, external) list a single stand-in option because
   the preview cannot query Slack.

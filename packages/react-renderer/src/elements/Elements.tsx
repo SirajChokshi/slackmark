@@ -905,6 +905,318 @@ function selectedLabels(
   return choices.filter((choice) => selected.includes(choice.value));
 }
 
+interface MultiSelectFieldProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly choices: readonly SelectChoice[];
+  readonly className?: string | undefined;
+  readonly label: string;
+  readonly onChange: (values: readonly string[]) => void;
+  readonly selected: readonly string[];
+  readonly type?: string | undefined;
+}
+
+/**
+ * Slack's multi-select token field (input blocks and the picker dialog): a
+ * 36px field holding 29px option tokens followed by the search input; the
+ * list opens on focus or click, Enter toggles the active row, Backspace on an
+ * empty query removes the last token.
+ */
+function MultiSelectField({
+  "aria-labelledby": ariaLabelledBy,
+  choices,
+  className,
+  label,
+  onChange,
+  selected,
+  type,
+}: MultiSelectFieldProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+    setQuery("");
+  }, []);
+  useDismissOnOutsidePress(open, wrapRef, close);
+  const needle = query.trim().toLowerCase();
+  const visibleChoices =
+    needle === ""
+      ? choices
+      : choices.filter((choice) => choice.label.toLowerCase().includes(needle));
+  const selectedChoices = selectedLabels(choices, selected);
+  const openList = (): void => {
+    setActiveIndex(0);
+    setOpen(true);
+  };
+  const toggle = (choice: SelectChoice): void => {
+    onChange(
+      selected.includes(choice.value)
+        ? selected.filter((value) => value !== choice.value)
+        : [...selected, choice.value],
+    );
+    setQuery("");
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.min(index + 1, Math.max(visibleChoices.length - 1, 0)));
+        } else {
+          openList();
+        }
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.max(index - 1, 0));
+        }
+        break;
+      case "Home":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(0);
+        }
+        break;
+      case "End":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(Math.max(visibleChoices.length - 1, 0));
+        }
+        break;
+      case "Enter": {
+        event.preventDefault();
+        if (!open) {
+          openList();
+          break;
+        }
+        const choice = visibleChoices[activeIndex];
+        if (choice !== undefined) {
+          toggle(choice);
+        }
+        break;
+      }
+      case " ":
+        if (!open && query === "") {
+          event.preventDefault();
+          openList();
+        }
+        break;
+      case "Escape":
+        if (open) {
+          event.preventDefault();
+          close();
+        }
+        break;
+      case "Tab":
+        close();
+        break;
+      case "Backspace":
+        // Slack removes the last token when the search box is empty.
+        if (query === "" && selected.length > 0) {
+          onChange(selected.slice(0, -1));
+        }
+        break;
+      default:
+        break;
+    }
+  };
+  const activeChoice = open ? visibleChoices[activeIndex] : undefined;
+  const wrapSx = stylex.props(styles.selectWrap, styles.selectWrapFull);
+  return (
+    <span
+      {...wrapSx}
+      className={joinClassNames(wrapSx.className, className)}
+      data-select={type}
+      data-select-open={open ? "" : undefined}
+      ref={wrapRef}
+    >
+      <span
+        {...stylex.props(
+          styles.multiField,
+          selectedChoices.length > 0 && styles.multiFieldWithTokens,
+        )}
+        data-select-face
+        onMouseDown={(event) => {
+          if (event.target !== inputRef.current) {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }
+          if (open) {
+            close();
+          } else {
+            openList();
+          }
+        }}
+      >
+        <span {...stylex.props(styles.multiTokenRow)}>
+          {selectedChoices.map((choice) => (
+            <Fragment key={choice.value}>
+              <span {...stylex.props(styles.multiToken)} aria-hidden="true">
+                <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
+                <span {...stylex.props(styles.multiTokenRemove)}>
+                  <XIcon size={18} />
+                </span>
+              </span>
+              {"\u00A0"}
+            </Fragment>
+          ))}
+          <input
+            {...stylex.props(styles.multiSearchInput)}
+            aria-activedescendant={
+              activeChoice === undefined ? undefined : optionId(listId, activeIndex)
+            }
+            aria-autocomplete="list"
+            aria-controls={open ? listId : undefined}
+            aria-expanded={open}
+            aria-haspopup="listbox"
+            aria-label={label}
+            aria-labelledby={ariaLabelledBy}
+            autoComplete="off"
+            onBlur={(event) => {
+              if (
+                !(
+                  event.relatedTarget instanceof Node &&
+                  wrapRef.current?.contains(event.relatedTarget)
+                )
+              ) {
+                close();
+              }
+            }}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              setActiveIndex(0);
+              if (!open) {
+                setOpen(true);
+              }
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={selectedChoices.length === 0 ? label : undefined}
+            ref={inputRef}
+            role="combobox"
+            type="text"
+            value={query}
+          />
+        </span>
+      </span>
+      {open ? (
+        <OptionList
+          activeIndex={activeIndex}
+          choices={visibleChoices}
+          id={listId}
+          label={label}
+          multiple
+          onPick={toggle}
+          selected={selected}
+          variant="select"
+        />
+      ) : null}
+    </span>
+  );
+}
+
+interface MultiSelectDialogProps {
+  readonly choices: readonly SelectChoice[];
+  readonly label: string;
+  readonly onCancel: () => void;
+  readonly onConfirm: (values: readonly string[]) => void;
+  readonly selected: readonly string[];
+}
+
+/**
+ * The picker dialog Slack opens for multi-select summary buttons (measured
+ * 2026-09-06): a 520px card centred over a 60% black scrim — 68px header
+ * (22px/900 title, 36px close button), the token field 14px into the body,
+ * and a 76px footer with Cancel and Confirm. Picks are drafted until Confirm.
+ */
+function MultiSelectDialog({
+  choices,
+  label,
+  onCancel,
+  onConfirm,
+  selected,
+}: MultiSelectDialogProps): ReactElement {
+  const [draft, setDraft] = useState<readonly string[]>(selected);
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Slack leaves the field unfocused (no ring); the dialog takes focus so
+  // Escape closes it.
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+  return (
+    <div
+      {...stylex.props(styles.dialogScrim)}
+      data-dialog-scrim
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
+      <div
+        {...stylex.props(styles.dialog)}
+        aria-labelledby={titleId}
+        aria-modal="true"
+        data-dialog
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+          }
+        }}
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <div {...stylex.props(styles.dialogHeader)}>
+          <h1 {...stylex.props(styles.dialogTitle)} id={titleId}>
+            {label}
+          </h1>
+          <button
+            {...stylex.props(styles.dialogClose)}
+            aria-label="Close"
+            onClick={onCancel}
+            type="button"
+          >
+            <XIcon size={20} />
+          </button>
+        </div>
+        <div {...stylex.props(styles.dialogBody)}>
+          <MultiSelectField choices={choices} label={label} onChange={setDraft} selected={draft} />
+        </div>
+        <div {...stylex.props(styles.dialogFooter)}>
+          <button
+            {...stylex.props(styles.button, styles.buttonMedium, styles.dialogButton)}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            {...stylex.props(
+              styles.button,
+              styles.buttonMedium,
+              styles.buttonPrimary,
+              styles.dialogButton,
+              styles.dialogConfirm,
+            )}
+            onClick={() => {
+              onConfirm(draft);
+            }}
+            type="button"
+          >
+            Confirm
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Slack renders selects as a searchable "search-select": a styled face (value
  * text, chevron, tokens) over a text input that owns focus, and a listbox
@@ -1111,14 +1423,24 @@ export function SelectElement({
   ) : null;
 
   if (multiple) {
-    const tokens = placement === "input";
-    const wrapSx = stylex.props(
-      styles.selectWrap,
-      tokens ? styles.selectWrapFull : styles.selectWrapAuto,
-    );
-    const faceSx = tokens
-      ? stylex.props(styles.multiField, selectedChoices.length > 0 && styles.multiFieldWithTokens)
-      : stylex.props(styles.button, styles.multiSummaryButton);
+    if (placement === "input") {
+      return (
+        <MultiSelectField
+          aria-labelledby={ariaLabelledBy}
+          choices={effectiveChoices}
+          className={className}
+          label={label}
+          onChange={(values) => {
+            commit(values, values[values.length - 1] ?? "");
+          }}
+          selected={selectedValues}
+          type={element.type}
+        />
+      );
+    }
+    // Section accessories and actions show a summary button; Slack opens a
+    // picker dialog for it (measured 2026-09-06).
+    const wrapSx = stylex.props(styles.selectWrap, styles.selectWrapAuto);
     return (
       <span
         {...wrapSx}
@@ -1127,41 +1449,37 @@ export function SelectElement({
         data-select-open={open ? "" : undefined}
         ref={wrapRef}
       >
-        <span {...faceSx} data-select-face onMouseDown={onFacePointerDown}>
-          {tokens ? (
-            <span {...stylex.props(styles.multiTokenRow)}>
-              {selectedChoices.map((choice) => (
-                <Fragment key={choice.value}>
-                  <span {...stylex.props(styles.multiToken)} aria-hidden="true">
-                    <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
-                    <span {...stylex.props(styles.multiTokenRemove)}>
-                      <XIcon size={18} />
-                    </span>
-                  </span>
-                  {"\u00A0"}
-                </Fragment>
-              ))}
-              <input
-                {...comboboxProps}
-                {...stylex.props(styles.multiSearchInput)}
-                placeholder={selectedChoices.length === 0 ? label : undefined}
-              />
-            </span>
-          ) : (
-            <>
-              <input
-                {...comboboxProps}
-                {...stylex.props(styles.selectInput, styles.selectInputSummary)}
-              />
-              <span aria-hidden="true" data-select-value>
-                {selectedChoices.length === 0
-                  ? label
-                  : `${String(selectedChoices.length)} selected`}
-              </span>
-            </>
-          )}
-        </span>
-        {list}
+        <button
+          {...stylex.props(styles.button, styles.multiSummaryButton)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={label}
+          aria-labelledby={ariaLabelledBy}
+          data-select-face
+          onClick={() => {
+            setOpen(true);
+          }}
+          type="button"
+        >
+          <span data-select-value>
+            {selectedChoices.length === 0 ? label : `${String(selectedChoices.length)} selected`}
+          </span>
+        </button>
+        {open ? (
+          <MultiSelectDialog
+            choices={effectiveChoices}
+            label={label}
+            onCancel={() => {
+              close();
+              inputRef.current?.focus();
+            }}
+            onConfirm={(values) => {
+              commit(values, values[values.length - 1] ?? "");
+              close();
+            }}
+            selected={selectedValues}
+          />
+        ) : null}
       </span>
     );
   }

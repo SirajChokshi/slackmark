@@ -42,12 +42,22 @@ describe("select and interactive dispatch", () => {
         }}
       />,
     );
-    // Every select is a combobox over a listbox that appears on open; the
-    // list reports multi selection through aria-multiselectable and the
-    // initial picks through aria-selected.
-    const control = screen.getByRole("combobox", { name: testCase.label });
-    expect(control.getAttribute("aria-haspopup")).toBe("listbox");
-    fireEvent.mouseDown(control.parentElement as HTMLElement);
+    // Single selects are comboboxes over a listbox that appears on open; a
+    // multi select in an actions block is a summary button whose dialog holds
+    // the combobox. The list reports multi selection through
+    // aria-multiselectable and the initial picks through aria-selected.
+    if (testCase.multiple) {
+      const summary = screen.getByRole("button", { name: testCase.label });
+      expect(summary.getAttribute("aria-haspopup")).toBe("dialog");
+      fireEvent.click(summary);
+      fireEvent.mouseDown(
+        screen.getByRole("dialog").querySelector("[data-select-face]") as HTMLElement,
+      );
+    } else {
+      const control = screen.getByRole("combobox", { name: testCase.label });
+      expect(control.getAttribute("aria-haspopup")).toBe("listbox");
+      fireEvent.mouseDown(control.parentElement as HTMLElement);
+    }
     const list = screen.getByRole("listbox", { name: testCase.label });
     expect(list.getAttribute("aria-multiselectable")).toBe(testCase.multiple ? "true" : null);
     const selected = screen

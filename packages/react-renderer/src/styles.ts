@@ -280,6 +280,15 @@ type StyleKey =
   | "calendarDaySelected"
   | "calendarClear"
   | "calendarClearButton"
+  | "dialog"
+  | "dialogBody"
+  | "dialogButton"
+  | "dialogClose"
+  | "dialogConfirm"
+  | "dialogFooter"
+  | "dialogHeader"
+  | "dialogScrim"
+  | "dialogTitle"
   | "keyboardKey"
   | "listOption"
   | "listOptionActive"
@@ -1794,6 +1803,96 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "relative",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  // Multi-select picker dialog (measured 2026-09-06): a 520px card centred
+  // over a 60% black scrim; 68px header (16/24 padding, 22px/900 title, 36px
+  // close button), 14/24 body padding around the token field, 76px footer
+  // (20/24 padding) ending in Cancel and Confirm.
+  dialogScrim: {
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    display: "flex",
+    inset: 0,
+    justifyContent: "center",
+    position: "fixed",
+    zIndex: 100,
+  },
+  dialog: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusMedium,
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 18px 48px 0 rgba(0, 0, 0, 0.35)`,
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    flexDirection: "column",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    maxWidth: "calc(100% - 32px)",
+    outlineStyle: "none",
+    textAlign: "start",
+    width: "520px",
+  },
+  dialogHeader: {
+    alignItems: "center",
+    boxSizing: "border-box",
+    display: "flex",
+    gap: "6px",
+    height: "68px",
+    justifyContent: "space-between",
+    paddingBlock: tokens.space4,
+    paddingInline: "24px",
+  },
+  dialogTitle: {
+    color: tokens.text,
+    flexGrow: 1,
+    fontSize: "22px",
+    fontWeight: 900,
+    lineHeight: "30px",
+    margin: 0,
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  dialogClose: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.dialogCloseHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "36px",
+    justifyContent: "center",
+    margin: 0,
+    padding: 0,
+    width: "36px",
+  },
+  // The body's scrollbar gutter leaves the field 4px short of the end padding.
+  dialogBody: {
+    paddingBlock: "14px",
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "24px",
+  },
+  dialogFooter: {
+    alignItems: "center",
+    boxSizing: "border-box",
+    display: "flex",
+    height: "76px",
+    justifyContent: "flex-end",
+    paddingBlock: "20px",
+    paddingInline: "24px",
+  },
+  dialogButton: {
+    flexShrink: 0,
+  },
+  dialogConfirm: {
+    marginInlineStart: tokens.space3,
   },
   // The select's search input covers the face: it draws the pill border, the
   // focus ring while the list is open, and shows its placeholder (the

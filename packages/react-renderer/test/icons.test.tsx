@@ -84,7 +84,7 @@ describe("icon glyphs", () => {
 
     render(<BlockKit data={data} />);
     const single = screen.getByRole("combobox", { name: "Pick one" });
-    const multi = screen.getByRole("combobox", { name: "Pick many" });
+    const multi = screen.getByRole("button", { name: "Pick many" });
 
     expect(single.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
     // Multi selects paint a summary button or token field, never a chevron.

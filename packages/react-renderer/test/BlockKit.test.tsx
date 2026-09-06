@@ -780,15 +780,21 @@ describe("<BlockKit />", () => {
       />,
     );
     const single = screen.getByRole("combobox", { name: "Pick one" });
-    const multi = screen.getByRole("combobox", { name: "Pick many" });
+    // In an actions block the multi select is a summary button that opens
+    // Slack's picker dialog.
+    const multi = screen.getByRole("button", { name: "Pick many" });
 
     // Closed, the aria-hidden face shows the initial pick; the list is not
     // in the tree until the control opens.
     expect(single.parentElement?.querySelector("[data-select-value]")?.textContent).toBe("Beta");
     expect(single.getAttribute("aria-expanded")).toBe("false");
+    expect(multi.textContent).toBe("1 selected");
+    expect(multi.getAttribute("aria-haspopup")).toBe("dialog");
     expect(screen.queryByRole("listbox")).toBeNull();
 
-    fireEvent.mouseDown(multi.parentElement as HTMLElement);
+    fireEvent.click(multi);
+    const dialog = screen.getByRole("dialog", { name: "Pick many" });
+    fireEvent.mouseDown(dialog.querySelector("[data-select-face]") as HTMLElement);
     const list = screen.getByRole("listbox", { name: "Pick many" });
     expect(list.getAttribute("aria-multiselectable")).toBe("true");
     const options = screen.getAllByRole("option");
@@ -797,17 +803,21 @@ describe("<BlockKit />", () => {
       "true",
     ]);
 
+    // Picks are drafted in the dialog until Confirm.
     fireEvent.click(options[0] as HTMLElement);
+    expect(actions).toEqual([]);
+    expect(
+      screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected")),
+    ).toEqual(["true", "true"]);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
 
     expect(actions.at(-1)).toEqual({
       actionId: "multi",
       type: "multi_static_select",
       values: ["beta", "alpha"],
     });
-    // Multi lists stay open after a pick and reflect it.
-    expect(
-      screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected")),
-    ).toEqual(["true", "true"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(multi.textContent).toBe("2 selected");
   });
 
   it("emits the complete checked option set", () => {
