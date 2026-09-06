@@ -117,7 +117,7 @@ test("empty select uses body text color after a pick", async ({ page }) => {
 });
 
 test("icon and feedback buttons do not inherit the 56px text-button floor", async ({ page }) => {
-  const fixture = page.locator('[data-fixture="agent-blocks-light"]');
+  const fixture = page.locator('[data-fixture="context-actions-light"]');
   for (const name of ["Helpful", "Not helpful", "Delete"] as const) {
     const box = await fixture.getByRole("button", { name, exact: true }).boundingBox();
     expect(box, name).not.toBeNull();
