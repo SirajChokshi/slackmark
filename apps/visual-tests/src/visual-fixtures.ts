@@ -22,11 +22,26 @@ export interface VisualFixture {
    * the payload at all).
    */
   readonly pendingParity?: string | undefined;
+  /** Popovers the fixture's controls open; see PopoverState. */
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly theme: BlockKitTheme;
   readonly title: string;
   /** Renderer width in px; defaults to the 580px Builder message column. */
   readonly width?: number | undefined;
+}
+
+/**
+ * A popover a fixture can open: the capture tools click `builderSelector` in
+ * the Builder and `selector` in the harness, shoot the union of the renderer
+ * and the popover on a flat surface, and the parity suite compares the
+ * harness shot with the promoted `<fixture>--open-<id>` golden.
+ */
+interface PopoverState {
+  readonly builderSelector: string;
+  readonly id: string;
+  readonly maxDiffPixelRatio?: number | undefined;
+  readonly selector: string;
 }
 
 interface BaseFixture {
@@ -35,6 +50,7 @@ interface BaseFixture {
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly pendingParity?: string | undefined;
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly title: string;
   readonly width?: number | undefined;
@@ -1137,6 +1153,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "task-card",
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "[class*='toggleBarButton']",
+        selector: "button[aria-expanded]",
+        // Spinner, caret and check glyphs are ours.
+        maxDiffPixelRatio: 0.002,
+      },
+    ],
     // Spinner, check, and caret glyphs are vendored approximations.
     maxDiffPixelRatio: 0.003,
     // Plan and task_card blocks are mutually exclusive in one message.
@@ -1177,8 +1202,17 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "plan",
-    // Spinner and caret glyphs are vendored; in dark the Builder rasterizes the 13px title with grayscale anti-aliasing (its toggle bar sits in a translucent layer), which the renderer does not emulate.
-    maxDiffPixelRatio: 0.04,
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "[aria-label^='Tasks performed']",
+        selector: "button[aria-expanded]",
+        // Spinner, carets and status dots are ours.
+        maxDiffPixelRatio: 0.004,
+      },
+    ],
+    // Spinner and caret glyphs are ours.
+    maxDiffPixelRatio: 0.002,
     title: "Plan",
     surface: "message",
     data: {
@@ -1204,6 +1238,76 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               task_id: "task-4",
               title: "Collect sources",
               status: "complete",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "plan-review",
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "[aria-label^='Tasks performed']",
+        selector: "button[aria-expanded]",
+        // Spinner, carets, status dot, thumbs and trash glyphs are ours.
+        maxDiffPixelRatio: 0.004,
+      },
+    ],
+    // Spinner, caret, thumbs and trash glyphs are ours.
+    maxDiffPixelRatio: 0.008,
+    title: "Plan with task details, sources and context actions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "plan",
+          title: "Research competitor pricing",
+          tasks: [
+            {
+              type: "task_card",
+              task_id: "collect",
+              title: "Collect public pricing pages",
+              status: "complete",
+            },
+            {
+              type: "task_card",
+              task_id: "compare",
+              title: "Compare plan limits",
+              status: "in_progress",
+              details: {
+                type: "rich_text",
+                elements: [
+                  {
+                    type: "rich_text_section",
+                    elements: [
+                      { type: "text", text: "Reviewing enterprise tiers and usage limits." },
+                    ],
+                  },
+                ],
+              },
+              sources: [{ type: "url", url: "https://slack.com", text: "Slack" }],
+            },
+          ],
+        },
+        {
+          type: "context_actions",
+          elements: [
+            {
+              type: "feedback_buttons",
+              action_id: "research_feedback",
+              positive_button: { text: { type: "plain_text", text: "Helpful" }, value: "positive" },
+              negative_button: {
+                text: { type: "plain_text", text: "Not helpful" },
+                value: "negative",
+              },
+            },
+            {
+              type: "icon_button",
+              action_id: "delete_research",
+              icon: "trash",
+              text: { type: "plain_text", text: "Delete" },
             },
           ],
         },
