@@ -10,7 +10,25 @@ export function VisualHarness(): ReactElement {
   // state lands in the same commit as the ready flag.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    setReady(true);
+    // Slack's fractional line heights (22.5px titles, 16.25px subtitles) give
+    // some fixtures fractional heights; rounding each wrapper up keeps every
+    // following fixture on an integer page offset like a standalone Builder
+    // capture, so element screenshots never blend a row with the canvas.
+    let cancelled = false;
+    const settle = async (): Promise<void> => {
+      await document.fonts.ready;
+      if (cancelled) {
+        return;
+      }
+      for (const wrapper of document.querySelectorAll<HTMLElement>(".visual-fixture")) {
+        wrapper.style.height = `${String(Math.ceil(wrapper.getBoundingClientRect().height))}px`;
+      }
+      setReady(true);
+    };
+    void settle();
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return (
     <div className="visual-suite" data-visual-ready={ready ? "true" : "false"}>
