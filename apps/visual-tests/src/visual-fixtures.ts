@@ -983,8 +983,10 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "special-inputs",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The upload, composer tool, formatting, emoji, and caret glyphs are the
+    // renderer's own artwork (113 pixels of a 472x340 capture); everything
+    // else is exact.
+    maxDiffPixelRatio: 0.001,
     // file_input is modal-only ("File_input block element allowed for modals
     // only"), so this fixture is captured inside the Builder's modal view at
     // its 472px content width.
