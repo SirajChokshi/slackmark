@@ -154,10 +154,14 @@ before generating text programmatically.
 <BlockKit data={data} theme="dark" surface="message" />
 ```
 
-`theme` controls presentation. `surface` only sets the root's `data-surface`
-attribute and the value exposed through `BlockKitProvider`; built-in blocks do
-not branch on it, and it does not invoke validation. Validation helpers accept
-a separate surface argument when you want the package's surface checks.
+`theme` controls presentation. `surface` selects Slack's per-surface
+presentation (measured in the Block Kit Builder): messages render small 28px
+controls; modals render medium 36px controls in `input` blocks, a two-column
+`actions` grid, 12px between blocks, and image blocks centred under their
+title; the home tab renders medium controls everywhere. The prop also sets the
+root's `data-surface` attribute and the value exposed through
+`BlockKitProvider`, but it does not invoke validation. Validation helpers
+accept a separate surface argument when you want the package's surface checks.
 
 Slack IDs can be mapped to human-readable labels without changing the payload:
 

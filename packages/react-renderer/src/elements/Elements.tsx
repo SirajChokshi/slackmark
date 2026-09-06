@@ -40,6 +40,7 @@ import type { UnknownRecord } from "../runtime.js";
 import { safeHref, safeImageSrc } from "../safe-url.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
+  BlockKitSurface,
   ButtonElementData,
   ImageElementData,
   InteractiveElementData,
@@ -294,7 +295,14 @@ export interface ImageElementProps {
   readonly onLoad?: ReactEventHandler<HTMLImageElement> | undefined;
   /** Data-driven geometry (e.g. a measured preview box) that tokens cannot express. */
   readonly style?: CSSProperties | undefined;
-  readonly variant?: "accessory" | "block" | "cardHero" | "cardIcon" | "context" | undefined;
+  readonly variant?:
+    | "accessory"
+    | "block"
+    | "cardHero"
+    | "cardIcon"
+    | "context"
+    | "contextCompact"
+    | undefined;
 }
 
 export function ImageElement({
@@ -311,7 +319,8 @@ export function ImageElement({
     variant === "accessory" && styles.accessoryImage,
     variant === "cardHero" && styles.cardHero,
     variant === "cardIcon" && styles.cardIcon,
-    variant === "context" && styles.contextImage,
+    (variant === "context" || variant === "contextCompact") && styles.contextImage,
+    variant === "contextCompact" && styles.contextImageModal,
   );
   const value: unknown = element;
   const altText = imageAccessibleName(value) ?? IMAGE_FALLBACK_LABEL;
@@ -324,7 +333,8 @@ export function ImageElement({
       variant === "accessory" && styles.accessoryImage,
       variant === "cardHero" && styles.cardHero,
       variant === "cardIcon" && styles.cardIcon,
-      variant === "context" && styles.contextImage,
+      (variant === "context" || variant === "contextCompact") && styles.contextImage,
+      variant === "contextCompact" && styles.contextImageModal,
     );
     return (
       <div
@@ -333,7 +343,7 @@ export function ImageElement({
         className={joinClassNames(placeholderSx.className, className)}
         role="img"
       >
-        <ImageIcon size={variant === "context" ? 14 : 28} />
+        <ImageIcon size={variant === "context" || variant === "contextCompact" ? 14 : 28} />
       </div>
     );
   }
@@ -360,6 +370,10 @@ export interface ButtonElementProps extends ActionElementProps {
   /** Card actions drop the 56px width floor (measured in the Builder). */
   readonly compact?: boolean | undefined;
   readonly element: ButtonElementData;
+  /** Stretch to the host cell (Slack's modal actions grid). */
+  readonly fill?: boolean | undefined;
+  readonly placement?: ElementPlacement | undefined;
+  readonly size?: ControlSize | undefined;
 }
 
 export function ButtonElement({
@@ -367,16 +381,23 @@ export function ButtonElement({
   className,
   compact = false,
   element,
+  fill = false,
+  placement = "actions",
+  size = "small",
 }: ButtonElementProps): ReactElement {
-  const { onAction } = useBlockKitContext();
+  const { onAction, surface } = useBlockKitContext();
   if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const sx = stylex.props(
     styles.button,
+    size === "medium" && styles.buttonMedium,
     element.style === "primary" && styles.buttonPrimary,
     element.style === "danger" && styles.buttonDanger,
     compact && styles.buttonCompact,
+    // Modal section accessories keep the small button on a 120px floor.
+    surface === "modal" && placement === "accessory" && styles.buttonAccessoryModal,
+    fill && styles.controlFill,
   );
   const action = (): void => {
     if (element.action_id !== undefined) {
@@ -420,18 +441,28 @@ type OverflowElementData = Extract<InteractiveElementData, { readonly type: "ove
 
 export interface OverflowElementProps extends ActionElementProps {
   readonly element: OverflowElementData;
+  readonly fill?: boolean | undefined;
+  readonly size?: ControlSize | undefined;
 }
 
 export function OverflowElement({
   blockId,
   className,
   element,
+  fill = false,
+  size = "small",
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   if (!isRecord(element) || !isOptionalString(element["action_id"])) {
     return <UnhandledElement className={className} element={element} />;
   }
-  const sx = stylex.props(styles.button, styles.overflowButton);
+  const sx = stylex.props(
+    styles.button,
+    size === "medium" && styles.buttonMedium,
+    styles.overflowButton,
+    size === "medium" && styles.overflowButtonMedium,
+    fill && styles.controlFill,
+  );
   return (
     <button
       {...sx}
@@ -449,8 +480,9 @@ export function OverflowElement({
       type="button"
     >
       {/* Overflow dots measured 3px wide on a 12px span (Builder capture) —
-          the 16px ellipsis glyph reproduces both. */}
-      <EllipsisIcon size={16} />
+          the 16px ellipsis glyph reproduces both; medium buttons carry Slack's
+          15px glyph, drawn at 18px. */}
+      <EllipsisIcon size={size === "medium" ? 18 : 16} />
     </button>
   );
 }
@@ -757,12 +789,34 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
   return assertNever(element);
 }
 
-/** Where the element is mounted; Slack sizes selects differently per host block. */
+/** Where the element is mounted; Slack sizes controls differently per host block. */
 type ElementPlacement = "accessory" | "actions" | "input";
+
+/**
+ * Slack's two control sizes (measured 2026-09-06): messages render "small"
+ * 28px controls everywhere, the home tab renders "medium" 36px controls
+ * everywhere, and modals render medium controls in input blocks but small
+ * ones in actions blocks and section accessories.
+ */
+type ControlSize = "medium" | "small";
+
+function controlSize(surface: BlockKitSurface, placement: ElementPlacement): ControlSize {
+  switch (surface) {
+    case "home":
+      return "medium";
+    case "modal":
+      return placement === "input" ? "medium" : "small";
+    case "message":
+      return "small";
+  }
+  return assertNever(surface);
+}
 
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
+  readonly fill?: boolean | undefined;
   readonly placement?: ElementPlacement | undefined;
+  readonly size?: ControlSize | undefined;
 }
 
 const PREVIEW_CHOICE: SelectChoice = { label: "Preview option", value: "preview" };
@@ -797,9 +851,11 @@ export function SelectElement({
   blockId,
   className,
   element,
+  fill = false,
   placement = "actions",
+  size = "small",
 }: SelectElementProps): ReactElement {
-  const { onAction } = useBlockKitContext();
+  const { onAction, surface } = useBlockKitContext();
   const [pickedValues, setPickedValues] = useState<readonly string[] | undefined>(undefined);
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -895,14 +951,23 @@ export function SelectElement({
   }
 
   const selectedChoice = selectedChoices[0];
-  const wrapSx = stylex.props(styles.selectWrap, placement === "input" && styles.selectWrapFull);
+  const medium = size === "medium";
+  const wrapSx = stylex.props(
+    styles.selectWrap,
+    (fill || placement === "input") && styles.selectWrapFull,
+    // Modal section accessories widen the pill to 195px (measured 2026-09-06).
+    surface === "modal" && placement === "accessory" && styles.selectWrapModalAccessory,
+  );
   return (
     <span
       {...wrapSx}
       className={joinClassNames(wrapSx.className, className)}
       data-select={element.type}
     >
-      <span {...stylex.props(styles.selectFace)} data-select-face>
+      <span
+        {...stylex.props(styles.selectFace, medium && styles.selectFaceMedium)}
+        data-select-face
+      >
         <select
           {...stylex.props(styles.selectNative)}
           aria-label={label}
@@ -915,7 +980,9 @@ export function SelectElement({
         <span
           {...stylex.props(
             styles.selectValue,
+            medium && styles.selectValueMedium,
             selectedChoice === undefined && styles.selectPlaceholder,
+            selectedChoice === undefined && medium && styles.selectPlaceholderMedium,
           )}
           aria-hidden="true"
           data-select-value
@@ -948,7 +1015,10 @@ type InputElementData = Extract<
 
 export interface InputElementProps extends ActionElementProps {
   readonly element: InputElementData;
+  readonly fill?: boolean | undefined;
   readonly path?: string | undefined;
+  readonly placement?: ElementPlacement | undefined;
+  readonly size?: ControlSize | undefined;
 }
 
 function datePickerLabel(value: string): string {
@@ -1027,6 +1097,8 @@ interface DateTimePickerProps {
   readonly className: string | undefined;
   readonly initialDateTime: number | undefined;
   readonly onSelect: (value: string) => void;
+  /** Input blocks stretch the row to the block; the date pill then fills its column. */
+  readonly stretch: boolean;
 }
 
 /**
@@ -1043,6 +1115,7 @@ function DateTimePicker({
   className,
   initialDateTime,
   onSelect,
+  stretch,
 }: DateTimePickerProps): ReactElement {
   const [zone, setZone] = useState("UTC");
   useEffect(() => {
@@ -1053,7 +1126,7 @@ function DateTimePicker({
       ? { date: "Select a date", time: "Select a time" }
       : dateTimePickerLabels(initialDateTime, zone);
   const value = initialDateTime === undefined ? "" : String(initialDateTime);
-  const rowSx = stylex.props(styles.dateTimeRow);
+  const rowSx = stylex.props(styles.dateTimeRow, stretch && styles.dateTimeRowFull);
   return (
     <span
       {...rowSx}
@@ -1068,6 +1141,7 @@ function DateTimePicker({
             styles.picker,
             styles.pickerLarge,
             styles.dateTimeDateField,
+            stretch && styles.controlFill,
           )}
           aria-label="Select a date"
           onClick={() => {
@@ -1143,13 +1217,17 @@ export function InputElement({
   blockId,
   className,
   element,
+  fill = false,
   path = "element",
+  placement = "input",
+  size = "small",
 }: InputElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   if (!isRenderableInput(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
-  const sx = stylex.props(styles.input);
+  const medium = size === "medium";
+  const sx = stylex.props(styles.input, medium && styles.inputMedium);
   const emit = (value: string): void => {
     if (element.action_id !== undefined) {
       onAction?.({
@@ -1199,26 +1277,42 @@ export function InputElement({
           maxLength={maxLength}
           minLength={minLength}
           onChange={onChange}
-          placeholder={element.placeholder?.text}
+          placeholder={element.placeholder?.text ?? "Write something"}
           type="text"
         />
       );
     }
     case "email_text_input":
     case "url_text_input": {
-      const iconSx = stylex.props(styles.input, styles.inputWithIcon);
+      const iconSx = stylex.props(
+        styles.input,
+        medium && styles.inputMedium,
+        styles.inputWithIcon,
+        medium && styles.inputWithIconMedium,
+      );
       const wrapSx = stylex.props(styles.inputIconWrap);
+      const glyph = medium ? 18 : 16;
       return (
         <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
-          <span {...stylex.props(styles.inputIcon)} aria-hidden="true">
-            {element.type === "email_text_input" ? <MailIcon size={16} /> : <LinkIcon size={16} />}
+          <span
+            {...stylex.props(styles.inputIcon, medium && styles.inputIconMedium)}
+            aria-hidden="true"
+          >
+            {element.type === "email_text_input" ? (
+              <MailIcon size={glyph} />
+            ) : (
+              <LinkIcon size={glyph} />
+            )}
           </span>
           <input
             {...iconSx}
             aria-labelledby={ariaLabelledBy}
             defaultValue={textInputInitialValue(element.initial_value)}
             onChange={onChange}
-            placeholder={element.placeholder?.text}
+            placeholder={
+              element.placeholder?.text ??
+              (element.type === "email_text_input" ? "Enter an email address" : "Enter a URL")
+            }
             type={element.type === "email_text_input" ? "email" : "url"}
           />
         </span>
@@ -1234,13 +1328,18 @@ export function InputElement({
           max={numberInputBound(element.max_value)}
           min={numberInputBound(element.min_value)}
           onChange={onChange}
-          placeholder={element.placeholder?.text}
+          placeholder={element.placeholder?.text ?? "Enter a number"}
           step={element.is_decimal_allowed === true ? "any" : 1}
           type="number"
         />
       );
     case "datepicker": {
-      const pickerSx = stylex.props(styles.button, styles.picker);
+      const pickerSx = stylex.props(
+        styles.button,
+        styles.picker,
+        medium && styles.pickerMedium,
+        (fill || placement === "input") && styles.pickerFull,
+      );
       return (
         <button
           {...pickerSx}
@@ -1252,8 +1351,11 @@ export function InputElement({
           }}
           type="button"
         >
-          <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            <CalendarIcon size={13} />
+          <span
+            {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
+            aria-hidden="true"
+          >
+            <CalendarIcon size={medium ? 15 : 13} />
           </span>
           <span
             {...stylex.props(
@@ -1266,7 +1368,10 @@ export function InputElement({
               ? (element.placeholder?.text ?? "Select a date")
               : datePickerLabel(element.initial_date)}
           </span>
-          <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
+          <span
+            {...stylex.props(styles.pickerChevron, medium && styles.pickerChevronLarge)}
+            aria-hidden="true"
+          >
             <ChevronDownIcon size={16} />
           </span>
         </button>
@@ -1279,10 +1384,18 @@ export function InputElement({
           className={className}
           initialDateTime={element.initial_date_time}
           onSelect={emit}
+          stretch={fill || placement === "input"}
         />
       );
     case "timepicker": {
-      const pickerSx = stylex.props(styles.button, styles.picker, styles.pickerTime);
+      const pickerSx = stylex.props(
+        styles.button,
+        styles.picker,
+        styles.pickerTime,
+        medium && styles.pickerMedium,
+        medium && styles.pickerMediumTime,
+        (fill || placement === "input") && styles.pickerFull,
+      );
       return (
         <button
           {...pickerSx}
@@ -1294,15 +1407,23 @@ export function InputElement({
           }}
           type="button"
         >
-          <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            <ClockIcon size={13} />
+          <span
+            {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
+            aria-hidden="true"
+          >
+            <ClockIcon size={medium ? 15 : 13} />
           </span>
           <span
             {...stylex.props(
               styles.pickerLabel,
-              element.initial_time === undefined
-                ? styles.pickerPlaceholder
-                : styles.pickerLabelTime,
+              // The 36px time value sits on the date field's line; the 28px
+              // value rides the select's 19.5px line 1px higher.
+              medium
+                ? styles.pickerLabelDate
+                : element.initial_time === undefined
+                  ? undefined
+                  : styles.pickerLabelTime,
+              element.initial_time === undefined && styles.pickerPlaceholder,
             )}
           >
             {element.initial_time === undefined
@@ -1310,7 +1431,11 @@ export function InputElement({
               : timePickerLabel(element.initial_time)}
           </span>
           <span
-            {...stylex.props(styles.pickerChevron, styles.pickerChevronTime)}
+            {...stylex.props(
+              styles.pickerChevron,
+              styles.pickerChevronTime,
+              medium && styles.pickerChevronLargeTime,
+            )}
             aria-hidden="true"
           >
             <ChevronDownIcon size={16} />
@@ -1356,6 +1481,8 @@ export function InputElement({
 
 export interface InteractiveElementProps extends ActionElementProps {
   readonly element: unknown;
+  /** Stretch the control to its host cell (Slack's modal actions grid). */
+  readonly fill?: boolean | undefined;
   readonly path?: string | undefined;
   readonly placement?: ElementPlacement | undefined;
 }
@@ -1365,17 +1492,29 @@ export function InteractiveElement({
   blockId,
   className,
   element,
+  fill = false,
   path = "element",
   placement = "actions",
 }: InteractiveElementProps): ReactElement {
+  const { surface } = useBlockKitContext();
   if (!isKnownInteractiveElement(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
+  const size = controlSize(surface, placement);
   switch (element.type) {
     case "image":
       return <ImageElement className={className} element={element} />;
     case "button":
-      return <ButtonElement blockId={blockId} className={className} element={element} />;
+      return (
+        <ButtonElement
+          blockId={blockId}
+          className={className}
+          element={element}
+          fill={fill}
+          placement={placement}
+          size={size}
+        />
+      );
     case "checkboxes":
     case "radio_buttons":
       return (
@@ -1387,7 +1526,15 @@ export function InteractiveElement({
         />
       );
     case "overflow":
-      return <OverflowElement blockId={blockId} className={className} element={element} />;
+      return (
+        <OverflowElement
+          blockId={blockId}
+          className={className}
+          element={element}
+          fill={fill}
+          size={size}
+        />
+      );
     case "channels_select":
     case "conversations_select":
     case "external_select":
@@ -1404,7 +1551,9 @@ export function InteractiveElement({
           blockId={blockId}
           className={className}
           element={element}
+          fill={fill}
           placement={placement}
+          size={size}
         />
       );
     case "datepicker":
@@ -1422,14 +1571,17 @@ export function InteractiveElement({
           blockId={blockId}
           className={className}
           element={element}
+          fill={fill}
           path={path}
+          placement={placement}
+          size={size}
         />
       );
     case "workflow_button": {
       if (!hasRenderableButtonText(element)) {
         return <UnhandledElement className={className} element={element} />;
       }
-      const sx = stylex.props(styles.button);
+      const sx = stylex.props(styles.button, size === "medium" && styles.buttonMedium);
       return (
         <button {...sx} className={joinClassNames(sx.className, className)} type="button">
           {element.text.text}

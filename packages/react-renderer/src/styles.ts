@@ -10,8 +10,15 @@ const CHOICE_GROUP_MIN_WIDTH = "325.33px";
 
 type StyleKey =
   | "accessory"
+  | "accessoryModal"
+  | "accessoryStacked"
+  | "accessoryStackedModal"
   | "accessoryImage"
   | "actions"
+  | "actionsGrid"
+  | "actionsCellModal"
+  | "actionsCellFull"
+  | "actionsCell"
   | "alert"
   | "alertError"
   | "alertIcon"
@@ -25,8 +32,11 @@ type StyleKey =
   | "block"
   | "bold"
   | "button"
+  | "buttonAccessoryModal"
   | "buttonCompact"
   | "buttonDanger"
+  | "buttonMedium"
+  | "buttonMore"
   | "buttonPrimary"
   | "card"
   | "cardActions"
@@ -88,7 +98,10 @@ type StyleKey =
   | "contextElement"
   | "contextImage"
   | "contextImageLine"
+  | "contextImageModal"
+  | "contextModal"
   | "contextText"
+  | "controlFill"
   | "dataTable"
   | "dataTableBand"
   | "dataTableBandUnpaginated"
@@ -113,6 +126,7 @@ type StyleKey =
   | "dateTimeDateField"
   | "dateTimeNote"
   | "dateTimeRow"
+  | "dateTimeRowFull"
   | "divider"
   | "fields"
   | "fieldsAfterText"
@@ -129,6 +143,8 @@ type StyleKey =
   | "imageBlockCaption"
   | "imageBlockImage"
   | "imageBlockMedia"
+  | "imageBlockMediaCentred"
+  | "imageBlockModal"
   | "imageBlockSize"
   | "imageBlockTitle"
   | "imageBlockToggle"
@@ -138,12 +154,15 @@ type StyleKey =
   | "input"
   | "inputBlock"
   | "inputIcon"
+  | "inputIconMedium"
   | "inputHint"
   | "inputHintLine"
   | "inputIconWrap"
   | "inputLabel"
   | "inputMultiline"
+  | "inputMedium"
   | "inputWithIcon"
+  | "inputWithIconMedium"
   | "italic"
   | "link"
   | "list"
@@ -165,11 +184,15 @@ type StyleKey =
   | "mdHeadingFirst"
   | "mention"
   | "overflowButton"
+  | "overflowButtonMedium"
   | "picker"
   | "pickerChevron"
   | "pickerChevronLarge"
   | "pickerChevronLargeTime"
   | "pickerChevronTime"
+  | "pickerFull"
+  | "pickerMedium"
+  | "pickerMediumTime"
   | "pickerIcon"
   | "pickerIconLarge"
   | "pickerLabel"
@@ -191,6 +214,8 @@ type StyleKey =
   | "rootDark"
   | "rootLight"
   | "section"
+  | "sectionModal"
+  | "sectionStacked"
   | "sectionContent"
   | "multiField"
   | "multiFieldWithTokens"
@@ -202,13 +227,17 @@ type StyleKey =
   | "multiTokenRow"
   | "selectChevron"
   | "selectFace"
+  | "selectFaceMedium"
   | "selectNative"
   | "selectNativeMulti"
   | "selectPlaceholder"
+  | "selectPlaceholderMedium"
   | "selectValue"
+  | "selectValueMedium"
   | "selectWrap"
   | "selectWrapAuto"
   | "selectWrapFull"
+  | "selectWrapModalAccessory"
   | "smallText"
   | "strike"
   | "table"
@@ -291,10 +320,36 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // Section accessory wrapper measured at margin 0 0 4px 8px (the 8px inline
   // gap comes from the section's flex gap).
+  // Accessories keep their intrinsic width (a 220px date picker stays 220px
+  // in a 472px modal); the text column flexes.
   accessory: {
     flexShrink: 0,
     marginBlockEnd: tokens.space1,
-    maxWidth: "40%",
+  },
+  // Modal sections (measured 2026-09-06) drop the block margins, set the
+  // accessory 12px after the text, and let it end flush.
+  sectionModal: {
+    gap: tokens.space3,
+    marginBlockEnd: 0,
+    marginBlockStart: 0,
+  },
+  accessoryModal: {
+    marginBlockEnd: 0,
+  },
+  // Checkbox and radio accessories stack under the text at full width with
+  // 4px above and below (8px above and flush below in modals).
+  sectionStacked: {
+    flexDirection: "column",
+    gap: 0,
+  },
+  accessoryStacked: {
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space1,
+    maxWidth: "none",
+  },
+  accessoryStackedModal: {
+    marginBlockEnd: 0,
+    marginBlockStart: tokens.space2,
   },
   text: {
     marginBlock: 0,
@@ -627,7 +682,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Image block (measured 2026-09-05): 8px block margins (the first block
   // drops its top one), a 22px caption line, then the image 5px below at its
   // natural size within 600x400 and an 8px radius.
+  // flow-root keeps the media's 5px offset from collapsing into the block
+  // margin when no caption row precedes it (home tab).
   imageBlock: {
+    display: "flow-root",
     marginBlock: tokens.space2,
   },
   imageBlockCaption: {
@@ -680,6 +738,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   imageBlockMedia: {
     marginBlockStart: "5px",
+  },
+  // Modal image blocks span the column with the preview centred, flush to the
+  // block above and the title row (also centred) directly beneath.
+  imageBlockModal: {
+    marginBlock: 0,
+    textAlign: "center",
+  },
+  imageBlockMediaCentred: {
+    display: "flex",
+    justifyContent: "center",
   },
   // The preview scales to fit a 600x400 box (1080x1080 renders at 400x400,
   // 1280x720 at 600x337) and never exceeds the column. The 1px hairline is an
@@ -752,19 +820,55 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   contextImageLine: {
     lineHeight: tokens.lineHeight,
   },
+  contextImageModal: {
+    height: "16px",
+    width: "16px",
+  },
+  contextModal: {
+    marginBlock: 0,
+  },
   // Builder capture: 12px of space above and below the control row. With the
   // block's 4px padding and the root's 4px end padding that is an 8px start
   // margin (kept on the first block by base.css) and a 4px end margin.
   // Items align to the row bottom: the choices-pickers golden bottom-aligns
   // the overflow button with a datetimepicker whose timezone note makes its
   // flex item taller than the 28px button.
+  // Slack's rows carry 8px above them inside the block and the block ends
+  // with an 8px margin (4px net of the frame's -4px) on message and home
+  // surfaces; base.css drops that margin in modals.
   actions: {
     alignItems: "flex-end",
     display: "flex",
     flexWrap: "wrap",
     gap: tokens.space2,
     marginBlockEnd: tokens.space1,
-    marginBlockStart: tokens.space2,
+    paddingBlockStart: tokens.space3,
+  },
+  // Cells carry no box of their own; checkbox and radio groups take a full
+  // row, as Slack's p-actions_block__action--full_width does.
+  actionsCell: {
+    display: "contents",
+  },
+  actionsCellFull: {
+    display: "block",
+    flexBasis: "100%",
+  },
+  // Modal actions (measured 2026-09-06): a two-column grid of stretched cells
+  // (472px column: 228px cells 8px apart, the row's last 8px left empty).
+  actionsGrid: {
+    alignItems: "stretch",
+  },
+  actionsCellModal: {
+    display: "block",
+    flexBasis: "calc(50% - 8px)",
+    flexGrow: 0,
+    flexShrink: 0,
+    minWidth: 0,
+  },
+  // A control stretched to its host cell.
+  controlFill: {
+    maxWidth: "none",
+    width: "100%",
   },
   // Builder c-button (measured 2026-09-05, light/dark): 28px outline pill;
   // hover adds a two-layer drop shadow and, in light, the sunken fill; a
@@ -818,6 +922,25 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   buttonCompact: {
     minWidth: 0,
   },
+  // Slack's medium button (home tab everywhere, measured 2026-09-06): 36px,
+  // 15px text, 8px radius, and an 80px width floor.
+  buttonMedium: {
+    borderRadius: {
+      default: tokens.radiusMedium,
+      ":focus-visible": tokens.radiusMedium,
+    },
+    fontSize: tokens.fontSize,
+    height: "36px",
+    minWidth: "80px",
+  },
+  // The actions block's "+ N more" trigger pads 12px instead of 8px.
+  buttonMore: {
+    paddingInline: tokens.space3,
+  },
+  // Modal section accessories keep the small button but on a 120px floor.
+  buttonAccessoryModal: {
+    minWidth: "120px",
+  },
   buttonPrimary: {
     backgroundColor: tokens.buttonPrimarySurface,
     borderWidth: 0,
@@ -832,6 +955,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     minWidth: "30px",
     paddingInline: "7px",
     width: "30px",
+  },
+  // Medium overflow: the 15px glyph on 7px insets makes a 31px button.
+  overflowButtonMedium: {
+    width: "31px",
   },
   // Builder pickers (measured 2026-09-05). Small pickers share the 28px
   // control: the datepicker is a 220px field with the glyph 8px in and the
@@ -883,6 +1010,25 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   pickerLargeTime: {
     paddingInlineEnd: "32px",
     paddingInlineStart: "32px",
+  },
+  // Medium pickers (home tab, modal input blocks; measured 2026-09-06): the
+  // datetimepicker pill geometry at a 256px datepicker / 190px timepicker.
+  pickerMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+    width: "256px",
+  },
+  pickerMediumTime: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+    width: "190px",
+  },
+  // Input blocks stretch pickers to the block width on every surface.
+  pickerFull: {
+    width: "100%",
   },
   pickerPlaceholder: {
     color: tokens.textTertiary,
@@ -955,6 +1101,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space2,
     maxWidth: "100%",
   },
+  dateTimeRowFull: {
+    display: "flex",
+    width: "100%",
+  },
   dateTimeColumn: {
     display: "flex",
     flexBasis: 0,
@@ -1002,6 +1152,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Input blocks stretch selects to the block width.
   selectWrapFull: {
     width: "100%",
+  },
+  selectWrapModalAccessory: {
+    width: "195px",
   },
   // Multi-select accessories are content-sized buttons.
   selectWrapAuto: {
@@ -1070,6 +1223,22 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflowY: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  // Medium select (home tab, modal input blocks; measured 2026-09-06): 36px
+  // pill, 12px insets, 15px value on a 22.5px line, caret 12px from the end.
+  selectFaceMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingBlock: 0,
+    paddingInline: tokens.space3,
+  },
+  selectValueMedium: {
+    lineHeight: "22.5px",
+  },
+  // The medium placeholder keeps the 1px inset only horizontally.
+  selectPlaceholderMedium: {
+    insetBlockStart: 0,
   },
   // The Builder paints placeholders through the hidden text input's
   // ::placeholder: tertiary gray, 1px further in and 1px lower than a value.
@@ -1350,6 +1519,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   inputWithIcon: {
     paddingInlineStart: "28px",
   },
+  // Medium text field (home tab, modal input blocks; measured 2026-09-06):
+  // 36px, 15px text, padded 4px 12px.
+  inputMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "normal",
+    paddingBlockEnd: tokens.space1,
+    paddingBlockStart: tokens.space1,
+    paddingInline: tokens.space3,
+  },
+  inputWithIconMedium: {
+    paddingInlineStart: "28px",
+  },
   inputIconWrap: {
     display: "block",
     position: "relative",
@@ -1365,6 +1547,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+  },
+  // The medium field's 15px glyph is centred 16px in (a 24px slot 4px in).
+  inputIconMedium: {
+    insetInlineStart: "7px",
   },
   // Scrollbars are hidden for deterministic rendering across platforms
   // (macOS overlay scrollbars appear nondeterministically in captures).

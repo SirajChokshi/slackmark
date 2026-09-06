@@ -175,3 +175,26 @@
 [data-block-kit-root] details[open] > summary [data-container-chevron] {
   transform: rotate(90deg);
 }
+
+/* Modal surface: Slack wraps every block after the first in a 12px-margin
+   wrapper (4px before context and divider blocks), on top of the 4px
+   inter-block gap (measured 2026-09-06). */
+[data-block-kit-root][data-surface="modal"] > [data-block-type] + [data-block-type] {
+  margin-block-start: 12px;
+}
+
+[data-block-kit-root][data-surface="modal"] > [data-block-type] + [data-block-type="context"],
+[data-block-kit-root][data-surface="modal"] > [data-block-type] + [data-block-type="divider"] {
+  margin-block-start: 4px;
+}
+
+/* Modal actions blocks end flush; message and home ones carry Slack's 8px
+   margin (4px net of the frame). */
+[data-block-kit-root][data-surface="modal"] > [data-block-type="actions"] {
+  margin-block-end: -4px;
+}
+
+/* Modal dividers carry no margins of their own. */
+[data-block-kit-root][data-surface="modal"] > [data-block-type="divider"] > hr {
+  margin-block: 0;
+}

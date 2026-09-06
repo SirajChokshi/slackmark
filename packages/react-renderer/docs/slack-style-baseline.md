@@ -167,6 +167,33 @@ collapsed states were each checked against a matching Builder capture.
 | Preview box | the natural size shrunk to fit `600×400` and **floored** to whole pixels (`1080×1080 → 400×400`, `1280×720 → 600×337`, `1280×854 → 599×400`), then `max-width: 100%` of the column keeps that ratio (`599×400` renders `580×387.3` in a 580px column); `5px` below the caption; radius `8px`; `box-shadow: inset 0 0 0 1px rgba(0,0,0,.1)` over the image (an inset outline in the renderer, since an `<img>` paints over inset shadows) | same hairline |
 | Context image element | `20×20`, radius `2px`, inline on the text baseline (so a `22px` row grows to `25px`), `4px` spacer after; no hairline | same |
 
+### Surfaces: modal and home tab (measured September 6, 2026)
+
+Captured in the Builder's modal (472px column) and home (610px column) views
+with the same block sets (`modal-*` and `home-*` goldens; all match except
+for control glyphs and the 16px context image's resampling). The Builder's
+modal preview caps at a 640px card whose 494px body scrolls — a taller
+payload grows a scrollbar (464px column) and composites the text differently,
+so the modal fixtures stay short and the capture tooling hides that
+scrollbar.
+
+| Target | Message | Modal | Home |
+| --- | --- | --- | --- |
+| Block rhythm | 4px between block frames | every block after the first carries a 12px wrapper margin (`4px` before `context` and `divider`); `context`/`divider`/`section`/`actions` drop their own block margins; the root ends flush | as message |
+| Control size | small: `28px`, `13px` text, button radius `4px`, button floor `56px` | small in `actions` and section accessories; medium in `input` blocks | medium everywhere |
+| Medium button | — | `36px`, `15px/700`, radius `8px`, padding `0 8px 1px`, floor `80px` | same |
+| Medium select | — | `36px` pill, insets `12px`, `15px` value on a `22.5px` line, `20px` caret `12px` from the end; placeholder keeps only the horizontal 1px inset | same |
+| Medium text field | — | `36px`, `15px`, padding `4px 12px`, radius `8px`; email/URL glyph `15px` in a `24px` slot `4px` in, text `28px` in; multiline unchanged (`104px`, `8px 12px 4px`) | same |
+| Medium pickers | — | datepicker `256px` (`100%` in input blocks), padding `32/36`, `15px` glyph `12px` in, `36px` caret button; timepicker `190px`, padding `32/32`; datetimepicker columns fill the block in input blocks | same |
+| Medium overflow | — | `31x36`, radius `8px`, `15px` glyph | same |
+| Default placeholders | "Write something", "Enter an email address", "Enter a URL", "Enter a number" | same | same |
+| Actions block | rows 8px apart with 8px above the first; 5 visible elements, then "+ N more" (outline, `padding 0 12px`); checkbox/radio groups take a full row; `8px` bottom margin | two stretched columns `calc(50% - 8px)` wide, 8px apart (`228px` in 472); no bottom margin | as message, medium |
+| Section accessory | `8px` after the text, `4px` bottom margin, intrinsic width | `12px` after the text, flush; button floor `120px`, select `195px` | as message |
+| Checkbox / radio accessory | stacks under the text, full width, `4px` above and below | stacks under the text, `8px` above | as message |
+| Image block | caption row (title, size, caret) then the preview 5px below | preview first, centred; title row (13px, centred) beneath; no caret, size, or 5px gap | preview first, `5px` down; title row beneath; `8px` block margins |
+| Context image element | `20px` | `16px` | `20px` |
+| Header | `4px` margins | same | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

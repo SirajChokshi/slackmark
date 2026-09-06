@@ -39,6 +39,11 @@ function isImageElementData(value: unknown): value is ImageElementData {
   return isRecord(value) && value["type"] === "image";
 }
 
+function isChoiceGroupData(value: unknown): boolean {
+  const type = discriminator(value);
+  return type === "checkboxes" || type === "radio_buttons";
+}
+
 interface FrameProps {
   readonly blockId?: string | undefined;
   readonly blockType: string;
@@ -69,9 +74,26 @@ export function SectionBlock({
 }: BlockComponentProps<SectionBlockData>): ReactElement {
   const accessory: unknown = block.accessory;
   const fields = Array.isArray(block.fields) ? block.fields : undefined;
+  const { surface } = useBlockKitContext();
+  const modal = surface === "modal";
+  // Checkbox and radio accessories stack under the text (Slack's
+  // --stack-accessory-wrapper) instead of sitting in the end column.
+  const stacked = isChoiceGroupData(accessory);
+  const accessorySx = stylex.props(
+    styles.accessory,
+    modal && styles.accessoryModal,
+    stacked && styles.accessoryStacked,
+    stacked && modal && styles.accessoryStackedModal,
+  );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.section)}>
+      <div
+        {...stylex.props(
+          styles.section,
+          modal && styles.sectionModal,
+          stacked && styles.sectionStacked,
+        )}
+      >
         <div {...stylex.props(styles.sectionContent)}>
           {block.text === undefined ? null : <Text text={block.text} />}
           {fields === undefined ? null : (
@@ -85,13 +107,13 @@ export function SectionBlock({
           )}
         </div>
         {accessory === undefined ? null : isImageElementData(accessory) ? (
-          <div {...stylex.props(styles.accessory)}>
+          <div {...accessorySx}>
             <ImageElement element={accessory} variant="accessory" />
           </div>
         ) : (
           <InteractiveElement
             blockId={blockIdentifier(block)}
-            className={stylex.props(styles.accessory).className}
+            className={accessorySx.className}
             element={block.accessory}
             path={`${path}.accessory`}
             placement="accessory"
@@ -216,7 +238,7 @@ export function ImageBlock({
   block,
   className,
 }: BlockComponentProps<ImageBlockData>): ReactElement {
-  const { resolvers } = useBlockKitContext();
+  const { resolvers, surface } = useBlockKitContext();
   const [expanded, setExpanded] = useState(true);
   // Until the image loads the CSS caps size it; afterwards the measured box
   // reproduces Slack's whole-pixel ratio. A cached image can be complete before
@@ -236,6 +258,44 @@ export function ImageBlock({
   }, []);
   const source = imageSource(block);
   const size = source === undefined ? undefined : resolvers.imageSize?.(source);
+  const image = (
+    <ImageElement
+      element={block}
+      imgRef={measure}
+      onLoad={(event) => {
+        measure(event.currentTarget);
+      }}
+      style={
+        box === undefined
+          ? undefined
+          : {
+              aspectRatio: `${String(box.width)} / ${String(box.height)}`,
+              width: `${String(box.width)}px`,
+            }
+      }
+      variant="block"
+    />
+  );
+  // Modals and the home tab (measured 2026-09-06) put the image first — centred
+  // in modals, 5px down on the home tab — and the title on a 22px row beneath
+  // it, with no size or collapse caret.
+  if (surface !== "message") {
+    const modal = surface === "modal";
+    return (
+      <Frame blockId={block.block_id} blockType={block.type} className={className}>
+        <div {...stylex.props(styles.imageBlock, modal && styles.imageBlockModal)}>
+          <div {...stylex.props(modal ? styles.imageBlockMediaCentred : styles.imageBlockMedia)}>
+            {image}
+          </div>
+          {block.title === undefined ? null : (
+            <div {...stylex.props(styles.imageBlockCaption)}>
+              <Text className={stylex.props(styles.imageBlockTitle).className} text={block.title} />
+            </div>
+          )}
+        </div>
+      </Frame>
+    );
+  }
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.imageBlock)}>
@@ -262,26 +322,7 @@ export function ImageBlock({
             </span>
           </button>
         </div>
-        {expanded ? (
-          <div {...stylex.props(styles.imageBlockMedia)}>
-            <ImageElement
-              element={block}
-              imgRef={measure}
-              onLoad={(event) => {
-                measure(event.currentTarget);
-              }}
-              style={
-                box === undefined
-                  ? undefined
-                  : {
-                      aspectRatio: `${String(box.width)} / ${String(box.height)}`,
-                      width: `${String(box.width)}px`,
-                    }
-              }
-              variant="block"
-            />
-          </div>
-        ) : null}
+        {expanded ? <div {...stylex.props(styles.imageBlockMedia)}>{image}</div> : null}
       </div>
     </Frame>
   );
@@ -309,9 +350,13 @@ export function ContextBlock({
   className,
 }: BlockComponentProps<ContextBlockData>): ReactElement {
   const elements: unknown = block.elements;
+  const { surface } = useBlockKitContext();
+  // Modal context blocks (measured 2026-09-06) drop the 4px block margins
+  // (the modal wrapper spaces them) and shrink image elements to 16px.
+  const modal = surface === "modal";
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.context)}>
+      <div {...stylex.props(styles.context, modal && styles.contextModal)}>
         {Array.isArray(elements) ? (
           elements.map((element, index) => {
             if (isImageElementData(element)) {
@@ -320,7 +365,7 @@ export function ContextBlock({
                   {...stylex.props(styles.contextImageLine)}
                   key={`${element.type}-${String(index)}`}
                 >
-                  <ImageElement element={element} variant="context" />
+                  <ImageElement element={element} variant={modal ? "contextCompact" : "context"} />
                 </span>
               );
             }
