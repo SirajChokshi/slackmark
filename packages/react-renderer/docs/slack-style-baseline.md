@@ -80,6 +80,21 @@ pixel-exact and single differs only in the caret glyph's anti-aliasing.
 | Multi select in actions | rejected by the Builder ("Unsupported element: multiselect"); Slack only allows multi selects in sections and inputs | same |
 | Input block label / hint | label row `30px` (`22px` line + `8px`); hint is `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the control | hint `#9a9b9e` |
 
+### Text inputs (measured September 5, 2026)
+
+The `text-inputs` golden (plain, multiline with hint, email, URL, number, and
+an optional placeholder field) is exact except for the mail and link glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Single-line field | `28px`, `1px` control border, radius `8px`, `padding: 8px 8px 7px`, `13px/18px` value | same |
+| Email / URL field | as above with `28px` start padding; glyph (`13px` icon font) centred `16px` in, `#616061` | `#ababad` |
+| Multiline field | `104px` min height, `15px/22px`, `padding: 8px 12px 4px`, radius `8px` | same |
+| Placeholder | `#5e5d60` (`::placeholder`) | `#9a9b9e` |
+| Label | `15px/700` on a `30px` row (`22px` line + `8px`); neither required nor `optional` is marked | same |
+| Hint | `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the field | `#9a9b9e` |
+| Keyboard focus | `1px + 5px` link ring replaces the border | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

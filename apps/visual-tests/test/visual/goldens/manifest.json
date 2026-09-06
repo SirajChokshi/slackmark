@@ -424,22 +424,6 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
-    "multi-selects-dark.png": {
-      "fixture": "multi-selects-dark",
-      "rendererWidth": 580,
-      "sha256": "dccaa0ad45bc8146e9f9193bf854290cb503271890277385aae37f7e1ee536b2",
-      "capturedAt": "2026-09-05",
-      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
-      "surface": "message"
-    },
-    "multi-selects-light.png": {
-      "fixture": "multi-selects-light",
-      "rendererWidth": 580,
-      "sha256": "50c97ebd2457bc5c6dffb495684be150d2fe294abe2ae2cae33146060a2999e5",
-      "capturedAt": "2026-09-05",
-      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
-      "surface": "message"
-    },
     "rich-containers-dark.png": {
       "fixture": "rich-containers-dark",
       "rendererWidth": 580,
@@ -635,16 +619,16 @@
     "text-inputs-dark.png": {
       "fixture": "text-inputs-dark",
       "rendererWidth": 580,
-      "sha256": "163912e3aa7c4d59db03157683195d20ee8d15e35491dd825329ac4798cd6d1e",
-      "capturedAt": "2026-09-05",
+      "sha256": "d269a04d5d41812e9c17b766d87677e00b65fd95a09cf16c4795635d39c16547",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
     "text-inputs-light.png": {
       "fixture": "text-inputs-light",
       "rendererWidth": 580,
-      "sha256": "2a9f9a87ac4335b633862bd6367e88e334372a7272cc0594eb75d99fefb4dccb",
-      "capturedAt": "2026-09-05",
+      "sha256": "2dc7d1b49c8435561b0b51c8ba7d712750fda833c164f6f3d6f0f94602870e89",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
