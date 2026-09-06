@@ -719,7 +719,7 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
 }
 
 /** Where the element is mounted; Slack sizes selects differently per host block. */
-export type ElementPlacement = "accessory" | "actions" | "input";
+type ElementPlacement = "accessory" | "actions" | "input";
 
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
