@@ -296,10 +296,15 @@ export function PaperclipIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/**
+ * Slack's filled play glyph (video poster controls): our own artwork for the
+ * "Slack v2" icon-font glyph, a 13x14px triangle with 1.5px rounded corners
+ * (drawn by the round-joined stroke) sitting just right of centre in a 20px box.
+ */
 export function PlayIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg fill="currentColor" name="play" size={size}>
-      <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
+      <path d="M6.42 5.82L18.48 10.33L6.42 18.84z" strokeWidth={3.6} />
     </IconSvg>
   );
 }

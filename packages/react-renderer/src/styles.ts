@@ -120,8 +120,6 @@ type StyleKey =
   | "imageBlockMedia"
   | "imageBlockSize"
   | "imageBlockTitle"
-  | "imageBlockToggle"
-  | "imageBlockToggleGlyph"
   | "imagePlaceholder"
   | "inlineCode"
   | "input"
@@ -150,6 +148,8 @@ type StyleKey =
   | "markdown"
   | "mdBlockGap"
   | "mdHeadingFirst"
+  | "mediaToggle"
+  | "mediaToggleGlyph"
   | "mention"
   | "overflowButton"
   | "picker"
@@ -196,8 +196,24 @@ type StyleKey =
   | "text"
   | "unhandled"
   | "underline"
-  | "videoPlayBadge"
-  | "videoThumbnail"
+  | "video"
+  | "videoAuthor"
+  | "videoByline"
+  | "videoControls"
+  | "videoDescription"
+  | "videoFrame"
+  | "videoOverlay"
+  | "videoPlayHit"
+  | "videoPlayLabel"
+  | "videoPlayPill"
+  | "videoPoster"
+  | "videoProvider"
+  | "videoProviderIcon"
+  | "videoProviderName"
+  | "videoRow"
+  | "videoTitle"
+  | "videoTitleRow"
+  | "videoTrigger"
   | "visuallyHidden";
 
 export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.create({
@@ -614,10 +630,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
-  // Slack's expandable trigger: a 15px caret in the link tone pulled up 4px so
-  // it rides the caption baseline; keyboard focus draws the standard ring on
-  // an 8px-radius box.
-  imageBlockToggle: {
+  // Slack's expandable trigger (image and video captions): a 15px caret in the
+  // highlight tone pulled up 4px so it rides the caption baseline; keyboard
+  // focus draws the standard ring on an 8px-radius box.
+  mediaToggle: {
     backgroundColor: "transparent",
     borderRadius: tokens.radiusMedium,
     borderStyle: "none",
@@ -638,12 +654,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // The glyph box mirrors Slack's 15x18 icon-font run. Top-aligned so the
   // button's baseline comes from its 15px text strut (the box then starts 2px
-  // below the caption's content top, as in the Builder) and dropped 2px so the
+  // below the caption's content top, as in the Builder) and dropped so the
   // caret's top edge lands on the Builder's row (15.2px into the caption).
-  imageBlockToggleGlyph: {
+  // Slack's glyph snaps with the text baseline (line top + 14.7px rounded);
+  // our box snaps on its own top edge, so 1.7px rather than 2px keeps both on
+  // the same pixel row when the line sits at a fractional offset (video
+  // bylines are 22.7px tall).
+  mediaToggleGlyph: {
     display: "inline-flex",
     height: "18px",
-    insetBlockStart: "2px",
+    insetBlockStart: "1.7px",
     position: "relative",
     verticalAlign: "top",
     width: "15px",
@@ -1707,27 +1727,116 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: tokens.space2,
     paddingInline: tokens.space3,
   },
-  // Video thumbnails carry a centered play badge. The Builder cannot mount
-  // video payloads (baseline open questions), so the 48px scrim + 20px glyph
-  // is inferred from the Slack client's player affordance.
-  videoThumbnail: {
-    display: "block",
+  // Video block (measured 2026-09-05): 8px padding around a byline row, the
+  // description, the title row with its collapse caret, and a fixed 360x283
+  // poster box (whatever the thumbnail's ratio) that letterboxes on black.
+  video: {
+    paddingBlock: tokens.space2,
+  },
+  // The byline's own ink paints the " | " between provider and author.
+  videoByline: {
+    color: tokens.border,
+    lineHeight: tokens.lineHeight,
+  },
+  videoProvider: {
+    color: tokens.contextText,
+  },
+  // A 16px icon on the middle line with a 3px bottom margin, which lifts the
+  // 22px row to Slack's 22.7px.
+  videoProviderIcon: {
+    borderRadius: "2px",
+    height: "16px",
+    marginBlockEnd: "3px",
+    marginInlineEnd: tokens.space2,
+    verticalAlign: "middle",
+    width: "16px",
+  },
+  videoProviderName: {
+    color: tokens.text,
+    fontWeight: 900,
+  },
+  videoAuthor: {
+    color: tokens.contextText,
+  },
+  videoDescription: {
+    color: tokens.text,
+    lineHeight: tokens.lineHeight,
+  },
+  videoTitleRow: {
+    color: tokens.text,
+    lineHeight: tokens.lineHeight,
+  },
+  videoTitle: {
+    color: tokens.text,
+  },
+  // A space then the caret button, so the trigger sits 3.84px after the title.
+  videoTrigger: {
+    whiteSpace: "pre",
+  },
+  videoRow: {
+    paddingInlineEnd: "24px",
+  },
+  videoFrame: {
+    aspectRatio: "360 / 283",
+    backgroundColor: tokens.posterBacking,
+    maxWidth: "100%",
+    position: "relative",
+    width: "360px",
+  },
+  videoPoster: {
+    height: "100%",
+    inset: 0,
+    objectFit: "contain",
+    position: "absolute",
+    width: "100%",
+  },
+  videoOverlay: {
+    color: tokens.posterInk,
+    display: "flex",
+    flexDirection: "column",
+    inset: 0,
+    justifyContent: "flex-end",
+    position: "absolute",
+  },
+  // The play link covers the poster; hovering anywhere on it shows Slack's
+  // bottom shade.
+  videoPlayHit: {
+    backgroundImage: {
+      default: "none",
+      ":hover": tokens.posterShade,
+    },
+    borderRadius: {
+      default: "4px",
+      ":focus-visible": tokens.radiusMedium,
+    },
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    inset: 0,
+    outlineStyle: "none",
+    position: "absolute",
+  },
+  videoControls: {
+    padding: "16px",
+    pointerEvents: "none",
     position: "relative",
   },
-  videoPlayBadge: {
+  videoPlayPill: {
     alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.7)",
-    borderRadius: "9999px",
-    color: "#ffffff",
-    display: "flex",
-    height: "48px",
-    insetBlockStart: "50%",
-    insetInlineStart: "50%",
-    justifyContent: "center",
-    pointerEvents: "none",
-    position: "absolute",
-    transform: "translate(-50%, -50%)",
-    width: "48px",
+    backgroundColor: tokens.posterScrim,
+    borderRadius: "4px",
+    color: tokens.posterInk,
+    display: "inline-flex",
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    lineHeight: tokens.lineHeight,
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: tokens.space2,
+    paddingInlineStart: "6px",
+  },
+  videoPlayLabel: {
+    marginInlineStart: tokens.space2,
   },
   visuallyHidden: {
     clip: "rect(0 0 0 0)",
