@@ -52,6 +52,8 @@ type TokenName =
   | "focusRing"
   | "fontFamily"
   | "fontSize"
+  | "highlight"
+  | "imageEdge"
   | "info"
   | "inlineCodeSurface"
   | "largeFontSize"
@@ -119,6 +121,12 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   // Keyboard focus ring: 1px link ring plus a 5px 30% halo, border hidden.
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
+  // Image block previews carry a 1px inset hairline at 10% black in both
+  // themes (measured 2026-09-05).
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  // Slack's highlight tone (the image/video caption caret): the link blue in
+  // light, a brighter #1d9bd1 in dark (measured 2026-09-05).
+  highlight: "#1264a3",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -218,6 +226,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   // Keyboard focus ring: 1px link ring plus a 5px 30% halo, border hidden.
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  highlight: "#1264a3",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -315,6 +325,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   buttonDangerSurface: "#d3305d",
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  highlight: "#1d9bd1",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",

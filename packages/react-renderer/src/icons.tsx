@@ -92,6 +92,34 @@ export function CalendarIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/**
+ * Slack's legacy filled caret (image and video captions): our own artwork
+ * standing in for the "Slack v2" icon-font glyph. A 7x4px triangle at 15px,
+ * whose top edge sits 0.3px above the box's centre line so it lands on the
+ * glyph's measured row when the box is pixel-snapped (see styles.ts,
+ * `imageBlockToggleGlyph`).
+ */
+export function CaretDownIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="caret-down" size={size}>
+      <path d="M6.4 8.32h11.2L12 14.72z" stroke="none" />
+    </IconSvg>
+  );
+}
+
+/**
+ * The collapsed counterpart of `CaretDownIcon`: Slack swaps in its
+ * `caret-right` glyph rather than rotating, so this is the same 4x7px triangle
+ * turned to point right and centred on the glyph's measured box.
+ */
+export function CaretRightIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="caret-right" size={size}>
+      <path d="M8.8 6.24v11.2L15.2 11.84z" stroke="none" />
+    </IconSvg>
+  );
+}
+
 export function ChevronDownIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="chevron-down" size={size}>

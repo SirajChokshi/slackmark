@@ -300,6 +300,12 @@ export interface BlockKitResolvers {
   readonly channel?: (id: string) => ReactNode | undefined;
   readonly date?: (timestamp: number, format: string) => ReactNode | undefined;
   readonly emoji?: (name: string, unicode?: string) => ReactNode | undefined;
+  /**
+   * Byte size of an image block's `image_url`, when the host knows it. Slack
+   * prints it beside the title ("(777 B)", "(5 kB)"); the payload itself
+   * carries no size, so the caption is omitted without this.
+   */
+  readonly imageSize?: (url: string) => number | undefined;
   readonly team?: (id: string) => ReactNode | undefined;
   readonly user?: (id: string) => ReactNode | undefined;
   readonly usergroup?: (id: string) => ReactNode | undefined;

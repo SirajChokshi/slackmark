@@ -172,7 +172,9 @@ Slack IDs can be mapped to human-readable labels without changing the payload:
 />
 ```
 
-Resolvers may return any React node.
+Resolvers may return any React node. `resolvers.imageSize` is the exception:
+it returns the byte size of an `image` block's URL so the caption can print
+Slack's "(777 B)" beside the title.
 
 ## Local interaction callbacks
 
