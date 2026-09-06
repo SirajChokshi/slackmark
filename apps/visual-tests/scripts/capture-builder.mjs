@@ -250,7 +250,12 @@ async function keyboardFocus(page, target) {
  * screenshot so the pressed chrome is what gets captured.
  */
 async function applyState(page, renderer, state) {
-  const target = renderer.locator(state.selector).first();
+  // Popovers portal outside the renderer, so a selector that misses inside it
+  // is retried against the whole page (an earlier `open` state may have put
+  // the target there).
+  const inRenderer = renderer.locator(state.selector);
+  const target =
+    (await inRenderer.count()) > 0 ? inRenderer.first() : page.locator(state.selector).first();
   await target.waitFor({ state: "visible", timeout: 10_000 });
   switch (state.kind) {
     case "hover":
@@ -341,13 +346,45 @@ async function waitForMentions(page) {
   }
 }
 
+/** Slack portals menus, option lists and calendars into this container. */
+const POPOVER_SELECTOR = ".c-popover__content";
+
+/**
+ * Bounding box covering the renderer and, when present, the popover it
+ * opened — integer-aligned so the PNG compares pixel for pixel with the
+ * harness capture of the same union.
+ */
+async function unionClip(page, renderer, popoverSelector) {
+  const boxes = [await renderer.boundingBox()];
+  const popover = page.locator(popoverSelector).first();
+  if ((await popover.count()) > 0) {
+    boxes.push(await popover.boundingBox());
+  }
+  const present = boxes.filter((box) => box !== null);
+  // Bounding boxes are viewport-relative; a full-page clip wants document
+  // coordinates.
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  const x = Math.floor(Math.min(...present.map((box) => box.x)) + scroll.x);
+  const y = Math.floor(Math.min(...present.map((box) => box.y)) + scroll.y);
+  const right = Math.ceil(Math.max(...present.map((box) => box.x + box.width)) + scroll.x);
+  const bottom = Math.ceil(Math.max(...present.map((box) => box.y + box.height)) + scroll.y);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 async function installCaptureCss(page) {
   await page.addStyleTag({
     content: [
       // Same capture conditions the goldens were made under.
       ".p-bkb_preview__app, .p-bkb_preview__app_icon { visibility: hidden; }",
+      // Clicking into a block selects it in the editor, which draws a ring
+      // and drop shadow around the block wrapper — Builder chrome, not Slack.
+      "[class*='dragWrapper'] { box-shadow: none !important; }",
       ".p-block_kit_renderer *::-webkit-scrollbar { display: none; }",
       ".p-block_kit_renderer * { scrollbar-width: none; }",
+      // Popover lists scroll too; headless Chrome (the harness and the
+      // Playwright suite) never paints scrollbars, so hide the Builder's.
+      ".c-popover__content *::-webkit-scrollbar { display: none; }",
+      ".c-popover__content * { scrollbar-width: none; }",
       // The modal preview body overflows its 640px card by a few pixels for
       // some payloads; its scrollbar would otherwise steal 8px of the 472px
       // column that the goldens are measured at.
@@ -358,7 +395,29 @@ async function installCaptureCss(page) {
   });
 }
 
-async function captureFixture(page, base, fixture) {
+/**
+ * States to shoot for a fixture: the CLI `--state` list when given, otherwise
+ * the closed render plus one `open` run per popover the fixture declares.
+ */
+function fixtureRuns(fixture) {
+  if (options.states.length > 0) {
+    return [
+      {
+        states: run.states,
+        suffix: options.states.map((state) => `--${state.kind}`).join(""),
+      },
+    ];
+  }
+  return [
+    { states: [], suffix: "" },
+    ...(fixture.popovers ?? []).map((popover) => ({
+      states: [{ kind: "open", selector: popover.builderSelector }],
+      suffix: `--open-${popover.id}`,
+    })),
+  ];
+}
+
+async function captureFixture(page, base, fixture, run) {
   const rendererWidth = fixture.width ?? DEFAULT_RENDERER_WIDTH;
   // Calibrated widths come from the viewport (the Builder's own column
   // sizing); any other width is forced onto the renderer with CSS, like the
@@ -441,16 +500,42 @@ async function captureFixture(page, base, fixture) {
     );
   }
   const releases = [];
-  for (const state of options.states) {
+  for (const state of run.states) {
     releases.push(await applyState(page, renderer, state));
   }
-  const stateSuffix = options.states.map((state) => `--${state.kind}`).join("");
-  const outputId = `${fixture.id}${stateSuffix}`;
+  const outputId = `${fixture.id}${run.suffix}`;
   const pngPath = `${outDir}/${outputId}.png`;
-  await renderer.screenshot({ path: pngPath, animations: "disabled", caret: "hide", scale: "css" });
-  if (options.states.some((state) => state.kind === "open")) {
-    // Menus and popovers portal outside the renderer; keep the whole page too.
+  const opened = run.states.some((state) => state.kind === "open");
+  let popoverDom = null;
+  if (opened) {
+    // Menus and popovers portal outside the renderer: shoot the union of the
+    // renderer and the popover, on a flat surface so only the blocks and the
+    // popover differ from the harness (which paints the same surface).
+    await page.addStyleTag({
+      content: [
+        `.p-bkb-content-dot-grid { background-image: none !important; background-color: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
+        "[class^='card_'], [class*=' card_'] { box-shadow: none !important; }",
+      ].join("\n"),
+    });
+    await page.waitForTimeout(150);
+    const clip = await unionClip(page, renderer, POPOVER_SELECTOR);
+    await page.screenshot({
+      path: pngPath,
+      animations: "disabled",
+      caret: "hide",
+      clip,
+      fullPage: true,
+      scale: "css",
+    });
     await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
+    popoverDom = await dumpDom(page, POPOVER_SELECTOR);
+  } else {
+    await renderer.screenshot({
+      path: pngPath,
+      animations: "disabled",
+      caret: "hide",
+      scale: "css",
+    });
   }
   const dom = await dumpDom(page, RENDERER_SELECTOR);
   for (const release of releases.toReversed()) {
@@ -468,6 +553,7 @@ async function captureFixture(page, base, fixture) {
         observedWidth,
         builderUrl: url,
         payload: builderPayload(fixture),
+        popover: popoverDom,
         capturedAt: new Date().toISOString(),
         userAgent: await page.evaluate(() => navigator.userAgent),
         ...dom,
@@ -510,17 +596,19 @@ async function main() {
         : `${current.origin}${BUILDER_PATH}${team}/builder`;
     const rejected = [];
     for (const fixture of fixtures) {
-      try {
-        const result = await captureFixture(page, base, fixture);
-        process.stdout.write(
-          `${result.id}: ${String(result.width)}x${String(result.height)} -> ${outDir}/${result.id}.png\n`,
-        );
-      } catch (error) {
-        if (!(error instanceof BuilderRejectedError)) {
-          throw error;
+      for (const run of fixtureRuns(fixture)) {
+        try {
+          const result = await captureFixture(page, base, fixture, run);
+          process.stdout.write(
+            `${result.id}: ${String(result.width)}x${String(result.height)} -> ${outDir}/${result.id}.png\n`,
+          );
+        } catch (error) {
+          if (!(error instanceof BuilderRejectedError)) {
+            throw error;
+          }
+          rejected.push(error.message);
+          process.stderr.write(`${error.message}\n`);
         }
-        rejected.push(error.message);
-        process.stderr.write(`${error.message}\n`);
       }
     }
     if (rejected.length > 0) {

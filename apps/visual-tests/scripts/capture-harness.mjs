@@ -66,8 +66,31 @@ async function keyboardFocus(page, target) {
   await target.focus();
 }
 
+/** Integer-aligned box covering the renderer and, when open, its popover. */
+async function unionClip(page, renderer, popoverSelector) {
+  const boxes = [await renderer.boundingBox()];
+  const popover = renderer.locator(popoverSelector).first();
+  if ((await popover.count()) > 0) {
+    boxes.push(await popover.boundingBox());
+  }
+  const present = boxes.filter((box) => box !== null);
+  // Bounding boxes are viewport-relative; a full-page clip wants document
+  // coordinates.
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  const x = Math.floor(Math.min(...present.map((box) => box.x)) + scroll.x);
+  const y = Math.floor(Math.min(...present.map((box) => box.y)) + scroll.y);
+  const right = Math.ceil(Math.max(...present.map((box) => box.x + box.width)) + scroll.x);
+  const bottom = Math.ceil(Math.max(...present.map((box) => box.y + box.height)) + scroll.y);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 async function applyState(page, renderer, state) {
-  const target = renderer.locator(state.selector).first();
+  // Popovers portal outside the renderer, so a selector that misses inside it
+  // is retried against the whole page (an earlier `open` state may have put
+  // the target there).
+  const inRenderer = renderer.locator(state.selector);
+  const target =
+    (await inRenderer.count()) > 0 ? inRenderer.first() : page.locator(state.selector).first();
   await target.waitFor({ state: "visible", timeout: 10_000 });
   switch (state.kind) {
     case "hover":
@@ -151,40 +174,77 @@ async function main() {
       await renderer.evaluate((element) => {
         element.scrollIntoView({ block: "center" });
       });
-      const releases = [];
-      for (const state of states) {
-        releases.push(await applyState(page, renderer, state));
+      // The CLI `--state` list, or the closed render plus one `open` run per
+      // popover the fixture declares (mirroring capture-builder.mjs).
+      const runs =
+        states.length > 0
+          ? [{ states, suffix: states.map((state) => `--${state.kind}`).join("") }]
+          : [
+              { states: [], suffix: "" },
+              ...(fixture.popovers ?? []).map((popover) => ({
+                states: [{ kind: "open", selector: popover.selector }],
+                suffix: `--open-${popover.id}`,
+              })),
+            ];
+      for (const run of runs) {
+        const releases = [];
+        for (const state of run.states) {
+          releases.push(await applyState(page, renderer, state));
+        }
+        const outputId = `${fixture.id}${run.suffix}`;
+        const path = `${outDir}/${outputId}.png`;
+        if (run.states.some((state) => state.kind === "open")) {
+          // Match the Builder capture: the union of the renderer and its popover
+          // on a flat surface, with the neighbouring fixtures out of the way.
+          const surface = fixture.theme === "dark" ? "#1a1d21" : "#ffffff";
+          const style = await page.addStyleTag({
+            content: [
+              `.visual-suite { background: ${surface} !important; }`,
+              `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
+              `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
+            ].join("\n"),
+          });
+          const clip = await unionClip(page, renderer, "[data-popover]");
+          await page.screenshot({
+            path,
+            animations: "disabled",
+            caret: "hide",
+            clip,
+            fullPage: true,
+            scale: "css",
+          });
+          await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
+          await style.evaluate((element) => {
+            element.remove();
+          });
+        } else {
+          await renderer.screenshot({ path, animations: "disabled", caret: "hide", scale: "css" });
+        }
+        const dom = await dumpDom(page, `[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
+        for (const release of releases.toReversed()) {
+          await release();
+        }
+        await writeFile(
+          `${outDir}/${outputId}.dom.json`,
+          JSON.stringify(
+            {
+              fixture: fixture.id,
+              states: run.states,
+              theme: fixture.theme,
+              capturedAt: new Date().toISOString(),
+              ...dom,
+            },
+            null,
+            2,
+          ),
+        );
+        const box = await renderer.boundingBox();
+        process.stdout.write(
+          `${outputId}: ${String(box === null ? "?" : Math.round(box.width))}x${String(
+            box === null ? "?" : Math.round(box.height),
+          )} -> ${path}\n`,
+        );
       }
-      const outputId = `${fixture.id}${states.map((state) => `--${state.kind}`).join("")}`;
-      const path = `${outDir}/${outputId}.png`;
-      await renderer.screenshot({ path, animations: "disabled", caret: "hide", scale: "css" });
-      if (states.some((state) => state.kind === "open")) {
-        await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
-      }
-      const dom = await dumpDom(page, `[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
-      for (const release of releases.toReversed()) {
-        await release();
-      }
-      await writeFile(
-        `${outDir}/${outputId}.dom.json`,
-        JSON.stringify(
-          {
-            fixture: fixture.id,
-            states,
-            theme: fixture.theme,
-            capturedAt: new Date().toISOString(),
-            ...dom,
-          },
-          null,
-          2,
-        ),
-      );
-      const box = await renderer.boundingBox();
-      process.stdout.write(
-        `${outputId}: ${String(box === null ? "?" : Math.round(box.width))}x${String(
-          box === null ? "?" : Math.round(box.height),
-        )} -> ${path}\n`,
-      );
     }
   } finally {
     await browser.close();
