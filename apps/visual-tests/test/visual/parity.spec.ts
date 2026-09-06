@@ -143,6 +143,20 @@ test("select lists follow the keyboard, not the pointer", async ({ page }) => {
   await expect(fixture.getByRole("listbox")).toHaveCount(0);
 });
 
+test("overflow menu items fill link-blue on hover", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="overflow-light"]');
+  await fixture.getByRole("button", { name: "More options" }).first().click();
+  const items = fixture.getByRole("menuitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await items.nth(0).hover();
+  await expect(items.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(items.nth(0)).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(items.nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Escape");
+  await expect(fixture.getByRole("menu")).toHaveCount(0);
+});
+
 test("icon and feedback buttons do not inherit the 56px text-button floor", async ({ page }) => {
   const fixture = page.locator('[data-fixture="context-actions-light"]');
   for (const name of ["Helpful", "Not helpful", "Delete"] as const) {
