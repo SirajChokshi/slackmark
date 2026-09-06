@@ -1425,6 +1425,16 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "image",
+    popovers: [
+      {
+        // Hovering an image reveals its toolbar; More actions opens beside it.
+        id: "actions",
+        builderSelector: "button[aria-label='More actions']",
+        selector: "button[aria-label='More actions']",
+        // Open-in-window and kebab glyphs.
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
     title: "Image block",
     surface: "message",
     data: {
