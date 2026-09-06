@@ -57,6 +57,11 @@ and the platform emoji face).
 | Broadcast mention | `padding: 1px 2px`, radius `3px`, `700`, surface `rgba(255,198,0,.18)` | `rgba(160,115,0,.18)`, text `#dea700` |
 | User / channel mention (resolved `@Slackbot`, `#general`; 2026-09-06) | Inline link, `padding: 1px 2px`, radius `3px`, no underline, weight inherited (bold/italic wrap the chip); text `#1264a3` on `rgba(54,197,240,.13)`; hover text `#0b4c8c` on `rgba(29,155,209,.2)` | text `#2ba5ce` on `rgba(3,102,150,.25)`; hover `#40b3e4` on the same `rgba(29,155,209,.2)` |
 | Color swatch | `13px` box, `1px` context-gray ring, radius `3px`, `2px` after the hex text, 1px under the baseline | same |
+| Entity slug (canvas, list record, message, workflow, file, work object; 2026-09-06) | Inline chip, `padding: 1px 2px`, radius `3px`, `15px` glyph with `4px` after it sitting `-1.875px` on the baseline (work objects: `16px` app icon, radius `2px`); grey `rgba(29,28,29,.06)` with body text when the reference is only an id, mention-blue (`rgba(54,197,240,.13)`, `#1264a3`, hover `#0b4c8c` on `rgba(29,155,209,.2)`) when it carries a URL. Slack prints "Deleted canvas" / "Private message" placeholders for ids it cannot resolve | grey `rgba(232,232,232,.06)` with `#f8f8f8` text; blue as the mention chip |
+| Canvas user mention | The member chip on the grey slug surface (`rgba(29,28,29,.06)`, body text), no hover change | `rgba(232,232,232,.06)`, `#f8f8f8` |
+| Attachment mention | Bare link on the file name — link colour, no chip, no underline | same |
+| Tag | `inline-flex`, `24px` tall, `padding: 0 4px`, radius `4px`, `gap: 4px`, `rgba(29,28,29,.06)` with body text | `rgba(248,248,248,.06)` with `#f8f8f8` |
+| Citation | `inline-flex` pill, `12px/17.6px`, `padding: 1px 2px`, `margin-bottom: 4px`, radius `3px`, `vertical-align: middle` (the line grows to 26.7px), mention-blue surface and hover; contents flex with `gap: 4px`: bold index, `·`, a `12px` glyph (web sources) and the display name; memory citations wrap in a `padding: 0 4px` button box. Sources the workspace cannot find render a grey "missing" pill with a warning glyph | same colours as the mention chip |
 | Lists, quotes | unchanged from the July measurements (`li` margin `28px`, `::before` `22px × 15px` glyph gutter; quote `padding-left: 16px`, `4px` bar) — verified exact | same |
 
 ## Builder design tokens
@@ -343,7 +348,11 @@ mention chips; emoji glyphs come from the platform emoji font. Resolved
 mention chrome was measured on 2026-09-06 with ids the signed-in workspace
 can resolve (Slackbot, #general); the Builder rejects synthetic usergroup ids
 outright and renders `team` mentions as nothing, so those two kinds keep the
-same chip unmeasured.
+same chip unmeasured. Entity slugs, tags and citations were measured the same
+day against the placeholders the Builder prints for unresolvable ids; it
+renders `salesforce_data_field` and `canvas_message_unfurl` as nothing at all,
+where the renderer keeps a labelled slug, and file citations it cannot find
+as a grey warning pill, where the renderer shows the descriptor.
 
 ## Next harvest slices
 

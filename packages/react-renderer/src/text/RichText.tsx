@@ -9,9 +9,19 @@ import { joinClassNames, styles } from "../styles.js";
 import type {
   RichTextBlockData,
   RichTextBlockElementData,
+  RichTextCitationElementData,
   RichTextInlineElementData,
   RichTextReferenceElementData,
 } from "../types.js";
+import {
+  FileTextIcon,
+  LinkIcon,
+  ListIcon,
+  MessageSquareIcon,
+  NotebookTextIcon,
+  PackageIcon,
+  WorkflowIcon,
+} from "../icons.js";
 import { CodePanel } from "./CodePanel.js";
 import { formatSlackDate } from "./date.js";
 import { coreEmojiGlyph, unicodeEmoji } from "./emoji.js";
@@ -236,6 +246,143 @@ function referenceLabel(element: RichTextReferenceElementData): string {
   );
 }
 
+/** Glyph standing in for each entity kind's Slack icon (symbolic, not pixel-matched). */
+const SLUG_ICONS: Readonly<
+  Record<RichTextReferenceElementData["type"], (props: { size: number }) => ReactElement>
+> = {
+  attachment_mention: FileTextIcon,
+  canvas: NotebookTextIcon,
+  canvas_message_unfurl: MessageSquareIcon,
+  canvas_user_mention: NotebookTextIcon,
+  file: FileTextIcon,
+  list_record: ListIcon,
+  message_mention: MessageSquareIcon,
+  salesforce_data_field: PackageIcon,
+  tag: PackageIcon,
+  work_object_mention: PackageIcon,
+  workflow_mention: WorkflowIcon,
+};
+
+interface ReferenceProps {
+  readonly element: RichTextReferenceElementData;
+}
+
+/**
+ * Entity slug: Slack's inline chip for canvases, list records, messages,
+ * workflows, files and work objects — grey when the reference is only an id,
+ * link-blue (and a link) when it carries a URL. The label is the payload's
+ * text (Slack substitutes the resolved title, which the payload lacks).
+ */
+function EntitySlug({ element }: ReferenceProps): ReactElement {
+  const href = element.url === undefined ? undefined : safeHref(element.url);
+  const Icon = SLUG_ICONS[element.type];
+  const appIcon = element.type === "work_object_mention";
+  const body = (
+    <>
+      <span {...stylex.props(styles.slugIcon, appIcon && styles.slugAppIcon)} aria-hidden="true">
+        <Icon size={appIcon ? 16 : 15} />
+      </span>
+      <span>{referenceLabel(element)}</span>
+    </>
+  );
+  return href === undefined ? (
+    <span {...stylex.props(styles.slug)} data-reference={element.type}>
+      {body}
+    </span>
+  ) : (
+    <a
+      {...stylex.props(styles.slug, styles.slugLink)}
+      data-reference={element.type}
+      href={href}
+      rel="noreferrer"
+    >
+      {body}
+    </a>
+  );
+}
+
+function detailString(
+  details: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = details[key];
+    if (typeof value === "string" && value !== "") {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+interface CitationProps {
+  readonly element: RichTextCitationElementData;
+}
+
+/**
+ * Citation chip: bold index, a separator, the source's glyph (web sources)
+ * and its display name, at 12px inside the line. Memory citations sit in the
+ * 4px-padded box Slack gives their peek button.
+ */
+function Citation({ element }: CitationProps): ReactElement {
+  const kind = detailString(element.details, ["citation_type"]);
+  const label =
+    detailString(element.details, ["display_name", "title", "app_name", "descriptor"]) ??
+    element.text;
+  const href = element.url === undefined ? undefined : safeHref(element.url);
+  const index = element.index === undefined ? undefined : String(element.index);
+  let contents: ReactNode;
+  if (label === undefined) {
+    contents = <b {...stylex.props(styles.citationIndex)}>{index ?? "•"}</b>;
+  } else if (kind === "memory") {
+    contents = (
+      <>
+        <b {...stylex.props(styles.citationIndex)}>{index}</b>
+        {`· ${label}`}
+      </>
+    );
+  } else {
+    contents = (
+      <>
+        <b {...stylex.props(styles.citationIndex)}>{index}</b>
+        {"·"}
+        <span {...stylex.props(styles.citationGlyph)} aria-hidden="true">
+          {kind === "web" || kind === undefined ? (
+            <LinkIcon size={12} />
+          ) : kind === "message" ? (
+            <MessageSquareIcon size={12} />
+          ) : (
+            <FileTextIcon size={12} />
+          )}
+        </span>
+        {label}
+      </>
+    );
+  }
+  const inner = <span {...stylex.props(styles.citationContents)}>{contents}</span>;
+  const chip =
+    href === undefined ? (
+      <span {...stylex.props(styles.citation)} data-citation={kind ?? "source"}>
+        {inner}
+      </span>
+    ) : (
+      <a
+        {...stylex.props(styles.citation)}
+        data-citation={kind ?? "source"}
+        href={href}
+        rel="noreferrer"
+      >
+        {inner}
+      </a>
+    );
+  return kind === "memory" ? (
+    <span {...stylex.props(styles.citationButton)}>
+      <span {...stylex.props(styles.citationLink)}>{chip}</span>
+    </span>
+  ) : (
+    <span {...stylex.props(styles.citationLink, styles.citationLinkInline)}>{chip}</span>
+  );
+}
+
 interface InlineElementProps {
   readonly element: unknown;
 }
@@ -345,23 +492,48 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
         </span>
       );
     case "citation":
+      return <Citation element={element} />;
+    case "attachment_mention": {
+      // Slack renders attachment mentions as a bare link on the file name.
+      const href = element.url === undefined ? undefined : safeHref(element.url);
+      const label = element.text ?? element.url ?? referenceLabel(element);
+      return href === undefined ? (
+        <span data-reference={element.type}>{label}</span>
+      ) : (
+        <a
+          {...stylex.props(styles.link)}
+          data-reference={element.type}
+          href={href}
+          rel="noreferrer"
+        >
+          {label}
+        </a>
+      );
+    }
+    case "canvas_user_mention":
       return (
-        <span {...stylex.props(styles.reference)}>
-          [{element.index ?? element.text ?? "source"}]
+        <span {...stylex.props(styles.mention, styles.mentionMuted)} data-mention="canvas_user">
+          @
+          {element.user_id === undefined
+            ? referenceLabel(element)
+            : (resolvers.user?.(element.user_id) ?? element.user_id)}
         </span>
       );
-    case "attachment_mention":
+    case "tag":
+      return (
+        <span {...stylex.props(styles.tag)} data-reference={element.type}>
+          {referenceLabel(element)}
+        </span>
+      );
     case "canvas":
     case "canvas_message_unfurl":
-    case "canvas_user_mention":
     case "file":
     case "list_record":
     case "message_mention":
     case "salesforce_data_field":
-    case "tag":
     case "work_object_mention":
     case "workflow_mention":
-      return <span {...stylex.props(styles.reference)}>{referenceLabel(element)}</span>;
+      return <EntitySlug element={element} />;
   }
   return assertNever(element);
 }

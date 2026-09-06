@@ -156,6 +156,19 @@ type StyleKey =
   | "pre"
   | "quote"
   | "reference"
+  | "slug"
+  | "slugAppIcon"
+  | "slugIcon"
+  | "slugLink"
+  | "mentionMuted"
+  | "tag"
+  | "citation"
+  | "citationButton"
+  | "citationContents"
+  | "citationGlyph"
+  | "citationIndex"
+  | "citationLink"
+  | "citationLinkInline"
   | "richBorder"
   | "richSection"
   | "richText"
@@ -1618,6 +1631,115 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.textSecondary,
     fontSize: tokens.smallFontSize,
     paddingInline: tokens.space1,
+  },
+  // Rich text entity "slugs" (canvas, list record, message, workflow, file,
+  // work object), measured in the Builder 2026-09-06: an inline chip with
+  // `padding: 1px 2px`, radius 3px, a 15px glyph 4px before the label. Grey
+  // unless the reference carries a URL, which turns it link-blue.
+  slug: {
+    backgroundColor: tokens.slugSurface,
+    borderRadius: "3px",
+    color: tokens.slugText,
+    paddingBlock: "1px",
+    paddingInline: "2px",
+    textDecorationLine: "none",
+  },
+  slugLink: {
+    backgroundColor: {
+      default: tokens.mentionSurface,
+      ":hover": tokens.mentionHoverSurface,
+    },
+    color: {
+      default: tokens.link,
+      ":hover": tokens.mentionHoverText,
+    },
+  },
+  slugIcon: {
+    display: "inline-block",
+    height: "15px",
+    marginInlineEnd: tokens.space1,
+    verticalAlign: "-1.875px",
+    width: "15px",
+  },
+  // Work objects show a 16px app icon on a 2px radius.
+  slugAppIcon: {
+    borderRadius: "2px",
+    height: "16px",
+    width: "16px",
+  },
+  // The greyed member chip Slack uses for canvas user mentions.
+  mentionMuted: {
+    backgroundColor: {
+      default: tokens.slugSurface,
+      ":hover": tokens.slugSurface,
+    },
+    color: {
+      default: tokens.slugText,
+      ":hover": tokens.slugText,
+    },
+  },
+  // Tag chips: inline-flex, 24px tall, `padding: 0 4px`, radius 4px.
+  tag: {
+    alignItems: "center",
+    backgroundColor: tokens.tagSurface,
+    borderRadius: "4px",
+    color: tokens.slugText,
+    columnGap: tokens.space1,
+    display: "inline-flex",
+    height: "24px",
+    paddingInline: tokens.space1,
+  },
+  // Citation chips: a 12px/17.6px inline-flex pill (`padding: 1px 2px`,
+  // radius 3px) on the mention surface, vertically centred in the line, whose
+  // bold index, separator, glyph and label sit 4px apart.
+  citation: {
+    alignItems: "center",
+    backgroundColor: {
+      default: tokens.mentionSurface,
+      ":hover": tokens.mentionHoverSurface,
+    },
+    borderRadius: "3px",
+    color: {
+      default: tokens.link,
+      ":hover": tokens.mentionHoverText,
+    },
+    display: "inline-flex",
+    fontSize: "12px",
+    lineHeight: "17.6px",
+    // Slack leaves 4px under the pill; middle alignment then lifts it 2px.
+    marginBlockEnd: tokens.space1,
+    paddingBlock: "1px",
+    paddingInline: "2px",
+    textDecorationLine: "none",
+    verticalAlign: "middle",
+  },
+  citationContents: {
+    alignItems: "center",
+    columnGap: tokens.space1,
+    display: "flex",
+  },
+  citationIndex: {
+    fontWeight: 700,
+  },
+  citationGlyph: {
+    display: "block",
+    height: "12px",
+    width: "12px",
+  },
+  // Memory citations sit inside an unstyled 4px-padded button that opens the
+  // memory peek; the wrapper keeps the same box without the behaviour.
+  citationButton: {
+    alignItems: "center",
+    borderRadius: "2px",
+    display: "inline-flex",
+    paddingInline: tokens.space1,
+    verticalAlign: "middle",
+  },
+  citationLink: {
+    display: "block",
+  },
+  citationLinkInline: {
+    display: "inline",
   },
   unhandled: {
     backgroundColor: tokens.surfaceSunken,
