@@ -313,10 +313,26 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "home-actions-dark--open-expanded.png": {
+      "fixture": "home-actions-dark--open-expanded",
+      "rendererWidth": 610,
+      "sha256": "9ee2b477b8e0cb66b5b32f28301c8d5ab1ed3133f80b973f0cce3650e1762db0",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "home"
+    },
     "home-actions-dark.png": {
       "fixture": "home-actions-dark",
       "rendererWidth": 610,
       "sha256": "5cae9fbcf1a3a1fe90f6d8297134eeefdbe5df1a137c3979d1e4b49730d8dcc9",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "home"
+    },
+    "home-actions-light--open-expanded.png": {
+      "fixture": "home-actions-light--open-expanded",
+      "rendererWidth": 610,
+      "sha256": "1306d380d4d795e0fdb2196096cc9c7b61c4d9f332bf5245fb42da5761d31d41",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "home"
@@ -441,10 +457,26 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "modal"
     },
+    "modal-actions-dark--open-expanded.png": {
+      "fixture": "modal-actions-dark--open-expanded",
+      "rendererWidth": 472,
+      "sha256": "b98f33a57b46b66583957a481dec0bea39fc0633d1b46020784ea62c78654d2f",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "modal"
+    },
     "modal-actions-dark.png": {
       "fixture": "modal-actions-dark",
       "rendererWidth": 472,
       "sha256": "e8e474cd04c6c3602688dc11c7703614b1dd774d31c1ab04db245ff3448c483a",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "modal"
+    },
+    "modal-actions-light--open-expanded.png": {
+      "fixture": "modal-actions-light--open-expanded",
+      "rendererWidth": 472,
+      "sha256": "4b06f39526ad23fbd576c30ab1423d30f54681c4ab09176110e2236c8d2dab4f",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "modal"
