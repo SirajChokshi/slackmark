@@ -13,6 +13,8 @@ import { styles } from "../styles.js";
 
 interface MenuChoice {
   readonly label: string;
+  /** Drawn in the muted tone (Slack's "Clear selection" row). */
+  readonly muted?: boolean | undefined;
   readonly value: string;
 }
 
@@ -104,6 +106,7 @@ export function OptionList({
                 styles.listOption,
                 active && (multiple ? styles.listOptionActiveMulti : styles.listOptionActive),
                 (!active || multiple) && isSelected && styles.listOptionSelected,
+                !active && choice.muted === true && styles.listOptionMuted,
               )}
               aria-selected={isSelected}
               data-option-value={choice.value}

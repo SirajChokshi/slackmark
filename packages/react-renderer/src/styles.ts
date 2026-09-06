@@ -216,8 +216,13 @@ type StyleKey =
   | "pickerLargeTime"
   | "pickerPlaceholder"
   | "pickerTime"
+  | "pickerTrigger"
+  | "pickerTriggerLarge"
   | "timeInputMedium"
+  | "dateInput"
+  | "dateInputMedium"
   | "timeInput"
+  | "timeInputLarge"
   | "pickerFaceOpen"
   | "pickerFace"
   | "pickerWrapFull"
@@ -255,12 +260,33 @@ type StyleKey =
   | "selectValue"
   | "selectValueOpen"
   | "selectValueMedium"
+  | "calendarPopover"
+  | "calendarPopoverAbove"
+  | "calendarPopoverInset"
+  | "calendar"
+  | "calendarHeader"
+  | "calendarNav"
+  | "calendarTitle"
+  | "calendarTable"
+  | "calendarWeekday"
+  | "calendarCell"
+  | "calendarDay"
+  | "calendarDayTopStart"
+  | "calendarDayTopEnd"
+  | "calendarDayBottomStart"
+  | "calendarDayBottomEnd"
+  | "calendarDayToday"
+  | "calendarDayActive"
+  | "calendarDaySelected"
+  | "calendarClear"
+  | "calendarClearButton"
   | "keyboardKey"
   | "listOption"
   | "listOptionActive"
   | "listOptionActiveMulti"
   | "listOptionCheck"
   | "listOptionLabel"
+  | "listOptionMuted"
   | "listOptionSelected"
   | "listOptionShortcut"
   | "listPopover"
@@ -1363,6 +1389,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   listOptionSelected: {
     color: tokens.listSelectedText,
   },
+  // The datetimepicker's time list leads with a muted "Clear selection" row.
+  listOptionMuted: {
+    color: tokens.listMutedText,
+  },
   // Slack's check glyph sits 18px before the label (a 15px icon-font glyph
   // with a 2px trailing gap); ours is a 16px stroke check in the same slot.
   listOptionCheck: {
@@ -1503,6 +1533,41 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInlineEnd: "28px",
     paddingInlineStart: "28px",
   },
+  // The caret is Slack's 28px (36px medium) trigger button at the field's end.
+  pickerTrigger: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    cursor: "pointer",
+    height: "28px",
+    // The face's padding box starts inside its 1px border; span the border box.
+    insetBlockStart: "-1px",
+    insetInlineEnd: "-1px",
+    margin: 0,
+    outlineStyle: "none",
+    padding: 0,
+    pointerEvents: "auto",
+    transform: "none",
+    width: "28px",
+    zIndex: 2,
+  },
+  pickerTriggerLarge: {
+    height: "36px",
+    width: "36px",
+  },
+  // The date field is 220px (small) with the caret 4px from its end; text
+  // starts 28px in like the time field.
+  dateInput: {
+    paddingInlineEnd: "24px",
+  },
+  dateInputMedium: {
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+  },
+  // The datetimepicker's 36px time pill pads 33/33 (32 + the border slot).
+  timeInputLarge: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
   timeInputMedium: {
     fontSize: tokens.fontSize,
     height: "36px",
@@ -1510,6 +1575,213 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: "5.75px",
     paddingInlineEnd: "32px",
     paddingInlineStart: "32px",
+  },
+  // Date-picker calendar (measured 2026-09-06; see Calendar.tsx). The popover
+  // hangs 4px into the field's bottom edge, flush with its end edge (medium
+  // fields inset it 4px), or opens upward when the viewport has no room.
+  calendarPopover: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: "6px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 4px 12px 0 rgba(0, 0, 0, 0.08)`,
+    boxSizing: "border-box",
+    color: tokens.text,
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% - 4px)",
+    insetInlineEnd: 0,
+    lineHeight: tokens.lineHeight,
+    // Focus lands here when the caret trigger opens the calendar; Slack shows
+    // no ring on the popover itself.
+    outlineStyle: "none",
+    padding: tokens.space4,
+    position: "absolute",
+    textAlign: "start",
+    width: "349px",
+    // Slack's popover is a compositing layer, so its text is grayscale
+    // anti-aliased; match that.
+    willChange: "transform",
+    zIndex: 20,
+  },
+  calendarPopoverAbove: {
+    insetBlockEnd: "calc(100% - 4px)",
+    insetBlockStart: "auto",
+  },
+  calendarPopoverInset: {
+    insetInlineEnd: tokens.space1,
+  },
+  // The month view reserves six week rows (340px with its 8px padding) so the
+  // popover keeps its height across months.
+  calendar: {
+    boxSizing: "border-box",
+    minHeight: "340px",
+    padding: tokens.space2,
+  },
+  calendarHeader: {
+    alignItems: "center",
+    display: "flex",
+    height: "32px",
+    justifyContent: "space-between",
+  },
+  calendarNav: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": "rgba(29, 155, 209, 0.1)",
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.controlText,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "32px",
+    justifyContent: "center",
+    margin: 0,
+    padding: tokens.space1,
+    width: "32px",
+  },
+  calendarTitle: {
+    color: tokens.controlText,
+    flexGrow: 1,
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    lineHeight: tokens.lineHeight,
+    paddingInline: "10px",
+    textAlign: "center",
+  },
+  // Collapsed borders with a transparent 1px table border give Slack's
+  // half-pixel cell offsets; the header row is 13px/700 on a 19.07px line.
+  calendarTable: {
+    borderBlockWidth: 0,
+    borderCollapse: "collapse",
+    borderColor: "transparent",
+    borderInlineWidth: "1px",
+    borderStyle: "solid",
+    marginBlockStart: tokens.space4,
+    tableLayout: "fixed",
+    width: "302px",
+  },
+  calendarWeekday: {
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    lineHeight: "19.0668px",
+    paddingBlockEnd: "6px",
+    paddingBlockStart: tokens.space1,
+    paddingInline: 0,
+    textAlign: "center",
+    width: "43px",
+  },
+  calendarCell: {
+    borderColor: "transparent",
+    borderStyle: "solid",
+    borderWidth: "1px",
+    height: "41px",
+    padding: 0,
+    verticalAlign: "middle",
+    width: "43px",
+  },
+  // 44×42 buttons in 43×41 cells: neighbours overlap by 1px so their borders
+  // draw once, and each sits half a pixel before its cell.
+  calendarDay: {
+    backgroundColor: {
+      default: "transparent",
+      ":hover": "rgba(29, 155, 209, 0.2)",
+    },
+    borderColor: {
+      default: tokens.border,
+      ":hover": "rgba(29, 155, 209, 0.3)",
+    },
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "inline-block",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 400,
+    height: "42px",
+    lineHeight: "20px",
+    // -1px margins let the 44×42 button fill its cell's 42×40 content box, so
+    // neighbouring borders coincide.
+    margin: "-1px",
+    padding: "10px",
+    position: "relative",
+    textAlign: "center",
+    width: "44px",
+    // The hovered day's tinted border wins over its neighbours' overlap.
+    zIndex: {
+      default: 0,
+      ":hover": 1,
+    },
+  },
+  calendarDayTopStart: {
+    borderStartStartRadius: tokens.radiusSmall,
+  },
+  calendarDayTopEnd: {
+    borderStartEndRadius: tokens.radiusSmall,
+  },
+  calendarDayBottomStart: {
+    borderEndStartRadius: tokens.radiusSmall,
+  },
+  calendarDayBottomEnd: {
+    borderEndEndRadius: tokens.radiusSmall,
+  },
+  // Today reads link-blue inside a 32px hairline circle centred on the cell.
+  calendarDayToday: {
+    color: tokens.listSelectedText,
+    "::after": {
+      borderColor: tokens.listSelectedText,
+      borderRadius: "50%",
+      borderStyle: "solid",
+      borderWidth: "1px",
+      boxSizing: "border-box",
+      content: '""',
+      height: "32px",
+      insetBlockStart: "50%",
+      insetInlineStart: "50%",
+      position: "absolute",
+      transform: "translate(-50%, -50%)",
+      width: "32px",
+    },
+  },
+  calendarDayActive: {
+    backgroundColor: "rgba(29, 155, 209, 0.2)",
+    borderColor: "rgba(29, 155, 209, 0.3)",
+  },
+  calendarDaySelected: {
+    backgroundColor: {
+      default: tokens.listActiveSurface,
+      ":hover": tokens.listActiveSurface,
+    },
+    borderRadius: tokens.radiusSmall,
+    color: "#ffffff",
+  },
+  // The datetimepicker's calendar ends in a full-width "Clear selection"
+  // row (1px rule, 44px bold button) outside the 16px padding.
+  calendarClear: {
+    borderBlockStartColor: tokens.popoverRing,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    marginBlockEnd: "-16px",
+    marginBlockStart: tokens.space4,
+    marginInline: "-16px",
+  },
+  calendarClearButton: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "block",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    height: "44px",
+    lineHeight: tokens.lineHeight,
+    margin: 0,
+    padding: 0,
+    textAlign: "center",
+    width: "100%",
   },
   // Slack's item label block lands 1px above the row it is centred in.
   menuItemLabel: {

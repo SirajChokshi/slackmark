@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -56,6 +57,14 @@ import {
 } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
 import { safeHref, safeImageSrc } from "../safe-url.js";
+import {
+  addDays,
+  addMonths,
+  Calendar,
+  isoDate,
+  parseIsoDate,
+  type CalendarDate,
+} from "./Calendar.js";
 import { ActionMenu, OptionList, optionId, useDismissOnOutsidePress } from "./Menu.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
@@ -675,6 +684,8 @@ function selectionOptions(
 
 interface SelectChoice {
   readonly label: string;
+  /** Drawn in the muted tone (Slack's "Clear selection" row). */
+  readonly muted?: boolean | undefined;
   readonly value: string;
 }
 
@@ -1233,10 +1244,6 @@ export interface InputElementProps extends ActionElementProps {
   readonly size?: ControlSize | undefined;
 }
 
-function datePickerLabel(value: string): string {
-  return `${value.slice(5, 7)}/${value.slice(8, 10)}/${value.slice(0, 4)}`;
-}
-
 function timePickerLabel(value: string): string {
   const hours = Number(value.slice(0, 2));
   const suffix = hours >= 12 ? "PM" : "AM";
@@ -1304,6 +1311,310 @@ function dateTimePickerLabels(timestamp: number, zone: string): { date: string; 
   };
 }
 
+/** Today in the viewer's zone (client only; the calendar never renders on the server). */
+function todayDate(): CalendarDate {
+  const now = new Date();
+  return { day: now.getDate(), month: now.getMonth() + 1, year: now.getFullYear() };
+}
+
+/** Parse Slack's field format, MM/DD/YYYY (also M/D/YYYY and YYYY-MM-DD). */
+function parseDateInput(text: string): CalendarDate | undefined {
+  const slash = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(text);
+  if (slash !== null) {
+    return parseIsoDate(
+      `${slash[3] ?? ""}-${(slash[1] ?? "").padStart(2, "0")}-${(slash[2] ?? "").padStart(2, "0")}`,
+    );
+  }
+  return parseIsoDate(text.trim());
+}
+
+interface DatePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  /** Shown in the field instead of MM/DD/YYYY (the datetimepicker's long date). */
+  readonly label?: string | undefined;
+  /** Adds the calendar's "Clear selection" footer. */
+  readonly onClear?: (() => void) | undefined;
+  readonly onPick: (date: CalendarDate) => void;
+  readonly placeholder: string;
+  readonly stretch: boolean;
+  readonly value: CalendarDate | undefined;
+  readonly variant: PickerVariant;
+}
+
+/**
+ * Slack's date field: a text input (MM/DD/YYYY) with the calendar glyph and a
+ * caret trigger; clicking either, or focusing the field, drops the calendar
+ * 4px into the field's bottom edge, flush with its end (medium and large
+ * fields inset it 4px), flipping above the field when the viewport has no
+ * room below (measured 2026-09-06). Arrows move the calendar cursor, Enter
+ * picks it (or a typed date), Escape closes.
+ */
+function DatePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  label,
+  onClear,
+  onPick,
+  placeholder,
+  stretch,
+  value,
+  variant,
+}: DatePickerProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [month, setMonth] = useState<CalendarDate>(() => value ?? { day: 1, month: 1, year: 1970 });
+  const [active, setActive] = useState<CalendarDate | undefined>(undefined);
+  const [today, setToday] = useState<CalendarDate>(() => value ?? { day: 1, month: 1, year: 1970 });
+  const [above, setAbove] = useState(false);
+  // Slack moves focus into the calendar when the caret trigger opens it; the
+  // field keeps focus (and its ring) when the field itself is clicked.
+  const [fromTrigger, setFromTrigger] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const calendarId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+    setQuery("");
+  }, []);
+  useDismissOnOutsidePress(open, wrapRef, close);
+  useLayoutEffect(() => {
+    if (!open) {
+      setAbove(false);
+      return;
+    }
+    // Slack flips the calendar above the field when it would run off the
+    // bottom of the viewport; decide before paint so it never flashes below.
+    const popover = wrapRef.current?.querySelector<HTMLElement>("[data-popover='calendar']");
+    const field = wrapRef.current?.getBoundingClientRect();
+    if (popover !== null && popover !== undefined && field !== undefined) {
+      const size = popover.getBoundingClientRect();
+      setAbove(
+        field.bottom - 4 + size.height > window.innerHeight && field.top + 4 - size.height >= 0,
+      );
+    }
+  }, [open, month]);
+  const fieldText =
+    label ??
+    (value === undefined
+      ? undefined
+      : `${String(value.month).padStart(2, "0")}/${String(value.day).padStart(2, "0")}/${String(value.year)}`);
+  const openCalendar = (viaTrigger: boolean): void => {
+    const now = todayDate();
+    setToday(now);
+    setMonth(value ?? now);
+    setActive(value ?? now);
+    setQuery(fieldText ?? "");
+    setFromTrigger(viaTrigger);
+    setOpen(true);
+  };
+  const pick = (date: CalendarDate): void => {
+    onPick(date);
+    close();
+  };
+  const moveActive = (next: CalendarDate): void => {
+    setActive(next);
+    if (next.month !== month.month || next.year !== month.year) {
+      setMonth(next);
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (!open) {
+      if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openCalendar(false);
+      }
+      return;
+    }
+    const cursor = active ?? value ?? today;
+    switch (event.key) {
+      case "ArrowLeft":
+        event.preventDefault();
+        moveActive(addDays(cursor, -1));
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        moveActive(addDays(cursor, 1));
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        moveActive(addDays(cursor, -7));
+        break;
+      case "ArrowDown":
+        event.preventDefault();
+        moveActive(addDays(cursor, 7));
+        break;
+      case "PageUp":
+        event.preventDefault();
+        moveActive(addMonths(cursor, event.shiftKey ? -12 : -1));
+        break;
+      case "PageDown":
+        event.preventDefault();
+        moveActive(addMonths(cursor, event.shiftKey ? 12 : 1));
+        break;
+      case "Enter": {
+        event.preventDefault();
+        const typed = parseDateInput(query);
+        if (typed !== undefined && query.trim() !== (fieldText ?? "")) {
+          pick(typed);
+        } else {
+          pick(cursor);
+        }
+        break;
+      }
+      case "Escape":
+        event.preventDefault();
+        close();
+        break;
+      case "Tab":
+        close();
+        break;
+      default:
+        break;
+    }
+  };
+  const medium = variant !== "small";
+  const wrapSx = stylex.props(styles.pickerWrap, stretch && styles.pickerWrapFull);
+  return (
+    <span
+      {...wrapSx}
+      className={joinClassNames(wrapSx.className, className)}
+      data-picker="date"
+      data-picker-open={open ? "" : undefined}
+      ref={wrapRef}
+    >
+      <span
+        {...stylex.props(
+          styles.button,
+          styles.picker,
+          variant === "medium" && styles.pickerMedium,
+          variant === "large" && styles.pickerLarge,
+          variant === "large" && styles.dateTimeDateField,
+          stretch && styles.pickerFull,
+          stretch && variant === "large" && styles.controlFill,
+          styles.pickerFace,
+          open && styles.pickerFaceOpen,
+        )}
+        onMouseDown={(event) => {
+          if (event.target !== inputRef.current) {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }
+          if (open) {
+            close();
+          } else {
+            openCalendar(false);
+          }
+        }}
+      >
+        <input
+          {...stylex.props(
+            styles.selectInput,
+            styles.timeInput,
+            styles.dateInput,
+            medium && styles.timeInputMedium,
+            medium && styles.dateInputMedium,
+            open && !fromTrigger && styles.selectInputOpen,
+          )}
+          aria-controls={open ? calendarId : undefined}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label="Select a date"
+          aria-labelledby={ariaLabelledBy}
+          autoComplete="off"
+          onBlur={(event) => {
+            if (
+              !(
+                event.relatedTarget instanceof Node &&
+                wrapRef.current?.contains(event.relatedTarget)
+              )
+            ) {
+              close();
+            }
+          }}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            if (!open) {
+              setFromTrigger(false);
+              setOpen(true);
+            }
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          ref={inputRef}
+          role="combobox"
+          type="text"
+          value={open && !fromTrigger ? query : ""}
+        />
+        <span
+          {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
+          aria-hidden="true"
+        >
+          <CalendarIcon size={medium ? 15 : 13} />
+        </span>
+        <span
+          {...stylex.props(
+            styles.pickerLabel,
+            styles.pickerLabelDate,
+            fieldText === undefined && styles.pickerPlaceholder,
+            open && !fromTrigger && styles.selectValueOpen,
+          )}
+          aria-hidden="true"
+          data-picker-value
+        >
+          {fieldText ?? placeholder}
+        </span>
+        <button
+          {...stylex.props(
+            styles.pickerChevron,
+            medium && styles.pickerChevronLarge,
+            styles.pickerTrigger,
+            medium && styles.pickerTriggerLarge,
+          )}
+          aria-controls={open ? calendarId : undefined}
+          aria-expanded={open}
+          aria-label="Open calendar"
+          onClick={() => {
+            if (open) {
+              close();
+            } else {
+              openCalendar(true);
+            }
+          }}
+          onMouseDown={(event) => {
+            // Keep the field unfocused: Slack's trigger opens the calendar
+            // without the field's ring.
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          tabIndex={-1}
+          type="button"
+        >
+          <ChevronDownIcon size={16} />
+        </button>
+      </span>
+      {open ? (
+        <Calendar
+          above={above}
+          active={active}
+          id={calendarId}
+          inset={medium}
+          month={month}
+          onClear={onClear}
+          onClose={close}
+          onMonthChange={(delta) => {
+            setMonth((current) => addMonths(current, delta));
+          }}
+          onPick={pick}
+          selected={value}
+          takeFocus={fromTrigger}
+          today={today}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 interface DateTimePickerProps {
   readonly "aria-labelledby"?: string | undefined;
   readonly className: string | undefined;
@@ -1342,13 +1653,21 @@ function parseTimeInput(text: string): string | undefined {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
+type PickerVariant = "large" | "medium" | "small";
+
 interface TimePickerProps {
   readonly "aria-labelledby"?: string | undefined;
   readonly className?: string | undefined;
-  readonly element: Extract<InputElementData, { readonly type: "timepicker" }>;
   readonly full: boolean;
-  readonly medium: boolean;
+  /** Shown in the pill instead of the value's own h:mm label. */
+  readonly label?: string | undefined;
+  /** Leads the list with Slack's muted "Clear selection" row (datetimepicker). */
+  readonly onClear?: (() => void) | undefined;
   readonly onPick: (value: string) => void;
+  readonly placeholder: string;
+  /** HH:MM */
+  readonly value: string | undefined;
+  readonly variant: PickerVariant;
 }
 
 /**
@@ -1358,15 +1677,20 @@ interface TimePickerProps {
  * pill, 12px past its start and 22px wider than it. Typing filters the hours;
  * Enter also accepts a typed time such as "2:30 PM".
  */
+const CLEAR_SELECTION_VALUE = "";
+
 function TimePicker({
   "aria-labelledby": ariaLabelledBy,
   className,
-  element,
   full,
-  medium,
+  label: labelOverride,
+  onClear,
   onPick,
+  placeholder,
+  value,
+  variant,
 }: TimePickerProps): ReactElement {
-  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const medium = variant !== "small";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -1391,14 +1715,16 @@ function TimePicker({
       cancelAnimationFrame(frame);
     };
   }, [open]);
-  const value = picked ?? element.initial_time;
-  const label = value === undefined ? undefined : timePickerLabel(value);
-  const placeholder = element.placeholder?.text ?? "Select a time";
+  const label = labelOverride ?? (value === undefined ? undefined : timePickerLabel(value));
   const needle = query.trim().toLowerCase();
+  const allChoices: readonly SelectChoice[] =
+    onClear === undefined || value === undefined
+      ? HOURLY_TIMES
+      : [{ label: "Clear selection", muted: true, value: CLEAR_SELECTION_VALUE }, ...HOURLY_TIMES];
   const visibleChoices =
     needle === "" || needle === label?.toLowerCase()
-      ? HOURLY_TIMES
-      : HOURLY_TIMES.filter((choice) => choice.label.toLowerCase().includes(needle));
+      ? allChoices
+      : allChoices.filter((choice) => choice.label.toLowerCase().includes(needle));
   const openList = (): void => {
     // Unlike select lists, the time list opens with no active row.
     setActiveIndex(-1);
@@ -1406,8 +1732,11 @@ function TimePicker({
     setOpen(true);
   };
   const pick = (next: string): void => {
-    setPicked(next);
-    onPick(next);
+    if (next === CLEAR_SELECTION_VALUE) {
+      onClear?.();
+    } else {
+      onPick(next);
+    }
     close();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -1469,8 +1798,10 @@ function TimePicker({
     styles.button,
     styles.picker,
     styles.pickerTime,
-    medium && styles.pickerMedium,
-    medium && styles.pickerMediumTime,
+    variant === "medium" && styles.pickerMedium,
+    variant === "medium" && styles.pickerMediumTime,
+    variant === "large" && styles.pickerLarge,
+    variant === "large" && styles.pickerLargeTime,
     full && styles.pickerFull,
     styles.pickerFace,
     open && styles.pickerFaceOpen,
@@ -1503,6 +1834,7 @@ function TimePicker({
             styles.selectInput,
             styles.timeInput,
             medium && styles.timeInputMedium,
+            variant === "large" && styles.timeInputLarge,
             open && styles.selectInputOpen,
           )}
           aria-activedescendant={
@@ -1592,14 +1924,59 @@ function TimePicker({
   );
 }
 
+interface ZonedParts extends CalendarDate {
+  readonly hour: number;
+  readonly minute: number;
+}
+
+/** Wall-clock parts of an instant in `zone`. */
+function zonedParts(timestamp: number, zone: string): ZonedParts {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    timeZone: zone,
+    year: "numeric",
+  }).formatToParts(new Date(timestamp * 1000));
+  const read = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((candidate) => candidate.type === type)?.value ?? "0");
+  return {
+    day: read("day"),
+    hour: read("hour") % 24,
+    minute: read("minute"),
+    month: read("month"),
+    year: read("year"),
+  };
+}
+
+/** The instant (seconds) at which `zone` shows the given wall-clock parts. */
+function zonedInstant(wall: ZonedParts, zone: string): number {
+  let timestamp = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) / 1000;
+  // Two corrections settle every fixed offset and DST edge Intl can express.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const shown = zonedParts(timestamp, zone);
+    const drift =
+      (Date.UTC(shown.year, shown.month - 1, shown.day, shown.hour, shown.minute) -
+        Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute)) /
+      1000;
+    if (drift === 0) {
+      break;
+    }
+    timestamp -= drift;
+  }
+  return timestamp;
+}
+
 /**
  * Builder golden (choices-pickers): two 229x36 pills (date, time) and a
  * "Time zone: ..." note that hangs under the time pill and wraps at its
  * width. initial_date_time is an absolute instant, so labels show the
- * viewer's zone. SSR and the first client render both use the UTC sentinel
- * (hydration must match), then the effect swaps in the viewer's zone; a
- * live-zone fallback would make the pre- and post-effect renders identical
- * and leave the suppressed server text unpatched.
+ * viewer's zone; the server renders UTC and the client re-labels after
+ * hydration. The date pill opens the calendar (with Slack's "Clear
+ * selection" footer) and the time pill the hourly list; picking either
+ * keeps the other half of the instant.
  */
 function DateTimePicker({
   "aria-labelledby": ariaLabelledBy,
@@ -1612,11 +1989,32 @@ function DateTimePicker({
   useEffect(() => {
     setZone(new Intl.DateTimeFormat().resolvedOptions().timeZone);
   }, []);
+  // null records an explicit "Clear selection".
+  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  const instant = picked === undefined ? initialDateTime : (picked ?? undefined);
+  const parts = instant === undefined ? undefined : zonedParts(instant, zone);
   const labels =
-    initialDateTime === undefined
+    instant === undefined
       ? { date: "Select a date", time: "Select a time" }
-      : dateTimePickerLabels(initialDateTime, zone);
-  const value = initialDateTime === undefined ? "" : String(initialDateTime);
+      : dateTimePickerLabels(instant, zone);
+  const commit = (next: number): void => {
+    setPicked(next);
+    onSelect(String(next));
+  };
+  const pickDate = (date: CalendarDate): void => {
+    const time = parts ?? { hour: 12, minute: 0 };
+    commit(zonedInstant({ ...date, hour: time.hour, minute: time.minute }, zone));
+  };
+  const pickTime = (value: string): void => {
+    const hour = Number(value.slice(0, 2));
+    const minute = Number(value.slice(3, 5));
+    const day = parts ?? zonedParts(Math.floor(Date.now() / 1000), zone);
+    commit(zonedInstant({ day: day.day, hour, minute, month: day.month, year: day.year }, zone));
+  };
+  const clear = (): void => {
+    setPicked(null);
+    onSelect("");
+  };
   const rowSx = stylex.props(styles.dateTimeRow, stretch && styles.dateTimeRowFull);
   return (
     <span
@@ -1625,81 +2023,108 @@ function DateTimePicker({
       className={joinClassNames(rowSx.className, className)}
       role="group"
     >
-      <span {...stylex.props(styles.dateTimeColumn)}>
-        <button
-          {...stylex.props(
-            styles.button,
-            styles.picker,
-            styles.pickerLarge,
-            styles.dateTimeDateField,
-            stretch && styles.controlFill,
-          )}
-          aria-label="Select a date"
-          onClick={() => {
-            onSelect(value);
-          }}
-          suppressHydrationWarning
-          type="button"
-        >
-          <span {...stylex.props(styles.pickerIcon, styles.pickerIconLarge)} aria-hidden="true">
-            <CalendarIcon size={15} />
-          </span>
-          <span
-            {...stylex.props(
-              styles.pickerLabel,
-              styles.pickerLabelDate,
-              initialDateTime === undefined && styles.pickerPlaceholder,
-            )}
-          >
-            {labels.date}
-          </span>
-          <span
-            {...stylex.props(styles.pickerChevron, styles.pickerChevronLarge)}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+      <span {...stylex.props(styles.dateTimeColumn)} suppressHydrationWarning>
+        <DatePicker
+          label={instant === undefined ? undefined : labels.date}
+          onClear={clear}
+          onPick={pickDate}
+          placeholder="Select a date"
+          stretch={stretch}
+          value={
+            parts === undefined
+              ? undefined
+              : { day: parts.day, month: parts.month, year: parts.year }
+          }
+          variant="large"
+        />
       </span>
       <span {...stylex.props(styles.dateTimeColumn)}>
-        <button
-          {...stylex.props(
-            styles.button,
-            styles.picker,
-            styles.pickerLarge,
-            styles.pickerLargeTime,
-          )}
-          aria-label="Select a time"
-          onClick={() => {
-            onSelect(value);
-          }}
-          suppressHydrationWarning
-          type="button"
-        >
-          <span {...stylex.props(styles.pickerIcon, styles.pickerIconLarge)} aria-hidden="true">
-            <ClockIcon size={15} />
-          </span>
-          <span
-            {...stylex.props(
-              styles.pickerLabel,
-              styles.pickerLabelDate,
-              initialDateTime === undefined && styles.pickerPlaceholder,
-            )}
-          >
-            {labels.time}
-          </span>
-          <span
-            {...stylex.props(styles.pickerChevron, styles.pickerChevronLargeTime)}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+        <TimePicker
+          full={false}
+          label={instant === undefined ? undefined : labels.time}
+          onClear={clear}
+          onPick={pickTime}
+          placeholder="Select a time"
+          value={
+            parts === undefined
+              ? undefined
+              : `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
+          }
+          variant="large"
+        />
         <span {...stylex.props(styles.dateTimeNote)} suppressHydrationWarning>
           Time zone: {timeZoneLabel(zone)}
         </span>
       </span>
     </span>
+  );
+}
+
+interface StandaloneTimePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  readonly element: Extract<InputElementData, { readonly type: "timepicker" }>;
+  readonly medium: boolean;
+  readonly onPick: (value: string) => void;
+  readonly stretch: boolean;
+}
+
+function StandaloneTimePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  element,
+  medium,
+  onPick,
+  stretch,
+}: StandaloneTimePickerProps): ReactElement {
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  return (
+    <TimePicker
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+      full={stretch}
+      onPick={(value) => {
+        setPicked(value);
+        onPick(value);
+      }}
+      placeholder={element.placeholder?.text ?? "Select a time"}
+      value={picked ?? element.initial_time}
+      variant={medium ? "medium" : "small"}
+    />
+  );
+}
+
+interface StandaloneDatePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  readonly element: Extract<InputElementData, { readonly type: "datepicker" }>;
+  readonly medium: boolean;
+  readonly onPick: (value: string) => void;
+  readonly stretch: boolean;
+}
+
+function StandaloneDatePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  element,
+  medium,
+  onPick,
+  stretch,
+}: StandaloneDatePickerProps): ReactElement {
+  const [picked, setPicked] = useState<CalendarDate | undefined>(undefined);
+  return (
+    <DatePicker
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+      onPick={(date) => {
+        setPicked(date);
+        onPick(isoDate(date));
+      }}
+      placeholder={element.placeholder?.text ?? "Select a date"}
+      stretch={stretch}
+      value={picked ?? parseIsoDate(element.initial_date)}
+      variant={medium ? "medium" : "small"}
+    />
   );
 }
 
@@ -1824,50 +2249,17 @@ export function InputElement({
           type="number"
         />
       );
-    case "datepicker": {
-      const pickerSx = stylex.props(
-        styles.button,
-        styles.picker,
-        medium && styles.pickerMedium,
-        (fill || placement === "input") && styles.pickerFull,
-      );
+    case "datepicker":
       return (
-        <button
-          {...pickerSx}
-          aria-label="Select a date"
+        <StandaloneDatePicker
           aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(pickerSx.className, className)}
-          onClick={() => {
-            emit(element.initial_date ?? "");
-          }}
-          type="button"
-        >
-          <span
-            {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
-            aria-hidden="true"
-          >
-            <CalendarIcon size={medium ? 15 : 13} />
-          </span>
-          <span
-            {...stylex.props(
-              styles.pickerLabel,
-              styles.pickerLabelDate,
-              element.initial_date === undefined && styles.pickerPlaceholder,
-            )}
-          >
-            {element.initial_date === undefined
-              ? (element.placeholder?.text ?? "Select a date")
-              : datePickerLabel(element.initial_date)}
-          </span>
-          <span
-            {...stylex.props(styles.pickerChevron, medium && styles.pickerChevronLarge)}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+          className={className}
+          element={element}
+          medium={medium}
+          onPick={emit}
+          stretch={fill || placement === "input"}
+        />
       );
-    }
     case "datetimepicker":
       return (
         <DateTimePicker
@@ -1880,13 +2272,13 @@ export function InputElement({
       );
     case "timepicker":
       return (
-        <TimePicker
+        <StandaloneTimePicker
           aria-labelledby={ariaLabelledBy}
           className={className}
           element={element}
-          full={fill || placement === "input"}
           medium={medium}
           onPick={emit}
+          stretch={fill || placement === "input"}
         />
       );
     case "file_input": {

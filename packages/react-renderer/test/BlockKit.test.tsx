@@ -906,7 +906,9 @@ describe("<BlockKit />", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Select a time" }).textContent).toBe(expectedTime);
+    expect(document.querySelector('[data-picker="time"] [data-picker-value]')?.textContent).toBe(
+      expectedTime,
+    );
     const editor = screen.getByRole("textbox");
     editor.textContent = "Edited";
     fireEvent.input(editor);
