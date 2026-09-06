@@ -73,6 +73,8 @@ type StyleKey =
   | "containerHeader"
   | "containerHeaderDivider"
   | "context"
+  | "contextActionButton"
+  | "contextActions"
   | "contextElement"
   | "contextImage"
   | "contextText"
@@ -108,7 +110,6 @@ type StyleKey =
   | "heading2"
   | "heading3"
   | "heading4"
-  | "iconButton"
   | "iconSlot"
   | "image"
   | "imagePlaceholder"
@@ -177,12 +178,19 @@ type StyleKey =
   | "tableCellWrapped"
   | "tableHeader"
   | "tableScroller"
-  | "task"
   | "taskCheckboxBox"
   | "taskCheckboxBoxChecked"
-  | "taskHeading"
-  | "taskStatus"
   | "text"
+  | "toggleBar"
+  | "toggleBarCaret"
+  | "toggleBarContent"
+  | "toggleBarHost"
+  | "toggleBarIcon"
+  | "toggleBarIconComplete"
+  | "toggleBarIconSpinner"
+  | "toggleBarStatic"
+  | "toggleBarTitle"
+  | "toggleBarTitleText"
   | "unhandled"
   | "underline"
   | "videoPlayBadge"
@@ -800,14 +808,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInlineEnd: tokens.space2,
     width: "min-content",
   },
-  iconButton: {
-    borderRadius: tokens.radiusSmall,
-    height: "32px",
-    // Icon-only controls must not inherit the 56px text-button floor
-    // (overflowButton already resets to 30px).
-    minWidth: 0,
-    paddingInline: tokens.space2,
-  },
   // Flex slot that keeps a decorative icon glyph centered and unsquished.
   iconSlot: {
     alignItems: "center",
@@ -1228,35 +1228,102 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: tokens.space2,
     paddingInline: tokens.space4,
   },
-  task: {
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusSmall,
-    borderStyle: "solid",
-    borderWidth: "1px",
+  // Slack agent toggle bar (measured 2026-09-05): a 22.5px row hosting a 12px
+  // status glyph (6px down, 8px before the title), a 13px title on Slack's
+  // 19.5px line in the tertiary tone, and a 13px caret 4px after it. Bars
+  // stack 8px apart (8px block margins; the first block drops its top one).
+  toggleBarHost: {
+    marginBlock: tokens.space2,
+  },
+  toggleBar: {
+    alignItems: "flex-start",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusLarge,
+    color: tokens.text,
+    cursor: "pointer",
+    display: "flex",
+    height: "22.5px",
+    listStyleType: "none",
+    padding: 0,
+    width: "fit-content",
+  },
+  toggleBarStatic: {
+    cursor: "default",
+    marginBlock: tokens.space2,
+  },
+  toggleBarIcon: {
+    alignItems: "center",
+    color: tokens.textTertiary,
+    display: "flex",
+    flexShrink: 0,
+    height: "12px",
+    justifyContent: "center",
+    marginBlockStart: "6px",
+    marginInlineEnd: tokens.space2,
+    width: "12px",
+  },
+  toggleBarIconComplete: {
+    color: tokens.textSecondary,
+  },
+  toggleBarIconSpinner: {
+    color: tokens.link,
+  },
+  // The title container keeps the 22px body line so the 13px inline title
+  // sits on the body baseline, as in the Builder.
+  toggleBarTitle: {
+    color: tokens.textTertiary,
+    height: "22.5px",
+    lineHeight: tokens.lineHeight,
+    whiteSpace: "nowrap",
+  },
+  toggleBarTitleText: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.5px",
+  },
+  toggleBarCaret: {
+    alignItems: "center",
+    display: "inline-flex",
+    height: "13px",
+    marginInlineStart: tokens.space1,
+    verticalAlign: "-2px",
+    width: "13px",
+  },
+  toggleBarContent: {
     display: "flex",
     flexDirection: "column",
     gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space3,
-  },
-  taskHeading: {
-    alignItems: "center",
-    display: "flex",
-    fontWeight: 700,
-    gap: tokens.space2,
-  },
-  taskStatus: {
-    borderRadius: "999px",
-    fontSize: "11px",
-    fontWeight: 700,
-    lineHeight: "18px",
-    paddingInline: tokens.space2,
-    textTransform: "uppercase",
+    paddingBlockStart: tokens.space2,
+    paddingInlineStart: "20px",
   },
   plan: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space2,
+  },
+  // context_actions (measured 2026-09-05): adjacent 32px unstyled icon
+  // buttons with 18px glyphs in the secondary tone, radius 8, no gap, no
+  // block margins beyond the frame.
+  contextActions: {
+    alignItems: "flex-end",
+    display: "flex",
+  },
+  contextActionButton: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.iconButtonHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.controlText,
+    },
+    cursor: "pointer",
+    display: "flex",
+    height: "32px",
+    justifyContent: "center",
+    padding: 0,
+    width: "32px",
   },
   file: {
     alignItems: "center",

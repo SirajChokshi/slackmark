@@ -1093,8 +1093,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "context-actions",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Thumbs and trash glyphs are vendored approximations of Slack's icon set.
+    maxDiffPixelRatio: 0.007,
     title: "Context actions",
     surface: "message",
     data: {
@@ -1131,8 +1131,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "task-card",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Spinner, check, and caret glyphs are vendored approximations.
+    maxDiffPixelRatio: 0.003,
     // Plan and task_card blocks are mutually exclusive in one message.
     title: "Task card",
     surface: "message",
@@ -1171,8 +1171,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "plan",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Spinner and caret glyphs are vendored; in dark the Builder rasterizes the 13px title with grayscale anti-aliasing (its toggle bar sits in a translucent layer), which the renderer does not emulate.
+    maxDiffPixelRatio: 0.04,
     title: "Plan",
     surface: "message",
     data: {

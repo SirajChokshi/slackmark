@@ -58,6 +58,20 @@ renderer capture.
 | URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
 | `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
 
+### Agent blocks: context_actions, task_card, plan (measured September 5, 2026)
+
+The Builder mounts these once `plan` and `task_card` are not mixed in one
+message (its validation: "Plan block and task blocks are mutually exclusive").
+All three goldens match except for glyphs (and, in dark, the Builder's
+grayscale-anti-aliased toggle-bar title).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| context_actions | a row of adjacent `32px` unstyled icon buttons (radius `8px`, `18px` glyph in `#454447`, hover `#eaeaea` with body-tone glyph); no block margins beyond the frame, so the row sits `4px` under the previous block | glyph `#b9babd`, hover `#212428` / `#f8f8f8` |
+| Toggle bar (task_card, plan) | `22.5px` fit-content row: `12px` glyph slot `6px` down and `8px` before the title; title `13px` on Slack's `19.5px` line in `#5e5d60`; `13px` caret `4px` after the title when there is content to reveal; content collapsed by default; bars stack `8px` apart (the first block drops its top margin) | title/caret `#9a9b9e`, complete glyph `#b9babd` |
+| Status glyph | `in_progress` → 12px blue spinner; `complete` → 13px filled check circle in `#454447` (no caret when nothing expands); `pending` → ring | same |
+| plan | one toggle bar for the plan title whose glyph summarises the tasks (spinning while any runs, check when all complete); tasks are hidden until expanded | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
