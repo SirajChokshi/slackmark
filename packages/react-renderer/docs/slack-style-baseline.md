@@ -72,6 +72,19 @@ grayscale-anti-aliased toggle-bar title).
 | Status glyph | `in_progress` → 12px blue spinner; `complete` → 13px filled check circle in `#454447` (no caret when nothing expands); `pending` → ring | same |
 | plan | one toggle bar for the plan title whose glyph summarises the tasks (spinning while any runs, check when all complete); tasks are hidden until expanded | same |
 
+### Card and carousel (measured September 5, 2026)
+
+The `cards` golden matches except for the rocket and pager glyphs (and, in
+dark, one anti-aliased text row at Slack's fractional card offsets).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Card | `340px`, `1px` `rgba(94,93,96,.13)` border, radius `12px`, `margin: 8px 0` on the card itself; content `padding: 12px`, `gap: 12px` | border `rgba(121,124,129,.3)`, text `#f8f8f8` |
+| Header | `36px` icon slot (`24px` glyph centred) then `12px` to the text column; title `15px/700` on a `22.5px` line; subtitle `13px` on a `16.25px` line in `#5e5d60` | subtitle `#9a9b9e` |
+| Body / subtext | `15px/22px`; subtext `13px/18px` at `rgba(29,28,29,.7)` | subtext `rgba(232,232,232,.7)` |
+| Actions | end-aligned, `8px` apart, outline buttons without the `56px` floor | same |
+| Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail) | pager `#1a1d21` / `#b9babd` |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

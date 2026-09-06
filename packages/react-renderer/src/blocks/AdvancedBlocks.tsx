@@ -413,7 +413,7 @@ function CardSlackIcon({ name }: { readonly name: unknown }): ReactElement {
   const Icon = getSlackIconComponent(name);
   return (
     <span
-      {...stylex.props(styles.iconSlot)}
+      {...stylex.props(styles.cardIconSlot)}
       aria-hidden="true"
       data-slack-icon={typeof name === "string" ? name : "unknown"}
     >
@@ -432,13 +432,13 @@ function Card({ block, inCarousel = false }: CardProps): ReactElement {
   const actions = Array.isArray(block.actions) ? block.actions : undefined;
   const hasIcon = block.icon !== undefined || block.slack_icon !== undefined;
   return (
-    <div {...stylex.props(styles.card, inCarousel && styles.carouselCard)}>
+    <div {...stylex.props(styles.card, inCarousel ? styles.carouselCard : styles.cardStandalone)}>
       {block.hero_image === undefined ? null : (
         <ImageElement element={block.hero_image} variant="cardHero" />
       )}
       <div {...stylex.props(styles.cardContent)}>
         {!hasIcon && block.title === undefined && block.subtitle === undefined ? null : (
-          <div {...stylex.props(styles.cardHeading, hasIcon && styles.cardHeadingWithIcon)}>
+          <div {...stylex.props(styles.cardHeading)}>
             {block.icon === undefined ? (
               block.slack_icon === undefined ? null : (
                 <CardSlackIcon
@@ -453,20 +453,24 @@ function Card({ block, inCarousel = false }: CardProps): ReactElement {
                 <Text className={stylex.props(styles.cardTitle).className} text={block.title} />
               )}
               {block.subtitle === undefined ? null : (
-                <Text className={stylex.props(styles.cardMeta).className} text={block.subtitle} />
+                <Text
+                  className={stylex.props(styles.cardSubtitle).className}
+                  text={block.subtitle}
+                />
               )}
             </div>
           </div>
         )}
         {block.body === undefined ? null : <Text text={block.body} />}
         {block.subtext === undefined ? null : (
-          <Text className={stylex.props(styles.cardMeta).className} text={block.subtext} />
+          <Text className={stylex.props(styles.cardSubtext).className} text={block.subtext} />
         )}
         {actions === undefined ? null : (
           <div {...stylex.props(styles.cardActions)}>
             {actions.map((action, index) => (
               <ButtonElement
                 blockId={blockIdentifier(block)}
+                compact
                 element={action}
                 key={`${
                   isRecord(action) && typeof action["action_id"] === "string"
@@ -484,11 +488,7 @@ function Card({ block, inCarousel = false }: CardProps): ReactElement {
 
 export function CardBlock({ block, className }: BlockComponentProps<CardBlockData>): ReactElement {
   return (
-    <Frame
-      blockId={block.block_id}
-      blockType={block.type}
-      className={joinClassNames(stylex.props(styles.cardFrame).className, className)}
-    >
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <Card block={block} />
     </Frame>
   );
@@ -531,7 +531,7 @@ function CarouselScroller({ children }: { readonly children: ReactNode }): React
     scrollerRef.current?.scrollBy({ behavior: "smooth", left: direction * CAROUSEL_SCROLL_STEP });
   };
   return (
-    <>
+    <div {...stylex.props(styles.carouselFrame)}>
       {canScrollPrev ? (
         <button
           {...stylex.props(styles.carouselNav, styles.carouselNavPrev)}
@@ -541,7 +541,7 @@ function CarouselScroller({ children }: { readonly children: ReactNode }): React
           }}
           type="button"
         >
-          <ChevronLeftIcon size={16} />
+          <ChevronLeftIcon size={20} />
         </button>
       ) : null}
       <div {...stylex.props(styles.carousel)} ref={scrollerRef}>
@@ -556,10 +556,10 @@ function CarouselScroller({ children }: { readonly children: ReactNode }): React
           }}
           type="button"
         >
-          <ChevronRightIcon size={16} />
+          <ChevronRightIcon size={20} />
         </button>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -570,11 +570,7 @@ export function CarouselBlock({
   const elements: unknown = block.elements;
   const keys = Array.isArray(elements) ? blockKeys(elements) : [];
   return (
-    <Frame
-      blockId={block.block_id}
-      blockType={block.type}
-      className={joinClassNames(stylex.props(styles.carouselFrame).className, className)}
-    >
+    <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <CarouselScroller>
         {Array.isArray(elements)
           ? elements.map((card, index) =>
