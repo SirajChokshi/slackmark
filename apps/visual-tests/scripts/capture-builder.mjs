@@ -319,6 +319,28 @@ async function ensureTheme(page, theme) {
   );
 }
 
+/**
+ * Mentions resolve asynchronously: the Builder swaps in skeleton bars
+ * (`c-missing_text`) and a "Private channel" chip until the workspace
+ * answers, and the swap itself lands a beat after the first paint. Wait for
+ * the skeletons to have been gone for a few consecutive polls; ids the
+ * workspace cannot resolve keep them, so give up after a bounded wait.
+ */
+async function waitForMentions(page) {
+  const deadline = Date.now() + 10_000;
+  let quiet = 0;
+  while (Date.now() < deadline && quiet < 4) {
+    const pending = await page.evaluate(
+      () =>
+        document.querySelectorAll(
+          ".p-block_kit_renderer .c-missing_text, .p-block_kit_renderer .c-missing_channel--private",
+        ).length,
+    );
+    quiet = pending === 0 ? quiet + 1 : 0;
+    await page.waitForTimeout(150);
+  }
+}
+
 async function installCaptureCss(page) {
   await page.addStyleTag({
     content: [
@@ -393,6 +415,7 @@ async function captureFixture(page, base, fixture) {
     });
   }
   await page.evaluate(() => document.fonts.ready);
+  await waitForMentions(page);
   await renderer.locator("img").evaluateAll(async (images) => {
     await Promise.all(
       images.map(
