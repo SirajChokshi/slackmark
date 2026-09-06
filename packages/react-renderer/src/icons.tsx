@@ -379,9 +379,10 @@ export function FileTextIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
-export function ListIcon({ size = 16 }: IconProps): ReactElement {
+/** The list-record entity chip glyph (a 2px stroke, unlike the composer's). */
+export function ListRecordIcon({ size = 16 }: IconProps): ReactElement {
   return (
-    <IconSvg name="list" size={size}>
+    <IconSvg name="list-record" size={size}>
       <path d="M3 12h.01" />
       <path d="M3 18h.01" />
       <path d="M3 6h.01" />
