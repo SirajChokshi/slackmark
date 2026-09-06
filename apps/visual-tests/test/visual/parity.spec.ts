@@ -108,12 +108,53 @@ test("markdown blockquote paragraphs space labels without changing nested geomet
 });
 
 test("empty select uses body text color after a pick", async ({ page }) => {
-  const select = page
-    .locator('[data-fixture="single-selects-light"]')
-    .getByRole("combobox", { name: "Person" });
-  await expect(select).toHaveCSS("color", "rgba(29, 28, 29, 0.7)");
-  await select.selectOption("preview");
-  await expect(select).toHaveCSS("color", "rgb(29, 28, 29)");
+  const fixture = page.locator('[data-fixture="single-selects-light"]');
+  const select = fixture.getByRole("combobox", { name: "Person" });
+  // The search input paints transparent while closed; the visible value is
+  // the face beside it (Builder placeholder tone #5e5d60, body tone once
+  // picked). Picking goes through Slack's popover list.
+  const face = select.locator("xpath=..").locator("[data-select-value]");
+  await expect(face).toHaveCSS("color", "rgb(94, 93, 96)");
+  await select.locator("xpath=..").click();
+  await fixture.getByRole("option", { name: "Preview option" }).click();
+  await expect(face).toHaveCSS("color", "rgb(29, 28, 29)");
+  await expect(face).toHaveText("Preview option");
+});
+
+test("select lists follow the keyboard, not the pointer", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="single-selects-light"]');
+  const select = fixture.getByRole("combobox", { name: "Static" });
+  await select.locator("xpath=..").click();
+  const options = fixture.getByRole("option");
+  await expect(options).toHaveCount(2);
+  // The first row opens active (link-blue fill, white text); hovering the
+  // second changes nothing, ArrowDown moves the highlight.
+  await expect(options.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await options.nth(1).hover();
+  await expect(options.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(options.nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await select.press("ArrowDown");
+  await expect(options.nth(1)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(select).toHaveAttribute(
+    "aria-activedescendant",
+    (await options.nth(1).getAttribute("id")) ?? "",
+  );
+  await select.press("Escape");
+  await expect(fixture.getByRole("listbox")).toHaveCount(0);
+});
+
+test("overflow menu items fill link-blue on hover", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="overflow-light"]');
+  await fixture.getByRole("button", { name: "More options" }).first().click();
+  const items = fixture.getByRole("menuitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await items.nth(0).hover();
+  await expect(items.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(items.nth(0)).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(items.nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Escape");
+  await expect(fixture.getByRole("menu")).toHaveCount(0);
 });
 
 test("icon and feedback buttons do not inherit the 56px text-button floor", async ({ page }) => {
@@ -130,7 +171,7 @@ test("icon and feedback buttons do not inherit the 56px text-button floor", asyn
   expect(overflowBox?.width).toBe(30);
   const open = page
     .locator('[data-fixture="section-accessories-light"]')
-    .getByRole("button", { name: "Open" });
+    .getByRole("button", { name: "Open", exact: true });
   const openBox = await open.boundingBox();
   expect(openBox?.width).toBe(56);
 });
@@ -150,6 +191,68 @@ test("Chrome names blank inputs and only image-shaped future fallbacks", async (
   await expect(unrelated).toHaveAttribute("role", "note");
   await expect(unrelated).not.toHaveAttribute("aria-label");
 });
+
+/**
+ * Popovers portal outside the Builder's renderer, so their goldens are the
+ * union of the renderer and the popover on a flat surface (see
+ * scripts/capture-builder.mjs); the harness shot is framed the same way.
+ */
+for (const fixture of VISUAL_FIXTURES) {
+  for (const popover of fixture.popovers ?? []) {
+    test(`${fixture.id} opens ${popover.id}`, async ({ page }, testInfo) => {
+      if (fixture.pendingParity !== undefined) {
+        testInfo.fixme(true, `Pending parity: ${fixture.pendingParity}`);
+      }
+      const name = `${fixture.id}--open-${popover.id}.png`;
+      const goldenPath = testInfo.snapshotPath(name);
+      expect(existsSync(goldenPath), `Missing Builder golden: ${goldenPath}`).toBe(true);
+      const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
+      // Same framing as scripts/capture-harness.mjs: flat surface, neighbours
+      // hidden, room for popovers past the start edge — installed before the
+      // control opens so nothing moves under the pointer afterwards.
+      await page.addStyleTag({
+        content: [
+          `.visual-suite { background: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
+          `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
+          ".visual-suite { padding-inline-start: 240px !important; }",
+          `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
+        ].join("\n"),
+      });
+      await renderer.evaluate((element) => {
+        element.scrollIntoView({ block: "center" });
+      });
+      await renderer.locator(popover.selector).first().click();
+      const opened = renderer.locator("[data-popover], [data-dialog]").first();
+      await expect(opened).toBeVisible();
+      // A dialog is centred in the viewport rather than anchored to the
+      // renderer, so its golden is the dialog card alone.
+      const isDialog = (await opened.getAttribute("data-dialog")) !== null;
+      const boxes = (
+        isDialog
+          ? [await opened.boundingBox()]
+          : [await renderer.boundingBox(), await opened.boundingBox()]
+      ).filter((box): box is NonNullable<typeof box> => box !== null);
+      const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      const x = Math.floor(Math.min(...boxes.map((box) => box.x)) + scroll.x);
+      const y = Math.floor(Math.min(...boxes.map((box) => box.y)) + scroll.y);
+      const right = Math.ceil(Math.max(...boxes.map((box) => box.x + box.width)) + scroll.x);
+      const bottom = Math.ceil(Math.max(...boxes.map((box) => box.y + box.height)) + scroll.y);
+      const shot = await page.screenshot({
+        animations: "disabled",
+        caret: "hide",
+        clip: { x, y, width: right - x, height: bottom - y },
+        fullPage: true,
+        scale: "css",
+      });
+      expect(shot).toMatchSnapshot(name, {
+        threshold: 0.2,
+        ...(popover.maxDiffPixelRatio === undefined
+          ? { maxDiffPixels: 0 }
+          : { maxDiffPixelRatio: popover.maxDiffPixelRatio }),
+      });
+    });
+  }
+}
 
 for (const fixture of VISUAL_FIXTURES) {
   test(fixture.id, async ({ page }, testInfo) => {

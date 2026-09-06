@@ -66,10 +66,25 @@ without description"` as their accessible name. A missing, unusable, or
 - Chart graphics have a title-level accessible name, not a full textual
   description of every plotted value. Provide adjacent data or a table when
   users must inspect exact values.
-- Overflow controls do not open their option menu, `workflow_button` is
-  display-only, and date/select controls are preview approximations. They do
-  not reproduce Slack keyboard shortcuts, focus management, or network
-  behavior.
+- Selects and time pickers are search-selects like Slack's: a text input with
+  `role="combobox"` (`aria-expanded`, `aria-activedescendant`) over the
+  painted pill, token field, or summary button, and a `role="listbox"` popover
+  that opens on focus or click, filters as you type, and closes on Enter,
+  Escape, Tab, or an outside press. A multi-select in a section accessory or
+  actions block is a summary button (`aria-haspopup="dialog"`) that opens
+  Slack's picker dialog (`role="dialog"`, `aria-modal`) holding the same
+  token field, with Cancel and Confirm. An element's `confirm` object opens a
+  `role="alertdialog"` before its `onAction` fires; denying it leaves the
+  control's new state in place, as the Builder does. Overflow buttons open a `role="menu"` of
+  `menuitem`s with arrow-key focus movement. Workspace-backed selects (users,
+  channels, conversations, external) list a single stand-in option because
+  the preview cannot query Slack.
+- Date pickers (and the `datetimepicker`'s date half) are combobox fields
+  with `aria-haspopup="dialog"`: the field or its "Open calendar" trigger
+  opens a `role="dialog"` calendar (`role="grid"`, `aria-current="date"` on
+  today, `aria-pressed` on the pick) where arrows move the cursor, PageUp and
+  PageDown change month, Enter picks, and Escape closes. `workflow_button` is
+  display-only. None of the controls reproduce Slack network behavior.
 - Resolvers may return any React node. Your resolver is responsible for the
   accessibility of custom avatars, links, or interactive content it returns.
 

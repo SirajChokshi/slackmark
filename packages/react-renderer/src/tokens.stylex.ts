@@ -14,6 +14,9 @@ type TokenName =
   | "borderStrong"
   | "broadcastSurface"
   | "broadcastText"
+  | "buttonDangerSurface"
+  | "buttonHoverSurface"
+  | "buttonPrimarySurface"
   | "cardBorder"
   | "chartAreaFallbackOpacity"
   | "chartSeries1"
@@ -37,31 +40,53 @@ type TokenName =
   | "chartTickFontFamily"
   | "chartTickText"
   | "checkboxBorder"
+  | "checkboxCheck"
+  | "checkboxCheckedSurface"
+  | "checkboxFocusRing"
   | "codeLabelText"
   | "codeText"
   | "codeBorder"
   | "controlBorder"
+  | "controlHoverShadow"
   | "controlText"
+  | "composerBorder"
+  | "composerSurface"
+  | "composerToolbarSurface"
   | "contextText"
   | "danger"
-  | "dangerHover"
   | "fadedText"
+  | "focusRing"
   | "fontFamily"
   | "fontSize"
+  | "highlight"
   | "iconButtonHoverSurface"
+  | "imageEdge"
   | "info"
   | "inlineCodeSurface"
   | "largeFontSize"
   | "largeLineHeight"
   | "lineHeight"
+  | "dialogCloseHoverSurface"
+  | "keyboardKeyShadow"
+  | "keyboardKeySurface"
+  | "keyboardKeyText"
   | "link"
+  | "listActiveMultiSurface"
+  | "listActiveSurface"
+  | "listMutedText"
+  | "listOptionText"
+  | "listSelectedText"
+  | "listSurface"
+  | "menuItemText"
+  | "menuShadow"
+  | "menuSurface"
+  | "popoverRing"
   | "linkHover"
   | "mentionSurface"
   | "monoFamily"
   | "outlineFaint"
   | "pageText"
   | "primary"
-  | "primaryHover"
   | "quoteBar"
   | "radiusControl"
   | "radiusLarge"
@@ -83,6 +108,8 @@ type TokenName =
   | "surfaceSunken"
   | "text"
   | "textSecondary"
+  | "textTertiary"
+  | "tokenSurface"
   | "warning";
 
 type TokenValues = Readonly<Record<TokenName, string>>;
@@ -96,6 +123,20 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
+  dialogCloseHoverSurface: "#eaeaea",
+  keyboardKeyShadow: "rgba(94, 93, 96, 0.13) 0 -1px 0 0 inset",
+  keyboardKeySurface: "#eaeaea",
+  keyboardKeyText: "#1d1c1d",
+  listActiveMultiSurface: "rgba(29, 28, 29, 0.06)",
+  listActiveSurface: "#1264a3",
+  listMutedText: "rgba(29, 28, 29, 0.7)",
+  listOptionText: "#1d1c1d",
+  listSelectedText: "#1264a3",
+  listSurface: "#f8f8f8",
+  menuItemText: "#1d1c1d",
+  menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
+  menuSurface: "#ffffff",
+  popoverRing: "rgba(29, 28, 29, 0.13)",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -103,17 +144,44 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   // Inactive data_table page numbers (measured 2026-09-05).
   pageText: "rgba(29, 28, 29, 0.7)",
+  // Slack's tertiary content tone: select placeholders and input hints
+  // (measured 2026-09-05).
+  textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
-  primaryHover: "#148567",
   danger: "#e01e5a",
-  dangerHover: "#c7194f",
+  // Builder buttons (measured 2026-09-05): outline hovers/presses onto the
+  // sunken tone, primary/danger keep their fill and only gain the hover
+  // shadow; dark filled buttons use lighter fills than the light palette.
+  buttonHoverSurface: "#f8f8f8",
+  buttonPrimarySurface: "#007a5a",
+  buttonDangerSurface: "#e01e5a",
+  controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
+  // Keyboard focus ring: 1px link ring plus a 5px 30% halo, border hidden.
+  focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
+  // Image block previews carry a 1px inset hairline at 10% black in both
+  // themes (measured 2026-09-05).
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  // Rich text input composer (measured 2026-09-05): a raised card with a faint
+  // border and a sunken formatting bar; dark uses its own #222529 surface.
+  composerSurface: "#ffffff",
+  composerBorder: "rgba(29, 28, 29, 0.13)",
+  composerToolbarSurface: "#f8f8f8",
+  // Slack's highlight tone (the image/video caption caret): the link blue in
+  // light, a brighter #1d9bd1 in dark (measured 2026-09-05).
+  highlight: "#1264a3",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
   // Markdown task checkboxes ring at 75% of the body ink (measured golden).
   checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Checked Block Kit checkbox fill and check glyph (measured 2026-09-05).
+  checkboxCheck: "#ffffff",
+  checkboxCheckedSurface: "#1264a3",
+  // Checkbox keyboard focus: a 3px link ring plus a 2px 30% halo (buttons and
+  // fields use the 1px + 5px ring instead).
+  checkboxFocusRing: "0 0 0 3px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
   // Unstyled icon buttons (code copy) on hover (measured 2026-09-05).
@@ -139,6 +207,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
+  // Multi-select option tokens (measured 2026-09-05).
+  tokenSurface: "rgba(54, 197, 240, 0.13)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
@@ -189,6 +259,20 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
+  dialogCloseHoverSurface: "#eaeaea",
+  keyboardKeyShadow: "rgba(94, 93, 96, 0.13) 0 -1px 0 0 inset",
+  keyboardKeySurface: "#eaeaea",
+  keyboardKeyText: "#1d1c1d",
+  listActiveMultiSurface: "rgba(29, 28, 29, 0.06)",
+  listActiveSurface: "#1264a3",
+  listMutedText: "rgba(29, 28, 29, 0.7)",
+  listOptionText: "#1d1c1d",
+  listSelectedText: "#1264a3",
+  listSurface: "#f8f8f8",
+  menuItemText: "#1d1c1d",
+  menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
+  menuSurface: "#ffffff",
+  popoverRing: "rgba(29, 28, 29, 0.13)",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -196,17 +280,38 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   outlineFaint: "rgba(94, 93, 96, 0.13)",
   // Inactive data_table page numbers (measured 2026-09-05).
   pageText: "rgba(29, 28, 29, 0.7)",
+  // Slack's tertiary content tone: select placeholders and input hints
+  // (measured 2026-09-05).
+  textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
-  primaryHover: "#148567",
   danger: "#e01e5a",
-  dangerHover: "#c7194f",
+  // Builder buttons (measured 2026-09-05): outline hovers/presses onto the
+  // sunken tone, primary/danger keep their fill and only gain the hover
+  // shadow; dark filled buttons use lighter fills than the light palette.
+  buttonHoverSurface: "#f8f8f8",
+  buttonPrimarySurface: "#007a5a",
+  buttonDangerSurface: "#e01e5a",
+  controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
+  // Keyboard focus ring: 1px link ring plus a 5px 30% halo, border hidden.
+  focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  composerSurface: "#ffffff",
+  composerBorder: "rgba(29, 28, 29, 0.13)",
+  composerToolbarSurface: "#f8f8f8",
+  highlight: "#1264a3",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
   // Markdown task checkboxes ring at 75% of the body ink (measured golden).
   checkboxBorder: "rgba(29, 28, 29, 0.75)",
+  // Checked Block Kit checkbox fill and check glyph (measured 2026-09-05).
+  checkboxCheck: "#ffffff",
+  checkboxCheckedSurface: "#1264a3",
+  // Checkbox keyboard focus: a 3px link ring plus a 2px 30% halo (buttons and
+  // fields use the 1px + 5px ring instead).
+  checkboxFocusRing: "0 0 0 3px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
   // Unstyled icon buttons (code copy) on hover (measured 2026-09-05).
@@ -232,6 +337,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
+  // Multi-select option tokens (measured 2026-09-05).
+  tokenSurface: "rgba(54, 197, 240, 0.13)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
@@ -281,25 +388,53 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   textSecondary: "#b9babd",
   // Builder dark placeholders composite to rgb(154,156,158) over the canvas:
   // the dark text color at 70%, not white at 70%.
-  fadedText: "rgba(209, 210, 211, 0.7)",
+  // Measured 2026-09-05 (card subtext, pagination): Slack fades #e8e8e8, not
+  // the body ink, in dark.
+  fadedText: "rgba(232, 232, 232, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
+  dialogCloseHoverSurface: "rgba(232, 232, 232, 0.13)",
+  keyboardKeyShadow: "rgba(121, 124, 129, 0.3) 0 -1px 0 0 inset",
+  keyboardKeySurface: "#212428",
+  keyboardKeyText: "#f8f8f8",
+  listActiveMultiSurface: "rgba(248, 248, 248, 0.06)",
+  listActiveSurface: "#1264a3",
+  listMutedText: "rgba(232, 232, 232, 0.7)",
+  listOptionText: "#d1d2d3",
+  listSelectedText: "#1d9bd1",
+  listSurface: "#1a1d21",
+  menuItemText: "#f8f8f8",
+  menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
+  menuSurface: "#212428",
+  popoverRing: "rgba(232, 232, 232, 0.13)",
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",
   cardBorder: "#373a3e",
   outlineFaint: "rgba(121, 124, 129, 0.3)",
   pageText: "rgba(232, 232, 232, 0.7)",
+  textTertiary: "#9a9b9e",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
   primary: "#007a5a",
-  primaryHover: "#148567",
   danger: "#e01e5a",
-  dangerHover: "#f0436d",
+  buttonHoverSurface: "#1a1d21",
+  buttonPrimarySurface: "#177e56",
+  buttonDangerSurface: "#d3305d",
+  controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
+  focusRing: "0 0 0 1px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  composerSurface: "#222529",
+  composerBorder: "#565856",
+  composerToolbarSurface: "#222529",
+  highlight: "#1d9bd1",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",
   checkboxBorder: "rgba(209, 210, 211, 0.75)",
+  checkboxCheck: "#f8f8f8",
+  checkboxCheckedSurface: "#0a77a7",
+  checkboxFocusRing: "0 0 0 3px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
   codeLabelText: "#797c81",
   iconButtonHoverSurface: "#212428",
   codeText: "#e8912d",
@@ -322,6 +457,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   broadcastText: "#dea700",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
+  tokenSurface: "rgba(3, 102, 150, 0.25)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",

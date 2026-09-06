@@ -1,7 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactElement, ReactNode } from "react";
-import { ImageElement, InteractiveElement, UnhandledElement } from "../elements/Elements.js";
-import { PaperclipIcon, PlayIcon } from "../icons.js";
+import { useCallback, useState, type ReactElement, type ReactNode } from "react";
+import { useBlockKitContext } from "../context.js";
+import {
+  ImageElement,
+  InteractiveElement,
+  UnhandledElement,
+  imageSource,
+} from "../elements/Elements.js";
+import { CaretDownIcon, CaretRightIcon, PaperclipIcon, PlayIcon } from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
@@ -31,6 +37,11 @@ import type {
 
 function isImageElementData(value: unknown): value is ImageElementData {
   return isRecord(value) && value["type"] === "image";
+}
+
+function isChoiceGroupData(value: unknown): boolean {
+  const type = discriminator(value);
+  return type === "checkboxes" || type === "radio_buttons";
 }
 
 interface FrameProps {
@@ -63,9 +74,26 @@ export function SectionBlock({
 }: BlockComponentProps<SectionBlockData>): ReactElement {
   const accessory: unknown = block.accessory;
   const fields = Array.isArray(block.fields) ? block.fields : undefined;
+  const { surface } = useBlockKitContext();
+  const modal = surface === "modal";
+  // Checkbox and radio accessories stack under the text (Slack's
+  // --stack-accessory-wrapper) instead of sitting in the end column.
+  const stacked = isChoiceGroupData(accessory);
+  const accessorySx = stylex.props(
+    styles.accessory,
+    modal && styles.accessoryModal,
+    stacked && styles.accessoryStacked,
+    stacked && modal && styles.accessoryStackedModal,
+  );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.section)}>
+      <div
+        {...stylex.props(
+          styles.section,
+          modal && styles.sectionModal,
+          stacked && styles.sectionStacked,
+        )}
+      >
         <div {...stylex.props(styles.sectionContent)}>
           {block.text === undefined ? null : <Text text={block.text} />}
           {fields === undefined ? null : (
@@ -79,15 +107,16 @@ export function SectionBlock({
           )}
         </div>
         {accessory === undefined ? null : isImageElementData(accessory) ? (
-          <div {...stylex.props(styles.accessory)}>
+          <div {...accessorySx}>
             <ImageElement element={accessory} variant="accessory" />
           </div>
         ) : (
           <InteractiveElement
             blockId={blockIdentifier(block)}
-            className={stylex.props(styles.accessory).className}
+            className={accessorySx.className}
             element={block.accessory}
             path={`${path}.accessory`}
+            placement="accessory"
           />
         )}
       </div>
@@ -147,16 +176,154 @@ export function DividerBlock({
   );
 }
 
+const IMAGE_SIZE_UNITS = ["kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"] as const;
+
+/**
+ * Slack's `convertFilesize` with its defaults (read from the Builder bundle):
+ * whole bytes under 1000, otherwise decimal units rounded to a whole number
+ * ("5 kB", "1 MB" for 1.43 MB).
+ */
+function formatImageSize(bytes: number): string {
+  if (bytes === 0) {
+    return "0 bytes";
+  }
+  if (Math.abs(bytes) < 1000) {
+    return `${String(Math.round(bytes))} B`;
+  }
+  let unit = 0;
+  let size = bytes / 1000;
+  while (Math.abs(size) >= 1000 && unit < IMAGE_SIZE_UNITS.length - 1) {
+    size /= 1000;
+    unit += 1;
+  }
+  return `${String(Math.round(size))} ${IMAGE_SIZE_UNITS[unit]}`;
+}
+
+const IMAGE_PREVIEW_MAX_WIDTH = 600;
+const IMAGE_PREVIEW_MAX_HEIGHT = 400;
+
+interface ImagePreviewBox {
+  readonly height: number;
+  readonly width: number;
+}
+
+/**
+ * Slack's preview box (measured 2026-09-05): the natural size shrunk to fit
+ * 600x400 and floored to whole pixels (1280x720 becomes 600x337), which the
+ * column then clamps with `max-width: 100%` while keeping that ratio.
+ */
+function imagePreviewBox(image: HTMLImageElement): ImagePreviewBox | undefined {
+  const { naturalHeight, naturalWidth } = image;
+  if (naturalWidth <= 0 || naturalHeight <= 0) {
+    return undefined;
+  }
+  const scale = Math.min(
+    1,
+    IMAGE_PREVIEW_MAX_WIDTH / naturalWidth,
+    IMAGE_PREVIEW_MAX_HEIGHT / naturalHeight,
+  );
+  return {
+    height: Math.floor(naturalHeight * scale),
+    width: Math.floor(naturalWidth * scale),
+  };
+}
+
+/**
+ * Slack's image block (measured 2026-09-05): a 22px caption row — the title in
+ * the 13px context tone, the file size in parentheses when the host's
+ * `imageSize` resolver knows it, and a link-colored caret that collapses the
+ * image — then the image 5px below in its preview box with an 8px radius.
+ */
 export function ImageBlock({
   block,
   className,
 }: BlockComponentProps<ImageBlockData>): ReactElement {
+  const { resolvers, surface } = useBlockKitContext();
+  const [expanded, setExpanded] = useState(true);
+  // Until the image loads the CSS caps size it; afterwards the measured box
+  // reproduces Slack's whole-pixel ratio. A cached image can be complete before
+  // React attaches `onLoad`, so the ref callback measures too.
+  const [box, setBox] = useState<ImagePreviewBox | undefined>(undefined);
+  const measure = useCallback((image: HTMLImageElement | null): void => {
+    if (image === null || !image.complete) {
+      return;
+    }
+    const next = imagePreviewBox(image);
+    if (next === undefined) {
+      return;
+    }
+    setBox((current) =>
+      current?.width === next.width && current.height === next.height ? current : next,
+    );
+  }, []);
+  const source = imageSource(block);
+  const size = source === undefined ? undefined : resolvers.imageSize?.(source);
+  const image = (
+    <ImageElement
+      element={block}
+      imgRef={measure}
+      onLoad={(event) => {
+        measure(event.currentTarget);
+      }}
+      style={
+        box === undefined
+          ? undefined
+          : {
+              aspectRatio: `${String(box.width)} / ${String(box.height)}`,
+              width: `${String(box.width)}px`,
+            }
+      }
+      variant="block"
+    />
+  );
+  // Modals and the home tab (measured 2026-09-06) put the image first — centred
+  // in modals, 5px down on the home tab — and the title on a 22px row beneath
+  // it, with no size or collapse caret.
+  if (surface !== "message") {
+    const modal = surface === "modal";
+    return (
+      <Frame blockId={block.block_id} blockType={block.type} className={className}>
+        <div {...stylex.props(styles.imageBlock, modal && styles.imageBlockModal)}>
+          <div {...stylex.props(modal ? styles.imageBlockMediaCentred : styles.imageBlockMedia)}>
+            {image}
+          </div>
+          {block.title === undefined ? null : (
+            <div {...stylex.props(styles.imageBlockCaption)}>
+              <Text className={stylex.props(styles.imageBlockTitle).className} text={block.title} />
+            </div>
+          )}
+        </div>
+      </Frame>
+    );
+  }
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <ImageElement element={block} />
-      {block.title === undefined ? null : (
-        <Text className={stylex.props(styles.smallText).className} text={block.title} />
-      )}
+      <div {...stylex.props(styles.imageBlock)}>
+        <div {...stylex.props(styles.imageBlockCaption)}>
+          {block.title === undefined ? null : (
+            <Text className={stylex.props(styles.imageBlockTitle).className} text={block.title} />
+          )}
+          {size === undefined ? null : (
+            <span {...stylex.props(styles.imageBlockSize)}>
+              {block.title === undefined ? "" : " "}({formatImageSize(size)})
+            </span>
+          )}
+          <button
+            {...stylex.props(styles.imageBlockToggle)}
+            aria-expanded={expanded}
+            aria-label={expanded ? "Hide image" : "Show image"}
+            onClick={() => {
+              setExpanded((open) => !open);
+            }}
+            type="button"
+          >
+            <span {...stylex.props(styles.imageBlockToggleGlyph)} aria-hidden="true">
+              {expanded ? <CaretDownIcon size={15} /> : <CaretRightIcon size={15} />}
+            </span>
+          </button>
+        </div>
+        {expanded ? <div {...stylex.props(styles.imageBlockMedia)}>{image}</div> : null}
+      </div>
     </Frame>
   );
 }
@@ -183,18 +350,23 @@ export function ContextBlock({
   className,
 }: BlockComponentProps<ContextBlockData>): ReactElement {
   const elements: unknown = block.elements;
+  const { surface } = useBlockKitContext();
+  // Modal context blocks (measured 2026-09-06) drop the 4px block margins
+  // (the modal wrapper spaces them) and shrink image elements to 16px.
+  const modal = surface === "modal";
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.context)}>
+      <div {...stylex.props(styles.context, modal && styles.contextModal)}>
         {Array.isArray(elements) ? (
           elements.map((element, index) => {
             if (isImageElementData(element)) {
               return (
-                <ImageElement
-                  element={element}
+                <span
+                  {...stylex.props(styles.contextImageLine)}
                   key={`${element.type}-${String(index)}`}
-                  variant="context"
-                />
+                >
+                  <ImageElement element={element} variant={modal ? "contextCompact" : "context"} />
+                </span>
               );
             }
             if (!isContextTextElement(element)) {

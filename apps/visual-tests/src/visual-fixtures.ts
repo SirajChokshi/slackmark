@@ -22,11 +22,26 @@ export interface VisualFixture {
    * the payload at all).
    */
   readonly pendingParity?: string | undefined;
+  /** Popovers the fixture's controls open; see PopoverState. */
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly theme: BlockKitTheme;
   readonly title: string;
   /** Renderer width in px; defaults to the 580px Builder message column. */
   readonly width?: number | undefined;
+}
+
+/**
+ * A popover a fixture can open: the capture tools click `builderSelector` in
+ * the Builder and `selector` in the harness, shoot the union of the renderer
+ * and the popover on a flat surface, and the parity suite compares the
+ * harness shot with the promoted `<fixture>--open-<id>` golden.
+ */
+interface PopoverState {
+  readonly builderSelector: string;
+  readonly id: string;
+  readonly maxDiffPixelRatio?: number | undefined;
+  readonly selector: string;
 }
 
 interface BaseFixture {
@@ -35,6 +50,7 @@ interface BaseFixture {
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly pendingParity?: string | undefined;
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly title: string;
   readonly width?: number | undefined;
@@ -55,10 +71,398 @@ export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
   "new-device.png": "https://api.slack.com/img/blocks/bkb_template_images/approvalsNewDevice.png",
   "notifications.png": "https://api.slack.com/img/blocks/bkb_template_images/notifications.png",
   "video-thumb.jpg": "https://i.ytimg.com/vi/RRxQQxiM7AA/hqdefault.jpg",
+  "flag-italy.png":
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/Flag_of_Italy.svg/1280px-Flag_of_Italy.svg.png",
+};
+/** Byte sizes of the harness images, so image captions print Slack's "(777 B)". */
+export const HARNESS_IMAGE_SIZES: Readonly<Record<string, number>> = {
+  "new-device.png": 777,
+  "notifications.png": 4843,
+  "video-thumb.jpg": 20_558,
+  "flag-italy.png": 3034,
 };
 const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
 const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
 const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
+const OVERSIZED_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}flag-italy.png`;
+
+const SURFACE_OPTIONS = [
+  { text: { type: "plain_text", text: "First option" }, value: "first" },
+  { text: { type: "plain_text", text: "Second option" }, value: "second" },
+  { text: { type: "plain_text", text: "Third option" }, value: "third" },
+] as const;
+
+/**
+ * Slack sizes controls by surface: messages get "small" 28px controls, modals
+ * render medium 36px controls in input blocks but small ones in a stretched
+ * two-column actions grid (with 12px between blocks), and the home tab
+ * renders medium controls everywhere. The same block sets are captured in
+ * the Builder's modal (472px) and home (610px) views so every difference is
+ * surface-driven.
+ */
+const SURFACE_ACTIONS_BLOCKS: readonly unknown[] = [
+  {
+    type: "actions",
+    elements: [
+      { type: "button", text: { type: "plain_text", text: "Default" }, action_id: "s-default" },
+      {
+        type: "button",
+        text: { type: "plain_text", text: "Primary" },
+        style: "primary",
+        action_id: "s-primary",
+      },
+      {
+        type: "button",
+        text: { type: "plain_text", text: "Danger" },
+        style: "danger",
+        action_id: "s-danger",
+      },
+      {
+        type: "static_select",
+        placeholder: { type: "plain_text", text: "Pick an option" },
+        action_id: "s-select",
+        options: SURFACE_OPTIONS,
+      },
+      { type: "datepicker", action_id: "s-date", initial_date: "2026-03-14" },
+      { type: "timepicker", action_id: "s-time", initial_time: "13:30" },
+      { type: "overflow", action_id: "s-overflow", options: SURFACE_OPTIONS },
+    ],
+  },
+  {
+    type: "actions",
+    elements: [
+      { type: "timepicker", action_id: "s-time-2", initial_time: "13:30" },
+      { type: "overflow", action_id: "s-overflow-2", options: SURFACE_OPTIONS },
+      { type: "datepicker", action_id: "s-date-2" },
+    ],
+  },
+  {
+    type: "actions",
+    elements: [
+      {
+        type: "checkboxes",
+        action_id: "s-checks",
+        options: SURFACE_OPTIONS.slice(0, 2),
+        initial_options: [SURFACE_OPTIONS[0]],
+      },
+      {
+        type: "radio_buttons",
+        action_id: "s-radios",
+        options: SURFACE_OPTIONS.slice(0, 2),
+        initial_option: SURFACE_OPTIONS[1],
+      },
+    ],
+  },
+];
+
+// The Builder's modal preview scrolls above ~490px of content (and the
+// scrollbar narrows the column to 464px), so the modal sets stay short.
+const SURFACE_TEXT_INPUT_BLOCKS: readonly unknown[] = [
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Plain text" },
+    element: {
+      type: "plain_text_input",
+      action_id: "s-plain",
+      placeholder: { type: "plain_text", text: "Type here" },
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Multiline" },
+    hint: { type: "plain_text", text: "A hint under the field" },
+    element: {
+      type: "plain_text_input",
+      action_id: "s-multiline",
+      multiline: true,
+      initial_value: "Several lines\nof text",
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Number" },
+    element: {
+      type: "number_input",
+      action_id: "s-number",
+      is_decimal_allowed: false,
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Email" },
+    element: {
+      type: "email_text_input",
+      action_id: "s-email",
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "URL" },
+    element: {
+      type: "url_text_input",
+      action_id: "s-url",
+    },
+  },
+];
+
+const SURFACE_SELECT_INPUT_BLOCKS: readonly unknown[] = [
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Select" },
+    element: {
+      type: "static_select",
+      action_id: "s-input-select",
+      placeholder: { type: "plain_text", text: "Pick an option" },
+      options: SURFACE_OPTIONS,
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Selected" },
+    element: {
+      type: "static_select",
+      action_id: "s-input-selected",
+      options: SURFACE_OPTIONS,
+      initial_option: SURFACE_OPTIONS[1],
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Multi select" },
+    element: {
+      type: "multi_static_select",
+      action_id: "s-input-multi",
+      options: SURFACE_OPTIONS,
+      initial_options: [SURFACE_OPTIONS[0], SURFACE_OPTIONS[2]],
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Checkboxes" },
+    element: {
+      type: "checkboxes",
+      action_id: "s-input-checks",
+      options: SURFACE_OPTIONS.slice(0, 2),
+    },
+  },
+  {
+    type: "input",
+    optional: true,
+    label: { type: "plain_text", text: "Radio buttons" },
+    element: {
+      type: "radio_buttons",
+      action_id: "s-input-radios",
+      options: SURFACE_OPTIONS.slice(0, 2),
+    },
+  },
+];
+
+const SURFACE_PICKER_INPUT_BLOCKS: readonly unknown[] = [
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Date" },
+    // A fixed date keeps the opened calendar's month (and its golden) stable.
+    element: { type: "datepicker", action_id: "s-input-date", initial_date: "2026-03-14" },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Time" },
+    element: { type: "timepicker", action_id: "s-input-time", initial_time: "09:00" },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Date and time" },
+    element: {
+      type: "datetimepicker",
+      action_id: "s-input-datetime",
+      initial_date_time: 1773495000,
+    },
+  },
+];
+
+const SURFACE_SECTION_BLOCKS: readonly unknown[] = [
+  { type: "header", text: { type: "plain_text", text: "Header block" } },
+  {
+    type: "section",
+    text: { type: "mrkdwn", text: "Section with a *button* accessory" },
+    accessory: {
+      type: "button",
+      text: { type: "plain_text", text: "Open" },
+      action_id: "s-acc-button",
+    },
+  },
+  {
+    type: "section",
+    fields: [
+      { type: "mrkdwn", text: "*Field one*\nValue" },
+      { type: "mrkdwn", text: "*Field two*\nValue" },
+    ],
+    accessory: {
+      type: "static_select",
+      action_id: "s-acc-select",
+      placeholder: { type: "plain_text", text: "Pick" },
+      options: SURFACE_OPTIONS,
+    },
+  },
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with a date picker" },
+    accessory: { type: "datepicker", action_id: "s-acc-date", initial_date: "2026-03-14" },
+  },
+];
+
+const SURFACE_ACCESSORY_BLOCKS: readonly unknown[] = [
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with an overflow menu" },
+    accessory: { type: "overflow", action_id: "s-acc-overflow", options: SURFACE_OPTIONS },
+  },
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with an image accessory" },
+    accessory: { type: "image", image_url: IMAGE_URL, alt_text: "New device" },
+  },
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with checkboxes" },
+    accessory: {
+      type: "checkboxes",
+      action_id: "s-acc-checks",
+      options: SURFACE_OPTIONS.slice(0, 2),
+    },
+  },
+];
+
+const SURFACE_CONTENT_BLOCKS: readonly unknown[] = [
+  {
+    type: "context",
+    elements: [
+      { type: "image", image_url: CONTEXT_IMAGE_URL, alt_text: "Notifications" },
+      { type: "mrkdwn", text: "Context with an image element" },
+    ],
+  },
+  { type: "divider" },
+  {
+    type: "image",
+    image_url: IMAGE_URL,
+    alt_text: "New device",
+    title: { type: "plain_text", text: "Image title" },
+  },
+  {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [
+          { type: "text", text: "Rich text with " },
+          { type: "text", text: "bold", style: { bold: true } },
+          { type: "text", text: " and " },
+          { type: "text", text: "code", style: { code: true } },
+        ],
+      },
+    ],
+  },
+];
+
+/**
+ * The surface goldens match except for the renderer's own control glyphs
+ * (calendar, clock, caret, check, radio dot, overflow dots, mail, link) and the
+ * 16px context image's resampling; each budget is a small multiple of that
+ * residue.
+ */
+function surfaceFixture(
+  surface: "home" | "modal",
+  id: string,
+  title: string,
+  blocks: readonly unknown[],
+  maxDiffPixelRatio: number,
+): BaseFixture {
+  return {
+    id: `${surface}-${id}`,
+    builderView: surface,
+    maxDiffPixelRatio,
+    title: `${title} (${surface})`,
+    surface,
+    width: surface === "modal" ? 472 : 610,
+    data: { blocks },
+  };
+}
+
+const SURFACE_FIXTURES: readonly BaseFixture[] = [
+  surfaceFixture("modal", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0005),
+  surfaceFixture(
+    "modal",
+    "text-inputs",
+    "Text input blocks",
+    SURFACE_TEXT_INPUT_BLOCKS.slice(0, 4),
+    0.0005,
+  ),
+  {
+    ...surfaceFixture(
+      "modal",
+      "select-inputs",
+      "Select and choice input blocks",
+      SURFACE_SELECT_INPUT_BLOCKS,
+      0.0001,
+    ),
+    popovers: [
+      {
+        id: "static",
+        builderSelector: ".c-select_input__wrapper",
+        selector: "[data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0001,
+      },
+    ],
+  },
+  surfaceFixture(
+    "modal",
+    "picker-inputs",
+    "Picker and URL input blocks",
+    [...SURFACE_PICKER_INPUT_BLOCKS, ...SURFACE_TEXT_INPUT_BLOCKS.slice(4)],
+    // Calendar, clock, mail, link and caret glyphs are ours.
+    0.0015,
+  ),
+  surfaceFixture("modal", "sections", "Header and section blocks", SURFACE_SECTION_BLOCKS, 0.0005),
+  surfaceFixture("modal", "accessories", "Section accessories", SURFACE_ACCESSORY_BLOCKS, 0.0001),
+  surfaceFixture(
+    "modal",
+    "content",
+    "Context, divider, image, rich text",
+    SURFACE_CONTENT_BLOCKS,
+    0.0007,
+  ),
+  surfaceFixture("home", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0007),
+  {
+    ...surfaceFixture(
+      "home",
+      "inputs",
+      "Input blocks",
+      [
+        ...SURFACE_TEXT_INPUT_BLOCKS,
+        ...SURFACE_SELECT_INPUT_BLOCKS,
+        ...SURFACE_PICKER_INPUT_BLOCKS,
+      ],
+      0.0005,
+    ),
+    popovers: [
+      {
+        id: "date",
+        // The 36px field sits near the bottom of the tab, so the Builder flips
+        // the calendar above it; the harness does the same.
+        builderSelector: "[data-qa='date_picker_dropdown_trigger']",
+        selector: "[data-picker='date'] button[aria-label='Open calendar']",
+        maxDiffPixelRatio: 0.0015,
+      },
+    ],
+  },
+  surfaceFixture(
+    "home",
+    "layout",
+    "Layout blocks",
+    [...SURFACE_SECTION_BLOCKS, ...SURFACE_ACCESSORY_BLOCKS, ...SURFACE_CONTENT_BLOCKS],
+    0.0002,
+  ),
+];
 
 const BASE_FIXTURES: readonly BaseFixture[] = [
   {
@@ -151,8 +555,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "buttons",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Buttons",
     surface: "message",
     data: {
@@ -215,8 +617,18 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "static",
+        builderSelector: "[data-qa='static-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        // Slack's check glyph next to the selected option is ours.
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    // Builder caret-down glyph vs the vendored chevron: 6 anti-aliased pixels
+    // per select.
+    maxDiffPixelRatio: 0.001,
     title: "Single selects",
     surface: "message",
     data: {
@@ -287,9 +699,177 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "confirm-dialogs",
+    popovers: [
+      {
+        id: "danger",
+        builderSelector: ".p-block_kit_renderer button:has-text('Delete')",
+        selector: "button:has-text('Delete')",
+        // The close glyph is ours.
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "defaults",
+        builderSelector: ".p-block_kit_renderer button:has-text('Minimal')",
+        selector: "button:has-text('Minimal')",
+        maxDiffPixelRatio: 0.002,
+      },
+    ],
+    // Caret glyph of the select.
+    maxDiffPixelRatio: 0.002,
+    title: "Confirmation dialogs",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              action_id: "delete",
+              text: { type: "plain_text", text: "Delete" },
+              style: "danger",
+              confirm: {
+                title: { type: "plain_text", text: "Are you sure?" },
+                text: { type: "mrkdwn", text: "This *cannot* be undone." },
+                confirm: { type: "plain_text", text: "Do it" },
+                deny: { type: "plain_text", text: "Stop, I've changed my mind!" },
+                style: "danger",
+              },
+            },
+            {
+              type: "button",
+              action_id: "minimal",
+              text: { type: "plain_text", text: "Minimal" },
+              confirm: { text: { type: "plain_text", text: "Only text here." } },
+            },
+            {
+              type: "static_select",
+              action_id: "confirmed_select",
+              placeholder: { type: "plain_text", text: "Pick" },
+              confirm: {
+                title: { type: "plain_text", text: "Change?" },
+                text: { type: "plain_text", text: "Switch option." },
+                confirm: { type: "plain_text", text: "Yes" },
+                deny: { type: "plain_text", text: "No" },
+              },
+              options: [
+                { text: { type: "plain_text", text: "One" }, value: "one" },
+                { text: { type: "plain_text", text: "Two" }, value: "two" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "select-groups",
+    popovers: [
+      {
+        id: "grouped",
+        builderSelector: "[data-qa='grouped-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        // Caret glyphs.
+        maxDiffPixelRatio: 0.0005,
+      },
+      {
+        id: "described",
+        builderSelector: "[data-qa='described-wrapper']",
+        selector: "[data-block-type='input'] [data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    // Caret glyphs.
+    maxDiffPixelRatio: 0.002,
+    title: "Selects with option groups and descriptions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "static_select",
+              action_id: "grouped",
+              placeholder: { type: "plain_text", text: "Grouped" },
+              option_groups: [
+                {
+                  label: { type: "plain_text", text: "Fruit" },
+                  options: [
+                    {
+                      text: { type: "plain_text", text: "Apple" },
+                      value: "apple",
+                      description: { type: "plain_text", text: "Crisp and sweet" },
+                    },
+                    { text: { type: "plain_text", text: "Banana" }, value: "banana" },
+                  ],
+                },
+                {
+                  label: { type: "plain_text", text: "Vegetables" },
+                  options: [{ text: { type: "plain_text", text: "Carrot" }, value: "carrot" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Described options" },
+          element: {
+            type: "static_select",
+            action_id: "described",
+            placeholder: { type: "plain_text", text: "Pick a fruit" },
+            initial_option: {
+              text: { type: "plain_text", text: "Banana" },
+              value: "banana",
+              description: { type: "plain_text", text: "Soft" },
+            },
+            options: [
+              {
+                text: { type: "plain_text", text: "Apple" },
+                value: "apple",
+                description: { type: "plain_text", text: "Crisp and sweet" },
+              },
+              {
+                text: { type: "plain_text", text: "Banana" },
+                value: "banana",
+                description: { type: "plain_text", text: "Soft" },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
     id: "multi-selects",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "static",
+        builderSelector: "[data-qa='multi_select_input']",
+        selector:
+          "[data-block-type='input'] [data-select='multi_static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0002,
+      },
+      // Summary buttons open Slack's picker dialog (the golden is the dialog
+      // card; its scrim centres it in the viewport).
+      {
+        id: "dialog",
+        builderSelector: ".p-section_block__accessory .c-button--outline",
+        selector: "[data-select='multi_users_select'] [data-select-face]",
+        // The close glyph is ours.
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "dialog-tokens",
+        builderSelector: ".p-section_block__accessory .c-button--outline:has-text('2 selected')",
+        selector: "[data-select='multi_static_select'] [data-select-face]",
+        // Close glyph, token remove glyphs, and Slack centres its 211px card
+        // at a half pixel, which nudges the token labels' anti-aliasing.
+        maxDiffPixelRatio: 0.005,
+      },
+    ],
     // Slack only allows multi selects as section accessories and input
     // elements (the Builder rejects them inside actions blocks).
     title: "Multi selects",
@@ -387,8 +967,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "choices",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The 10px check glyph is a vendored mask, not Slack's: 4 anti-aliased
+    // edge pixels per checked box.
+    maxDiffPixelRatio: 0.0001,
     title: "Checkboxes and radio buttons",
     surface: "message",
     data: {
@@ -445,8 +1026,40 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "pickers",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "time",
+        builderSelector: "[data-qa='bk_time_picker-wrapper']",
+        selector: "[data-picker='time']",
+        // Clock, caret and the vendored glyphs of the neighbouring pickers.
+        maxDiffPixelRatio: 0.0015,
+      },
+      {
+        id: "date",
+        builderSelector: "[data-qa='date_picker_dropdown_trigger']",
+        selector: "[data-picker='date'] button[aria-label='Open calendar']",
+        // Calendar nav chevrons and the picker glyphs are ours.
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "datetime-date",
+        builderSelector: "[data-qa='bk_datetime_picker_date_picker_dropdown_trigger']",
+        selector: "span[role='group'] [data-picker='date'] button[aria-label='Open calendar']",
+        // Glyphs, plus Slack's popover sits at the datetimepicker's fractional
+        // column edge (x.328) and rasterises its text with that sub-pixel
+        // offset; the harness layer snaps to whole pixels.
+        maxDiffPixelRatio: 0.007,
+      },
+      {
+        id: "datetime-time",
+        builderSelector: "[data-qa='bk_datetime_picker_time_picker-wrapper']",
+        selector: "span[role='group'] [data-picker='time']",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
+    // Calendar, clock, and caret glyphs are vendored approximations of
+    // Slack's icon font; everything else is exact.
+    maxDiffPixelRatio: 0.002,
     title: "Date, time, and datetime pickers",
     surface: "message",
     data: {
@@ -491,8 +1104,17 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "overflow",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "menu",
+        builderSelector: ".p-block_kit_overflow_element__button",
+        selector: "button[aria-haspopup='menu']",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    // The vendored ellipsis glyph rasterizes 16 edge pixels differently from
+    // Slack's filled dots; the 30x28 pill and its states are exact.
+    maxDiffPixelRatio: 0.001,
     title: "Overflow menus",
     surface: "message",
     data: {
@@ -520,10 +1142,13 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "text-inputs",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The vendored mail and link glyphs differ from Slack's icon font; the
+    // fields, labels, hint, and placeholder are exact.
+    maxDiffPixelRatio: 0.001,
     title: "Text inputs",
-    surface: "modal",
+    // Captured in the Builder's message view (the golden shows message-surface
+    // control sizes); see the modal-* fixtures for the modal surface.
+    surface: "message",
     data: {
       blocks: [
         {
@@ -574,6 +1199,16 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             initial_value: "42.5",
           },
         },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Placeholder" },
+          optional: true,
+          element: {
+            type: "plain_text_input",
+            action_id: "placeholder",
+            placeholder: { type: "plain_text", text: "Type something" },
+          },
+        },
       ],
     },
   },
@@ -582,7 +1217,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     pendingParity:
       "malformed and future payload shapes cannot be represented in the Block Kit Builder",
     title: "Accessibility fallbacks",
-    surface: "modal",
+    // Captured in the Builder's message view (the golden shows message-surface
+    // control sizes); see the modal-* fixtures for the modal surface.
+    surface: "message",
     data: {
       blocks: [
         {
@@ -608,8 +1245,10 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "special-inputs",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The upload, composer tool, formatting, emoji, and caret glyphs are the
+    // renderer's own artwork (113 pixels of a 472x340 capture); everything
+    // else is exact.
+    maxDiffPixelRatio: 0.001,
     // file_input is modal-only ("File_input block element allowed for modals
     // only"), so this fixture is captured inside the Builder's modal view at
     // its 472px content width.
@@ -781,8 +1420,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "image",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Image block",
     surface: "message",
     data: {
@@ -804,6 +1441,21 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             { type: "image", image_url: CONTEXT_IMAGE_URL, alt_text: "Notifications" },
             { type: "mrkdwn", text: "Context with an image element" },
           ],
+        },
+      ],
+    },
+  },
+  {
+    id: "image-oversized",
+    title: "Image block (oversized source)",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "image",
+          image_url: OVERSIZED_IMAGE_URL,
+          alt_text: "Flag of Italy",
+          title: { type: "plain_text", text: "Oversized image" },
         },
       ],
     },
@@ -1011,8 +1663,10 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "cards",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The rocket and pager caret glyphs are vendored; in dark, Chrome also
+    // rasterizes the text rows at Slack's fractional card offsets (22.5px +
+    // 16.25px header lines) with a one-row anti-aliasing smear.
+    maxDiffPixelRatio: 0.006,
     title: "Card and carousel",
     surface: "message",
     data: {
@@ -1254,7 +1908,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     pendingParity:
       "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Alerts",
-    surface: "modal",
+    // Captured in the Builder's message view (the golden shows message-surface
+    // control sizes); see the modal-* fixtures for the modal surface.
+    surface: "message",
     data: {
       blocks: [
         {
@@ -2645,6 +3301,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
       ],
     },
   },
+  ...SURFACE_FIXTURES,
 ];
 
 export const VISUAL_FIXTURES: readonly VisualFixture[] = BASE_FIXTURES.flatMap((fixture) =>

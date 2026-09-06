@@ -56,6 +56,191 @@ are exact except for the vendored glyphs.
 | Header row | `36px`; equal-width columns; `28px` sort button per column (`padding: 0 12px`, radius `8px`) with `13px/700 #454447` label; sort caret hidden until sorted | `#b9babd` |
 | Body rows | `48px`, one card: cells `#fff`, outer `1px` control-border hairline only (top on the first row, bottom on the last, start/end on the outer columns), `8px` corners on the four corner cells, `padding: 0 12px`, `15px/22px` body text at regular weight (also in the row-header column) | cells `#1a1d21`, text `#f8f8f8` |
 | Pagination | `32px` footer; `20px` controls `4px` apart: caret buttons (radius `8px`, `#454447`, opacity `.5` when disabled), page buttons (`padding: 0 6px`, radius `4px`, `13px`), current page `#007a5a` with white text, others `rgba(29,28,29,.7)` | others `rgba(232,232,232,.7)` |
+### Button styles and states (measured September 5, 2026)
+
+Re-harvested from the signed-in Builder (Chrome 148, DPR 1) with the
+`capture:builder --state` tooling; the `buttons` goldens are now pixel-exact
+in both themes, and every state below was verified against a matching
+renderer capture.
+
+| Button | Light | Dark |
+| --- | --- | --- |
+| Primary fill | `rgb(0, 122, 90)`, no border | `rgb(23, 126, 86)`, no border |
+| Danger fill | `rgb(224, 30, 90)`, **no border** (the renderer previously drew a 1px border and was 2px too wide) | `rgb(211, 48, 93)`, no border |
+| Hover (all styles) | `box-shadow: 0 1px 3px 0 rgba(0,0,0,.098), 0 1px 2px -1px rgba(0,0,0,.098)`; outline fill → `rgb(248, 248, 248)`; filled buttons keep their fill | same shadow; outline fill unchanged (`rgb(26, 29, 33)`) |
+| Active (mouse down) | outline fill `rgb(248, 248, 248)`, no shadow; filled unchanged | no fill change, no shadow |
+| Keyboard focus (`:focus-visible`) | border transparent, radius `8px`, `box-shadow: 0 0 0 1px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` | ring `#2ba5ce` / `rgba(43,165,206,.3)` |
+| URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
+| `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
+
+### Selects (measured September 5, 2026)
+
+Slack paints every select as a styled face over a hidden text input. The
+renderer mirrors that: an aria-hidden face plus a transparent native
+`<select>` on top (single) or an invisible, keyboard-only listbox (multi). The
+`single-selects` and `multi-selects` goldens are re-harvested; multi is
+pixel-exact and single differs only in the caret glyph's anti-aliasing.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Single select pill | `190px × 28px` in actions and section accessories, `100%` of the block in input blocks; `padding: 4px 8px`; `1px` control border; radius `8px` | same |
+| Value text | `13px/19.5px`, body color, ellipsis; content box `20px` tall | same |
+| Placeholder | `#5e5d60` (tertiary), drawn 1px further in and 1px lower than a value (the Builder's `::placeholder` sits in the input box) | `#9a9b9e` |
+| Caret | `20px × 20px` slot at the inline end, 8px after the value; body color | `#f8f8f8` |
+| Hover | no change | no change |
+| Keyboard focus | border transparent, same `1px + 5px` link ring as buttons | same |
+| Multi select in input block | `36px` field, `1px` control border, radius `8px`, `padding: 0 26px 0 12px`; `15px/22px` placeholder in the tertiary tone | same |
+| Multi select tokens | field padding `0 26px 4px 4px`; token `margin: 4px 0 0 4px`, `1px` transparent border, radius `4px`, `27px` content (label `15px/700` on a `26px` line, `4px` insets) plus an `18px` remove glyph with a `4px` end inset; consecutive tokens separated by a no-break space; surface `rgba(54, 197, 240, 0.13)` | surface `rgba(3, 102, 150, 0.25)`, label `#f8f8f8` |
+| Multi select as section accessory | outline button with `12px` insets reading the placeholder, or `"N selected"` once options are selected | same |
+| Multi select in actions | rejected by the Builder ("Unsupported element: multiselect"); Slack only allows multi selects in sections and inputs | same |
+| Input block label / hint | label row `30px` (`22px` line + `8px`); hint is `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the control | hint `#9a9b9e` |
+
+### Text inputs (measured September 5, 2026)
+
+The `text-inputs` golden (plain, multiline with hint, email, URL, number, and
+an optional placeholder field) is exact except for the mail and link glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Single-line field | `28px`, `1px` control border, radius `8px`, `padding: 8px 8px 7px`, `13px/18px` value | same |
+| Email / URL field | as above with `28px` start padding; glyph (`13px` icon font) centred `16px` in, `#616061` | `#ababad` |
+| Multiline field | `104px` min height, `15px/22px`, `padding: 8px 12px 4px`, radius `8px` | same |
+| Placeholder | `#5e5d60` (`::placeholder`) | `#9a9b9e` |
+| Label | `15px/700` on a `30px` row (`22px` line + `8px`); neither required nor `optional` is marked | same |
+| Hint | `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the field | `#9a9b9e` |
+| Keyboard focus | `1px + 5px` link ring replaces the border | same |
+
+### Date, time, and datetime pickers (measured September 5, 2026)
+
+Captured with the Builder tab emulated to `America/Los_Angeles` (the zone the
+harness pins), so datetimepicker labels match the renderer's. The `pickers`
+golden is exact except for the calendar, clock, and caret glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Datepicker (actions) | `220px × 28px` text field: `1px` control border, radius `8px`, `13px/18px` value with `28px` insets, calendar glyph (`13px`, `#616061`) `8px` in, caret slot `20px` in a `28px` button flush right (glyph `4px` from the edge) in `#454447` | glyph `#ababad`, caret `#b9babd` |
+| Timepicker (actions) | the `190px` select pill: clock glyph `8px` in, value on the `19.5px` line `29px` in, caret `8px` from the end in the body tone | same |
+| Datetimepicker row | `display: flex; gap: 8px`, columns `flex: 1 1 0; min-width: min(200px, 100%)`; Chrome sizes the row to the sum of the columns' max-content widths and splits it evenly. The date field is a 20-character `<input>` (max-content `256px` at 15px Lato); the time column's max-content is its timezone caption | same |
+| Datetimepicker pills | `36px` tall, radius `8px`, `15px` text; date pads `32px / 36px` with a `15px` calendar glyph `12px` in and a `#454447` caret `8px` from the end; time pads `33px / 33px` with a clock glyph and a body-tone caret `12px` from the end | same |
+| Timezone caption | `13px/18px` `#616061`, `4px` under the time pill, e.g. "Time zone: Pacific Time (US and Canada)"; UTC reads "Monrovia, Reykjavik" | `#ababad` |
+| Placeholders | `#5e5d60` ("Select a date", or the element's `placeholder`) | `#9a9b9e` |
+| Text baselines | date values and placeholders sit 1px below a flex-centered line (text input), 28px time values 1px above it (select line), time placeholders on it | same |
+| Hover | no change on any picker | same |
+| Keyboard focus | `1px + 5px` link ring replaces the border (the Builder's date input also selects its text, which the renderer's button does not emulate) | same |
+
+### Checkboxes and radio buttons (measured September 5, 2026)
+
+The `choices` golden is exact except for the check glyph's anti-aliased edges.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Group | `fit-content`, never narrower than `325.33px` (20.3333rem), `max-width: calc(100% - 8px)`; consecutive groups in one actions block sit 8px apart | same |
+| Option row | `22px` line (`44px` with a description) plus `8px` margin under every row, the last included | same |
+| Label text | `15px/22px`, block pulled up `1px` against the control | same |
+| Description | own `22px` body line under the label; `#454447` under checkboxes, `#5e5d60` under radios | `#b9babd` / `#9a9b9e` |
+| Checkbox | `14px`, radius `4px`, `3px` under the row top, `8px` before the label; unchecked `1px` control border on the surface; checked borderless `#1264a3` with a `10px` `#fff` check | checked `#0a77a7` with a `#f8f8f8` check |
+| Checkbox hover | no change | no change |
+| Checkbox keyboard focus | `box-shadow: 0 0 0 3px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` (a wider ring than buttons) | `#2ba5ce` |
+| Radio | native `13px` Chrome control, `4px` under the row top, `12px` before the label; native focus ring | same |
+
+### Overflow menu (verified September 5, 2026)
+
+The `overflow` golden matches the Builder except for 16 anti-aliased pixels of
+the ellipsis glyph. The 30px × 28px outline pill, its 13px filled-dot glyph
+centered at the same point as the renderer's 16px ellipsis, and its hover
+(shadow + sunken fill) and keyboard-focus (link ring) states all reproduce the
+Builder. Its menu is measured below ("Popovers").
+
+### Popovers (measured September 6, 2026)
+
+Slack opens its option lists and menus in portalled popovers; the renderer
+draws them in place with the same geometry (goldens `*--open-*`).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Select / time list box | 4px into the control's bottom edge, 12px past its start edge; `max(322px, control + 22px)` wide for selects, `control + 22px` for time pickers; `#f8f8f8`, radius 6px, `0 0 0 1px rgba(29,28,29,.13), 0 5px 10px rgba(0,0,0,.12)`; list padded 12px top/bottom, scrolls past 240px (the list layer uses grayscale text anti-aliasing, as a compositing layer does) | `#1a1d21`, ring `rgba(232,232,232,.13)` |
+| List row | 28px, `padding: 0 24px`, 15px/22px text `#1d1c1d`; selected rows `#1264a3` with Slack's check glyph 18px before the label (ours: a 16px stroke check); single lists open with the first row active — `#1264a3` fill, white text — and the active row follows the keyboard only (hover changes nothing); time lists open with no active row | text `#d1d2d3`, selected `#1d9bd1`, active fill `#1264a3` |
+| Option groups and descriptions | Grouped lists add a 28px header row per group (`padding: 0 24px`, 15px `#454447`, not selectable), indent their options to 32px, and separate groups with a 16px row holding a 1px `#dddddd` rule (5px margins); grouped lists use the tinted active row with the Enter keycap, like multi lists. An option's `description` follows its label on the same line, 4px later, at 13px/18px in `rgba(29,28,29,.7)` — unchanged even on the link-blue active row. Single selects in input blocks lead the list with a muted "Clear selection" row (28px, `rgba(29,28,29,.7)`) while they hold a value; the cursor opens on the first real option | headers `#b9babd`, rule `#35373b`, descriptions and Clear selection `rgba(232,232,232,.7)` |
+| Multi-select active row | `rgba(29,28,29,.06)` tint plus an "Enter" keycap at the end: 20px tall, `padding: 0 4px`, radius 4px, `#eaeaea`, `13px/13px`, inset shadow `rgba(94,93,96,.13) 0 -1px`, in a block wrapper 16px after the label whose baseline puts it 3.2px into the 22px line | tint `rgba(248,248,248,.06)`, keycap `#212428` / `#f8f8f8`, shadow `rgba(121,124,129,.3)` |
+| Open select control | The pill's hidden search input surfaces: value text hidden, placeholder in the tertiary tone, `padding: 4px 8px 4px 8px` on an 18px line, focus ring `0 0 0 1px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` replacing the border; the chevron stays | same |
+| Open time picker | The input shows the current value fully selected (browser selection colours) or the placeholder; `padding: 4px 28px`, 18px line, same ring; the 24 hourly options read `12:00 AM` … `11:00 PM` | same |
+| Multi-select summary button (section accessory / actions) | Opens Slack's picker dialog instead of a list: a 520px card centred over a `rgba(0,0,0,.6)` scrim, radius 8px, `0 0 0 1px rgba(29,28,29,.13), 0 18px 48px rgba(0,0,0,.35)`; 68px header (`16px 24px`, 22px/900 title in the body tone, 36px close button in `#454447` with an `#eaeaea` hover fill and radius 8px); body `14px 24px` (28px at the end, the scrollbar gutter) holding the same 36px token field; 76px footer (`20px 24px`) with 80px medium Cancel (outline) and Confirm (primary) buttons 12px apart. The field opens its list on click; picks are drafted until Confirm | `#1a1d21`, ring `rgba(232,232,232,.13)`, close `#b9babd` on `rgba(232,232,232,.13)` |
+| Confirmation dialog (`confirm` on buttons, icon buttons, overflow, selects, pickers, checkboxes, radios) | The picker dialog's 520px card: 68px header with the `title` (an empty 30px heading when omitted) and close button, the `text` printed as written on one 15px/22px line with 24px insets and no vertical padding — the Builder does not format mrkdwn here — and the 76px footer with the deny button (outline medium, "Cancel" by default) and the confirm button (primary `#007a5a`, or `#e01e5a` when `style: "danger"`; "OK" by default), 12px apart; medium buttons pad 12px. The control's own state changes at once (a picked option shows before the dialog); confirming dispatches `onAction`, denying just closes | `#1a1d21`, confirm `#177e56` |
+| Overflow menu | 4px below the button, aligned to its start; 250px wide (min 200px), `#ffffff`, radius 4px, `0 0 0 1px rgba(29,28,29,.13), 0 4px 12px rgba(0,0,0,.12)`, `padding: 0.1px 0`; items 28px, `padding: 0 24px`, 15px/28px `#1d1c1d` with the label block 1px above centre; hover/focus fill `#1264a3` with white text | `#212428`, ring `rgba(232,232,232,.13)`, item text `#f8f8f8` |
+| Date picker calendar | 349px popover 4px into the field's bottom edge, flush with its end edge (36px fields inset it 4px), flipped above the field when the viewport has no room below; `#ffffff`, radius 6px, `0 0 0 1px rgba(29,28,29,.13), 0 4px 12px rgba(0,0,0,.08)`, 16px padding around an 8px-padded month view that reserves six week rows (340px). Header 32px: 32px nav buttons (Slack: double/single carets; ours: chevrons; hover `rgba(29,155,209,.1)`, radius 4px) around a 15px/700 title with 10px insets. Collapsed table with a transparent 1px border (cells sit at half pixels): 13px/700 weekday headings `#454447` padded 4px/6px on a 19.07px line; 43×41 cells holding 44×42 buttons with `margin: -1px`, `padding: 10px`, 15px/20px text, 1px `#dddddd` borders; the filled shape's outer corners are rounded 4px; hover `rgba(29,155,209,.2)` fill and `rgba(29,155,209,.3)` border (raised over neighbours); picked day `#1264a3`, white, radius 4px; today `#1264a3` text inside a centred 32px hairline circle. Only the month's own days are drawn; weeks start Sunday. Opening from the caret trigger moves focus into the calendar (no field ring); clicking the field keeps the ring. 36px input-block fields (home tab and modals — not a home tab's actions block, whose 36px field keeps MM/DD/YYYY) and the datetimepicker print their value as "March 14th, 2026" instead of MM/DD/YYYY and, while they hold a value, end the calendar in a full-width "Clear selection" footer: 1px rule, 44px bold 15px button | `#1a1d21`, ring `rgba(232,232,232,.13)`, headings `#b9babd`, borders `#35373b`, nav/title `#f8f8f8`, days `#d1d2d3`, today/selected `#1d9bd1` text / `#1264a3` fill |
+| Datetimepicker time list | Same list as the timepicker (medium: `control + 22px` wide), led by a muted "Clear selection" row (`rgba(29,28,29,.7)`) while a value is set | muted `rgba(232,232,232,.7)` |
+
+### Card and carousel (measured September 5, 2026)
+
+The `cards` golden matches except for the rocket and pager glyphs (and, in
+dark, one anti-aliased text row at Slack's fractional card offsets).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Card | `340px`, `1px` `rgba(94,93,96,.13)` border, radius `12px`, `margin: 8px 0` on the card itself; content `padding: 12px`, `gap: 12px` | border `rgba(121,124,129,.3)`, text `#f8f8f8` |
+| Header | `36px` icon slot (`24px` glyph centred) then `12px` to the text column; title `15px/700` on a `22.5px` line; subtitle `13px` on a `16.25px` line in `#5e5d60` | subtitle `#9a9b9e` |
+| Body / subtext | `15px/22px`; subtext `13px/18px` at `rgba(29,28,29,.7)` | subtext `rgba(232,232,232,.7)` |
+| Actions | end-aligned, `8px` apart, outline buttons without the `56px` floor | same |
+| Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail) | pager `#1a1d21` / `#b9babd` |
+
+### Image block (measured September 5, 2026)
+
+The `image` and `image-oversized` goldens match at `maxDiffPixels: 0`; the
+only raw differences are anti-aliased edges of the caret, which the Builder
+draws from its "Slack v2" icon font (`\ue271` down, `\ue272` right) and the
+renderer from its own 7×4px triangle. Rest, hover, keyboard-focus, and
+collapsed states were each checked against a matching Builder capture.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Block | `margin: 8px 0`; the first block in a payload drops its top margin (`p-image_block--no_top_margin`) | same |
+| Caption row | `22px` line; title `13px/18px` in `rgb(97, 96, 97)`, then the file size in parentheses (`(777 B)`, `(5 kB)`, `(1 MB)` — Slack's `convertFilesize` with no precision: whole bytes below 1000, otherwise `Math.round` per decimal unit), then the caret | title `#9a9b9e`-family context tone |
+| Caret trigger | `15×16.7px` inline-block button, `margin-top: -4px`, sitting `2px` below the caption's content top; `15px` glyph in the link tone `rgb(18, 100, 163)`; no hover change; `:focus-visible` = the standard ring on an `8px` radius | glyph `rgb(43, 165, 206)` |
+| Collapsed | the Builder swaps to the right caret glyph (no rotation) and removes the image; the caption row keeps its height | same |
+| Preview box | the natural size shrunk to fit `600×400` and **floored** to whole pixels (`1080×1080 → 400×400`, `1280×720 → 600×337`, `1280×854 → 599×400`), then `max-width: 100%` of the column keeps that ratio (`599×400` renders `580×387.3` in a 580px column); `5px` below the caption; radius `8px`; `box-shadow: inset 0 0 0 1px rgba(0,0,0,.1)` over the image (an inset outline in the renderer, since an `<img>` paints over inset shadows) | same hairline |
+| Context image element | `20×20`, radius `2px`, inline on the text baseline (so a `22px` row grows to `25px`), `4px` spacer after; no hairline | same |
+
+### Surfaces: modal and home tab (measured September 6, 2026)
+
+Captured in the Builder's modal (472px column) and home (610px column) views
+with the same block sets (`modal-*` and `home-*` goldens; all match except
+for control glyphs and the 16px context image's resampling). The Builder's
+modal preview caps at a 640px card whose 494px body scrolls — a taller
+payload grows a scrollbar (464px column) and composites the text differently,
+so the modal fixtures stay short and the capture tooling hides that
+scrollbar.
+
+| Target | Message | Modal | Home |
+| --- | --- | --- | --- |
+| Block rhythm | 4px between block frames | every block after the first carries a 12px wrapper margin (`4px` before `context` and `divider`); `context`/`divider`/`section`/`actions` drop their own block margins; the root ends flush | as message |
+| Control size | small: `28px`, `13px` text, button radius `4px`, button floor `56px` | small in `actions` and section accessories; medium in `input` blocks | medium everywhere |
+| Medium button | — | `36px`, `15px/700`, radius `8px`, padding `0 8px 1px`, floor `80px` | same |
+| Medium select | — | `36px` pill, insets `12px`, `15px` value on a `22.5px` line, `20px` caret `12px` from the end; placeholder keeps only the horizontal 1px inset | same |
+| Medium text field | — | `36px`, `15px`, padding `4px 12px`, radius `8px`; email/URL glyph `15px` in a `24px` slot `4px` in, text `28px` in; multiline unchanged (`104px`, `8px 12px 4px`) | same |
+| Medium pickers | — | datepicker `256px` (`100%` in input blocks), padding `32/36`, `15px` glyph `12px` in, `36px` caret button; timepicker `190px`, padding `32/32`; datetimepicker columns fill the block in input blocks | same |
+| Medium overflow | — | `31x36`, radius `8px`, `15px` glyph | same |
+| Default placeholders | "Write something", "Enter an email address", "Enter a URL", "Enter a number" | same | same |
+| Actions block | rows 8px apart with 8px above the first; 5 visible elements, then "+ N more" (outline, `padding 0 12px`); checkbox/radio groups take a full row; `8px` bottom margin | two stretched columns `calc(50% - 8px)` wide, 8px apart (`228px` in 472); no bottom margin | as message, medium |
+| Section accessory | `8px` after the text, `4px` bottom margin, intrinsic width | `12px` after the text, flush; button floor `120px`, select `195px` | as message |
+| Checkbox / radio accessory | stacks under the text, full width, `4px` above and below | stacks under the text, `8px` above | as message |
+| Image block | caption row (title, size, caret) then the preview 5px below | preview first, centred; title row (13px, centred) beneath; no caret, size, or 5px gap | preview first, `5px` down; title row beneath; `8px` block margins |
+| Context image element | `20px` | `16px` | `20px` |
+| Header | `4px` margins | same | same |
+
+### file_input and rich_text_input (measured September 5, 2026, modal view)
+
+Both elements are modal-only ("File_input block element allowed for modals
+only"), so the `special-inputs` golden is a 472px modal capture. It matches
+except for the upload, composer tool, formatting, emoji, and caret glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| `file_input` | a medium outline button ("Upload File", `15px/700`, `padding 0 12px 1px`, radius `8px`, `16px` file-upload glyph `4px` before the label) inside a `fieldset` whose `legend` is the block label; the fieldset ends with a `20px` margin | same chrome, `#f8f8f8` label ink |
+| Composer card | `1px` `rgba(29,28,29,.13)` border, radius `4px`, white | `#222529` fill, `#565856` border |
+| Formatting bar | `38px`, `padding 4px`, `#f8f8f8`, top radius `8px`; ten `28x28` icon buttons (`margin 2px 2px 0`, `padding 2px`, radius `4px`, `18px` filled glyphs in `rgba(29,28,29,.7)` at **30% opacity** while unfocused) in groups of 4/3/3 split by `1x20px` `rgba(29,28,29,.13)` separators on `2px 4px` margins | `#222529` bar, glyphs `rgba(232,232,232,.7)`, separators `rgba(232,232,232,.13)` |
+| Editor | `min-height 38px`, `padding 8px 12px`, `15px/22px` body ink | `#d1d2d3` |
+| Footer | `40px`, `padding 0 4px 0 6px`, buttons `28x28` on `2px` margins in `#454447`; the formatting toggle is active with a `21x1.5px` underline `4px` above the button's bottom; emoji button beside it | `#b9babd` |
+| Focus | the upload button takes the standard ring (the Builder also pops a tooltip, which is not block chrome) | same |
 
 ## Builder design tokens
 
@@ -283,6 +468,11 @@ Additional observations from the same captures:
   scrollbars hidden.
 
 ### Open questions (not measurable in this pass)
+
+- The datetimepicker's calendar sits at its column's fractional x (243.328px
+  columns) and Slack rasterises its text with that sub-pixel offset; the
+  harness's compositing layer snaps to whole pixels, so that golden carries a
+  0.7% anti-aliasing allowance (geometry and colours match).
 
 - `container` block: the Builder preview fails to mount for any payload
   containing `type: "container"` (renderer never appears). Container chrome

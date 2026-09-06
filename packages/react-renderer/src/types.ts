@@ -3,6 +3,7 @@ import type {
   ActionsBlockElement,
   Button,
   CardBlock as SlackCardBlock,
+  ConfirmationDialog,
   HeaderBlock as SlackHeaderBlock,
   KnownBlock,
   Option,
@@ -300,6 +301,12 @@ export interface BlockKitResolvers {
   readonly channel?: (id: string) => ReactNode | undefined;
   readonly date?: (timestamp: number, format: string) => ReactNode | undefined;
   readonly emoji?: (name: string, unicode?: string) => ReactNode | undefined;
+  /**
+   * Byte size of an image block's `image_url`, when the host knows it. Slack
+   * prints it beside the title ("(777 B)", "(5 kB)"); the payload itself
+   * carries no size, so the caption is omitted without this.
+   */
+  readonly imageSize?: (url: string) => number | undefined;
   readonly team?: (id: string) => ReactNode | undefined;
   readonly user?: (id: string) => ReactNode | undefined;
   readonly usergroup?: (id: string) => ReactNode | undefined;
@@ -329,6 +336,8 @@ export type InteractiveElementData = DeepReadonly<
   ActionsBlockElement | InputBlockElement | SectionBlockAccessory
 >;
 export type ButtonElementData = DeepReadonly<Button>;
+/** The `confirm` object an interactive element may carry. */
+export type ConfirmDialogData = DeepReadonly<ConfirmationDialog>;
 export type ImageElementData = DeepReadonly<
   Extract<SectionBlockAccessory, { readonly type: "image" }>
 >;

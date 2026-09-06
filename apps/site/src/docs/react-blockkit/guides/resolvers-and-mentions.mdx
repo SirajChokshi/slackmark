@@ -51,9 +51,15 @@ Returning `undefined` falls through to the default rendering for that mention.
 | `team`      | `(id: string) => ReactNode \| undefined`                        | Rich-text `team` elements                           |
 | `emoji`     | `(name: string, unicode?: string) => ReactNode \| undefined`    | `:shortcode:` tokens and rich-text `emoji` elements |
 | `date`      | `(timestamp: number, format: string) => ReactNode \| undefined` | `<!date^…>` tokens and rich-text `date` elements    |
+| `imageSize` | `(url: string) => number \| undefined`                          | Byte size printed beside an `image` block's title   |
 
 The renderer always supplies the mention sigil itself (`@` for users and
 groups, `#` for channels), so return just the name.
+
+`imageSize` is not a mention resolver: Slack captions every `image` block with
+the downloaded file's size ("Image title (777 B)"), which the payload does not
+carry. Return the byte count for URLs you know and the renderer formats it the
+way Slack does (`B`, `kB`, `MB`); without it the caption shows the title alone.
 
 ## Fallback order
 

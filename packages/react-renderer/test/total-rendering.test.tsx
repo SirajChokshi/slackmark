@@ -332,16 +332,15 @@ describe("total rendering", () => {
   });
 
   it("degrades interactive discriminator names inherited from Object.prototype", () => {
-    const html = renderToString(
-      <BlockKit
-        data={[
-          {
-            type: "actions",
-            elements: OBJECT_PROTOTYPE_NAMES.map((type) => ({ type })),
-          },
-        ]}
-      />,
-    );
+    // Five elements per block: an actions block folds the rest behind "+ N more".
+    const blocks = [];
+    for (let index = 0; index < OBJECT_PROTOTYPE_NAMES.length; index += 5) {
+      blocks.push({
+        type: "actions",
+        elements: OBJECT_PROTOTYPE_NAMES.slice(index, index + 5).map((type) => ({ type })),
+      });
+    }
+    const html = renderToString(<BlockKit data={blocks} />);
 
     for (const type of OBJECT_PROTOTYPE_NAMES) {
       expect(html).toContain(`data-unhandled-element="${type}"`);
@@ -488,6 +487,9 @@ describe("total rendering", () => {
       />,
     );
 
+    // The actions block shows five elements and folds the other three.
+    expect(container.querySelectorAll("[data-unhandled-element]")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "+ 3 more" }));
     expect(container.querySelectorAll("[data-unhandled-element]")).toHaveLength(12);
     expect(container.textContent).not.toContain("[object Object]");
     expect(container.querySelector('[aria-label="[object Object]"]')).toBeNull();

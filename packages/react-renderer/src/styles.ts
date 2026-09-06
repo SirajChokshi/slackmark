@@ -1,10 +1,24 @@
 import * as stylex from "@stylexjs/stylex";
 import { tokens } from "./tokens.stylex.js";
 
+/**
+ * Checkbox and radio groups in the Block Kit Builder shrink to their content
+ * but never below this width (measured 2026-09-05; 20.3333rem in Slack's CSS).
+ * StyleX evaluates style values at compile time, so the constant lives here.
+ */
+const CHOICE_GROUP_MIN_WIDTH = "325.33px";
+
 type StyleKey =
   | "accessory"
+  | "accessoryModal"
+  | "accessoryStacked"
+  | "accessoryStackedModal"
   | "accessoryImage"
   | "actions"
+  | "actionsGrid"
+  | "actionsCellModal"
+  | "actionsCellFull"
+  | "actionsCell"
   | "alert"
   | "alertError"
   | "alertIcon"
@@ -18,17 +32,22 @@ type StyleKey =
   | "block"
   | "bold"
   | "button"
+  | "buttonAccessoryModal"
+  | "buttonCompact"
   | "buttonDanger"
+  | "buttonMedium"
+  | "buttonMore"
   | "buttonPrimary"
   | "card"
   | "cardActions"
   | "cardContent"
   | "cardHeading"
-  | "cardHeadingWithIcon"
-  | "cardFrame"
   | "cardHero"
   | "cardIcon"
-  | "cardMeta"
+  | "cardIconSlot"
+  | "cardStandalone"
+  | "cardSubtext"
+  | "cardSubtitle"
   | "cardTitle"
   | "carousel"
   | "carouselCard"
@@ -58,8 +77,11 @@ type StyleKey =
   | "chartYAxisLabelText"
   | "choice"
   | "choiceCheckbox"
+  | "choiceDescription"
+  | "choiceDescriptionRadio"
   | "choiceGroup"
   | "choiceRadio"
+  | "choiceText"
   | "codePanel"
   | "codePanelCopy"
   | "codePanelHeader"
@@ -75,7 +97,24 @@ type StyleKey =
   | "context"
   | "contextElement"
   | "contextImage"
+  | "contextImageLine"
+  | "contextImageModal"
+  | "contextModal"
   | "contextText"
+  | "fileInputContent"
+  | "fileInputLabel"
+  | "fileInput"
+  | "composerToolbar"
+  | "composerToolbarButton"
+  | "composerSeparator"
+  | "composerFooterButtons"
+  | "composerFooterButtonActive"
+  | "composerFooterButton"
+  | "composerFooter"
+  | "composerEditor"
+  | "composerButton"
+  | "composer"
+  | "controlFill"
   | "dataTable"
   | "dataTableBand"
   | "dataTableBandUnpaginated"
@@ -102,8 +141,10 @@ type StyleKey =
   | "dataTableTh"
   | "dataTableTitle"
   | "dateTimeColumn"
+  | "dateTimeDateField"
   | "dateTimeNote"
   | "dateTimeRow"
+  | "dateTimeRowFull"
   | "divider"
   | "fields"
   | "fieldsAfterText"
@@ -116,15 +157,30 @@ type StyleKey =
   | "iconButton"
   | "iconSlot"
   | "image"
+  | "imageBlock"
+  | "imageBlockCaption"
+  | "imageBlockImage"
+  | "imageBlockMedia"
+  | "imageBlockMediaCentred"
+  | "imageBlockModal"
+  | "imageBlockSize"
+  | "imageBlockTitle"
+  | "imageBlockToggle"
+  | "imageBlockToggleGlyph"
   | "imagePlaceholder"
   | "inlineCode"
   | "input"
   | "inputBlock"
   | "inputIcon"
+  | "inputIconMedium"
+  | "inputHint"
+  | "inputHintLine"
   | "inputIconWrap"
   | "inputLabel"
   | "inputMultiline"
+  | "inputMedium"
   | "inputWithIcon"
+  | "inputWithIconMedium"
   | "italic"
   | "link"
   | "list"
@@ -146,14 +202,36 @@ type StyleKey =
   | "mdHeadingFirst"
   | "mention"
   | "overflowButton"
+  | "overflowWrap"
+  | "overflowButtonMedium"
   | "picker"
   | "pickerChevron"
   | "pickerChevronLarge"
   | "pickerChevronLargeTime"
+  | "pickerChevronTime"
+  | "pickerFull"
+  | "pickerMedium"
+  | "pickerMediumTime"
   | "pickerIcon"
   | "pickerIconLarge"
+  | "pickerLabel"
+  | "pickerLabelDate"
+  | "pickerLabelTime"
   | "pickerLarge"
+  | "pickerLargeTime"
+  | "pickerPlaceholder"
   | "pickerTime"
+  | "pickerTrigger"
+  | "pickerTriggerLarge"
+  | "timeInputMedium"
+  | "dateInput"
+  | "dateInputMedium"
+  | "timeInput"
+  | "timeInputLarge"
+  | "pickerFaceOpen"
+  | "pickerFace"
+  | "pickerWrapFull"
+  | "pickerWrap"
   | "pieSlice"
   | "plan"
   | "pre"
@@ -166,13 +244,88 @@ type StyleKey =
   | "rootDark"
   | "rootLight"
   | "section"
+  | "sectionModal"
+  | "sectionStacked"
   | "sectionContent"
-  | "select"
+  | "multiField"
+  | "multiFieldWithTokens"
+  | "multiPlaceholder"
+  | "multiSummaryButton"
+  | "multiToken"
+  | "multiTokenLabel"
+  | "multiTokenRemove"
+  | "multiTokenRow"
   | "selectChevron"
-  | "selectMulti"
+  | "selectFace"
+  | "selectFaceMedium"
+  | "selectNative"
+  | "selectNativeMulti"
   | "selectPlaceholder"
-  | "selectSingle"
+  | "selectPlaceholderMedium"
+  | "selectValue"
+  | "selectValueOpen"
+  | "selectValueMedium"
+  | "calendarPopover"
+  | "calendarPopoverAbove"
+  | "calendarPopoverInset"
+  | "calendar"
+  | "calendarHeader"
+  | "calendarNav"
+  | "calendarTitle"
+  | "calendarTable"
+  | "calendarWeekday"
+  | "calendarCell"
+  | "calendarDay"
+  | "calendarDayTopStart"
+  | "calendarDayTopEnd"
+  | "calendarDayBottomStart"
+  | "calendarDayBottomEnd"
+  | "calendarDayToday"
+  | "calendarDayActive"
+  | "calendarDaySelected"
+  | "calendarClear"
+  | "calendarClearButton"
+  | "dialog"
+  | "dialogBody"
+  | "dialogButton"
+  | "dialogClose"
+  | "dialogConfirm"
+  | "dialogFooter"
+  | "dialogHeader"
+  | "dialogScrim"
+  | "dialogText"
+  | "dialogTitle"
+  | "keyboardKey"
+  | "listOption"
+  | "listOptionActive"
+  | "listOptionActiveMulti"
+  | "listOptionCheck"
+  | "listOptionLabel"
+  | "listDividerRule"
+  | "listDivider"
+  | "listGroupOption"
+  | "listGroupHeader"
+  | "listOptionDescription"
+  | "listOptionText"
+  | "listOptionMuted"
+  | "listOptionSelected"
+  | "listOptionShortcut"
+  | "listPopover"
+  | "listPopoverSelect"
+  | "listScroller"
+  | "menuItem"
+  | "menuItemLabel"
+  | "menuItems"
+  | "menuPopover"
+  | "multiSearchInput"
+  | "selectInput"
+  | "selectInputMedium"
+  | "selectInputSummary"
+  | "selectInputOpen"
   | "selectWrap"
+  | "selectWrapAuto"
+  | "selectWrapFull"
+  | "selectWrapModalAccessory"
   | "smallText"
   | "strike"
   | "table"
@@ -255,10 +408,36 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // Section accessory wrapper measured at margin 0 0 4px 8px (the 8px inline
   // gap comes from the section's flex gap).
+  // Accessories keep their intrinsic width (a 220px date picker stays 220px
+  // in a 472px modal); the text column flexes.
   accessory: {
     flexShrink: 0,
     marginBlockEnd: tokens.space1,
-    maxWidth: "40%",
+  },
+  // Modal sections (measured 2026-09-06) drop the block margins, set the
+  // accessory 12px after the text, and let it end flush.
+  sectionModal: {
+    gap: tokens.space3,
+    marginBlockEnd: 0,
+    marginBlockStart: 0,
+  },
+  accessoryModal: {
+    marginBlockEnd: 0,
+  },
+  // Checkbox and radio accessories stack under the text at full width with
+  // 4px above and below (8px above and flush below in modals).
+  sectionStacked: {
+    flexDirection: "column",
+    gap: 0,
+  },
+  accessoryStacked: {
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space1,
+    maxWidth: "none",
+  },
+  accessoryStackedModal: {
+    marginBlockEnd: 0,
+    marginBlockStart: tokens.space2,
   },
   text: {
     marginBlock: 0,
@@ -588,6 +767,209 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     maxWidth: "100%",
     objectFit: "contain",
   },
+  // Image block (measured 2026-09-05): 8px block margins (the first block
+  // drops its top one), a 22px caption line, then the image 5px below at its
+  // natural size within 600x400 and an 8px radius.
+  // flow-root keeps the media's 5px offset from collapsing into the block
+  // margin when no caption row precedes it (home tab).
+  imageBlock: {
+    display: "flow-root",
+    marginBlock: tokens.space2,
+  },
+  imageBlockCaption: {
+    color: tokens.contextText,
+    lineHeight: tokens.lineHeight,
+    minHeight: tokens.lineHeight,
+  },
+  imageBlockTitle: {
+    display: "inline-block",
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+  },
+  imageBlockSize: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+  },
+  // Slack's expandable trigger: a 15px caret in the link tone pulled up 4px so
+  // it rides the caption baseline; keyboard focus draws the standard ring on
+  // an 8px-radius box.
+  imageBlockToggle: {
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: tokens.highlight,
+    cursor: "pointer",
+    display: "inline-block",
+    height: "16.7px",
+    lineHeight: "15px",
+    marginBlockStart: "-4px",
+    outlineStyle: "none",
+    padding: 0,
+    verticalAlign: "baseline",
+    width: "15px",
+  },
+  // The glyph box mirrors Slack's 15x18 icon-font run. Top-aligned so the
+  // button's baseline comes from its 15px text strut (the box then starts 2px
+  // below the caption's content top, as in the Builder) and dropped 2px so the
+  // caret's top edge lands on the Builder's row (15.2px into the caption).
+  imageBlockToggleGlyph: {
+    display: "inline-flex",
+    height: "18px",
+    insetBlockStart: "2px",
+    position: "relative",
+    verticalAlign: "top",
+    width: "15px",
+  },
+  imageBlockMedia: {
+    marginBlockStart: "5px",
+  },
+  // Modal image blocks span the column with the preview centred, flush to the
+  // block above and the title row (also centred) directly beneath.
+  imageBlockModal: {
+    marginBlock: 0,
+    textAlign: "center",
+  },
+  imageBlockMediaCentred: {
+    display: "flex",
+    justifyContent: "center",
+  },
+  // The preview scales to fit a 600x400 box (1080x1080 renders at 400x400,
+  // 1280x720 at 600x337) and never exceeds the column. The 1px hairline is an
+  // inset outline: an inset box-shadow would paint behind an <img>'s content.
+  imageBlockImage: {
+    borderRadius: tokens.radiusMedium,
+    maxHeight: "400px",
+    maxWidth: "min(100%, 600px)",
+    objectFit: "cover",
+    outlineColor: tokens.imageEdge,
+    outlineOffset: "-1px",
+    outlineStyle: "solid",
+    outlineWidth: "1px",
+  },
+  // file_input (measured 2026-09-05, modal only): an outline "Upload File"
+  // button with a 16px glyph 4px before its label, inside a fieldset that ends
+  // with Slack's 20px margin.
+  fileInput: {
+    marginBlockEnd: "20px",
+  },
+  fileInputContent: {
+    alignItems: "center",
+    display: "inline-flex",
+    gap: tokens.space1,
+  },
+  // The label hosts the hidden file input, so focus shows via :focus-within.
+  fileInputLabel: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":focus-within": tokens.focusRing,
+    },
+  },
+  // rich_text_input composer (measured 2026-09-05): a 4px-radius card with a
+  // 38px formatting bar (28px icon buttons 4px apart on 2px margins, 1x20px
+  // separators), the editor padded 8px 12px on a 38px minimum, and a 40px
+  // footer with the formatting toggle and emoji buttons.
+  composer: {
+    backgroundColor: tokens.composerSurface,
+    borderColor: {
+      default: tokens.composerBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    color: tokens.text,
+    width: "100%",
+  },
+  composerToolbar: {
+    backgroundColor: tokens.composerToolbarSurface,
+    borderStartEndRadius: tokens.radiusMedium,
+    borderStartStartRadius: tokens.radiusMedium,
+    display: "flex",
+    height: "38px",
+    padding: tokens.space1,
+  },
+  composerButton: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.fadedText,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "28px",
+    justifyContent: "center",
+    marginBlockStart: "2px",
+    marginInline: "2px",
+    padding: "2px",
+    width: "28px",
+  },
+  // The formatting tools sit at 30% until the editor is focused.
+  composerToolbarButton: {
+    opacity: {
+      default: 0.3,
+      ":focus-visible": 1,
+    },
+  },
+  composerSeparator: {
+    backgroundColor: tokens.codeBorder,
+    flexShrink: 0,
+    height: "20px",
+    marginBlock: "2px",
+    marginInline: tokens.space1,
+    width: "1px",
+  },
+  composerEditor: {
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minHeight: "38px",
+    outlineStyle: "none",
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space3,
+  },
+  composerFooter: {
+    alignItems: "center",
+    display: "flex",
+    height: "40px",
+    justifyContent: "space-between",
+    paddingInlineEnd: tokens.space1,
+    paddingInlineStart: "6px",
+  },
+  composerFooterButtons: {
+    alignItems: "center",
+    display: "flex",
+  },
+  composerFooterButton: {
+    color: tokens.textSecondary,
+    marginBlockEnd: "2px",
+    position: "relative",
+  },
+  // The active formatting toggle underlines its glyph with a 21x1.5px bar.
+  composerFooterButtonActive: {
+    "::after": {
+      backgroundColor: tokens.textSecondary,
+      content: '""',
+      height: "1.5px",
+      insetBlockEnd: tokens.space1,
+      insetInlineStart: "3.5px",
+      position: "absolute",
+      width: "21px",
+    },
+  },
   // Sourceless images (e.g. slack_file by id) render a placeholder frame;
   // unmeasured chrome (inferred), sized to stay visible at every variant.
   imagePlaceholder: {
@@ -605,8 +987,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     objectFit: "cover",
     width: "88px",
   },
+  // Elements stretch to the row (a 20px inline image grows it to 25px and the
+  // text keeps its top-aligned line, as in the Builder).
   context: {
-    alignItems: "center",
+    alignItems: "stretch",
     color: tokens.text,
     display: "flex",
     flexWrap: "wrap",
@@ -630,11 +1014,26 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
+  // Context images are 20px inline-blocks sitting on the text baseline (which
+  // grows the 22px row to 25px, as in the Builder) with a 4px spacer after.
   contextImage: {
     borderRadius: "2px",
+    display: "inline-block",
     height: "20px",
+    marginInlineEnd: tokens.space1,
     objectFit: "cover",
+    verticalAlign: "baseline",
     width: "20px",
+  },
+  contextImageLine: {
+    lineHeight: tokens.lineHeight,
+  },
+  contextImageModal: {
+    height: "16px",
+    width: "16px",
+  },
+  contextModal: {
+    marginBlock: 0,
   },
   // Builder capture: 12px of space above and below the control row. With the
   // block's 4px padding and the root's 4px end padding that is an 8px start
@@ -642,25 +1041,72 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Items align to the row bottom: the choices-pickers golden bottom-aligns
   // the overflow button with a datetimepicker whose timezone note makes its
   // flex item taller than the 28px button.
+  // Slack's rows carry 8px above them inside the block and the block ends
+  // with an 8px margin (4px net of the frame's -4px) on message and home
+  // surfaces; base.css drops that margin in modals.
   actions: {
     alignItems: "flex-end",
     display: "flex",
     flexWrap: "wrap",
     gap: tokens.space2,
     marginBlockEnd: tokens.space1,
-    marginBlockStart: tokens.space2,
+    paddingBlockStart: tokens.space3,
   },
+  // Cells carry no box of their own; checkbox and radio groups take a full
+  // row, as Slack's p-actions_block__action--full_width does.
+  actionsCell: {
+    display: "contents",
+  },
+  actionsCellFull: {
+    display: "block",
+    flexBasis: "100%",
+  },
+  // Modal actions (measured 2026-09-06): a two-column grid of stretched cells
+  // (472px column: 228px cells 8px apart, the row's last 8px left empty).
+  actionsGrid: {
+    alignItems: "stretch",
+  },
+  actionsCellModal: {
+    display: "block",
+    flexBasis: "calc(50% - 8px)",
+    flexGrow: 0,
+    flexShrink: 0,
+    minWidth: 0,
+  },
+  // A control stretched to its host cell.
+  controlFill: {
+    maxWidth: "none",
+    width: "100%",
+  },
+  // Builder c-button (measured 2026-09-05, light/dark): 28px outline pill;
+  // hover adds a two-layer drop shadow and, in light, the sunken fill; a
+  // press keeps the fill and drops the shadow; keyboard focus swaps the
+  // border for the link-colored focus ring. Filled variants override the
+  // fill and never change it on hover.
   button: {
     alignItems: "center",
     backgroundColor: {
       default: tokens.surfaceRaised,
-      ":hover": tokens.surfaceSunken,
+      ":hover": tokens.buttonHoverSurface,
+      ":active": tokens.buttonHoverSurface,
     },
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusSmall,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: {
+      default: tokens.radiusSmall,
+      ":focus-visible": tokens.radiusMedium,
+    },
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.text,
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":active": "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: tokens.controlText,
     cursor: "pointer",
     display: "inline-flex",
     fontFamily: tokens.fontFamily,
@@ -674,40 +1120,76 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     // "Open" renders 56px wide while padding-driven buttons measure 9px
     // insets).
     minWidth: "56px",
+    outlineStyle: "none",
     paddingBlockEnd: "1px",
     paddingBlockStart: 0,
     paddingInline: tokens.space2,
     textDecorationLine: "none",
     whiteSpace: "nowrap",
   },
-  buttonPrimary: {
-    backgroundColor: {
-      default: tokens.primary,
-      ":hover": tokens.primaryHover,
+  buttonCompact: {
+    minWidth: 0,
+  },
+  // Slack's medium button (home tab everywhere, measured 2026-09-06): 36px,
+  // 15px text, 8px radius, and an 80px width floor.
+  // Medium buttons (measured 2026-09-06 on the confirm dialog's deny button,
+  // whose label outgrows the 80px floor): 12px insets.
+  buttonMedium: {
+    borderRadius: {
+      default: tokens.radiusMedium,
+      ":focus-visible": tokens.radiusMedium,
     },
+    fontSize: tokens.fontSize,
+    height: "36px",
+    minWidth: "80px",
+    paddingInline: tokens.space3,
+  },
+  // The actions block's "+ N more" trigger pads 12px instead of 8px.
+  buttonMore: {
+    paddingInline: tokens.space3,
+  },
+  // Modal section accessories keep the small button but on a 120px floor.
+  buttonAccessoryModal: {
+    minWidth: "120px",
+  },
+  buttonPrimary: {
+    backgroundColor: tokens.buttonPrimarySurface,
     borderWidth: 0,
     color: "#ffffff",
   },
   buttonDanger: {
-    backgroundColor: {
-      default: tokens.danger,
-      ":hover": tokens.dangerHover,
-    },
-    borderColor: tokens.danger,
+    backgroundColor: tokens.buttonDangerSurface,
+    borderWidth: 0,
     color: "#ffffff",
+  },
+  overflowWrap: {
+    display: "inline-flex",
+    position: "relative",
+    verticalAlign: "top",
   },
   overflowButton: {
     minWidth: "30px",
     paddingInline: "7px",
     width: "30px",
   },
+  // Medium overflow: the 15px glyph on 7px insets makes a 31px button.
+  overflowButtonMedium: {
+    width: "31px",
+  },
+  // Builder pickers (measured 2026-09-05). Small pickers share the 28px
+  // control: the datepicker is a 220px field with the glyph 8px in and the
+  // caret slot 4px from the end; the timepicker is the 190px select pill with
+  // the glyph 8px in and the caret 8px from the end. Both take 13px text.
   picker: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusControl,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.controlText,
+    color: tokens.text,
     cursor: "pointer",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
@@ -715,82 +1197,149 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     height: "28px",
     justifyContent: "flex-start",
     lineHeight: tokens.smallLineHeight,
-    paddingInline: "28px",
+    minWidth: 0,
+    paddingBlock: 0,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
     position: "relative",
-    width: "195px",
+    textAlign: "start",
+    width: "220px",
   },
-  // Builder golden (choices-pickers): the standalone timepicker pill is
-  // 190px, the datepicker 195px.
+  // (Values below are relative to the 1px border, hence one less than
+  // Slack's borderless wrapper insets.)
   pickerTime: {
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
     width: "190px",
   },
-  // Datetimepicker pills (Builder golden): 229x36, 15px text 34px from the
-  // left border, 18px glyphs (calendar/clock 10px in, chevron 12px in).
+  // Datetimepicker pills: 36px tall, 15px text on a 22.5px line, glyph 12px
+  // in; the date pill pads 32/36, the time pill 33/33. Both flex to the same
+  // width inside their row (see dateTimeRow).
   pickerLarge: {
     fontSize: tokens.fontSize,
     height: "36px",
-    lineHeight: tokens.lineHeight,
-    paddingInlineStart: "34px",
-    width: "229px",
+    lineHeight: "22.5px",
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+    width: "100%",
   },
-  // Picker glyph offsets measured from the choices-pickers golden: icon ink
-  // starts 8px inside the 28px pills (12px in the 36px pills) and chevron
-  // ink always ends 13px before the right border.
+  pickerLargeTime: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
+  // Medium pickers (home tab, modal input blocks; measured 2026-09-06): the
+  // datetimepicker pill geometry at a 256px datepicker / 190px timepicker.
+  pickerMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+    width: "256px",
+  },
+  pickerMediumTime: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+    width: "190px",
+  },
+  // Input blocks stretch pickers to the block width on every surface.
+  pickerFull: {
+    width: "100%",
+  },
+  pickerPlaceholder: {
+    color: tokens.textTertiary,
+  },
+  pickerLabel: {
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    position: "relative",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // Slack's date field is a text input whose text sits 1px lower than a
+  // flex-centered line (the 36px time value too); a 28px time value sits on
+  // the select's 19.5px line, 1px higher, while its placeholder does not.
+  pickerLabelDate: {
+    insetBlockStart: "1px",
+  },
+  pickerLabelTime: {
+    insetBlockStart: "-1px",
+  },
+  // Glyphs take the context tone and sit 8px (small) or 12px (medium) inside.
   pickerIcon: {
+    alignItems: "center",
     color: tokens.contextText,
     display: "flex",
-    insetBlockStart: "50%",
+    insetBlockStart: 0,
+    insetBlockEnd: 0,
     insetInlineStart: "7px",
     position: "absolute",
-    transform: "translateY(-50%)",
   },
   pickerIconLarge: {
     insetInlineStart: "11px",
   },
-  // Small pill chevrons take the label color; the 36px datetimepicker pills
-  // grey theirs down to the icon color (both measured from the golden).
+  // Caret slot 20x20: 4px from the end of the date field, 8px in the time
+  // pill; the date caret takes the secondary tone, the time caret the text
+  // tone.
   pickerChevron: {
-    color: tokens.controlText,
+    alignItems: "center",
+    color: tokens.textSecondary,
     display: "flex",
+    height: "20px",
     insetBlockStart: "50%",
-    insetInlineEnd: "10px",
+    insetInlineEnd: "3px",
+    justifyContent: "center",
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+    width: "20px",
+  },
+  pickerChevronTime: {
+    color: tokens.text,
+    insetInlineEnd: "7px",
   },
   pickerChevronLarge: {
-    color: tokens.contextText,
-    insetInlineEnd: "9px",
+    insetInlineEnd: "7px",
   },
-  // The datetimepicker's time pill pulls its chevron 4px further in than the
-  // date pill (both themes of the Builder golden).
   pickerChevronLargeTime: {
-    insetInlineEnd: "13px",
+    color: tokens.text,
+    insetInlineEnd: "11px",
   },
-  // The datetimepicker renders a date pill plus a time-pill column whose
-  // timezone note hangs under the time pill and wraps at its width.
+  // The datetimepicker is a fit-content flex row of two `flex: 1 1 0`
+  // columns (Slack's markup): Chrome sizes the row to the sum of the columns'
+  // max-content widths and then splits it evenly. The date column's
+  // max-content comes from Slack's 20-character text input, 256px at 15px
+  // Lato, so the date pill declares that width and shrinks to its column.
   dateTimeRow: {
     alignItems: "flex-start",
     display: "inline-flex",
     gap: tokens.space2,
+    maxWidth: "100%",
+  },
+  dateTimeRowFull: {
+    display: "flex",
+    width: "100%",
   },
   dateTimeColumn: {
-    display: "inline-flex",
+    display: "flex",
+    flexBasis: 0,
     flexDirection: "column",
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: "min(200px, 100%)",
   },
-  // Note metrics from the choices-pickers golden: 13px/18px #616061 text in
-  // a box 4px under the pill, spanning the time pill (min-content +
-  // minWidth) and wrapping "(US and / Canada)" — the golden wrap point
-  // falls between 186px and 223px of text width, so the end padding pins it
-  // below both bounds.
+  dateTimeDateField: {
+    maxWidth: "100%",
+    width: "256px",
+  },
+  // Timezone caption: 13px/18px context tone, 4px under the time pill.
   dateTimeNote: {
     color: tokens.contextText,
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
     marginBlockStart: tokens.space1,
-    minWidth: "100%",
-    paddingInlineEnd: tokens.space2,
-    width: "min-content",
+    whiteSpace: "nowrap",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,
@@ -806,158 +1355,1074 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "flex",
     flexShrink: 0,
   },
-  // Selected values keep the body text color; only the chevron brightens to
-  // controlText (dark Builder golden).
-  select: {
-    appearance: "none",
-    backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusControl,
-    borderStyle: "solid",
-    borderWidth: "1px",
-    color: tokens.text,
-    fontFamily: tokens.fontFamily,
+  // Builder select (measured 2026-09-05): the visible pill is an aria-hidden
+  // face; the real <select> sits on top painted fully transparent so it keeps
+  // focus, the native dropdown, and the focus ring (same ring as buttons).
+  // Select and time-picker option lists (measured in the Builder 2026-09-06):
+  // the popover hangs 4px into the control's bottom edge and 12px past its
+  // start edge, on a 6px-radius surface with a 1px ring and a 5px/10px drop
+  // shadow; the list itself is padded 12px top and bottom and scrolls past
+  // 240px. Select lists never shrink below 322px; time lists follow the
+  // control (+22px).
+  listPopover: {
+    backgroundColor: tokens.listSurface,
+    borderRadius: "6px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 5px 10px 0 rgba(0, 0, 0, 0.12)`,
+    boxSizing: "border-box",
+    color: tokens.listOptionText,
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% - 4px)",
+    insetInlineStart: "-12px",
+    lineHeight: tokens.lineHeight,
+    overflow: "hidden",
+    position: "absolute",
+    textAlign: "start",
+    width: "calc(100% + 22px)",
+    zIndex: 20,
   },
-  // Builder golden (single-selects): 190x28 pill, 13px/400 value text 8px
-  // from the border, selected values in the text color, placeholders faded.
-  selectSingle: {
-    fontSize: tokens.smallFontSize,
+  listPopoverSelect: {
+    width: "max(322px, calc(100% + 22px))",
+  },
+  // Slack's virtualised list promotes itself to a compositing layer, which
+  // switches its text to grayscale anti-aliasing; match that so the glyph
+  // rasterisation compares.
+  listScroller: {
+    maxHeight: "264px",
+    overflowY: "auto",
+    paddingBlock: tokens.space3,
+    willChange: "transform",
+  },
+  listOption: {
+    alignItems: "center",
+    color: tokens.listOptionText,
+    cursor: "pointer",
+    display: "flex",
     height: "28px",
-    paddingBlock: 0,
-    paddingInlineEnd: "24px",
-    paddingInlineStart: tokens.space2,
+    paddingInline: "24px",
+    position: "relative",
+  },
+  // Single-select and time lists paint the active row solid link-blue.
+  listOptionActive: {
+    backgroundColor: tokens.listActiveSurface,
+    color: "#ffffff",
+  },
+  // Multi-select lists tint the active row and show the Enter key hint.
+  listOptionActiveMulti: {
+    backgroundColor: tokens.listActiveMultiSurface,
+  },
+  listOptionSelected: {
+    color: tokens.listSelectedText,
+  },
+  // Input-block selects lead with a muted "Clear selection" row while they
+  // hold a value (the datetimepicker's time list too).
+  listOptionMuted: {
+    color: tokens.listMutedText,
+  },
+  // Slack's check glyph sits 18px before the label (a 15px icon-font glyph
+  // with a 2px trailing gap); ours is a 16px stroke check in the same slot.
+  listOptionCheck: {
+    display: "flex",
+    height: "16px",
+    insetInlineStart: "6px",
+    position: "absolute",
+    width: "16px",
+  },
+  listOptionLabel: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // Label and description sit on one 22px flex line (Slack's
+  // p-block-kit-select_options), the 13px/18px description 4px after.
+  listOptionText: {
+    alignItems: "center",
+    display: "flex",
+  },
+  listOptionDescription: {
+    color: tokens.listMutedText,
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    marginInlineStart: tokens.space1,
+  },
+  // Option groups: a 28px header in the secondary tone, options indented 8px
+  // more, and a 16px divider row (1px rule, 5px margins) between groups.
+  listGroupHeader: {
+    color: tokens.textSecondary,
+    cursor: "default",
+  },
+  listGroupOption: {
+    paddingInlineStart: "32px",
+  },
+  listDivider: {
+    alignItems: "center",
+    display: "flex",
+    height: "16px",
+  },
+  listDividerRule: {
+    borderBlockEndStyle: "none",
+    borderBlockStartColor: tokens.border,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    borderInlineStyle: "none",
+    height: 0,
+    marginBlock: "5px",
+    marginInline: 0,
     width: "100%",
   },
-  // Multi selects render as a native listbox (no Builder golden; the Builder
-  // preview fails to mount them) and keep a roomier box for the option rows.
-  selectMulti: {
-    fontSize: "14px",
+  // 20px keycap: 13px/13px label, 4px insets, 4px radius, 1px inset shadow.
+  keyboardKey: {
+    alignItems: "center",
+    backgroundColor: tokens.keyboardKeySurface,
+    borderRadius: tokens.radiusSmall,
+    boxShadow: tokens.keyboardKeyShadow,
+    color: tokens.keyboardKeyText,
+    display: "inline-grid",
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    height: "20px",
+    lineHeight: "13px",
+    paddingInline: tokens.space1,
+  },
+  // Slack wraps the keycap in a block that baseline-aligns it 3.2px into the
+  // row's 22px line; the wrapper carries the 16px gap from the label.
+  listOptionShortcut: {
+    display: "block",
+    flexShrink: 0,
+    marginInlineStart: tokens.space4,
+  },
+  // Overflow menu (measured 2026-09-06): 250px wide (200px minimum), 4px
+  // below the button, 4px radius, 1px ring plus a 4px/12px drop shadow,
+  // 12px list padding, 28px items with 24px insets that fill link-blue on
+  // hover and focus.
+  menuPopover: {
+    backgroundColor: tokens.menuSurface,
+    borderRadius: tokens.radiusSmall,
+    // Slack pads the menu 0.1px top and bottom (a margin-collapse guard); the
+    // fractional edge is part of how its bottom row anti-aliases.
+    paddingBlock: "0.1px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, ${tokens.menuShadow}`,
+    boxSizing: "border-box",
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% + 4px)",
+    insetInlineStart: 0,
+    lineHeight: tokens.lineHeight,
+    minWidth: "200px",
+    position: "absolute",
+    textAlign: "start",
+    width: "250px",
+    zIndex: 20,
+  },
+  menuItems: {
+    paddingBlock: tokens.space3,
+  },
+  menuItem: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.listActiveSurface,
+      ":focus-visible": tokens.listActiveSurface,
+    },
+    borderStyle: "none",
+    color: {
+      default: tokens.menuItemText,
+      ":hover": "#ffffff",
+      ":focus-visible": "#ffffff",
+    },
+    cursor: "pointer",
+    display: "flex",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 400,
+    height: "28px",
+    lineHeight: "28px",
+    margin: 0,
+    outlineStyle: "none",
+    overflowX: "hidden",
+    overflowY: "hidden",
+    paddingBlock: 0,
+    paddingInline: "24px",
+    textAlign: "start",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    width: "100%",
+  },
+  // The timepicker face is a span (the search input owns focus), so it needs
+  // the button's border-box sizing; open, its border yields to the ring.
+  pickerWrap: {
+    display: "inline-flex",
+    position: "relative",
+    verticalAlign: "top",
+  },
+  pickerWrapFull: {
+    width: "100%",
+  },
+  // The face keeps the pill's box (its border slot stays transparent: the
+  // search input over it draws the visible border and, open, the ring).
+  pickerFace: {
+    borderColor: {
+      default: "transparent",
+      ":hover": "transparent",
+    },
+    boxSizing: "border-box",
+  },
+  pickerFaceOpen: {
+    boxShadow: {
+      default: "none",
+      ":hover": "none",
+    },
+  },
+  // The time search input is Slack's `c-input_text`: a 28px bordered pill
+  // (`padding: 4px 28px`, 18px line) laid exactly over the face.
+  timeInput: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    height: "28px",
+    insetBlockEnd: "auto",
+    insetBlockStart: "-1px",
+    insetInlineEnd: "-1px",
+    insetInlineStart: "-1px",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
+  },
+  // The caret is Slack's 28px (36px medium) trigger button at the field's end.
+  pickerTrigger: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    cursor: "pointer",
+    height: "28px",
+    // The face's padding box starts inside its 1px border; span the border box.
+    insetBlockStart: "-1px",
+    insetInlineEnd: "-1px",
+    margin: 0,
+    outlineStyle: "none",
+    padding: 0,
+    pointerEvents: "auto",
+    transform: "none",
+    width: "28px",
+    zIndex: 2,
+  },
+  pickerTriggerLarge: {
     height: "36px",
-    maxWidth: "100%",
-    minWidth: "160px",
-    paddingInline: tokens.space3,
+    width: "36px",
   },
-  selectPlaceholder: {
-    color: tokens.fadedText,
+  // The date field is 220px (small) with the caret 4px from its end; text
+  // starts 28px in like the time field.
+  dateInput: {
+    paddingInlineEnd: "24px",
   },
-  // Single selects draw their own chevron-down (appearance: none removes the
-  // native arrow); the wrapper hosts the absolutely positioned glyph and
-  // fixes the Builder's 190px control width.
+  dateInputMedium: {
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+  },
+  // The datetimepicker's 36px time pill pads 33/33 (32 + the border slot).
+  timeInputLarge: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
+  timeInputMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingBlock: "5.75px",
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
+  // Date-picker calendar (measured 2026-09-06; see Calendar.tsx). The popover
+  // hangs 4px into the field's bottom edge, flush with its end edge (medium
+  // fields inset it 4px), or opens upward when the viewport has no room.
+  calendarPopover: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: "6px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 4px 12px 0 rgba(0, 0, 0, 0.08)`,
+    boxSizing: "border-box",
+    color: tokens.text,
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% - 4px)",
+    insetInlineEnd: 0,
+    lineHeight: tokens.lineHeight,
+    // Focus lands here when the caret trigger opens the calendar; Slack shows
+    // no ring on the popover itself.
+    outlineStyle: "none",
+    padding: tokens.space4,
+    position: "absolute",
+    textAlign: "start",
+    width: "349px",
+    // Slack's popover is a compositing layer, so its text is grayscale
+    // anti-aliased; match that.
+    willChange: "transform",
+    zIndex: 20,
+  },
+  calendarPopoverAbove: {
+    insetBlockEnd: "calc(100% - 4px)",
+    insetBlockStart: "auto",
+  },
+  calendarPopoverInset: {
+    insetInlineEnd: tokens.space1,
+  },
+  // The month view reserves six week rows (340px with its 8px padding) so the
+  // popover keeps its height across months.
+  calendar: {
+    boxSizing: "border-box",
+    minHeight: "340px",
+    padding: tokens.space2,
+  },
+  calendarHeader: {
+    alignItems: "center",
+    display: "flex",
+    height: "32px",
+    justifyContent: "space-between",
+  },
+  calendarNav: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": "rgba(29, 155, 209, 0.1)",
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.controlText,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "32px",
+    justifyContent: "center",
+    margin: 0,
+    padding: tokens.space1,
+    width: "32px",
+  },
+  calendarTitle: {
+    color: tokens.controlText,
+    flexGrow: 1,
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    lineHeight: tokens.lineHeight,
+    paddingInline: "10px",
+    textAlign: "center",
+  },
+  // Collapsed borders with a transparent 1px table border give Slack's
+  // half-pixel cell offsets; the header row is 13px/700 on a 19.07px line.
+  calendarTable: {
+    borderBlockWidth: 0,
+    borderCollapse: "collapse",
+    borderColor: "transparent",
+    borderInlineWidth: "1px",
+    borderStyle: "solid",
+    marginBlockStart: tokens.space4,
+    tableLayout: "fixed",
+    width: "302px",
+  },
+  calendarWeekday: {
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    lineHeight: "19.0668px",
+    paddingBlockEnd: "6px",
+    paddingBlockStart: tokens.space1,
+    paddingInline: 0,
+    textAlign: "center",
+    width: "43px",
+  },
+  calendarCell: {
+    borderColor: "transparent",
+    borderStyle: "solid",
+    borderWidth: "1px",
+    height: "41px",
+    padding: 0,
+    verticalAlign: "middle",
+    width: "43px",
+  },
+  // 44×42 buttons in 43×41 cells: neighbours overlap by 1px so their borders
+  // draw once, and each sits half a pixel before its cell.
+  calendarDay: {
+    backgroundColor: {
+      default: "transparent",
+      ":hover": "rgba(29, 155, 209, 0.2)",
+    },
+    borderColor: {
+      default: tokens.border,
+      ":hover": "rgba(29, 155, 209, 0.3)",
+    },
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "inline-block",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 400,
+    height: "42px",
+    lineHeight: "20px",
+    // -1px margins let the 44×42 button fill its cell's 42×40 content box, so
+    // neighbouring borders coincide.
+    margin: "-1px",
+    padding: "10px",
+    position: "relative",
+    textAlign: "center",
+    width: "44px",
+    // The hovered day's tinted border wins over its neighbours' overlap.
+    zIndex: {
+      default: 0,
+      ":hover": 1,
+    },
+  },
+  calendarDayTopStart: {
+    borderStartStartRadius: tokens.radiusSmall,
+  },
+  calendarDayTopEnd: {
+    borderStartEndRadius: tokens.radiusSmall,
+  },
+  calendarDayBottomStart: {
+    borderEndStartRadius: tokens.radiusSmall,
+  },
+  calendarDayBottomEnd: {
+    borderEndEndRadius: tokens.radiusSmall,
+  },
+  // Today reads link-blue inside a 32px hairline circle centred on the cell.
+  calendarDayToday: {
+    color: tokens.listSelectedText,
+    "::after": {
+      borderColor: tokens.listSelectedText,
+      borderRadius: "50%",
+      borderStyle: "solid",
+      borderWidth: "1px",
+      boxSizing: "border-box",
+      content: '""',
+      height: "32px",
+      insetBlockStart: "50%",
+      insetInlineStart: "50%",
+      position: "absolute",
+      transform: "translate(-50%, -50%)",
+      width: "32px",
+    },
+  },
+  calendarDayActive: {
+    backgroundColor: "rgba(29, 155, 209, 0.2)",
+    borderColor: "rgba(29, 155, 209, 0.3)",
+  },
+  calendarDaySelected: {
+    backgroundColor: {
+      default: tokens.listActiveSurface,
+      ":hover": tokens.listActiveSurface,
+    },
+    borderRadius: tokens.radiusSmall,
+    color: "#ffffff",
+  },
+  // The datetimepicker's calendar ends in a full-width "Clear selection"
+  // row (1px rule, 44px bold button) outside the 16px padding.
+  calendarClear: {
+    borderBlockStartColor: tokens.popoverRing,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    marginBlockEnd: "-16px",
+    marginBlockStart: tokens.space4,
+    marginInline: "-16px",
+  },
+  calendarClearButton: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "block",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    height: "44px",
+    lineHeight: tokens.lineHeight,
+    margin: 0,
+    padding: 0,
+    textAlign: "center",
+    width: "100%",
+  },
+  // Slack's item label block lands 1px above the row it is centred in.
+  menuItemLabel: {
+    display: "block",
+    insetBlockStart: "-1px",
+    lineHeight: "28px",
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    position: "relative",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // Multi-select picker dialog (measured 2026-09-06): a 520px card centred
+  // over a 60% black scrim; 68px header (16/24 padding, 22px/900 title, 36px
+  // close button), 14/24 body padding around the token field, 76px footer
+  // (20/24 padding) ending in Cancel and Confirm.
+  dialogScrim: {
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    display: "flex",
+    inset: 0,
+    justifyContent: "center",
+    position: "fixed",
+    zIndex: 100,
+  },
+  dialog: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusMedium,
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 18px 48px 0 rgba(0, 0, 0, 0.35)`,
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    flexDirection: "column",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    maxWidth: "calc(100% - 32px)",
+    outlineStyle: "none",
+    textAlign: "start",
+    width: "520px",
+  },
+  dialogHeader: {
+    alignItems: "center",
+    boxSizing: "border-box",
+    display: "flex",
+    gap: "6px",
+    height: "68px",
+    justifyContent: "space-between",
+    paddingBlock: tokens.space4,
+    paddingInline: "24px",
+  },
+  dialogTitle: {
+    color: tokens.text,
+    flexGrow: 1,
+    fontSize: "22px",
+    fontWeight: 900,
+    lineHeight: "30px",
+    margin: 0,
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  dialogClose: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.dialogCloseHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "36px",
+    justifyContent: "center",
+    margin: 0,
+    padding: 0,
+    width: "36px",
+  },
+  // The body's scrollbar gutter leaves the field 4px short of the end padding.
+  dialogBody: {
+    paddingBlock: "14px",
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "24px",
+  },
+  // The confirm dialog's text: one 22px body line, no vertical padding.
+  dialogText: {
+    color: tokens.text,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    paddingInline: "24px",
+  },
+  dialogFooter: {
+    alignItems: "center",
+    boxSizing: "border-box",
+    display: "flex",
+    height: "76px",
+    justifyContent: "flex-end",
+    paddingBlock: "20px",
+    paddingInline: "24px",
+  },
+  dialogButton: {
+    flexShrink: 0,
+  },
+  dialogConfirm: {
+    marginInlineStart: tokens.space3,
+  },
+  // The select's search input covers the face: it draws the pill border, the
+  // focus ring while the list is open, and shows its placeholder (the
+  // control's label) only then — the aria-hidden face paints the closed
+  // value. Slack's `c-select_input` works the same way.
+  selectInput: {
+    appearance: "none",
+    backgroundColor: "transparent",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus": tokens.focusRing,
+    },
+    boxSizing: "border-box",
+    color: "transparent",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    insetBlockEnd: 0,
+    insetBlockStart: 0,
+    insetInlineEnd: 0,
+    insetInlineStart: 0,
+    lineHeight: "18px",
+    margin: 0,
+    outlineStyle: "none",
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: tokens.space2,
+    position: "absolute",
+    zIndex: 1,
+    "::placeholder": {
+      color: "transparent",
+    },
+  },
+  // Inside the multi-select summary button the button itself draws the
+  // border and ring, so the overlaying input paints nothing.
+  selectInputSummary: {
+    borderStyle: "none",
+    boxShadow: {
+      default: "none",
+      ":focus": "none",
+    },
+  },
+  selectInputMedium: {
+    fontSize: tokens.fontSize,
+    paddingInlineEnd: "44px",
+    paddingInlineStart: tokens.space3,
+  },
+  selectInputOpen: {
+    color: tokens.text,
+    cursor: "text",
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
+  // The multi-select search input sits after the tokens inside the field.
+  multiSearchInput: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    flexGrow: 1,
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    margin: 0,
+    minWidth: "40px",
+    outlineStyle: "none",
+    padding: 0,
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
   selectWrap: {
     display: "inline-flex",
     maxWidth: "100%",
     position: "relative",
+    verticalAlign: "top",
     width: "190px",
   },
-  // Chevron ink sits 13px in from the pill border (10px box inset at size 16).
+  // Input blocks stretch selects to the block width.
+  selectWrapFull: {
+    width: "100%",
+  },
+  selectWrapModalAccessory: {
+    width: "195px",
+  },
+  // Multi-select accessories are content-sized buttons.
+  selectWrapAuto: {
+    width: "auto",
+  },
+  // For single selects the transparent control also draws the pill border so
+  // the focus ring can replace it, exactly as the Builder's input does.
+  selectNative: {
+    appearance: "none",
+    backgroundColor: "transparent",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: "transparent",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    insetBlockEnd: 0,
+    insetBlockStart: 0,
+    insetInlineEnd: 0,
+    insetInlineStart: 0,
+    margin: 0,
+    outlineStyle: "none",
+    padding: 0,
+    position: "absolute",
+    zIndex: 1,
+  },
+  // Slack opens a popover for multi selects; the preview keeps the listbox
+  // keyboard-operable but invisible (a listbox paints its own selection
+  // highlight) and lets the pointer fall through to the face.
+  selectNativeMulti: {
+    opacity: 0,
+    pointerEvents: "none",
+  },
+  // 190x28 (or full-width) pill: 1px control border, 8px radius, 4px 8px
+  // padding, 13px value on a 19.5px line, 20px caret slot 8px after it.
+  selectFace: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusMedium,
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    fontSize: tokens.smallFontSize,
+    gap: tokens.space2,
+    height: "28px",
+    lineHeight: "18px",
+    paddingBlock: tokens.space1,
+    paddingInline: tokens.space2,
+    position: "relative",
+    width: "100%",
+  },
+  selectValueOpen: {
+    visibility: "hidden",
+  },
+  selectValue: {
+    flexGrow: 1,
+    lineHeight: "19.5px",
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // Medium select (home tab, modal input blocks; measured 2026-09-06): 36px
+  // pill, 12px insets, 15px value on a 22.5px line, caret 12px from the end.
+  selectFaceMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingBlock: 0,
+    paddingInline: tokens.space3,
+  },
+  selectValueMedium: {
+    lineHeight: "22.5px",
+  },
+  // The medium placeholder keeps the 1px inset only horizontally.
+  selectPlaceholderMedium: {
+    insetBlockStart: 0,
+  },
+  // The Builder paints placeholders through the hidden text input's
+  // ::placeholder: tertiary gray, 1px further in and 1px lower than a value.
+  selectPlaceholder: {
+    color: tokens.textTertiary,
+    insetBlockStart: "1px",
+    insetInlineStart: "1px",
+    position: "relative",
+  },
+  // Caret slot 20x20 (Builder caret-down); the glyph brightens to controlText
+  // in dark while the value keeps the body tone.
   selectChevron: {
+    alignItems: "center",
     color: tokens.controlText,
     display: "flex",
-    insetBlockStart: "50%",
-    insetInlineEnd: "10px",
-    pointerEvents: "none",
-    position: "absolute",
-    transform: "translateY(-50%)",
+    flexShrink: 0,
+    height: "20px",
+    justifyContent: "center",
+    width: "20px",
   },
-  // Choice groups own their actions row (Builder golden: each group renders
-  // full-width) and add 8px under the group on top of the 8px flex gap.
+  // Multi select in an input block: 36px field, 15px placeholder in the
+  // secondary tone, 1px control border, 8px radius, 12px start padding and a
+  // 26px end gutter.
+  multiField: {
+    alignItems: "center",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    backgroundColor: tokens.surfaceRaised,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minHeight: "36px",
+    overflowX: "hidden",
+    overflowY: "hidden",
+    paddingBlock: 0,
+    paddingInlineEnd: "26px",
+    paddingInlineStart: tokens.space3,
+    position: "relative",
+    width: "100%",
+  },
+  // Tokens pull the start padding in to 4px and add 4px under the last row.
+  multiFieldWithTokens: {
+    paddingBlockEnd: tokens.space1,
+    paddingInlineStart: tokens.space1,
+  },
+  multiPlaceholder: {
+    color: tokens.textTertiary,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  multiTokenRow: {
+    alignItems: "center",
+    display: "flex",
+    flexWrap: "wrap",
+    minWidth: 0,
+    width: "100%",
+  },
+  // 29px token: 1px transparent border, 4px radius, 4px top/start margin,
+  // tinted link surface, 15px/700 label on a 26px line with 4px insets.
+  multiToken: {
+    alignItems: "center",
+    backgroundColor: tokens.tokenSurface,
+    borderColor: "transparent",
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    color: tokens.controlText,
+    display: "inline-flex",
+    marginBlockStart: tokens.space1,
+    marginInlineStart: tokens.space1,
+    paddingInlineEnd: tokens.space1,
+    whiteSpace: "nowrap",
+  },
+  multiTokenLabel: {
+    alignItems: "center",
+    display: "flex",
+    fontWeight: 700,
+    height: "27px",
+    lineHeight: "26px",
+    paddingInline: tokens.space1,
+  },
+  multiTokenRemove: {
+    display: "flex",
+    flexShrink: 0,
+    height: "18px",
+    width: "18px",
+  },
+  // Multi select as a section accessory: an outline button with 12px insets
+  // reading the placeholder or "N selected".
+  multiSummaryButton: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: {
+      default: tokens.radiusSmall,
+      ":focus-within": tokens.radiusMedium,
+    },
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":focus-within": tokens.focusRing,
+    },
+    paddingInline: tokens.space3,
+    position: "relative",
+  },
+  // Builder checkbox/radio groups (measured 2026-09-05): a fit-content group
+  // no narrower than Slack's 325.33px floor, one 22px row per option plus 8px
+  // under every row (the last one included), descriptions on their own 22px
+  // body line under the label.
   choiceGroup: {
     borderStyle: "none",
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space2,
     margin: 0,
-    marginBlockEnd: tokens.space2,
+    maxWidth: "calc(100% - 8px)",
+    minWidth: CHOICE_GROUP_MIN_WIDTH,
     padding: 0,
-    width: "100%",
+    width: "fit-content",
   },
   choice: {
     alignItems: "flex-start",
     display: "flex",
-    gap: tokens.space2,
+    marginBlockEnd: tokens.space2,
+    minHeight: "22px",
   },
-  // Builder checkbox: 14x14, 3px radius, controlBorder when unchecked and a
-  // link-blue fill with a white check when checked, centered on the 22px
-  // first label line.
+  // The label column: Slack pulls the text block up 1px against the control.
+  choiceText: {
+    minWidth: 0,
+    position: "relative",
+    insetBlockStart: "-1px",
+  },
+  choiceDescription: {
+    color: tokens.textSecondary,
+    display: "block",
+  },
+  // Radio descriptions use the tertiary tone (measured; checkbox descriptions
+  // keep the secondary tone).
+  choiceDescriptionRadio: {
+    color: tokens.textTertiary,
+  },
+  // Builder checkbox: 14x14, 4px radius, control border when unchecked and a
+  // borderless link-blue fill with a 10px white check when checked; 8px gap
+  // to the label, 3px under the row top.
   choiceCheckbox: {
+    "::before": {
+      backgroundColor: "currentColor",
+      content: '""',
+      display: "block",
+      height: "10px",
+      maskImage:
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+      maskPosition: "center",
+      maskRepeat: "no-repeat",
+      maskSize: "contain",
+      width: "10px",
+    },
+    alignItems: "center",
     appearance: "none",
     backgroundColor: {
       default: tokens.surfaceRaised,
-      ":checked": tokens.link,
+      ":checked": tokens.checkboxCheckedSurface,
     },
-    backgroundImage: {
-      default: "none",
-      ":checked":
-        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    },
-    backgroundPosition: "center",
-    backgroundRepeat: "no-repeat",
-    backgroundSize: "12px 12px",
     borderColor: {
       default: tokens.controlBorder,
-      ":checked": tokens.link,
+      ":checked": tokens.checkboxCheckedSurface,
     },
-    borderRadius: "3px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.checkboxFocusRing,
+    },
+    outlineStyle: "none",
+    // The 10px check is a currentColor-filled mask on ::before (like Slack's
+    // own control), so it vanishes while unchecked and takes the theme's
+    // check tone once checked.
+    color: {
+      default: "transparent",
+      ":checked": tokens.checkboxCheck,
+    },
+    display: "flex",
+    justifyContent: "center",
+    borderRadius: tokens.radiusSmall,
     borderStyle: "solid",
     borderWidth: "1px",
     cursor: "pointer",
     flexShrink: 0,
     height: "14px",
     margin: 0,
-    // Golden: checkbox tops sit 3px under the row (the 13px radio uses 4px).
     marginBlockStart: "3px",
+    marginInlineEnd: tokens.space2,
     width: "14px",
   },
-  // Radios stay native (the Builder golden shows Chrome's 13px accent
-  // control); only the default margins are normalized.
+  // Radios stay native (Chrome's 13px accent control, as in the Builder) with
+  // a 12px gap to the label and 4px under the row top.
   choiceRadio: {
     flexShrink: 0,
     height: "13px",
     margin: 0,
     marginBlockStart: tokens.space1,
+    marginInlineEnd: tokens.space3,
     width: "13px",
   },
   inputBlock: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space1,
   },
-  // Builder golden (text-inputs): 8px label-to-control gap (flex gap + this
-  // margin) but only the plain 4px gap before the hint below the control.
+  // Builder (measured 2026-09-05): the label container is 30px tall — a 22px
+  // line plus 8px before the control.
   inputLabel: {
     fontWeight: 700,
-    marginBlockEnd: tokens.space1,
+    marginBlockEnd: tokens.space2,
   },
-  // Builder golden (text-inputs): 28px single-line pill, 13px/18px value
-  // text, 8px inline padding, 6px control radius, same translucent control
-  // border as the select pills. No required asterisk anywhere.
+  // The hint sits in a 22px body line directly under the control; its 13px
+  // inline text takes the tertiary tone. Keeping the body strut (instead of a
+  // 4px gap plus an 18px block) puts the glyphs where the Builder draws them.
+  inputHintLine: {
+    lineHeight: tokens.lineHeight,
+  },
+  inputHint: {
+    color: tokens.textTertiary,
+  },
+  // Builder text inputs (measured 2026-09-05): 28px field, 13px/18px value,
+  // padding 8px 8px 7px, 8px radius, the translucent control border, and the
+  // link ring in place of the border on keyboard focus. No required asterisk.
   input: {
+    "::placeholder": {
+      color: tokens.textTertiary,
+      opacity: 1,
+    },
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusControl,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
     color: tokens.text,
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
     height: "28px",
     lineHeight: tokens.smallLineHeight,
-    paddingBlock: "4px",
+    outlineStyle: "none",
+    paddingBlockEnd: "7px",
+    paddingBlockStart: tokens.space2,
     paddingInline: tokens.space2,
     width: "100%",
   },
-  // Multiline keeps the 15px/22px message type on a 104px field with wider
-  // 12px inline padding (both measured from the Builder golden).
+  // Multiline keeps the 15px/22px message type on a 104px field padded
+  // 8px 12px 4px.
   inputMultiline: {
     fontSize: tokens.fontSize,
     height: "auto",
     lineHeight: tokens.lineHeight,
     minHeight: "104px",
-    paddingBlock: tokens.space2,
+    paddingBlockEnd: tokens.space1,
+    paddingBlockStart: tokens.space2,
     paddingInline: tokens.space3,
     resize: "vertical",
   },
   inputWithIcon: {
+    paddingInlineStart: "28px",
+  },
+  // Medium text field (home tab, modal input blocks; measured 2026-09-06):
+  // 36px, 15px text, padded 4px 12px.
+  inputMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "normal",
+    paddingBlockEnd: tokens.space1,
+    paddingBlockStart: tokens.space1,
+    paddingInline: tokens.space3,
+  },
+  inputWithIconMedium: {
     paddingInlineStart: "28px",
   },
   inputIconWrap: {
@@ -975,6 +2440,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+  },
+  // The medium field's 15px glyph is centred 16px in (a 24px slot 4px in).
+  inputIconMedium: {
+    insetInlineStart: "7px",
   },
   // Scrollbars are hidden for deterministic rendering across platforms
   // (macOS overlay scrollbars appear nondeterministically in captures).
@@ -1040,6 +2509,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
+    color: tokens.controlText,
     display: "flex",
     flexDirection: "column",
     maxWidth: "100%",
@@ -1047,9 +2517,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflow: "hidden",
     width: "340px",
   },
-  // Card and carousel blocks stack on a 20px rhythm (8px own margin on each
-  // side of the shared 4px block frame), like alert chips.
-  cardFrame: {
+  // Standalone cards and carousels stack on a 20px rhythm (8px own margin on
+  // each side of the shared 4px block frame), like alert chips. The margin
+  // lives on the card, not the frame, so the frame's -4px end margin (a
+  // longhand StyleX would let win over a shorthand) stays intact.
+  cardStandalone: {
     marginBlock: tokens.space2,
   },
   cardHero: {
@@ -1064,16 +2536,21 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space3,
     padding: tokens.space3,
   },
+  // Builder card header (measured 2026-09-05): a 36px icon slot (24px glyph
+  // centred) 12px before the text column; title 15px/700 on a 22.5px line,
+  // subtitle 13px on a 16.25px line in the tertiary tone.
   cardHeading: {
     alignItems: "center",
+    columnGap: tokens.space3,
     display: "flex",
   },
-  // Measured: the 24px glyph inks 19px in and the label column sits at 62px.
-  // Without an icon the title starts flush with the body, so the indent only
-  // exists on icon headings.
-  cardHeadingWithIcon: {
-    columnGap: "19px",
-    paddingInlineStart: "6px",
+  cardIconSlot: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "36px",
+    justifyContent: "center",
+    width: "36px",
   },
   cardIcon: {
     borderRadius: tokens.radiusSmall,
@@ -1084,27 +2561,33 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   cardTitle: {
     color: tokens.controlText,
     fontWeight: 700,
-    lineHeight: tokens.smallLineHeight,
+    lineHeight: "22.5px",
   },
-  // Subtitle and subtext use the 13px context gray (measured #616061 /
-  // #ababad), not the darker secondary text color.
-  cardMeta: {
-    color: tokens.contextText,
+  cardSubtitle: {
+    color: tokens.textTertiary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "16.25px",
+  },
+  // Subtext runs 13px/18px at 70% of the body ink.
+  cardSubtext: {
+    color: tokens.fadedText,
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
+  // Actions sit at the end of the card, 8px apart, with no button width floor.
   cardActions: {
     columnGap: tokens.space2,
     display: "flex",
+    justifyContent: "flex-end",
   },
-  // The rail carries 8px vertical padding (pager/shadow clearance), which is
-  // why the Builder shows a 20px gap above a carousel and 12px below it.
+  // Carousel rail: 340px cards 16px apart; the block keeps 8px margins and
+  // the Builder's scroller reserves 8px above the rail (padding cancelled by
+  // a negative margin), which is where its pager centres.
   carousel: {
     columnGap: tokens.space4,
     display: "flex",
     maxWidth: "100%",
     overflowX: "auto",
-    paddingBlock: tokens.space2,
     scrollbarWidth: "none",
     scrollSnapType: "x mandatory",
   },
@@ -1116,19 +2599,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexShrink: 0,
     scrollSnapAlign: "start",
   },
-  // Floating 32px scroll pager: raised circle, soft shadow, context-gray
-  // chevron, centered on the rail 12px from the edge.
+  // Floating 32px pager: raised circle with the control shadow, 20px caret in
+  // the secondary tone, 12px from the edge, centred 4px above the rail's
+  // midline.
   carouselNav: {
     alignItems: "center",
     backgroundColor: tokens.surfaceRaised,
     borderRadius: "50%",
     borderStyle: "none",
-    boxShadow: tokens.shadow,
-    color: tokens.contextText,
+    boxShadow: tokens.controlHoverShadow,
+    color: tokens.textSecondary,
     cursor: "pointer",
     display: "flex",
     height: "32px",
-    insetBlockStart: "50%",
+    insetBlockStart: "calc(50% - 4px)",
     justifyContent: "center",
     padding: 0,
     position: "absolute",
