@@ -2,7 +2,12 @@
 
 import { BlockKit } from "react-blockkit";
 import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
-import { VISUAL_FIXTURES } from "../visual-fixtures.js";
+import { HARNESS_MENTIONS, VISUAL_FIXTURES } from "../visual-fixtures.js";
+
+const resolvers = {
+  channel: (id: string): string | undefined => HARNESS_MENTIONS.channel[id],
+  user: (id: string): string | undefined => HARNESS_MENTIONS.user[id],
+};
 
 export function VisualHarness(): ReactElement {
   // Ready flips in an effect so screenshots wait for hydration: child effects
@@ -43,7 +48,12 @@ export function VisualHarness(): ReactElement {
               : ({ "--fixture-width": `${String(fixture.width)}px` } as CSSProperties)
           }
         >
-          <BlockKit data={fixture.data} surface={fixture.surface} theme={fixture.theme} />
+          <BlockKit
+            data={fixture.data}
+            resolvers={resolvers}
+            surface={fixture.surface}
+            theme={fixture.theme}
+          />
         </section>
       ))}
     </div>
