@@ -57,51 +57,43 @@ interface CodePanelProps {
   readonly bordered?: boolean;
   readonly children: ReactNode;
   readonly language: string | undefined;
-  /** Builder goldens: 12px below the panel in markdown, 16px in rich_text. */
-  readonly spacing?: "markdown" | "richText";
 }
 
 /**
  * Builder code panel: language caption, copy affordance, then the code.
  * Shared by markdown fences and rich_text_preformatted blocks that carry a
- * language; the copy button reads the rendered code so both string and
- * inline-element children copy exactly what is visible.
+ * language (the Builder renders both through the same rich-text panel); the
+ * copy button reads the rendered code so both string and inline-element
+ * children copy exactly what is visible.
  */
-export function CodePanel({
-  bordered = false,
-  children,
-  language,
-  spacing = "markdown",
-}: CodePanelProps): ReactElement {
+export function CodePanel({ bordered = false, children, language }: CodePanelProps): ReactElement {
   const label = codeLanguageLabel(language);
   const preRef = useRef<HTMLPreElement | null>(null);
   return (
-    <div
-      {...stylex.props(
-        styles.codePanel,
-        spacing === "richText" && styles.codePanelRichText,
-        bordered && styles.richBorder,
-      )}
-    >
-      <div {...stylex.props(styles.codePanelHeader)}>
-        {label === undefined ? null : (
-          <span {...stylex.props(styles.codePanelLanguage)}>{label}</span>
-        )}
-        <button
-          {...stylex.props(styles.codePanelCopy)}
-          aria-label="Copy code"
-          onClick={() => {
-            const text = preRef.current?.textContent ?? "";
-            void navigator.clipboard?.writeText(text).catch(() => undefined);
-          }}
-          type="button"
-        >
-          <CopyIcon size={14} />
-        </button>
+    <div {...stylex.props(styles.codePanelWrap, bordered && styles.richBorder)}>
+      <div {...stylex.props(styles.codePanel)}>
+        <div {...stylex.props(styles.codePanelHeader)}>
+          {label === undefined ? null : (
+            <span {...stylex.props(styles.codePanelLanguage)}>{label}</span>
+          )}
+          <button
+            {...stylex.props(styles.codePanelCopy)}
+            aria-label="Copy code"
+            onClick={() => {
+              const text = preRef.current?.textContent ?? "";
+              void navigator.clipboard?.writeText(text).catch(() => undefined);
+            }}
+            type="button"
+          >
+            <CopyIcon size={16} />
+          </button>
+        </div>
+        <div {...stylex.props(styles.codePanelBody)}>
+          <pre {...stylex.props(styles.codePanelPre)} data-language={language} ref={preRef}>
+            {children}
+          </pre>
+        </div>
       </div>
-      <pre {...stylex.props(styles.codePanelPre)} data-language={language} ref={preRef}>
-        {children}
-      </pre>
     </div>
   );
 }

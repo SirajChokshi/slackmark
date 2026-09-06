@@ -274,7 +274,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
     }
     case "emoji":
       return (
-        <span aria-label={`:${element.name}:`} role="img">
+        <span {...stylex.props(styles.emoji)} aria-label={`:${element.name}:`} role="img">
           {styledInline(
             resolvers.emoji?.(element.name, element.unicode) ??
               unicodeEmoji(element.unicode) ??
@@ -502,7 +502,7 @@ function RichContainer({ compact = false, element, path }: RichContainerProps): 
       // keeps the plain sunken pre otherwise.
       if (element.language !== undefined && element.language !== "") {
         return (
-          <CodePanel bordered={element.border === 1} language={element.language} spacing="richText">
+          <CodePanel bordered={element.border === 1} language={element.language}>
             {code}
           </CodePanel>
         );

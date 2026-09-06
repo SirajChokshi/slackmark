@@ -46,6 +46,7 @@ type TokenName =
   | "checkboxCheckedSurface"
   | "checkboxFocusRing"
   | "codeLabelText"
+  | "codePanelBorder"
   | "codeText"
   | "codeBorder"
   | "controlBorder"
@@ -206,6 +207,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   checkboxFocusRing: "0 0 0 3px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
+  // Code-panel hairline (measured 2026-09-05).
+  codePanelBorder: "rgba(29, 28, 29, 0.06)",
   // Unstyled icon buttons (code copy) on hover (measured 2026-09-05).
   iconButtonHoverSurface: "#eaeaea",
   codeText: "#c01343",
@@ -348,6 +351,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   checkboxFocusRing: "0 0 0 3px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   // Code-panel language label gray (measured #7c7a7f light, #797c81 dark).
   codeLabelText: "#7c7a7f",
+  // Code-panel hairline (measured 2026-09-05).
+  codePanelBorder: "rgba(29, 28, 29, 0.06)",
   // Unstyled icon buttons (code copy) on hover (measured 2026-09-05).
   iconButtonHoverSurface: "#eaeaea",
   codeText: "#c01343",
@@ -482,6 +487,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   checkboxCheckedSurface: "#0a77a7",
   checkboxFocusRing: "0 0 0 3px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
   codeLabelText: "#797c81",
+  codePanelBorder: "rgba(248, 248, 248, 0.06)",
   iconButtonHoverSurface: "#212428",
   codeText: "#e8912d",
   codeBorder: "rgba(232, 232, 232, 0.13)",

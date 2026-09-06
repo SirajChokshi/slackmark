@@ -83,11 +83,12 @@ type StyleKey =
   | "choiceRadio"
   | "choiceText"
   | "codePanel"
+  | "codePanelBody"
   | "codePanelCopy"
   | "codePanelHeader"
   | "codePanelLanguage"
   | "codePanelPre"
-  | "codePanelRichText"
+  | "codePanelWrap"
   | "colorSwatch"
   | "container"
   | "containerBody"
@@ -175,6 +176,7 @@ type StyleKey =
   | "dateTimeRow"
   | "dateTimeRowFull"
   | "divider"
+  | "emoji"
   | "fields"
   | "fieldsAfterText"
   | "file"
@@ -586,10 +588,24 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderRadius: "3px",
     color: tokens.broadcastText,
     fontWeight: 700,
+    paddingBlock: "1px",
     paddingInline: "2px",
   },
-  // Measured: 13px outer box (11px fill in a 1px context-gray ring), sitting
-  // 4px after the hex text and 1px under the baseline.
+  // Slack draws emoji as 22x22 images filling the line box (measured
+  // 2026-09-05); the renderer keeps the platform glyph but gives it the same
+  // inline box so the surrounding text lands where the Builder's does.
+  emoji: {
+    alignItems: "center",
+    display: "inline-flex",
+    fontSize: "17px",
+    height: "22px",
+    justifyContent: "center",
+    lineHeight: "22px",
+    verticalAlign: "top",
+    width: "22px",
+  },
+  // Measured (2026-09-05): 13px outer box (11px fill in a 1px context-gray
+  // ring), sitting 2px after the hex text and 1px under the baseline.
   colorSwatch: {
     borderColor: tokens.contextText,
     borderRadius: "3px",
@@ -597,7 +613,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderWidth: "1px",
     display: "inline-block",
     height: "13px",
-    marginInlineStart: tokens.space1,
+    marginInlineStart: "2px",
     verticalAlign: "-1px",
     width: "13px",
   },
@@ -690,7 +706,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   listBullet: {
     "::before": {
-      backgroundImage: "radial-gradient(circle closest-side, currentColor 96%, transparent)",
+      backgroundImage: "radial-gradient(circle closest-side, currentColor 78%, transparent)",
       backgroundPosition: "50% 79%",
       backgroundSize: "6.5px 6.5px",
     },
@@ -769,27 +785,31 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Markdown code panel (Builder golden): sunken 12px-radius well, 12px
   // block padding on an 8px inline inset, a bold 12px language label with
   // the copy affordance across the header, then the code itself.
+  // Builder code panel (measured 2026-09-05, identical for markdown fences
+  // and rich_text_preformatted with a language): an 8px-padded wrapper with
+  // 4px block margins holds the sunken 12px-radius panel (1px faint border,
+  // 4px block margins). Header: 40px row padded 4px 4px 4px 12px with the
+  // 13px/700 language label and a 32px copy icon button; code row padded
+  // 0 12px 8px 0 around a pre padded 0 8px 8px with 12px/18px mono text.
+  codePanelWrap: {
+    marginBlock: tokens.space1,
+    padding: tokens.space2,
+  },
   codePanel: {
     backgroundColor: tokens.surfaceSunken,
+    borderColor: tokens.codePanelBorder,
     borderRadius: tokens.radiusLarge,
-    marginBlockEnd: tokens.space3,
-    marginBlockStart: tokens.space4,
-    // Golden: 12px above the header, 15px below the last code line.
-    paddingBlockEnd: "15px",
-    paddingBlockStart: tokens.space3,
-    paddingInline: tokens.space2,
-  },
-  // Rich text preformatted panels sit 16px above the following content
-  // (rich-containers golden); markdown fences keep the default 12px.
-  codePanelRichText: {
-    marginBlockEnd: tokens.space4,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    marginBlock: tokens.space1,
   },
   codePanelHeader: {
     alignItems: "center",
     display: "flex",
-    // Golden: the code line box starts 9px under the 18px header row.
-    marginBlockEnd: "9px",
-    paddingInline: tokens.space3,
+    justifyContent: "space-between",
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: tokens.space1,
+    paddingInlineStart: tokens.space3,
   },
   codePanelLanguage: {
     color: tokens.codeLabelText,
@@ -799,23 +819,38 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   codePanelCopy: {
     alignItems: "center",
-    backgroundColor: "transparent",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.iconButtonHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
     borderStyle: "none",
-    color: tokens.codeLabelText,
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.controlText,
+    },
     cursor: "pointer",
     display: "flex",
-    height: "18px",
+    height: "32px",
+    justifyContent: "center",
     marginInlineStart: "auto",
     padding: 0,
+    width: "32px",
   },
-  // The Builder's markdown code runs 12px mono in a 22px box (measured from
-  // the golden's glyph advances).
+  codePanelBody: {
+    display: "flex",
+    paddingBlockEnd: tokens.space2,
+    paddingInlineEnd: tokens.space3,
+  },
   codePanelPre: {
     fontFamily: tokens.monoFamily,
     fontSize: "12px",
-    lineHeight: "22px",
+    lineHeight: "18px",
     marginBlock: 0,
+    maxWidth: "100%",
     overflowX: "auto",
+    paddingBlockEnd: tokens.space2,
+    paddingBlockStart: 0,
     paddingInline: tokens.space2,
     tabSize: "4",
     whiteSpace: "pre",

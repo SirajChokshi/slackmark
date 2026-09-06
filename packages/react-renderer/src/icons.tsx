@@ -205,11 +205,15 @@ export function CircleIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+/**
+ * Copy glyph composed like Slack's (front sheet top-left, back sheet
+ * bottom-right) so the two panels overlap the same way in the code header.
+ */
 export function CopyIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="copy" size={size}>
-      <rect height="14" rx="2" ry="2" width="14" x="8" y="8" />
-      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+      <rect height="14" rx="2" ry="2" width="14" x="2" y="2" />
+      <path d="M20 8c1.1 0 2 .9 2 2v10c0 1.1-.9 2-2 2H10c-1.1 0-2-.9-2-2" />
     </IconSvg>
   );
 }
