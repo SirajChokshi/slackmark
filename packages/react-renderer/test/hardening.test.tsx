@@ -581,8 +581,10 @@ describe("renderer hardening", () => {
 
     const { container } = render(<BlockKit data={data} />);
 
-    expect(screen.getByText(/Posted 2020-01-02 at 03:04:05/)).toBeTruthy();
-    expect(container.textContent).toContain("some time ago");
+    // Slack's 12-hour clock (jsdom runs in UTC); once mounted, {ago} reads
+    // the real clock instead of the fallback.
+    expect(screen.getByText(/Posted 2020-01-02 at 3:04:05 AM/)).toBeTruthy();
+    expect(container.textContent).toMatch(/\d+ years ago/);
     expect(screen.getByRole("img", { name: ":rocket:" }).textContent).toBe("🚀");
     expect(screen.getByRole("img", { name: ":workspace_custom:" }).textContent).toBe(
       ":workspace_custom:",

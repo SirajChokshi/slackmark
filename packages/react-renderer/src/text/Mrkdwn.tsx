@@ -5,6 +5,7 @@ import { useBlockKitContext } from "../context.js";
 import { joinClassNames, styles } from "../styles.js";
 import { safeHref, visibleLinkText } from "../safe-url.js";
 import { formatSlackDate } from "./date.js";
+import { useViewerClock } from "./use-viewer-clock.js";
 import { coreEmojiGlyph } from "./emoji.js";
 
 export type MrkdwnToken =
@@ -408,6 +409,7 @@ interface TokenViewProps {
 }
 
 export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps): ReactNode {
+  const clock = useViewerClock();
   const { resolvers } = useBlockKitContext();
   switch (token.kind) {
     case "text":
@@ -498,13 +500,21 @@ export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps
       const fallback = nonEmptyFallback(token.fallback);
       const content = Number.isFinite(seconds)
         ? (resolvers.date?.(seconds, token.format ?? "") ??
-          formatSlackDate(seconds, token.format ?? "", fallback))
+          formatSlackDate(seconds, token.format ?? "", fallback, clock))
         : (fallback ?? token.id);
       const href = suppressLinks ? undefined : safeHref(token.href);
       return href === undefined ? (
-        content
+        <span data-date suppressHydrationWarning>
+          {content}
+        </span>
       ) : (
-        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
+        <a
+          {...stylex.props(styles.link)}
+          data-date
+          href={href}
+          rel="noreferrer"
+          suppressHydrationWarning
+        >
           {content}
         </a>
       );

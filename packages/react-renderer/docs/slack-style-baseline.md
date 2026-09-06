@@ -545,6 +545,8 @@ carries its own margins:
 | Quote | `padding-left: 16px`, margin `4px 0`; `::before` bar `4px` wide, full height, radius `8px`, background `rgb(221, 221, 221)` | bar `rgb(185, 186, 189)` |
 | Preformatted | `padding: 8px`, radius `4px`, border `1px solid rgba(29, 28, 29, 0.13)`, background `rgba(29, 28, 29, 0.04)`, `12px/18px` mono, margin `4px 0`, `tab-size: 4` | border `rgba(232, 232, 232, 0.13)`, bg `rgba(232, 232, 232, 0.04)` |
 | Context text | `13px/18px`, `rgb(97, 96, 97)`; element row is a `22px` line box; `16px` spacer between elements | `rgb(209, 210, 211)` wrapper color (text tone unchanged) |
+| Date element (verified 2026-09-06, `rich-dates` golden exact) | Plain inline text (`c-mrkdwn__date`, no chrome; a `c-link` when the element has a url) in the viewer's zone: `{time}` `2:46 AM`, `{time_secs}` `2:46:40 AM` (12-hour, no leading zero), `{date_long}`/`{date_long_pretty}` `Wednesday, July 3rd, 2024`, `{date}`/`{date_pretty}`/`{date_long_full}` `February 18th, 2014`, `{date_short}`/`{date_short_pretty}` `Feb 18, 2014`, `{date_num}` `2024-07-03`, `{date_slash}` `02/18/2014`, `{ago}` `2 years ago`; `style.bold` applies to the whole run. The renderer reads UTC without a clock on the server and re-labels in the viewer's zone after mount | same |
+| Color element | The hex text followed by a `13px` inline-block swatch: radius `3px`, `1px` border `rgb(97, 96, 97)`, `2px` before it, filled with the value | same |
 
 ### Control icon glyphs (measured 2026-07-22 from the 2026-07-21 Builder captures)
 
