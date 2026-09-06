@@ -67,10 +67,13 @@ async function keyboardFocus(page, target) {
 }
 
 /** Integer-aligned box covering the renderer and, when open, its popover. */
-async function unionClip(page, renderer, popoverSelector) {
-  const boxes = [await renderer.boundingBox()];
+async function unionClip(page, renderer, popoverSelector, dialogSelector) {
+  // A dialog is centred in the viewport, not anchored to the renderer, so
+  // its golden is the dialog card alone.
+  const dialog = renderer.locator(dialogSelector).first();
+  const boxes = (await dialog.count()) > 0 ? [await dialog.boundingBox()] : [await renderer.boundingBox()];
   const popover = renderer.locator(popoverSelector).first();
-  if ((await popover.count()) > 0) {
+  if ((await dialog.count()) === 0 && (await popover.count()) > 0) {
     boxes.push(await popover.boundingBox());
   }
   const present = boxes.filter((box) => box !== null);
@@ -218,7 +221,7 @@ async function main() {
         const outputId = `${fixture.id}${run.suffix}`;
         const path = `${outDir}/${outputId}.png`;
         if (opened) {
-          const clip = await unionClip(page, renderer, "[data-popover]");
+          const clip = await unionClip(page, renderer, "[data-popover]", "[data-dialog]");
           await page.screenshot({
             path,
             animations: "disabled",

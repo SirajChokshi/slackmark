@@ -348,16 +348,21 @@ async function waitForMentions(page) {
 
 /** Slack portals menus, option lists and calendars into this container. */
 const POPOVER_SELECTOR = ".c-popover__content";
+/** Slack's picker dialogs (multi-select summary buttons) are viewport-centred. */
+const DIALOG_SELECTOR = ".c-dialog__content";
 
 /**
  * Bounding box covering the renderer and, when present, the popover it
  * opened — integer-aligned so the PNG compares pixel for pixel with the
  * harness capture of the same union.
  */
-async function unionClip(page, renderer, popoverSelector) {
-  const boxes = [await renderer.boundingBox()];
+async function unionClip(page, renderer, popoverSelector, dialogSelector) {
+  // A dialog is centred in the viewport, not anchored to the renderer, so
+  // its golden is the dialog card alone.
+  const dialog = page.locator(dialogSelector).first();
+  const boxes = (await dialog.count()) > 0 ? [await dialog.boundingBox()] : [await renderer.boundingBox()];
   const popover = page.locator(popoverSelector).first();
-  if ((await popover.count()) > 0) {
+  if (boxes.length === 1 && (await dialog.count()) === 0 && (await popover.count()) > 0) {
     boxes.push(await popover.boundingBox());
   }
   const present = boxes.filter((box) => box !== null);
@@ -521,7 +526,7 @@ async function captureFixture(page, base, fixture, run) {
       ].join("\n"),
     });
     await page.waitForTimeout(150);
-    const clip = await unionClip(page, renderer, POPOVER_SELECTOR);
+    const clip = await unionClip(page, renderer, POPOVER_SELECTOR, DIALOG_SELECTOR);
     await page.screenshot({
       path: pngPath,
       animations: "disabled",
@@ -531,7 +536,10 @@ async function captureFixture(page, base, fixture, run) {
       scale: "css",
     });
     await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
-    popoverDom = await dumpDom(page, POPOVER_SELECTOR);
+    popoverDom =
+      (await page.locator(DIALOG_SELECTOR).count()) > 0
+        ? await dumpDom(page, DIALOG_SELECTOR)
+        : await dumpDom(page, POPOVER_SELECTOR);
   } else {
     await renderer.screenshot({
       path: pngPath,
