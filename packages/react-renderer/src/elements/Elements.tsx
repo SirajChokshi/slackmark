@@ -1,11 +1,16 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Fragment,
+  useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type ChangeEvent,
   type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactElement,
   type ReactEventHandler,
   type RefCallback,
@@ -51,6 +56,7 @@ import {
 } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
 import { safeHref, safeImageSrc } from "../safe-url.js";
+import { ActionMenu, OptionList, optionId, useDismissOnOutsidePress } from "./Menu.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   BlockKitSurface,
@@ -458,6 +464,13 @@ export interface OverflowElementProps extends ActionElementProps {
   readonly size?: ControlSize | undefined;
 }
 
+/**
+ * Overflow button plus Slack's action menu: the 30px outline button opens a
+ * 250px menu 4px below it (measured 2026-09-06) whose 28px items fill
+ * link-blue on hover and focus; picking an item dispatches its value and
+ * closes the menu, Escape and outside presses close it, focus returns to
+ * the button.
+ */
 export function OverflowElement({
   blockId,
   className,
@@ -466,9 +479,20 @@ export function OverflowElement({
   size = "small",
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+  }, []);
+  useDismissOnOutsidePress(open, wrapRef, close);
   if (!isRecord(element) || !isOptionalString(element["action_id"])) {
     return <UnhandledElement className={className} element={element} />;
   }
+  const items = isOptionList(element["options"])
+    ? optionChoices(element["options"] as readonly OptionData[])
+    : [];
   const sx = stylex.props(
     styles.button,
     size === "medium" && styles.buttonMedium,
@@ -476,27 +500,56 @@ export function OverflowElement({
     size === "medium" && styles.overflowButtonMedium,
     fill && styles.controlFill,
   );
+  const wrapSx = stylex.props(styles.overflowWrap, fill && styles.controlFill);
   return (
-    <button
-      {...sx}
-      aria-label="More options"
-      className={joinClassNames(sx.className, className)}
-      onClick={() => {
-        if (element.action_id !== undefined) {
-          onAction?.({
-            actionId: element.action_id,
-            type: element.type,
-            ...(blockId === undefined ? {} : { blockId }),
-          });
-        }
-      }}
-      type="button"
-    >
-      {/* Overflow dots measured 3px wide on a 12px span (Builder capture) —
-          the 16px ellipsis glyph reproduces both; medium buttons carry Slack's
-          15px glyph, drawn at 18px. */}
-      <EllipsisIcon size={size === "medium" ? 18 : 16} />
-    </button>
+    <span {...wrapSx} className={joinClassNames(wrapSx.className, className)} ref={wrapRef}>
+      <button
+        {...sx}
+        aria-controls={open ? menuId : undefined}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label="More options"
+        onClick={() => {
+          setOpen((current) => !current);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" && !open) {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+        ref={buttonRef}
+        type="button"
+      >
+        {/* Overflow dots measured 3px wide on a 12px span (Builder capture) —
+            the 16px ellipsis glyph reproduces both; medium buttons carry Slack's
+            15px glyph, drawn at 18px. */}
+        <EllipsisIcon size={size === "medium" ? 18 : 16} />
+      </button>
+      {open ? (
+        <ActionMenu
+          id={menuId}
+          items={items}
+          label="More options"
+          onClose={() => {
+            close();
+            buttonRef.current?.focus();
+          }}
+          onPick={(item) => {
+            close();
+            buttonRef.current?.focus();
+            if (element.action_id !== undefined) {
+              onAction?.({
+                actionId: element.action_id,
+                type: element.type,
+                value: item.value,
+                ...(blockId === undefined ? {} : { blockId }),
+              });
+            }
+          }}
+        />
+      ) : null}
+    </span>
   );
 }
 
@@ -842,22 +895,25 @@ function selectedLabels(
 }
 
 /**
- * Slack paints selects as a styled face (value text, chevron, tokens) over a
- * hidden text input. The renderer keeps a real `<select>` for semantics and
- * `onAction`, but paints it fully transparent on top of an aria-hidden face
- * that reproduces the Builder's boxes (measured 2026-09-05, light and dark):
+ * Slack renders selects as a searchable "search-select": a styled face (value
+ * text, chevron, tokens) over a text input that owns focus, and a listbox
+ * popover that opens on focus, filters as you type, and closes on pick or
+ * dismissal. The renderer reproduces that structure (measured 2026-09-05/06,
+ * light and dark):
  *
  * - single select: 190x28 pill in actions/accessories, full width in input
  *   blocks; 13px value on a 19.5px line, 20px caret slot at the inline end.
+ *   Open, the input shows the placeholder under the focus ring and the list
+ *   hangs 4px into the pill, 12px past its start, at least 322px wide.
  * - multi select in an input block: 36px field with a 15px placeholder, or
- *   29px option tokens with a remove glyph, separated by no-break spaces.
+ *   29px option tokens with a remove glyph followed by the search caret; the
+ *   list tints the active row and shows the Enter keycap.
  * - multi select as a section accessory: outline button reading the
  *   placeholder or "N selected".
  *
- * The transparent `<select>` still owns focus (its `:focus-visible` ring is
- * the visible one) and the native dropdown for single selects; multi selects
- * ignore the pointer because Slack opens a popover the preview does not
- * emulate, but stay keyboard-operable.
+ * The input carries the combobox semantics (`aria-expanded`,
+ * `aria-activedescendant`); arrows move the active row, Enter picks (and
+ * toggles in multi lists), Escape and outside presses close.
  */
 export function SelectElement({
   "aria-labelledby": ariaLabelledBy,
@@ -870,40 +926,178 @@ export function SelectElement({
 }: SelectElementProps): ReactElement {
   const { onAction, surface } = useBlockKitContext();
   const [pickedValues, setPickedValues] = useState<readonly string[] | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+    setQuery("");
+  }, []);
+  useDismissOnOutsidePress(open, wrapRef, close);
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const { choices, initialValues, label, multiple } = selectRenderModel(element);
   const selectedValues = pickedValues ?? initialValues;
-  const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
-    const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
+  // Workspace-backed selects have no options until Slack resolves them; the
+  // preview offers one stand-in so the control stays operable.
+  const effectiveChoices = choices.length === 0 ? [PREVIEW_CHOICE] : choices;
+  const needle = query.trim().toLowerCase();
+  const visibleChoices =
+    needle === ""
+      ? effectiveChoices
+      : effectiveChoices.filter((choice) => choice.label.toLowerCase().includes(needle));
+  const selectedChoices = selectedLabels(effectiveChoices, selectedValues);
+
+  const commit = (values: readonly string[], value: string): void => {
     setPickedValues(values);
     if (element.action_id !== undefined) {
       onAction?.({
         actionId: element.action_id,
         type: element.type,
         ...(blockId === undefined ? {} : { blockId }),
-        ...(multiple ? { values } : { value: event.currentTarget.value }),
+        ...(multiple ? { values } : { value }),
       });
     }
   };
-
-  // Workspace-backed selects have no options until Slack resolves them; the
-  // preview offers one stand-in so the control stays operable.
-  const effectiveChoices = choices.length === 0 ? [PREVIEW_CHOICE] : choices;
-  const options = (
-    <>
-      <option disabled value="">
-        {label}
-      </option>
-      {effectiveChoices.map((choice) => (
-        <option key={choice.value} value={choice.value}>
-          {choice.label}
-        </option>
-      ))}
-    </>
-  );
-  const selectedChoices = selectedLabels(effectiveChoices, selectedValues);
+  const openList = (): void => {
+    setActiveIndex(0);
+    setOpen(true);
+  };
+  const pick = (choice: SelectChoice): void => {
+    if (multiple) {
+      const next = selectedValues.includes(choice.value)
+        ? selectedValues.filter((value) => value !== choice.value)
+        : [...selectedValues, choice.value];
+      commit(next, choice.value);
+      setQuery("");
+      return;
+    }
+    commit([choice.value], choice.value);
+    close();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.min(index + 1, Math.max(visibleChoices.length - 1, 0)));
+        } else {
+          openList();
+        }
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.max(index - 1, 0));
+        }
+        break;
+      case "Home":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(0);
+        }
+        break;
+      case "End":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(Math.max(visibleChoices.length - 1, 0));
+        }
+        break;
+      case "Enter": {
+        event.preventDefault();
+        if (!open) {
+          openList();
+          break;
+        }
+        const choice = visibleChoices[activeIndex];
+        if (choice !== undefined) {
+          pick(choice);
+        }
+        break;
+      }
+      case " ":
+        if (!open && query === "") {
+          event.preventDefault();
+          openList();
+        }
+        break;
+      case "Escape":
+        if (open) {
+          event.preventDefault();
+          close();
+        }
+        break;
+      case "Tab":
+        close();
+        break;
+      case "Backspace":
+        // Slack removes the last token when the search box is empty.
+        if (multiple && query === "" && selectedValues.length > 0) {
+          const last = selectedValues[selectedValues.length - 1];
+          commit(selectedValues.slice(0, -1), last ?? "");
+        }
+        break;
+      default:
+        break;
+    }
+  };
+  const onInputChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    setQuery(event.currentTarget.value);
+    setActiveIndex(0);
+    if (!open) {
+      setOpen(true);
+    }
+  };
+  const onFacePointerDown = (event: MouseEvent<HTMLElement>): void => {
+    if (event.target !== inputRef.current) {
+      event.preventDefault();
+      inputRef.current?.focus();
+    }
+    if (open) {
+      close();
+    } else {
+      openList();
+    }
+  };
+  const onBlur = (event: FocusEvent<HTMLInputElement>): void => {
+    if (!(event.relatedTarget instanceof Node && wrapRef.current?.contains(event.relatedTarget))) {
+      close();
+    }
+  };
+  const activeChoice = open ? visibleChoices[activeIndex] : undefined;
+  const comboboxProps = {
+    "aria-activedescendant": activeChoice === undefined ? undefined : optionId(listId, activeIndex),
+    "aria-autocomplete": "list" as const,
+    "aria-controls": open ? listId : undefined,
+    "aria-expanded": open,
+    "aria-haspopup": "listbox" as const,
+    "aria-label": label,
+    "aria-labelledby": ariaLabelledBy,
+    autoComplete: "off",
+    onBlur,
+    onChange: onInputChange,
+    onKeyDown,
+    ref: inputRef,
+    role: "combobox" as const,
+    type: "text",
+    value: query,
+  };
+  const list = open ? (
+    <OptionList
+      activeIndex={activeIndex}
+      choices={visibleChoices}
+      id={listId}
+      label={label}
+      multiple={multiple}
+      onPick={pick}
+      selected={selectedValues}
+      variant="select"
+    />
+  ) : null;
 
   if (multiple) {
     const tokens = placement === "input";
@@ -919,46 +1113,44 @@ export function SelectElement({
         {...wrapSx}
         className={joinClassNames(wrapSx.className, className)}
         data-select={element.type}
+        data-select-open={open ? "" : undefined}
+        ref={wrapRef}
       >
-        <span {...faceSx} data-select-face>
-          {/* The listbox is opacity 0 (its selection highlight cannot be
-              painted transparent), so the face draws the ring on focus. */}
-          <select
-            {...stylex.props(styles.selectNative, styles.selectNativeMulti)}
-            aria-label={label}
-            aria-labelledby={ariaLabelledBy}
-            defaultValue={initialValues}
-            multiple
-            onChange={onChange}
-          >
-            {options}
-          </select>
+        <span {...faceSx} data-select-face onMouseDown={onFacePointerDown}>
           {tokens ? (
-            selectedChoices.length === 0 ? (
-              <span {...stylex.props(styles.multiPlaceholder)} aria-hidden="true" data-select-value>
-                {label}
-              </span>
-            ) : (
-              <span {...stylex.props(styles.multiTokenRow)} aria-hidden="true">
-                {selectedChoices.map((choice) => (
-                  <Fragment key={choice.value}>
-                    <span {...stylex.props(styles.multiToken)}>
-                      <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
-                      <span {...stylex.props(styles.multiTokenRemove)}>
-                        <XIcon size={18} />
-                      </span>
+            <span {...stylex.props(styles.multiTokenRow)}>
+              {selectedChoices.map((choice) => (
+                <Fragment key={choice.value}>
+                  <span {...stylex.props(styles.multiToken)} aria-hidden="true">
+                    <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
+                    <span {...stylex.props(styles.multiTokenRemove)}>
+                      <XIcon size={18} />
                     </span>
-                    {"\u00A0"}
-                  </Fragment>
-                ))}
-              </span>
-            )
-          ) : (
-            <span aria-hidden="true" data-select-value>
-              {selectedChoices.length === 0 ? label : `${String(selectedChoices.length)} selected`}
+                  </span>
+                  {"\u00A0"}
+                </Fragment>
+              ))}
+              <input
+                {...comboboxProps}
+                {...stylex.props(styles.multiSearchInput)}
+                placeholder={selectedChoices.length === 0 ? label : undefined}
+              />
             </span>
+          ) : (
+            <>
+              <input
+                {...comboboxProps}
+                {...stylex.props(styles.selectInput, styles.selectInputSummary)}
+              />
+              <span aria-hidden="true" data-select-value>
+                {selectedChoices.length === 0
+                  ? label
+                  : `${String(selectedChoices.length)} selected`}
+              </span>
+            </>
           )}
         </span>
+        {list}
       </span>
     );
   }
@@ -976,26 +1168,32 @@ export function SelectElement({
       {...wrapSx}
       className={joinClassNames(wrapSx.className, className)}
       data-select={element.type}
+      data-select-open={open ? "" : undefined}
+      ref={wrapRef}
     >
       <span
         {...stylex.props(styles.selectFace, medium && styles.selectFaceMedium)}
         data-select-face
+        onMouseDown={onFacePointerDown}
       >
-        <select
-          {...stylex.props(styles.selectNative)}
-          aria-label={label}
-          aria-labelledby={ariaLabelledBy}
-          defaultValue={initialValues[0] ?? ""}
-          onChange={onChange}
-        >
-          {options}
-        </select>
+        <input
+          {...comboboxProps}
+          {...stylex.props(
+            styles.selectInput,
+            medium && styles.selectInputMedium,
+            open && styles.selectInputOpen,
+          )}
+          placeholder={label}
+        />
+        {/* Open, the input's own placeholder takes the value's place; the
+            value span stays as the spacer that keeps the caret at the end. */}
         <span
           {...stylex.props(
             styles.selectValue,
             medium && styles.selectValueMedium,
             selectedChoice === undefined && styles.selectPlaceholder,
             selectedChoice === undefined && medium && styles.selectPlaceholderMedium,
+            open && styles.selectValueOpen,
           )}
           aria-hidden="true"
           data-select-value
@@ -1006,6 +1204,7 @@ export function SelectElement({
           <ChevronDownIcon size={16} />
         </span>
       </span>
+      {list}
     </span>
   );
 }
@@ -1112,6 +1311,285 @@ interface DateTimePickerProps {
   readonly onSelect: (value: string) => void;
   /** Input blocks stretch the row to the block; the date pill then fills its column. */
   readonly stretch: boolean;
+}
+
+/** Slack's time list: every hour of the day, on the hour. */
+const HOURLY_TIMES: readonly SelectChoice[] = Array.from({ length: 24 }, (_, hour) => {
+  const value = `${String(hour).padStart(2, "0")}:00`;
+  return { label: timePickerLabel(value), value };
+});
+
+/** Parse "2:30 PM", "14:30" or "2pm" into Slack's HH:MM. */
+function parseTimeInput(text: string): string | undefined {
+  const match = /^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m?\.?)?\s*$/i.exec(text);
+  if (match === null) {
+    return undefined;
+  }
+  let hours = Number(match[1]);
+  const minutes = match[2] === undefined ? 0 : Number(match[2]);
+  const meridiem = match[3]?.toLowerCase();
+  if (minutes > 59) {
+    return undefined;
+  }
+  if (meridiem !== undefined) {
+    if (hours < 1 || hours > 12) {
+      return undefined;
+    }
+    hours = (hours % 12) + (meridiem.startsWith("p") ? 12 : 0);
+  } else if (hours > 23) {
+    return undefined;
+  }
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+interface TimePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  readonly element: Extract<InputElementData, { readonly type: "timepicker" }>;
+  readonly full: boolean;
+  readonly medium: boolean;
+  readonly onPick: (value: string) => void;
+}
+
+/**
+ * Slack's timepicker is a search-select over the 24 hours of the day
+ * (measured 2026-09-06): opening focuses a text input that shows the current
+ * value fully selected (or the placeholder), and drops a list 4px into the
+ * pill, 12px past its start and 22px wider than it. Typing filters the hours;
+ * Enter also accepts a typed time such as "2:30 PM".
+ */
+function TimePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  element,
+  full,
+  medium,
+  onPick,
+}: TimePickerProps): ReactElement {
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+    setQuery("");
+  }, []);
+  useDismissOnOutsidePress(open, wrapRef, close);
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    // Slack opens with the current value fully selected so typing replaces
+    // it; wait a frame so the opening click's own caret placement is over.
+    const frame = requestAnimationFrame(() => {
+      inputRef.current?.select();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [open]);
+  const value = picked ?? element.initial_time;
+  const label = value === undefined ? undefined : timePickerLabel(value);
+  const placeholder = element.placeholder?.text ?? "Select a time";
+  const needle = query.trim().toLowerCase();
+  const visibleChoices =
+    needle === "" || needle === label?.toLowerCase()
+      ? HOURLY_TIMES
+      : HOURLY_TIMES.filter((choice) => choice.label.toLowerCase().includes(needle));
+  const openList = (): void => {
+    // Unlike select lists, the time list opens with no active row.
+    setActiveIndex(-1);
+    setQuery(label ?? "");
+    setOpen(true);
+  };
+  const pick = (next: string): void => {
+    setPicked(next);
+    onPick(next);
+    close();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.min(index + 1, Math.max(visibleChoices.length - 1, 0)));
+        } else {
+          openList();
+        }
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.max(index - 1, 0));
+        }
+        break;
+      case "Enter": {
+        event.preventDefault();
+        if (!open) {
+          openList();
+          break;
+        }
+        const choice = visibleChoices[activeIndex];
+        const typed = parseTimeInput(query);
+        if (
+          needle !== "" &&
+          typed !== undefined &&
+          (choice === undefined || needle !== choice.label.toLowerCase())
+        ) {
+          pick(typed);
+        } else if (choice !== undefined) {
+          pick(choice.value);
+        }
+        break;
+      }
+      case " ":
+        if (!open) {
+          event.preventDefault();
+          openList();
+        }
+        break;
+      case "Escape":
+        if (open) {
+          event.preventDefault();
+          close();
+        }
+        break;
+      case "Tab":
+        close();
+        break;
+      default:
+        break;
+    }
+  };
+  const activeChoice = open && activeIndex >= 0 ? visibleChoices[activeIndex] : undefined;
+  const faceSx = stylex.props(
+    styles.button,
+    styles.picker,
+    styles.pickerTime,
+    medium && styles.pickerMedium,
+    medium && styles.pickerMediumTime,
+    full && styles.pickerFull,
+    styles.pickerFace,
+    open && styles.pickerFaceOpen,
+  );
+  const wrapSx = stylex.props(styles.pickerWrap, full && styles.pickerWrapFull);
+  return (
+    <span
+      {...wrapSx}
+      className={joinClassNames(wrapSx.className, className)}
+      data-picker="time"
+      data-picker-open={open ? "" : undefined}
+      ref={wrapRef}
+    >
+      <span
+        {...faceSx}
+        onMouseDown={(event) => {
+          if (event.target !== inputRef.current) {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }
+          if (open) {
+            close();
+          } else {
+            openList();
+          }
+        }}
+      >
+        <input
+          {...stylex.props(
+            styles.selectInput,
+            styles.timeInput,
+            medium && styles.timeInputMedium,
+            open && styles.selectInputOpen,
+          )}
+          aria-activedescendant={
+            activeChoice === undefined ? undefined : optionId(listId, activeIndex)
+          }
+          aria-autocomplete="list"
+          aria-controls={open ? listId : undefined}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-label="Select a time"
+          aria-labelledby={ariaLabelledBy}
+          autoComplete="off"
+          onBlur={(event) => {
+            if (
+              !(
+                event.relatedTarget instanceof Node &&
+                wrapRef.current?.contains(event.relatedTarget)
+              )
+            ) {
+              close();
+            }
+          }}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setActiveIndex(0);
+            if (!open) {
+              setOpen(true);
+            }
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          ref={inputRef}
+          role="combobox"
+          type="text"
+          value={open ? query : ""}
+        />
+        <span
+          {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
+          aria-hidden="true"
+        >
+          <ClockIcon size={medium ? 15 : 13} />
+        </span>
+        <span
+          {...stylex.props(
+            styles.pickerLabel,
+            // The 36px time value sits on the date field's line; the 28px
+            // value rides the select's 19.5px line 1px higher.
+            medium
+              ? styles.pickerLabelDate
+              : label === undefined
+                ? undefined
+                : styles.pickerLabelTime,
+            label === undefined && styles.pickerPlaceholder,
+            open && styles.selectValueOpen,
+          )}
+          aria-hidden="true"
+          data-picker-value
+        >
+          {label ?? placeholder}
+        </span>
+        <span
+          {...stylex.props(
+            styles.pickerChevron,
+            styles.pickerChevronTime,
+            medium && styles.pickerChevronLargeTime,
+          )}
+          aria-hidden="true"
+        >
+          <ChevronDownIcon size={16} />
+        </span>
+      </span>
+      {open ? (
+        <OptionList
+          activeIndex={activeIndex}
+          choices={visibleChoices}
+          id={listId}
+          label="Select a time"
+          multiple={false}
+          onPick={(choice) => {
+            pick(choice.value);
+          }}
+          selected={value === undefined ? [] : [value]}
+          variant="time"
+        />
+      ) : null}
+    </span>
+  );
 }
 
 /**
@@ -1400,62 +1878,17 @@ export function InputElement({
           stretch={fill || placement === "input"}
         />
       );
-    case "timepicker": {
-      const pickerSx = stylex.props(
-        styles.button,
-        styles.picker,
-        styles.pickerTime,
-        medium && styles.pickerMedium,
-        medium && styles.pickerMediumTime,
-        (fill || placement === "input") && styles.pickerFull,
-      );
+    case "timepicker":
       return (
-        <button
-          {...pickerSx}
-          aria-label="Select a time"
+        <TimePicker
           aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(pickerSx.className, className)}
-          onClick={() => {
-            emit(element.initial_time ?? "");
-          }}
-          type="button"
-        >
-          <span
-            {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
-            aria-hidden="true"
-          >
-            <ClockIcon size={medium ? 15 : 13} />
-          </span>
-          <span
-            {...stylex.props(
-              styles.pickerLabel,
-              // The 36px time value sits on the date field's line; the 28px
-              // value rides the select's 19.5px line 1px higher.
-              medium
-                ? styles.pickerLabelDate
-                : element.initial_time === undefined
-                  ? undefined
-                  : styles.pickerLabelTime,
-              element.initial_time === undefined && styles.pickerPlaceholder,
-            )}
-          >
-            {element.initial_time === undefined
-              ? (element.placeholder?.text ?? "Select a time")
-              : timePickerLabel(element.initial_time)}
-          </span>
-          <span
-            {...stylex.props(
-              styles.pickerChevron,
-              styles.pickerChevronTime,
-              medium && styles.pickerChevronLargeTime,
-            )}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+          className={className}
+          element={element}
+          full={fill || placement === "input"}
+          medium={medium}
+          onPick={emit}
+        />
       );
-    }
     case "file_input": {
       // Slack renders an outline "Upload File" button over a hidden file input.
       const wrapSx = stylex.props(styles.fileInput);

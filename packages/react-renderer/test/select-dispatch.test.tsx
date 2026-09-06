@@ -18,7 +18,6 @@ describe("select and interactive dispatch", () => {
         initial_option: option("Beta", "beta"),
         options: [option("Alpha", "alpha"), option("Beta", "beta")],
       },
-      role: "combobox" as const,
       label: "Pick one",
       selected: ["beta"],
       multiple: false,
@@ -31,7 +30,6 @@ describe("select and interactive dispatch", () => {
         placeholder: { type: "plain_text", text: "People" },
         initial_users: ["U1", "U2"],
       },
-      role: "listbox" as const,
       label: "People",
       selected: ["U1", "U2"],
       multiple: true,
@@ -44,9 +42,19 @@ describe("select and interactive dispatch", () => {
         }}
       />,
     );
-    const control = screen.getByRole<HTMLSelectElement>(testCase.role, { name: testCase.label });
-    expect(control.multiple).toBe(testCase.multiple);
-    expect(Array.from(control.selectedOptions, (entry) => entry.value)).toEqual(testCase.selected);
+    // Every select is a combobox over a listbox that appears on open; the
+    // list reports multi selection through aria-multiselectable and the
+    // initial picks through aria-selected.
+    const control = screen.getByRole("combobox", { name: testCase.label });
+    expect(control.getAttribute("aria-haspopup")).toBe("listbox");
+    fireEvent.mouseDown(control.parentElement as HTMLElement);
+    const list = screen.getByRole("listbox", { name: testCase.label });
+    expect(list.getAttribute("aria-multiselectable")).toBe(testCase.multiple ? "true" : null);
+    const selected = screen
+      .getAllByRole("option")
+      .filter((option) => option.getAttribute("aria-selected") === "true")
+      .map((option) => option.getAttribute("data-option-value"));
+    expect(selected).toEqual(testCase.selected);
   });
 
   it("renders actions image elements instead of unhandled fallback", () => {
@@ -122,17 +130,17 @@ describe("select and interactive dispatch", () => {
         }}
       />,
     );
-    const empty = screen.getByRole<HTMLSelectElement>("combobox", { name: "Choose one" });
-    const filled = screen.getByRole<HTMLSelectElement>("combobox", { name: "Already chosen" });
+    const empty = screen.getByRole("combobox", { name: "Choose one" });
+    const filled = screen.getByRole("combobox", { name: "Already chosen" });
     // The visible value lives on the aria-hidden face beside the control; a
     // placeholder face carries the faded style until a pick lands.
-    const faceValue = (control: HTMLSelectElement): HTMLElement | null =>
+    const faceValue = (control: HTMLElement): HTMLElement | null =>
       control.parentElement?.querySelector<HTMLElement>("[data-select-value]") ?? null;
-    expect(empty.value).toBe("");
     expect(faceValue(empty)?.textContent).toBe("Choose one");
     expect(faceValue(empty)?.className).not.toBe(faceValue(filled)?.className);
-    fireEvent.change(empty, { target: { value: "alpha" } });
-    expect(empty.value).toBe("alpha");
+    fireEvent.mouseDown(empty.parentElement as HTMLElement);
+    fireEvent.click(screen.getByRole("option", { name: "Alpha" }));
+    expect(empty.getAttribute("aria-expanded")).toBe("false");
     expect(faceValue(empty)?.textContent).toBe("Alpha");
     expect(faceValue(empty)?.className).toBe(faceValue(filled)?.className);
   });

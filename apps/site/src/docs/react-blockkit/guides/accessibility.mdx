@@ -66,13 +66,17 @@ without description"` as their accessible name. A missing, unusable, or
 - Chart graphics have a title-level accessible name, not a full textual
   description of every plotted value. Provide adjacent data or a table when
   users must inspect exact values.
-- Overflow controls do not open their option menu, `workflow_button` is
-  display-only, and date/select controls are preview approximations. They do
-  not reproduce Slack keyboard shortcuts, focus management, or network
-  behavior. Selects paint Slack's pill, token field, or summary button over a
-  transparent native `<select>`; multi-selects stay keyboard-operable but
-  ignore the pointer because Slack opens a popover the preview does not
-  emulate.
+- Selects and time pickers are search-selects like Slack's: a text input with
+  `role="combobox"` (`aria-expanded`, `aria-activedescendant`) over the
+  painted pill, token field, or summary button, and a `role="listbox"` popover
+  that opens on focus or click, filters as you type, and closes on Enter,
+  Escape, Tab, or an outside press. Overflow buttons open a `role="menu"` of
+  `menuitem`s with arrow-key focus movement. Workspace-backed selects (users,
+  channels, conversations, external) list a single stand-in option because
+  the preview cannot query Slack.
+- Date pickers and the `datetimepicker` are display-only buttons (no calendar
+  popover yet) and `workflow_button` is display-only. None of the controls
+  reproduce Slack network behavior.
 - Resolvers may return any React node. Your resolver is responsible for the
   accessibility of custom avatars, links, or interactive content it returns.
 

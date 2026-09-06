@@ -197,6 +197,7 @@ type StyleKey =
   | "mdHeadingFirst"
   | "mention"
   | "overflowButton"
+  | "overflowWrap"
   | "overflowButtonMedium"
   | "picker"
   | "pickerChevron"
@@ -215,6 +216,12 @@ type StyleKey =
   | "pickerLargeTime"
   | "pickerPlaceholder"
   | "pickerTime"
+  | "timeInputMedium"
+  | "timeInput"
+  | "pickerFaceOpen"
+  | "pickerFace"
+  | "pickerWrapFull"
+  | "pickerWrap"
   | "pieSlice"
   | "plan"
   | "pre"
@@ -246,7 +253,28 @@ type StyleKey =
   | "selectPlaceholder"
   | "selectPlaceholderMedium"
   | "selectValue"
+  | "selectValueOpen"
   | "selectValueMedium"
+  | "keyboardKey"
+  | "listOption"
+  | "listOptionActive"
+  | "listOptionActiveMulti"
+  | "listOptionCheck"
+  | "listOptionLabel"
+  | "listOptionSelected"
+  | "listOptionShortcut"
+  | "listPopover"
+  | "listPopoverSelect"
+  | "listScroller"
+  | "menuItem"
+  | "menuItemLabel"
+  | "menuItems"
+  | "menuPopover"
+  | "multiSearchInput"
+  | "selectInput"
+  | "selectInputMedium"
+  | "selectInputSummary"
+  | "selectInputOpen"
   | "selectWrap"
   | "selectWrapAuto"
   | "selectWrapFull"
@@ -1084,6 +1112,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderWidth: 0,
     color: "#ffffff",
   },
+  overflowWrap: {
+    display: "inline-flex",
+    position: "relative",
+    verticalAlign: "top",
+  },
   overflowButton: {
     minWidth: "30px",
     paddingInline: "7px",
@@ -1275,6 +1308,298 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   // Builder select (measured 2026-09-05): the visible pill is an aria-hidden
   // face; the real <select> sits on top painted fully transparent so it keeps
   // focus, the native dropdown, and the focus ring (same ring as buttons).
+  // Select and time-picker option lists (measured in the Builder 2026-09-06):
+  // the popover hangs 4px into the control's bottom edge and 12px past its
+  // start edge, on a 6px-radius surface with a 1px ring and a 5px/10px drop
+  // shadow; the list itself is padded 12px top and bottom and scrolls past
+  // 240px. Select lists never shrink below 322px; time lists follow the
+  // control (+22px).
+  listPopover: {
+    backgroundColor: tokens.listSurface,
+    borderRadius: "6px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 5px 10px 0 rgba(0, 0, 0, 0.12)`,
+    boxSizing: "border-box",
+    color: tokens.listOptionText,
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% - 4px)",
+    insetInlineStart: "-12px",
+    lineHeight: tokens.lineHeight,
+    overflow: "hidden",
+    position: "absolute",
+    textAlign: "start",
+    width: "calc(100% + 22px)",
+    zIndex: 20,
+  },
+  listPopoverSelect: {
+    width: "max(322px, calc(100% + 22px))",
+  },
+  // Slack's virtualised list promotes itself to a compositing layer, which
+  // switches its text to grayscale anti-aliasing; match that so the glyph
+  // rasterisation compares.
+  listScroller: {
+    maxHeight: "264px",
+    overflowY: "auto",
+    paddingBlock: tokens.space3,
+    willChange: "transform",
+  },
+  listOption: {
+    alignItems: "center",
+    color: tokens.listOptionText,
+    cursor: "pointer",
+    display: "flex",
+    height: "28px",
+    paddingInline: "24px",
+    position: "relative",
+  },
+  // Single-select and time lists paint the active row solid link-blue.
+  listOptionActive: {
+    backgroundColor: tokens.listActiveSurface,
+    color: "#ffffff",
+  },
+  // Multi-select lists tint the active row and show the Enter key hint.
+  listOptionActiveMulti: {
+    backgroundColor: tokens.listActiveMultiSurface,
+  },
+  listOptionSelected: {
+    color: tokens.listSelectedText,
+  },
+  // Slack's check glyph sits 18px before the label (a 15px icon-font glyph
+  // with a 2px trailing gap); ours is a 16px stroke check in the same slot.
+  listOptionCheck: {
+    display: "flex",
+    height: "16px",
+    insetInlineStart: "6px",
+    position: "absolute",
+    width: "16px",
+  },
+  listOptionLabel: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // 20px keycap: 13px/13px label, 4px insets, 4px radius, 1px inset shadow.
+  keyboardKey: {
+    alignItems: "center",
+    backgroundColor: tokens.keyboardKeySurface,
+    borderRadius: tokens.radiusSmall,
+    boxShadow: tokens.keyboardKeyShadow,
+    color: tokens.keyboardKeyText,
+    display: "inline-grid",
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    height: "20px",
+    lineHeight: "13px",
+    paddingInline: tokens.space1,
+  },
+  // Slack wraps the keycap in a block that baseline-aligns it 3.2px into the
+  // row's 22px line; the wrapper carries the 16px gap from the label.
+  listOptionShortcut: {
+    display: "block",
+    flexShrink: 0,
+    marginInlineStart: tokens.space4,
+  },
+  // Overflow menu (measured 2026-09-06): 250px wide (200px minimum), 4px
+  // below the button, 4px radius, 1px ring plus a 4px/12px drop shadow,
+  // 12px list padding, 28px items with 24px insets that fill link-blue on
+  // hover and focus.
+  menuPopover: {
+    backgroundColor: tokens.menuSurface,
+    borderRadius: tokens.radiusSmall,
+    // Slack pads the menu 0.1px top and bottom (a margin-collapse guard); the
+    // fractional edge is part of how its bottom row anti-aliases.
+    paddingBlock: "0.1px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, ${tokens.menuShadow}`,
+    boxSizing: "border-box",
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% + 4px)",
+    insetInlineStart: 0,
+    lineHeight: tokens.lineHeight,
+    minWidth: "200px",
+    position: "absolute",
+    textAlign: "start",
+    width: "250px",
+    zIndex: 20,
+  },
+  menuItems: {
+    paddingBlock: tokens.space3,
+  },
+  menuItem: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.listActiveSurface,
+      ":focus-visible": tokens.listActiveSurface,
+    },
+    borderStyle: "none",
+    color: {
+      default: tokens.menuItemText,
+      ":hover": "#ffffff",
+      ":focus-visible": "#ffffff",
+    },
+    cursor: "pointer",
+    display: "flex",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 400,
+    height: "28px",
+    lineHeight: "28px",
+    margin: 0,
+    outlineStyle: "none",
+    overflowX: "hidden",
+    overflowY: "hidden",
+    paddingBlock: 0,
+    paddingInline: "24px",
+    textAlign: "start",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    width: "100%",
+  },
+  // The timepicker face is a span (the search input owns focus), so it needs
+  // the button's border-box sizing; open, its border yields to the ring.
+  pickerWrap: {
+    display: "inline-flex",
+    position: "relative",
+    verticalAlign: "top",
+  },
+  pickerWrapFull: {
+    width: "100%",
+  },
+  // The face keeps the pill's box (its border slot stays transparent: the
+  // search input over it draws the visible border and, open, the ring).
+  pickerFace: {
+    borderColor: {
+      default: "transparent",
+      ":hover": "transparent",
+    },
+    boxSizing: "border-box",
+  },
+  pickerFaceOpen: {
+    boxShadow: {
+      default: "none",
+      ":hover": "none",
+    },
+  },
+  // The time search input is Slack's `c-input_text`: a 28px bordered pill
+  // (`padding: 4px 28px`, 18px line) laid exactly over the face.
+  timeInput: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    height: "28px",
+    insetBlockEnd: "auto",
+    insetBlockStart: "-1px",
+    insetInlineEnd: "-1px",
+    insetInlineStart: "-1px",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
+  },
+  timeInputMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingBlock: "5.75px",
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
+  // Slack's item label block lands 1px above the row it is centred in.
+  menuItemLabel: {
+    display: "block",
+    insetBlockStart: "-1px",
+    lineHeight: "28px",
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    position: "relative",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // The select's search input covers the face: it draws the pill border, the
+  // focus ring while the list is open, and shows its placeholder (the
+  // control's label) only then — the aria-hidden face paints the closed
+  // value. Slack's `c-select_input` works the same way.
+  selectInput: {
+    appearance: "none",
+    backgroundColor: "transparent",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus": tokens.focusRing,
+    },
+    boxSizing: "border-box",
+    color: "transparent",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    insetBlockEnd: 0,
+    insetBlockStart: 0,
+    insetInlineEnd: 0,
+    insetInlineStart: 0,
+    lineHeight: "18px",
+    margin: 0,
+    outlineStyle: "none",
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: tokens.space2,
+    position: "absolute",
+    zIndex: 1,
+    "::placeholder": {
+      color: "transparent",
+    },
+  },
+  // Inside the multi-select summary button the button itself draws the
+  // border and ring, so the overlaying input paints nothing.
+  selectInputSummary: {
+    borderStyle: "none",
+    boxShadow: {
+      default: "none",
+      ":focus": "none",
+    },
+  },
+  selectInputMedium: {
+    fontSize: tokens.fontSize,
+    paddingInlineEnd: "44px",
+    paddingInlineStart: tokens.space3,
+  },
+  selectInputOpen: {
+    color: tokens.text,
+    cursor: "text",
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
+  // The multi-select search input sits after the tokens inside the field.
+  multiSearchInput: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    flexGrow: 1,
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    margin: 0,
+    minWidth: "40px",
+    outlineStyle: "none",
+    padding: 0,
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
   selectWrap: {
     display: "inline-flex",
     maxWidth: "100%",
@@ -1347,6 +1672,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space2,
     position: "relative",
     width: "100%",
+  },
+  selectValueOpen: {
+    visibility: "hidden",
   },
   selectValue: {
     flexGrow: 1,

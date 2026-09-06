@@ -65,7 +65,19 @@ type TokenName =
   | "largeFontSize"
   | "largeLineHeight"
   | "lineHeight"
+  | "keyboardKeyShadow"
+  | "keyboardKeySurface"
+  | "keyboardKeyText"
   | "link"
+  | "listActiveMultiSurface"
+  | "listActiveSurface"
+  | "listOptionText"
+  | "listSelectedText"
+  | "listSurface"
+  | "menuItemText"
+  | "menuShadow"
+  | "menuSurface"
+  | "popoverRing"
   | "linkHover"
   | "mentionSurface"
   | "monoFamily"
@@ -107,6 +119,18 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
+  keyboardKeyShadow: "rgba(94, 93, 96, 0.13) 0 -1px 0 0 inset",
+  keyboardKeySurface: "#eaeaea",
+  keyboardKeyText: "#1d1c1d",
+  listActiveMultiSurface: "rgba(29, 28, 29, 0.06)",
+  listActiveSurface: "#1264a3",
+  listOptionText: "#1d1c1d",
+  listSelectedText: "#1264a3",
+  listSurface: "#f8f8f8",
+  menuItemText: "#1d1c1d",
+  menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
+  menuSurface: "#ffffff",
+  popoverRing: "rgba(29, 28, 29, 0.13)",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -225,6 +249,18 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
+  keyboardKeyShadow: "rgba(94, 93, 96, 0.13) 0 -1px 0 0 inset",
+  keyboardKeySurface: "#eaeaea",
+  keyboardKeyText: "#1d1c1d",
+  listActiveMultiSurface: "rgba(29, 28, 29, 0.06)",
+  listActiveSurface: "#1264a3",
+  listOptionText: "#1d1c1d",
+  listSelectedText: "#1264a3",
+  listSurface: "#f8f8f8",
+  menuItemText: "#1d1c1d",
+  menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
+  menuSurface: "#ffffff",
+  popoverRing: "rgba(29, 28, 29, 0.13)",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -341,6 +377,18 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   fadedText: "rgba(232, 232, 232, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
+  keyboardKeyShadow: "rgba(121, 124, 129, 0.3) 0 -1px 0 0 inset",
+  keyboardKeySurface: "#212428",
+  keyboardKeyText: "#f8f8f8",
+  listActiveMultiSurface: "rgba(248, 248, 248, 0.06)",
+  listActiveSurface: "#1264a3",
+  listOptionText: "#d1d2d3",
+  listSelectedText: "#1d9bd1",
+  listSurface: "#1a1d21",
+  menuItemText: "#f8f8f8",
+  menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
+  menuSurface: "#212428",
+  popoverRing: "rgba(232, 232, 232, 0.13)",
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",
