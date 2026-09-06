@@ -253,6 +253,11 @@ async function applyState(page, renderer, state) {
   // Popovers portal outside the renderer, so a selector that misses inside it
   // is retried against the whole page (an earlier `open` state may have put
   // the target there).
+  if (state.kind === "type") {
+    // Text typed into whatever the previous state focused.
+    await page.keyboard.type(state.text);
+    return async () => {};
+  }
   const inRenderer = renderer.locator(state.selector);
   const target =
     (await inRenderer.count()) > 0 ? inRenderer.first() : page.locator(state.selector).first();
@@ -277,6 +282,11 @@ async function applyState(page, renderer, state) {
     }
     case "open":
       await target.click();
+      // A dialog covers the pointer's spot; park the pointer so the shot has
+      // no incidental hover under it. Popovers keep it (their hover is data).
+      if ((await page.locator(DIALOG_SELECTOR).count()) > 0) {
+        await page.mouse.move(0, 0);
+      }
       return async () => {
         await page.keyboard.press("Escape");
       };
@@ -348,8 +358,11 @@ async function waitForMentions(page) {
 
 /** Slack portals menus, option lists and calendars into this container. */
 const POPOVER_SELECTOR = ".c-popover__content";
-/** Slack's picker dialogs (multi-select summary buttons) are viewport-centred. */
-const DIALOG_SELECTOR = ".c-dialog__content";
+/**
+ * Slack's dialogs are viewport-centred: picker dialogs (multi-select summary
+ * buttons) and the data table's full-screen view (a c-sk-modal).
+ */
+const DIALOG_SELECTOR = ".c-dialog__content, .ReactModal__Content:has(.c-sk-modal_header)";
 
 /**
  * Bounding box covering the renderer and, when present, the popover it
@@ -388,6 +401,10 @@ async function installCaptureCss(page) {
       // The block's drag handle sits in a sidebar left of the renderer, which
       // popover unions can reach.
       "[class*='blockSidebar'] { visibility: hidden !important; }",
+      // Menus anchored at the renderer's end (a data table's More actions) run
+      // under the JSON editor; the payload is already applied, so its gutter
+      // and text can go.
+      ".CodeMirror { visibility: hidden !important; }",
       ".p-block_kit_renderer *::-webkit-scrollbar { display: none; }",
       ".p-block_kit_renderer * { scrollbar-width: none; }",
       // Popover lists scroll too; headless Chrome (the harness and the
@@ -420,9 +437,23 @@ function fixtureRuns(fixture) {
   return [
     { states: [], suffix: "" },
     ...(fixture.popovers ?? []).map((popover) => ({
-      states: [{ kind: "open", selector: popover.builderSelector }],
+      states: popoverStates(popover, "builderSelector"),
       suffix: `--open-${popover.id}`,
     })),
+  ];
+}
+
+/**
+ * The clicks (and typing) that reach a declared popover state: the opening
+ * click, an optional follow-up click (`followUp`), and optional typed text.
+ */
+function popoverStates(popover, selectorKey) {
+  return [
+    { kind: "open", selector: popover[selectorKey] },
+    ...(popover.followUp === undefined
+      ? []
+      : [{ kind: "open", selector: popover.followUp[selectorKey] }]),
+    ...(popover.type === undefined ? [] : [{ kind: "type", text: popover.type }]),
   ];
 }
 
@@ -472,13 +503,10 @@ async function captureFixture(page, base, fixture, run) {
   await ensureTheme(page, fixture.theme);
   await installCaptureCss(page);
   if (forceWidth) {
-    // A forced width runs past the preview pane under the JSON editor, whose
-    // CodeMirror gutter would otherwise land in the golden; the payload is
-    // already applied, so the editor can be hidden for the shot.
+    // A forced width runs past the preview pane under the (hidden) JSON editor.
     await page.addStyleTag({
       content: [
         `.p-bkb_preview__content, .p-block_kit_renderer { width: ${String(rendererWidth)}px !important; max-width: ${String(rendererWidth)}px !important; }`,
-        ".CodeMirror { visibility: hidden !important; }",
       ].join("\n"),
     });
   }

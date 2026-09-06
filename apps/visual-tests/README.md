@@ -72,7 +72,12 @@ manifest entry is updated with the new sha256.
 Both capture tools accept `--state <kind>:<selector>` (`hover`, `focus`,
 `active`, `open`; repeatable) to record interaction states, and
 `capture:builder` takes `--json <file>` for one-off probe payloads that are not
-fixtures yet (`--id`, `--theme`, `--width`, `--surface` refine it). The
+fixtures yet (`--id`, `--theme`, `--width`, `--surface` refine it). Without
+`--state`, both tools also walk the fixture's declared `popovers` — an opening
+click, an optional `followUp` click, optional typed `type` text, and an
+optional `viewport` for dialogs sized to it — and write
+`<fixture>--open-<id>` captures that `promote` accepts as goldens; each such
+run starts from a fresh page, and dialogs are shot with the pointer parked. The
 Builder tab is emulated to the harness's `America/Los_Angeles` zone
 (`BKB_TIMEZONE`) so viewer-zone labels compare like-for-like, and payloads the
 Builder rejects are reported with its validation message instead of a timeout.

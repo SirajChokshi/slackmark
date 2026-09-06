@@ -66,6 +66,9 @@ async function keyboardFocus(page, target) {
   await target.focus();
 }
 
+/** Our dialogs (multi-select picker, confirm, data table view) are viewport-centred. */
+const DIALOG_SELECTOR = "[data-dialog]";
+
 /** Integer-aligned box covering the renderer and, when open, its popover. */
 async function unionClip(page, renderer, popoverSelector, dialogSelector) {
   // A dialog is centred in the viewport, not anchored to the renderer, so
@@ -92,6 +95,11 @@ async function applyState(page, renderer, state) {
   // Popovers portal outside the renderer, so a selector that misses inside it
   // is retried against the whole page (an earlier `open` state may have put
   // the target there).
+  if (state.kind === "type") {
+    // Text typed into whatever the previous state focused.
+    await page.keyboard.type(state.text);
+    return async () => {};
+  }
   const inRenderer = renderer.locator(state.selector);
   const target =
     (await inRenderer.count()) > 0 ? inRenderer.first() : page.locator(state.selector).first();
@@ -115,6 +123,11 @@ async function applyState(page, renderer, state) {
       };
     case "open":
       await target.click();
+      // A dialog covers the pointer's spot; park the pointer so the shot has
+      // no incidental hover under it. Popovers keep it (their hover is data).
+      if ((await page.locator(DIALOG_SELECTOR).count()) > 0) {
+        await page.mouse.move(0, 0);
+      }
       return async () => {
         await page.keyboard.press("Escape");
       };
@@ -122,6 +135,19 @@ async function applyState(page, renderer, state) {
       throw new Error(`Unknown state kind ${state.kind}`);
   }
 }
+
+/** The clicks (and typing) that reach a declared popover state. */
+function popoverStates(popover) {
+  return [
+    { kind: "open", selector: popover.selector },
+    ...(popover.followUp === undefined
+      ? []
+      : [{ kind: "open", selector: popover.followUp.selector }]),
+    ...(popover.type === undefined ? [] : [{ kind: "type", text: popover.type }]),
+  ];
+}
+
+const DEFAULT_VIEWPORT = { width: 1200, height: 900 };
 
 function selectFixtures() {
   if (requested.length === 0) {
@@ -148,7 +174,7 @@ async function main() {
       colorScheme: "light",
       deviceScaleFactor: 1,
       timezoneId: "America/Los_Angeles",
-      viewport: { width: 1200, height: 900 },
+      viewport: DEFAULT_VIEWPORT,
     });
     const page = await context.newPage();
     await page.goto(harnessUrl);
@@ -186,11 +212,21 @@ async function main() {
           : [
               { states: [], suffix: "" },
               ...(fixture.popovers ?? []).map((popover) => ({
-                states: [{ kind: "open", selector: popover.selector }],
+                states: popoverStates(popover),
                 suffix: `--open-${popover.id}`,
+                viewport: popover.viewport,
               })),
             ];
-      for (const run of runs) {
+      for (const [runIndex, run] of runs.entries()) {
+        if (runIndex > 0 && run.states.length > 0) {
+          // Each interaction run starts from a fresh page, as in the Builder:
+          // a previous run's page, filter or sort must not leak into this one.
+          // A viewport-sized dialog asks for the Builder's viewport.
+          await page.setViewportSize(run.viewport ?? DEFAULT_VIEWPORT);
+          await page.goto(harnessUrl);
+          await page.locator("[data-visual-ready='true']").waitFor();
+          await page.evaluate(() => document.fonts.ready);
+        }
         const opened = run.states.some((state) => state.kind === "open");
         // Match the Builder capture: the union of the renderer and its popover
         // on a flat surface, with the neighbouring fixtures out of the way.

@@ -39,13 +39,14 @@ async function main() {
         `${id}: Builder rendered ${String(meta.observedWidth)}px, fixture wants ${String(meta.rendererWidth)}px`,
       );
     }
-    // Declared popovers (`<fixture>--open-<id>`, a single `open` state) are
-    // goldens of their own; any other state capture is evidence only.
+    // Declared popovers (`<fixture>--open-<id>`: opening clicks, optionally a
+    // follow-up click and typed text) are goldens of their own; any other
+    // state capture (hover, focus, active) is evidence only.
     const declaredPopover =
       /--open-[a-z0-9-]+$/.test(id) &&
       Array.isArray(meta.states) &&
-      meta.states.length === 1 &&
-      meta.states[0].kind === "open";
+      meta.states.length > 0 &&
+      meta.states.every((state) => state.kind === "open" || state.kind === "type");
     if (Array.isArray(meta.states) && meta.states.length > 0 && !declaredPopover) {
       throw new Error(`${id}: state captures are evidence, not goldens`);
     }
