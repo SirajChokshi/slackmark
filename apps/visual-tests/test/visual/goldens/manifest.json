@@ -569,6 +569,22 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "modal"
     },
+    "multi-selects-dark--open-dialog-tokens.png": {
+      "fixture": "multi-selects-dark--open-dialog-tokens",
+      "rendererWidth": 580,
+      "sha256": "766dfe0c57142365efa9f6c9a0a09f1b96ad9b978e4ab5264dc0b8c80697c5aa",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "multi-selects-dark--open-dialog.png": {
+      "fixture": "multi-selects-dark--open-dialog",
+      "rendererWidth": 580,
+      "sha256": "9a3563af337df84f2a8a681b61feb4f9d4f24982808a94b705e4af4e2c2613ef",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "multi-selects-dark--open-static.png": {
       "fixture": "multi-selects-dark--open-static",
       "rendererWidth": 580,
@@ -582,6 +598,22 @@
       "rendererWidth": 580,
       "sha256": "dccaa0ad45bc8146e9f9193bf854290cb503271890277385aae37f7e1ee536b2",
       "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "multi-selects-light--open-dialog-tokens.png": {
+      "fixture": "multi-selects-light--open-dialog-tokens",
+      "rendererWidth": 580,
+      "sha256": "46cfaed7f932589e8fea160a9076c85fdafebf1cab52bfe3ff2e2408b807be2d",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "multi-selects-light--open-dialog.png": {
+      "fixture": "multi-selects-light--open-dialog",
+      "rendererWidth": 580,
+      "sha256": "a4319272db339a5589e26925bd1df69ec5f15172497fe0fa8502bc2557209b55",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },

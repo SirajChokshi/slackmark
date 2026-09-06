@@ -222,11 +222,16 @@ for (const fixture of VISUAL_FIXTURES) {
         element.scrollIntoView({ block: "center" });
       });
       await renderer.locator(popover.selector).first().click();
-      const opened = renderer.locator("[data-popover]").first();
+      const opened = renderer.locator("[data-popover], [data-dialog]").first();
       await expect(opened).toBeVisible();
-      const boxes = [await renderer.boundingBox(), await opened.boundingBox()].filter(
-        (box): box is NonNullable<typeof box> => box !== null,
-      );
+      // A dialog is centred in the viewport rather than anchored to the
+      // renderer, so its golden is the dialog card alone.
+      const isDialog = (await opened.getAttribute("data-dialog")) !== null;
+      const boxes = (
+        isDialog
+          ? [await opened.boundingBox()]
+          : [await renderer.boundingBox(), await opened.boundingBox()]
+      ).filter((box): box is NonNullable<typeof box> => box !== null);
       const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
       const x = Math.floor(Math.min(...boxes.map((box) => box.x)) + scroll.x);
       const y = Math.floor(Math.min(...boxes.map((box) => box.y)) + scroll.y);

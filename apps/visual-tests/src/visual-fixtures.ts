@@ -706,6 +706,23 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           "[data-block-type='input'] [data-select='multi_static_select'] [data-select-face]",
         maxDiffPixelRatio: 0.0002,
       },
+      // Summary buttons open Slack's picker dialog (the golden is the dialog
+      // card; its scrim centres it in the viewport).
+      {
+        id: "dialog",
+        builderSelector: ".p-section_block__accessory .c-button--outline",
+        selector: "[data-select='multi_users_select'] [data-select-face]",
+        // The close glyph is ours.
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "dialog-tokens",
+        builderSelector: ".p-section_block__accessory .c-button--outline:has-text('2 selected')",
+        selector: "[data-select='multi_static_select'] [data-select-face]",
+        // Close glyph, token remove glyphs, and Slack centres its 211px card
+        // at a half pixel, which nudges the token labels' anti-aliasing.
+        maxDiffPixelRatio: 0.005,
+      },
     ],
     // Slack only allows multi selects as section accessories and input
     // elements (the Builder rejects them inside actions blocks).
