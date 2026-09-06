@@ -473,6 +473,22 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "rich-references-dark.png": {
+      "fixture": "rich-references-dark",
+      "rendererWidth": 580,
+      "sha256": "8c82b226906af06de82165ffaa00f0235d0491654894eb47bdc0a00cb1b06c9d",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "rich-references-light.png": {
+      "fixture": "rich-references-light",
+      "rendererWidth": 580,
+      "sha256": "2e4b6653717b344533ae6ab76565084af85772d182f57f9771ea24233a2f3ce0",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "rich-text-full-w580-dark.png": {
       "fixture": "rich-text-full-w580-dark",
       "rendererWidth": 580,
