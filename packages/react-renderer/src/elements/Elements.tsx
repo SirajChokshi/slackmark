@@ -1701,13 +1701,17 @@ function TimePicker({
     setOpen(false);
     setQuery("");
   }, []);
+  // Set by openList (click or keyboard): the current value is then shown
+  // fully selected so typing replaces it. A keystroke that opens the list
+  // must keep its caret, so it does not set this.
+  const selectOnOpen = useRef(false);
   useDismissOnOutsidePress(open, wrapRef, close);
   useEffect(() => {
-    if (!open) {
+    if (!open || !selectOnOpen.current) {
       return undefined;
     }
-    // Slack opens with the current value fully selected so typing replaces
-    // it; wait a frame so the opening click's own caret placement is over.
+    selectOnOpen.current = false;
+    // Wait a frame so the opening click's own caret placement is over.
     const frame = requestAnimationFrame(() => {
       inputRef.current?.select();
     });
@@ -1729,6 +1733,7 @@ function TimePicker({
     // Unlike select lists, the time list opens with no active row.
     setActiveIndex(-1);
     setQuery(label ?? "");
+    selectOnOpen.current = true;
     setOpen(true);
   };
   const pick = (next: string): void => {
@@ -1761,16 +1766,13 @@ function TimePicker({
           openList();
           break;
         }
-        const choice = visibleChoices[activeIndex];
+        // A row the arrows reached wins; otherwise a typed time is accepted.
+        const choice = activeIndex >= 0 ? visibleChoices[activeIndex] : undefined;
         const typed = parseTimeInput(query);
-        if (
-          needle !== "" &&
-          typed !== undefined &&
-          (choice === undefined || needle !== choice.label.toLowerCase())
-        ) {
-          pick(typed);
-        } else if (choice !== undefined) {
+        if (choice !== undefined) {
           pick(choice.value);
+        } else if (needle !== "" && typed !== undefined) {
+          pick(typed);
         }
         break;
       }
@@ -1859,7 +1861,8 @@ function TimePicker({
           }}
           onChange={(event) => {
             setQuery(event.currentTarget.value);
-            setActiveIndex(0);
+            // Typing narrows the list without choosing a row.
+            setActiveIndex(-1);
             if (!open) {
               setOpen(true);
             }

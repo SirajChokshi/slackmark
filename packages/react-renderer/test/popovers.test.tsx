@@ -321,5 +321,17 @@ describe("control popovers", () => {
     fireEvent.keyDown(combobox, { key: "Enter" });
     expect(actions.at(-1)?.value).toBe("21:15");
     expect(screen.getByText("9:15 PM")).toBeTruthy();
+
+    // A row reached with the arrows wins over the (parseable) filter text.
+    fireEvent.mouseDown(combobox.parentElement as HTMLElement);
+    fireEvent.change(combobox, { target: { value: "9" } });
+    expect(screen.getAllByRole("option").map((entry) => entry.textContent)).toEqual([
+      "9:00 AM",
+      "9:00 PM",
+    ]);
+    fireEvent.keyDown(combobox, { key: "ArrowDown" });
+    fireEvent.keyDown(combobox, { key: "ArrowDown" });
+    fireEvent.keyDown(combobox, { key: "Enter" });
+    expect(actions.at(-1)?.value).toBe("21:00");
   });
 });
