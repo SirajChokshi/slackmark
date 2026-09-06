@@ -1044,6 +1044,41 @@ describe("<BlockKit />", () => {
     expect(screen.getByText("file.pdf").getAttribute("href")).toBe("https://example.com/file.pdf");
   });
 
+  it("degrades malformed citations and references without throwing", () => {
+    const malformed = render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "rich_text",
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    { type: "citation", index: 4 } as unknown as { type: "citation" },
+                    { type: "citation", index: 5, details: null } as unknown as {
+                      type: "citation";
+                    },
+                    { type: "attachment_mention", url: { nested: true } } as unknown as {
+                      type: "attachment_mention";
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(malformed.container.querySelectorAll("[data-citation]")).toHaveLength(2);
+    expect(malformed.getByText("4")).toBeTruthy();
+    expect(malformed.getByText("5")).toBeTruthy();
+    expect(
+      malformed.container.querySelector('[data-unhandled-rich-text-element="attachment_mention"]'),
+    ).toBeTruthy();
+  });
+
   it("renders and paginates data tables", () => {
     const data: BlockKitData = {
       blocks: [

@@ -60,6 +60,7 @@ const CONTAINER_ELEMENT_TYPES = {
 
 const REFERENCE_LABEL_FIELDS = [
   "text",
+  "url",
   "id",
   "user_id",
   "channel_id",
@@ -157,7 +158,13 @@ function isKnownInlineElement(value: unknown): value is RichTextInlineElementDat
     case "color":
       return isSlackRichTextColor(value["value"]);
     case "citation":
-      return hasOptionalFiniteNumberField(value, "index") && isOptionalString(value["text"]);
+      // `details` is required by Slack but rendered defensively: a missing
+      // or non-object value degrades to the bare index rather than throwing.
+      return (
+        hasOptionalFiniteNumberField(value, "index") &&
+        isOptionalString(value["text"]) &&
+        isOptionalString(value["url"])
+      );
     case "attachment_mention":
     case "canvas":
     case "canvas_message_unfurl":
@@ -324,10 +331,12 @@ interface CitationProps {
  * 4px-padded box Slack gives their peek button.
  */
 function Citation({ element }: CitationProps): ReactElement {
-  const kind = detailString(element.details, ["citation_type"]);
+  const details: Readonly<Record<string, unknown>> = isRecord(element.details)
+    ? element.details
+    : {};
+  const kind = detailString(details, ["citation_type"]);
   const label =
-    detailString(element.details, ["display_name", "title", "app_name", "descriptor"]) ??
-    element.text;
+    detailString(details, ["display_name", "title", "app_name", "descriptor"]) ?? element.text;
   const href = element.url === undefined ? undefined : safeHref(element.url);
   const index = element.index === undefined ? undefined : String(element.index);
   let contents: ReactNode;
