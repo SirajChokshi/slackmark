@@ -302,10 +302,20 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
       ":hover": "underline",
     },
   },
+  // Builder (resolved @Slackbot / #general, 2026-09-06): link-blue text on a
+  // translucent blue chip, `padding: 1px 2px`, radius 3px, no underline;
+  // hover deepens both text and surface.
   mention: {
-    backgroundColor: tokens.mentionSurface,
+    backgroundColor: {
+      default: tokens.mentionSurface,
+      ":hover": tokens.mentionHoverSurface,
+    },
     borderRadius: "3px",
-    color: tokens.link,
+    color: {
+      default: tokens.link,
+      ":hover": tokens.mentionHoverText,
+    },
+    paddingBlock: "1px",
     paddingInline: "2px",
   },
   // Builder golden (rich-inline): broadcast mentions are bold on the yellow

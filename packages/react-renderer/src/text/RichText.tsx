@@ -286,13 +286,13 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
       );
     case "user":
       return (
-        <span {...stylex.props(styles.mention)}>
+        <span {...stylex.props(styles.mention)} data-mention="user">
           {styledInline(<>@{resolvers.user?.(element.user_id) ?? element.user_id}</>, richStyle)}
         </span>
       );
     case "usergroup":
       return (
-        <span {...stylex.props(styles.mention)}>
+        <span {...stylex.props(styles.mention)} data-mention="usergroup">
           {styledInline(
             <>@{resolvers.usergroup?.(element.usergroup_id) ?? element.usergroup_id}</>,
             richStyle,
@@ -301,7 +301,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
       );
     case "channel":
       return (
-        <span {...stylex.props(styles.mention)}>
+        <span {...stylex.props(styles.mention)} data-mention="channel">
           {styledInline(
             <>#{resolvers.channel?.(element.channel_id) ?? element.channel_id}</>,
             richStyle,
@@ -310,7 +310,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
       );
     case "team":
       return (
-        <span {...stylex.props(styles.mention)}>
+        <span {...stylex.props(styles.mention)} data-mention="team">
           {styledInline(<>@{resolvers.team?.(element.team_id) ?? element.team_id}</>, richStyle)}
         </span>
       );
