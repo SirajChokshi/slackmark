@@ -12,6 +12,12 @@ says why — the renderer has not reached the re-harvested golden yet, or the
 Builder cannot preview the payload at all (synthetic workflow triggers, remote
 files, malformed shapes, unresolvable mention ids).
 
+A fixture can also declare `popovers`: controls whose open state is compared
+too. The capture tools click the Builder selector and the harness selector,
+shoot the union of the renderer and the popover on a flat surface (Slack
+portals popovers outside the renderer), and the suite compares that shot with
+the `<fixture>--open-<id>` golden.
+
 Every golden is a message-surface capture at the 580px column unless the
 fixture sets `builderView` (modal-only payloads such as `file_input` are
 captured in the Builder's modal view, whose 472px content column the fixture

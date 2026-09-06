@@ -22,11 +22,26 @@ export interface VisualFixture {
    * the payload at all).
    */
   readonly pendingParity?: string | undefined;
+  /** Popovers the fixture's controls open; see PopoverState. */
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly theme: BlockKitTheme;
   readonly title: string;
   /** Renderer width in px; defaults to the 580px Builder message column. */
   readonly width?: number | undefined;
+}
+
+/**
+ * A popover a fixture can open: the capture tools click `builderSelector` in
+ * the Builder and `selector` in the harness, shoot the union of the renderer
+ * and the popover on a flat surface, and the parity suite compares the
+ * harness shot with the promoted `<fixture>--open-<id>` golden.
+ */
+interface PopoverState {
+  readonly builderSelector: string;
+  readonly id: string;
+  readonly maxDiffPixelRatio?: number | undefined;
+  readonly selector: string;
 }
 
 interface BaseFixture {
@@ -35,6 +50,7 @@ interface BaseFixture {
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly pendingParity?: string | undefined;
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly title: string;
   readonly width?: number | undefined;
@@ -380,13 +396,23 @@ const SURFACE_FIXTURES: readonly BaseFixture[] = [
     SURFACE_TEXT_INPUT_BLOCKS.slice(0, 4),
     0.0005,
   ),
-  surfaceFixture(
-    "modal",
-    "select-inputs",
-    "Select and choice input blocks",
-    SURFACE_SELECT_INPUT_BLOCKS,
-    0.0001,
-  ),
+  {
+    ...surfaceFixture(
+      "modal",
+      "select-inputs",
+      "Select and choice input blocks",
+      SURFACE_SELECT_INPUT_BLOCKS,
+      0.0001,
+    ),
+    popovers: [
+      {
+        id: "static",
+        builderSelector: ".c-select_input__wrapper",
+        selector: "[data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0001,
+      },
+    ],
+  },
   surfaceFixture(
     "modal",
     "picker-inputs",
@@ -573,6 +599,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
+    popovers: [
+      {
+        id: "static",
+        builderSelector: "[data-qa='static-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        // Slack's check glyph next to the selected option is ours.
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
     // Builder caret-down glyph vs the vendored chevron: 6 anti-aliased pixels
     // per select.
     maxDiffPixelRatio: 0.001,
@@ -647,6 +682,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "multi-selects",
+    popovers: [
+      {
+        id: "static",
+        builderSelector: "[data-qa='multi_select_input']",
+        selector:
+          "[data-block-type='input'] [data-select='multi_static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0002,
+      },
+    ],
     // Slack only allows multi selects as section accessories and input
     // elements (the Builder rejects them inside actions blocks).
     title: "Multi selects",
@@ -803,6 +847,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "pickers",
+    popovers: [
+      {
+        id: "time",
+        builderSelector: "[data-qa='bk_time_picker-wrapper']",
+        selector: "[data-picker='time']",
+        // Clock, caret and the vendored glyphs of the neighbouring pickers.
+        maxDiffPixelRatio: 0.0015,
+      },
+    ],
     // Calendar, clock, and caret glyphs are vendored approximations of
     // Slack's icon font; everything else is exact.
     maxDiffPixelRatio: 0.002,
@@ -850,6 +903,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "overflow",
+    popovers: [
+      {
+        id: "menu",
+        builderSelector: ".p-block_kit_overflow_element__button",
+        selector: "button[aria-haspopup='menu']",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
     // The vendored ellipsis glyph rasterizes 16 edge pixels differently from
     // Slack's filled dots; the 30x28 pill and its states are exact.
     maxDiffPixelRatio: 0.001,
