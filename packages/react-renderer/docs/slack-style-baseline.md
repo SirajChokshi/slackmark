@@ -41,6 +41,20 @@ The renderer root itself is transparent inside Slack's message preview card.
 | Foreground | `rgb(29, 28, 29)` | `rgb(248, 248, 248)` |
 | Border | `rgba(94, 93, 96, 0.45)` | `rgba(121, 124, 129, 0.5)` |
 
+### Table block (measured September 5, 2026)
+
+All three table goldens (`table`, `table-basic-w580`, `table-align-wrap-w580`)
+are pixel-exact. The renderer now mirrors the Builder's per-cell hairline
+model instead of drawing an outer frame: the `<table>` pads `4px 0` and has
+no border; each cell draws `border-right` and `border-bottom`
+(`rgba(94,93,96,.13)` / `rgba(121,124,129,.3)`), header cells add
+`border-top`, first-column cells `border-left`, and the four corner cells
+round their outer corner to `4px`. Every row is `28px` (header included), cells
+pad `2px 12px 0`, and wrapped cells use `overflow-wrap: normal` so a word the
+column was sized to fit never splits. `raw_number` cells still render blank in
+the Builder, so the `table` fixture uses `raw_text` numerals (unit tests cover
+`raw_number`).
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
