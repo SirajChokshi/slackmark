@@ -1418,7 +1418,10 @@ function DatePicker({
       setMonth(next);
     }
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+  // Shared by the field and the calendar dialog (which holds focus after the
+  // caret trigger opened it), so arrows, PageUp/PageDown and Enter work from
+  // either.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (!open) {
       if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -1533,11 +1536,11 @@ function DatePicker({
             }
           }}
           onChange={(event) => {
-            setQuery(event.currentTarget.value);
             if (!open) {
-              setFromTrigger(false);
-              setOpen(true);
+              // Initialise month, today and cursor like any other open.
+              openCalendar(false);
             }
+            setQuery(event.currentTarget.value);
           }}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
@@ -1602,6 +1605,7 @@ function DatePicker({
           month={month}
           onClear={onClear}
           onClose={close}
+          onKeyDown={onKeyDown}
           onMonthChange={(delta) => {
             setMonth((current) => addMonths(current, delta));
           }}

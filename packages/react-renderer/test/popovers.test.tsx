@@ -242,8 +242,34 @@ describe("control popovers", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     // Without a value the calendar shows today's month, marked as the current date.
     expect(calendar.querySelector("[aria-current='date']")).toBeTruthy();
-    fireEvent.keyDown(calendar, { key: "Escape" });
+    // The dialog holds focus and takes the same keys as the field.
+    const heading = calendar.getAttribute("aria-label");
+    fireEvent.keyDown(calendar, { key: "PageDown" });
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).not.toBe(heading);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("initialises the calendar when typing opens an empty datepicker", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datepicker", action_id: "day" }],
+            },
+          ],
+        }}
+      />,
+    );
+    const combobox = screen.getByRole("combobox", { name: "Select a date" });
+    fireEvent.change(combobox, { target: { value: "1" } });
+    const calendar = screen.getByRole("dialog");
+    const now = new Date();
+    expect(calendar.getAttribute("aria-label")).toContain(String(now.getFullYear()));
+    expect(calendar.querySelector("[aria-current='date']")).toBeTruthy();
+    expect((combobox as HTMLInputElement).value).toBe("1");
   });
 
   it("keeps the other half of a datetimepicker instant when one half is picked", () => {

@@ -122,6 +122,8 @@ export interface CalendarProps {
   /** Adds Slack's "Clear selection" footer (the datetimepicker's calendar). */
   readonly onClear?: (() => void) | undefined;
   readonly onClose: () => void;
+  /** The field's key handling (arrows, PageUp/PageDown, Enter), for when the dialog holds focus. */
+  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   readonly onMonthChange: (delta: number) => void;
   readonly onPick: (date: CalendarDate) => void;
   readonly selected?: CalendarDate | undefined;
@@ -142,6 +144,7 @@ export function Calendar({
   month,
   onClear,
   onClose,
+  onKeyDown: onFieldKeyDown,
   onMonthChange,
   onPick,
   selected,
@@ -158,6 +161,11 @@ export function Calendar({
     if (event.key === "Escape") {
       event.preventDefault();
       onClose();
+      return;
+    }
+    // Keys pressed on the nav or day buttons act on the buttons themselves.
+    if (event.target === event.currentTarget) {
+      onFieldKeyDown(event);
     }
   };
   const rows = monthGrid(month.year, month.month);
