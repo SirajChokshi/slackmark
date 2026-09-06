@@ -183,6 +183,19 @@ their `--open-expanded` states, verified 2026-09-06) match except for glyphs.
 | Status glyph | `in_progress` → 12px blue spinner; `complete` → 12px filled check circle in `#454447` (no caret when nothing expands); `pending` → ring | same |
 | task_card expanded | Content runs at `13px/19.07` in `#5e5d60`, indented `20px`: details (and output) as rich text, then a sources row `4px` lower (Slack keeps the empty output slot's `4px` margin) whose links are `13px` `#1264a3` | text `#9a9b9e`, links `#2ba5ce` |
 | plan expanded | The tasks form a timeline directly under the bar (`blockContent`, `13px/19.07` in `#5e5d60`): each task is a flex row with an `8px` gap between a `12px` indicator column and its content. The indicator stacks (gap `4px`, centred) a `1px` hairline `#eaeaea` — `12px` tall on the first task, `6px` after — then a `12×8` icon slot with `2px` block margins holding a `5px` dot (`#5e5d60` pending, `#454447` complete) or the `12px` spinner, then the hairline again filling to the row's end. The content (first task padded `6px` on top) starts with a `31px` header (`4px` block padding, `13px/19.07` title with `2px` margins, a `13px` caret `6px` down when the task has details/sources) and, expanded by default, a `4px`-gapped column of details rich text and the sources row. The block keeps its `8px` bottom margin | hairline `#212428`, dots `#9a9b9e` / `#b9babd`, text `#9a9b9e` |
+### Container block (measured September 5, 2026)
+
+The Builder now mounts container payloads (the July "fails to mount" was a
+validation error: `has_header_divider` is only legal when `is_collapsible` is
+false). The `container` golden is exact except for the collapse caret glyph.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Card | `480px` (max `100%`), `1px solid rgba(94,93,96,.13)`, radius `12px`, `margin-top: 16px`, surface background | border `rgba(121,124,129,.3)` |
+| Header | `padding: 12px`, `gap: 12px`; title `15px/700` on a `22.5px` line; subtitle `13px` on a `16.25px` line in `#454447`; collapsible headers end with a `15px` caret (down when expanded, right when collapsed) in the body tone | title `#f8f8f8`, subtitle `#b9babd` |
+| Header divider | `1px` bottom hairline plus `12px` before the children | same |
+| Children | inset `12px` with `12px` below; the child renderer is pulled up `4px` so the first block's frame padding lands flush under the header (collapsible bodies keep their box height for the animation; static bodies shrink by the same 4px) | same |
+| Collapsed | header only (`64.75px` with a subtitle) | same |
 
 ### Card and carousel (measured September 5, 2026)
 

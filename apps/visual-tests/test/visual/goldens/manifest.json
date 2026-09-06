@@ -281,11 +281,27 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "container-dark--open-collapsed.png": {
+      "fixture": "container-dark--open-collapsed",
+      "rendererWidth": 580,
+      "sha256": "e888a9fd4621a9e205310216c086ae8e179ac2055e8aefdf1e6e2a05b5e9c5cf",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "container-dark.png": {
       "fixture": "container-dark",
       "rendererWidth": 580,
       "sha256": "724752b1b98ba001b00501332f3ec67e64a2f6452b8ff46d61d6e4304e6ada91",
       "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "container-light--open-collapsed.png": {
+      "fixture": "container-light--open-collapsed",
+      "rendererWidth": 580,
+      "sha256": "5fc573301805663f16efafa04c2f27b83421d5eedef67aac8fc937a91d668bad",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },

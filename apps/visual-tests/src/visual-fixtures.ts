@@ -1806,8 +1806,18 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "container",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        // The collapsible container starts expanded; this is its collapsed state.
+        id: "collapsed",
+        builderSelector: "button[aria-expanded]",
+        selector: "summary",
+        // Caret glyph.
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    // The collapse caret is a vendored glyph.
+    maxDiffPixelRatio: 0.0005,
     title: "Container",
     surface: "message",
     data: {
