@@ -69,7 +69,7 @@ dark, one anti-aliased text row at Slack's fractional card offsets).
 | Header | `36px` icon slot (`24px` glyph centred) then `12px` to the text column; title `15px/700` on a `22.5px` line; subtitle `13px` on a `16.25px` line in `#5e5d60` | subtitle `#9a9b9e` |
 | Body / subtext | `15px/22px`; subtext `13px/18px` at `rgba(29,28,29,.7)` | subtext `rgba(232,232,232,.7)` |
 | Actions | end-aligned, `8px` apart, outline buttons without the `56px` floor | same |
-| Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail) | pager `#1a1d21` / `#b9babd` |
+| Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail). The pagers are "Scroll left" / "Scroll right"; each press moves the rail one card (`356px`, verified 2026-09-06), and the left pager appears once the rail has scrolled | pager `#1a1d21` / `#b9babd` |
 
 ## Builder design tokens
 

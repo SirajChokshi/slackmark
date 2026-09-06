@@ -497,7 +497,10 @@ function isCardBlockData(value: unknown): value is CardBlockData {
   return isRecord(value) && value["type"] === "card";
 }
 
-/** Card 340px + 16px rail gap; pagers advance one full card. */
+/**
+ * Card 340px + 16px rail gap; pagers advance one full card (the Builder's
+ * "Scroll right" moves the rail exactly 356px, measured 2026-09-06).
+ */
 const CAROUSEL_SCROLL_STEP = 356;
 
 /**
@@ -534,7 +537,7 @@ function CarouselScroller({ children }: { readonly children: ReactNode }): React
       {canScrollPrev ? (
         <button
           {...stylex.props(styles.carouselNav, styles.carouselNavPrev)}
-          aria-label="Previous"
+          aria-label="Scroll left"
           onClick={() => {
             scrollByCard(-1);
           }}
@@ -549,7 +552,7 @@ function CarouselScroller({ children }: { readonly children: ReactNode }): React
       {canScrollNext ? (
         <button
           {...stylex.props(styles.carouselNav, styles.carouselNavNext)}
-          aria-label="Next"
+          aria-label="Scroll right"
           onClick={() => {
             scrollByCard(1);
           }}
