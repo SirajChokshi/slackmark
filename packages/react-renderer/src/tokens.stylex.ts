@@ -82,6 +82,7 @@ type TokenName =
   | "menuItemText"
   | "menuShadow"
   | "menuSurface"
+  | "planLine"
   | "popoverRing"
   | "linkHover"
   | "mentionSurface"
@@ -141,6 +142,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
   menuSurface: "#ffffff",
   popoverRing: "rgba(29, 28, 29, 0.13)",
+  planLine: "#eaeaea",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -281,6 +283,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
   menuSurface: "#ffffff",
   popoverRing: "rgba(29, 28, 29, 0.13)",
+  planLine: "#eaeaea",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -419,6 +422,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   menuShadow: "0 4px 12px 0 rgba(0, 0, 0, 0.12)",
   menuSurface: "#212428",
   popoverRing: "rgba(232, 232, 232, 0.13)",
+  planLine: "#212428",
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",

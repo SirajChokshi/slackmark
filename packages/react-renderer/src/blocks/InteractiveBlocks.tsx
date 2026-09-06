@@ -230,7 +230,7 @@ export function ContextActionsBlock({
 }: BlockComponentProps<ContextActionsBlockData>): ReactElement {
   const { onAction } = useBlockKitContext();
   const { confirmed, dialog } = useConfirmation();
-  const sx = stylex.props(styles.block, styles.actions);
+  const sx = stylex.props(styles.block, styles.contextActions);
   const elements: unknown = block.elements;
   const blockId = blockIdentifier(block);
   return (
@@ -244,7 +244,7 @@ export function ContextActionsBlock({
       {Array.isArray(elements) ? (
         elements.map((element, index) => {
           if (isIconButton(element)) {
-            const buttonSx = stylex.props(styles.button, styles.iconButton);
+            const buttonSx = stylex.props(styles.contextActionButton);
             // Known Slack icon names render a glyph; unknown names keep the
             // pre-existing readable fallback (the raw icon name).
             const IconGlyph = getSlackIconComponent(element.icon);
@@ -268,7 +268,7 @@ export function ContextActionsBlock({
                 title={element.text.text}
                 type="button"
               >
-                {IconGlyph === undefined ? element.icon : <IconGlyph size={16} />}
+                {IconGlyph === undefined ? element.icon : <IconGlyph size={18} />}
               </button>
             );
           }
@@ -284,11 +284,11 @@ export function ContextActionsBlock({
           }
           return (
             <div
-              {...stylex.props(styles.actions)}
+              {...stylex.props(styles.contextActions)}
               key={`${element.type}-${element.action_id ?? "feedback"}-${String(index)}`}
             >
               <button
-                {...stylex.props(styles.button, styles.iconButton)}
+                {...stylex.props(styles.contextActionButton)}
                 aria-label={element.positive_button.text.text}
                 onClick={() => {
                   if (element.action_id !== undefined) {
@@ -302,10 +302,10 @@ export function ContextActionsBlock({
                 }}
                 type="button"
               >
-                <ThumbsUpIcon size={16} />
+                <ThumbsUpIcon size={18} />
               </button>
               <button
-                {...stylex.props(styles.button, styles.iconButton)}
+                {...stylex.props(styles.contextActionButton)}
                 aria-label={element.negative_button.text.text}
                 onClick={() => {
                   if (element.action_id !== undefined) {
@@ -319,7 +319,7 @@ export function ContextActionsBlock({
                 }}
                 type="button"
               >
-                <ThumbsDownIcon size={16} />
+                <ThumbsDownIcon size={18} />
               </button>
             </div>
           );

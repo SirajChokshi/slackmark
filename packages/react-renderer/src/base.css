@@ -146,9 +146,12 @@
 
 /* Non-first headers carry a 15px top margin in Slack; the first block in a
    payload was measured at 4px (docs/slack-style-baseline.md). */
-/* Image blocks stack 8px apart; the first one sits flush (Slack's
-   --no_top_margin variant). */
-[data-block-kit-root] > [data-block-type="image"]:first-child > div {
+/* Image blocks and agent toggle bars stack 8px apart; the first one sits
+   flush (Slack's --no_top_margin / firstBlock variants). */
+[data-block-kit-root] > [data-block-type="image"]:first-child > div,
+[data-block-kit-root]
+  > :is([data-block-type="task_card"], [data-block-type="plan"]):first-child
+  > :is(details, div) {
   margin-block-start: 0;
 }
 
