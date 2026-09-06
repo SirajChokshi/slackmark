@@ -111,6 +111,8 @@ type TokenName =
   | "text"
   | "textSecondary"
   | "textTertiary"
+  | "tooltipSurface"
+  | "tooltipText"
   | "tokenSurface"
   | "warning";
 
@@ -149,6 +151,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   // Slack's tertiary content tone: select placeholders and input hints
   // (measured 2026-09-05).
   textTertiary: "#5e5d60",
+  tooltipSurface: "#1d1c1d",
+  tooltipText: "#ffffff",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
@@ -287,6 +291,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   // Slack's tertiary content tone: select placeholders and input hints
   // (measured 2026-09-05).
   textTertiary: "#5e5d60",
+  tooltipSurface: "#1d1c1d",
+  tooltipText: "#ffffff",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
   primary: "#007a5a",
@@ -420,6 +426,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   outlineFaint: "rgba(121, 124, 129, 0.3)",
   pageText: "rgba(232, 232, 232, 0.7)",
   textTertiary: "#9a9b9e",
+  tooltipSurface: "#212428",
+  tooltipText: "#f8f8f8",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
   primary: "#007a5a",

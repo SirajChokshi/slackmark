@@ -144,11 +144,15 @@ describe("rendered URL safety", () => {
     const links = [...container.querySelectorAll("a")];
     const images = [...container.querySelectorAll("img")];
 
-    expect(links).toHaveLength(8);
+    // Eight content links plus the image block's "Open in new window" toolbar
+    // link, the only one allowed a new window (with noreferrer).
+    expect(links).toHaveLength(9);
     for (const link of links) {
       expect(link.getAttribute("href")).toBe(SAFE_URL);
       expect(link.getAttribute("rel")).toBe("noreferrer");
-      expect(link.getAttribute("target")).toBeNull();
+      expect(link.getAttribute("target")).toBe(
+        link.getAttribute("aria-label") === "Open in new window" ? "_blank" : null,
+      );
     }
     expect(images).toHaveLength(2);
     expect(images.map((image) => image.getAttribute("src"))).toEqual([SAFE_URL, SAFE_URL]);

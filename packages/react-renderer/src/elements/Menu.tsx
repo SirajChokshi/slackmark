@@ -223,6 +223,8 @@ export interface ActionMenuProps {
   readonly label: string;
   readonly onClose: () => void;
   readonly onPick: (item: MenuItem) => void;
+  /** Below the anchor (default) or beside it — top-aligned, 4px before its start. */
+  readonly placement?: "below" | "beside" | undefined;
   /** Menu width: the overflow menu's 250px, or 200px / 300px. */
   readonly width?: "narrow" | "regular" | "wide" | undefined;
 }
@@ -236,6 +238,7 @@ export function ActionMenu({
   label,
   onClose,
   onPick,
+  placement = "below",
   width = "regular",
 }: ActionMenuProps): ReactElement {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -280,6 +283,7 @@ export function ActionMenu({
         width === "narrow" && styles.menuPopoverNarrow,
         width === "wide" && styles.menuPopoverWide,
         flush && styles.menuPopoverFlush,
+        placement === "beside" && styles.menuPopoverBeside,
       )}
       data-popover="menu"
     >

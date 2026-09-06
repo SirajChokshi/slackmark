@@ -1,5 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useBlockKitContext } from "../context.js";
 import {
   ImageElement,
@@ -7,7 +15,15 @@ import {
   UnhandledElement,
   imageSource,
 } from "../elements/Elements.js";
-import { CaretDownIcon, CaretRightIcon, PaperclipIcon, PlayIcon } from "../icons.js";
+import { ActionMenu, useDismissOnOutsidePress } from "../elements/Menu.js";
+import {
+  CaretDownIcon,
+  CaretRightIcon,
+  EllipsisVerticalIcon,
+  OpenInWindowIcon,
+  PaperclipIcon,
+  PlayIcon,
+} from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
@@ -228,11 +244,140 @@ function imagePreviewBox(image: HTMLImageElement): ImagePreviewBox | undefined {
   };
 }
 
+/** Slack shows an image's alt text as a tooltip after this long a hover. */
+const IMAGE_TOOLTIP_DELAY_MS = 300;
+
+interface ImageHoverChromeProps {
+  readonly alt: string;
+  readonly children: ReactNode;
+  readonly href: string | undefined;
+  readonly onHide: () => void;
+}
+
+/**
+ * The chrome Slack lays over a hovered message image (measured 2026-09-06):
+ * a 72×40 raised toolbar 10px inside the top-right corner — radius 12, the
+ * popover ring plus a 1px/3px drop shadow, two 32px icon buttons with 20px
+ * glyphs: "Open in new window" and "More actions" (a 300px menu, top-aligned
+ * 4px before the toolbar, offering Copy link and Hide image) — and, 300ms
+ * in, the alt text as a tooltip 8px above the image: 13px/700 on the inverse
+ * surface, 8px/12px padding, radius 8, with a 9px diamond arrow.
+ */
+function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps): ReactElement {
+  const [hovered, setHovered] = useState(false);
+  const [tooltip, setTooltip] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreWrapRef = useRef<HTMLSpanElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const closeMore = useCallback((): void => {
+    setMoreOpen(false);
+  }, []);
+  useDismissOnOutsidePress(moreOpen, moreWrapRef, closeMore);
+  useEffect(() => {
+    if (!hovered) {
+      setTooltip(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setTooltip(true);
+    }, IMAGE_TOOLTIP_DELAY_MS);
+    return (): void => {
+      clearTimeout(timer);
+    };
+  }, [hovered]);
+  const showChrome = hovered || moreOpen;
+  return (
+    <div
+      {...stylex.props(styles.imageBlockMedia, styles.imageHoverHost)}
+      onMouseEnter={() => {
+        setHovered(true);
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+      }}
+    >
+      {children}
+      {tooltip && alt !== "" ? (
+        <div {...stylex.props(styles.imageTooltip)} role="tooltip">
+          {alt}
+          <span {...stylex.props(styles.imageTooltipArrow)} aria-hidden="true" />
+        </div>
+      ) : null}
+      <div
+        {...stylex.props(styles.imageActions, showChrome && styles.imageActionsVisible)}
+        data-image-actions
+        onFocus={() => {
+          setHovered(true);
+        }}
+      >
+        {href === undefined ? null : (
+          <a
+            {...stylex.props(styles.imageActionButton)}
+            aria-label="Open in new window"
+            href={href}
+            rel="noreferrer"
+            tabIndex={showChrome ? undefined : -1}
+            target="_blank"
+          >
+            <OpenInWindowIcon size={20} />
+          </a>
+        )}
+        <span {...stylex.props(styles.imageActionMenuWrap)} ref={moreWrapRef}>
+          <button
+            {...stylex.props(styles.imageActionButton)}
+            aria-controls={moreOpen ? menuId : undefined}
+            aria-expanded={moreOpen}
+            aria-haspopup="menu"
+            aria-label="More actions"
+            onClick={() => {
+              setMoreOpen((open) => !open);
+            }}
+            ref={moreButtonRef}
+            tabIndex={showChrome ? undefined : -1}
+            type="button"
+          >
+            <EllipsisVerticalIcon size={20} />
+          </button>
+          {moreOpen ? (
+            <ActionMenu
+              id={menuId}
+              items={[
+                { label: "Copy link", value: "copy" },
+                { label: "Hide image", value: "hide" },
+              ]}
+              label="More actions"
+              onClose={() => {
+                closeMore();
+                moreButtonRef.current?.focus();
+              }}
+              onPick={(item) => {
+                closeMore();
+                if (item.value === "copy") {
+                  if (href !== undefined) {
+                    void navigator.clipboard?.writeText(href);
+                  }
+                  moreButtonRef.current?.focus();
+                } else {
+                  onHide();
+                }
+              }}
+              placement="beside"
+              width="wide"
+            />
+          ) : null}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Slack's image block (measured 2026-09-05): a 22px caption row — the title in
  * the 13px context tone, the file size in parentheses when the host's
  * `imageSize` resolver knows it, and a link-colored caret that collapses the
  * image — then the image 5px below in its preview box with an 8px radius.
+ * Hovering the image reveals Slack's toolbar and alt-text tooltip.
  */
 export function ImageBlock({
   block,
@@ -322,7 +467,18 @@ export function ImageBlock({
             </span>
           </button>
         </div>
-        {expanded ? <div {...stylex.props(styles.imageBlockMedia)}>{image}</div> : null}
+        {expanded ? (
+          <ImageHoverChrome
+            alt={block.alt_text}
+            // Only a loadable image gets an "Open in new window" link.
+            href={safeImageSrc(source) === undefined ? undefined : safeHref(source)}
+            onHide={() => {
+              setExpanded(false);
+            }}
+          >
+            {image}
+          </ImageHoverChrome>
+        ) : null}
       </div>
     </Frame>
   );

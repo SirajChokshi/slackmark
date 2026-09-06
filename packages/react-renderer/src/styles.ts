@@ -183,6 +183,13 @@ type StyleKey =
   | "imageBlockCaption"
   | "imageBlockImage"
   | "imageBlockMedia"
+  | "imageTooltipArrow"
+  | "imageTooltip"
+  | "imageActionMenuWrap"
+  | "imageActionButton"
+  | "imageActionsVisible"
+  | "imageActions"
+  | "imageHoverHost"
   | "imageBlockMediaCentred"
   | "imageBlockModal"
   | "imageBlockSize"
@@ -340,6 +347,7 @@ type StyleKey =
   | "menuItems"
   | "menuItemIcon"
   | "menuHeader"
+  | "menuPopoverBeside"
   | "menuPopoverFlush"
   | "menuPopoverWide"
   | "menuPopoverNarrow"
@@ -853,6 +861,77 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   imageBlockMedia: {
     marginBlockStart: "5px",
+  },
+  imageHoverHost: {
+    position: "relative",
+    width: "fit-content",
+  },
+  // Hover toolbar (measured 2026-09-06): 72×40, 10px inside the top-right
+  // corner, radius 12, the popover ring plus a soft drop shadow, 4px padding.
+  imageActions: {
+    alignItems: "center",
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusLarge,
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 1px 3px rgba(0, 0, 0, 0.08)`,
+    display: "flex",
+    insetBlockStart: "10px",
+    insetInlineEnd: "10px",
+    opacity: 0,
+    padding: tokens.space1,
+    position: "absolute",
+    zIndex: 5,
+  },
+  imageActionsVisible: {
+    opacity: 1,
+  },
+  imageActionButton: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.iconButtonHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "flex",
+    height: "32px",
+    justifyContent: "center",
+    padding: 0,
+    textDecorationLine: "none",
+    width: "32px",
+  },
+  imageActionMenuWrap: {
+    display: "inline-flex",
+    position: "relative",
+  },
+  // Alt-text tooltip: 8px above the image, centred; 13px/700 on the inverse
+  // surface with a 9px diamond arrow straddling its bottom edge.
+  imageTooltip: {
+    backgroundColor: tokens.tooltipSurface,
+    borderRadius: tokens.radiusMedium,
+    color: tokens.tooltipText,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    insetBlockEnd: "calc(100% + 8px)",
+    insetInlineStart: "50%",
+    lineHeight: tokens.smallLineHeight,
+    maxWidth: "200px",
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space3,
+    position: "absolute",
+    transform: "translateX(-50%)",
+    whiteSpace: "nowrap",
+    zIndex: 6,
+  },
+  imageTooltipArrow: {
+    backgroundColor: tokens.tooltipSurface,
+    height: "9px",
+    insetBlockEnd: "-4.5px",
+    insetInlineStart: "calc(50% - 4.5px)",
+    position: "absolute",
+    transform: "rotate(45deg)",
+    width: "9px",
   },
   // Modal image blocks span the column with the preview centred, flush to the
   // block above and the title row (also centred) directly beneath.
@@ -1551,6 +1630,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   menuPopoverFlush: {
     insetBlockStart: "100%",
+  },
+  menuPopoverBeside: {
+    insetBlockStart: 0,
+    insetInlineEnd: "calc(100% + 4px)",
+    insetInlineStart: "auto",
   },
   menuItems: {
     paddingBlock: tokens.space3,
