@@ -441,6 +441,22 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "rich-dates-dark.png": {
+      "fixture": "rich-dates-dark",
+      "rendererWidth": 580,
+      "sha256": "84e8094cdd2d44752ceb8c61f6cbd46ffddce0570b0053bd93ee8e6f9f6fd963",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "rich-dates-light.png": {
+      "fixture": "rich-dates-light",
+      "rendererWidth": 580,
+      "sha256": "03d7969495eabd962f1bcbd0dc49a53db87611f667c1a27ed5ff76153ad792eb",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "rich-inline-dark.png": {
       "fixture": "rich-inline-dark",
       "rendererWidth": 580,
