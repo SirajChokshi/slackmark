@@ -10,7 +10,10 @@
 //
 // Usage (from apps/visual-tests):
 //   node scripts/compare-captures.mjs <expected.png> <actual.png> <out-prefix> [threshold]
+//     [--crop x,y,w,h] [--scale n]
 // Writes <out-prefix>-diff.png, <out-prefix>-sheet.png, <out-prefix>.json.
+// --crop limits the comparison to a region and --scale magnifies the sheet
+// (nearest neighbour) so sub-pixel offsets can be read off the review image.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
@@ -20,10 +23,27 @@ const YIQ_MAX_DELTA = 35215;
 const DEFAULT_THRESHOLD = 0.2;
 const SHEET_GUTTER = 16;
 
-const [expectedPath, actualPath, outPrefix, thresholdArg] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+let crop;
+let scale = 1;
+const positional = [];
+for (let index = 0; index < argv.length; index += 1) {
+  const arg = argv[index];
+  if (arg === "--crop") {
+    const [x, y, w, h] = (argv[index + 1] ?? "").split(",").map(Number);
+    crop = { x, y, w, h };
+    index += 1;
+  } else if (arg === "--scale") {
+    scale = Number(argv[index + 1]);
+    index += 1;
+  } else {
+    positional.push(arg);
+  }
+}
+const [expectedPath, actualPath, outPrefix, thresholdArg] = positional;
 if (expectedPath === undefined || actualPath === undefined || outPrefix === undefined) {
   process.stderr.write(
-    "usage: compare-captures.mjs <expected.png> <actual.png> <out-prefix> [threshold]\n",
+    "usage: compare-captures.mjs <expected.png> <actual.png> <out-prefix> [threshold] [--crop x,y,w,h] [--scale n]\n",
   );
   process.exit(2);
 }
@@ -35,7 +55,7 @@ async function main() {
   try {
     const page = await browser.newPage();
     const result = await page.evaluate(
-      async ({ expectedB64, actualB64, maxDelta, gutter }) => {
+      async ({ expectedB64, actualB64, maxDelta, gutter, crop, scale }) => {
         const load = (b64) =>
           new Promise((resolve, reject) => {
             const image = new Image();
@@ -43,7 +63,26 @@ async function main() {
             image.onerror = () => reject(new Error("image decode failed"));
             image.src = `data:image/png;base64,${b64}`;
           });
-        const [a, b] = await Promise.all([load(expectedB64), load(actualB64)]);
+        const [fullA, fullB] = await Promise.all([load(expectedB64), load(actualB64)]);
+        // Optional crop: draw the region into a same-size canvas so the rest
+        // of the pipeline sees two plain images.
+        const cropped = (image) => {
+          if (crop === undefined) {
+            return image;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = crop.w;
+          canvas.height = crop.h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ff00ff";
+          ctx.fillRect(0, 0, crop.w, crop.h);
+          ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+          canvas.naturalWidth = crop.w;
+          canvas.naturalHeight = crop.h;
+          return canvas;
+        };
+        const a = cropped(fullA);
+        const b = cropped(fullB);
         const width = Math.max(a.naturalWidth, b.naturalWidth);
         const height = Math.max(a.naturalHeight, b.naturalHeight);
         const pixels = (image) => {
@@ -109,14 +148,17 @@ async function main() {
         diffCanvas.height = height;
         diffCanvas.getContext("2d").putImageData(diff, 0, 0);
         const sheet = document.createElement("canvas");
-        sheet.width = width * 3 + gutter * 4;
-        sheet.height = height + gutter * 2;
+        const sw = width * scale;
+        const sh = height * scale;
+        sheet.width = sw * 3 + gutter * 4;
+        sheet.height = sh + gutter * 2;
         const sctx = sheet.getContext("2d");
+        sctx.imageSmoothingEnabled = false;
         sctx.fillStyle = "#888b91";
         sctx.fillRect(0, 0, sheet.width, sheet.height);
-        sctx.drawImage(a, gutter, gutter);
-        sctx.drawImage(b, width + gutter * 2, gutter);
-        sctx.drawImage(diffCanvas, width * 2 + gutter * 3, gutter);
+        sctx.drawImage(a, gutter, gutter, sw, sh);
+        sctx.drawImage(b, sw + gutter * 2, gutter, sw, sh);
+        sctx.drawImage(diffCanvas, sw * 2 + gutter * 3, gutter, sw, sh);
         return {
           width,
           height,
@@ -135,6 +177,8 @@ async function main() {
         actualB64: actual.toString("base64"),
         maxDelta: YIQ_MAX_DELTA * threshold * threshold,
         gutter: SHEET_GUTTER,
+        crop,
+        scale,
       },
     );
     const { diffPng, sheetPng, ...summary } = result;

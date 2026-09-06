@@ -51,6 +51,12 @@ pnpm --filter @slackmark/visual-tests compare -- \
   test-results/buttons-light
 ```
 
+`promote:golden` copies a Builder capture into `test/visual/goldens` and
+records its sha256, capture date, browser, and surface in the manifest; it
+refuses harness screenshots and state captures. Captures land in
+`captures/` (gitignored) so Playwright's `test-results` cleanup never wipes
+them.
+
 `capture:builder` loads each fixture payload through the Builder URL hash,
 forces the fixture's theme with the Builder's theme toggle, screenshots
 `.p-block_kit_renderer` at DPR 1 (the same capture the existing goldens use;
@@ -66,5 +72,11 @@ manifest entry is updated with the new sha256.
 Both capture tools accept `--state <kind>:<selector>` (`hover`, `focus`,
 `active`, `open`; repeatable) to record interaction states, and
 `capture:builder` takes `--json <file>` for one-off probe payloads that are not
-fixtures yet (`--id`, `--theme`, `--width`, `--surface` refine it). See the
-header comments of the scripts for the full option list.
+fixtures yet (`--id`, `--theme`, `--width`, `--surface` refine it). The
+Builder tab is emulated to the harness's `America/Los_Angeles` zone
+(`BKB_TIMEZONE`) so viewer-zone labels compare like-for-like, and payloads the
+Builder rejects are reported with its validation message instead of a timeout.
+`compare` takes `--crop x,y,w,h --scale n` to magnify a region. `diff-dom`
+aligns a Builder `.dom.json` with a harness one and prints the geometry and
+computed-style differences. See the header comments of the scripts for the
+full option list.

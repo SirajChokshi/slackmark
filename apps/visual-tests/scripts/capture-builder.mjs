@@ -10,8 +10,10 @@
 //
 // Usage (from apps/visual-tests):
 //   node --experimental-strip-types scripts/capture-builder.mjs [options] [fixture-id ...]
-//   BKB_CDP_URL=http://127.0.0.1:9222  BKB_OUT=test-results/builder
+//   BKB_CDP_URL=http://127.0.0.1:9222  BKB_OUT=captures/builder
 //   BKB_TEAM=T0123456  (optional; defaults to the team in the open Builder tab)
+//   BKB_TIMEZONE=America/Los_Angeles  (emulated in the Builder tab so
+//     viewer-zone labels match playwright.config.ts; "system" disables it)
 //
 // Fixture ids may be full ids (`buttons-light`) or base ids (`buttons`, which
 // expands to both themes). No arguments captures every fixture that carries
@@ -27,17 +29,21 @@
 //   --state <kind>:<selector>  hover | focus | active | open — applied inside the
 //                            Builder preview before the screenshot; repeatable.
 //                            Output ids get a `--<kind>` suffix.
-//   --image-base <url>       rewrite the harness image origin
-//                            (http://127.0.0.1:3011/img/) to <url> in payloads
-//                            sent to the Builder
+//
+// Harness-served fixture images (HARNESS_IMAGE_ORIGIN) are rewritten to the
+// public originals in BUILDER_IMAGE_SOURCES, because Slack's servers download
+// every image URL before the preview mounts.
 
 import { basename, extname } from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
-import { VISUAL_FIXTURES } from "../src/visual-fixtures.ts";
+import * as fixtures from "../src/visual-fixtures.ts";
 import { dumpDom } from "./lib/dom-dump.mjs";
 
-const HARNESS_IMAGE_BASE = "http://127.0.0.1:3011/img/";
+const { VISUAL_FIXTURES } = fixtures;
+// Older fixture modules predate the image table; treat them as having none.
+const HARNESS_IMAGE_ORIGIN = fixtures.HARNESS_IMAGE_ORIGIN ?? "http://127.0.0.1:3011/img/";
+const BUILDER_IMAGE_SOURCES = fixtures.BUILDER_IMAGE_SOURCES ?? {};
 
 const BUILDER_PATH = "/block-kit-builder/";
 const RENDERER_SELECTOR = ".p-block_kit_renderer";
@@ -58,19 +64,23 @@ class BuilderRejectedError extends Error {
 const VIEWPORT_BY_RENDERER_WIDTH = {
   380: { width: 1336, height: 1400 },
   400: { width: 1376, height: 1400 },
+  // The Builder's modal view renders a 472px content column at this viewport.
+  472: { width: 1800, height: 1400 },
   580: { width: 1800, height: 1400 },
   900: { width: 1800, height: 1400 },
 };
 const DEFAULT_RENDERER_WIDTH = 580;
 
 const cdpUrl = process.env["BKB_CDP_URL"] ?? "http://127.0.0.1:9222";
-const outDir = process.env["BKB_OUT"] ?? "test-results/builder";
+const outDir = process.env["BKB_OUT"] ?? "captures/builder";
 const includePending = process.env["BKB_INCLUDE_PENDING"] === "1";
+// The harness pins this zone (playwright.config.ts); datetimepicker labels
+// depend on the viewer's zone, so the Builder tab is emulated to match.
+const timezoneId = process.env["BKB_TIMEZONE"] ?? "America/Los_Angeles";
 
 function parseArgs(argv) {
   const options = {
     id: undefined,
-    imageBase: undefined,
     json: undefined,
     states: [],
     surface: "message",
@@ -103,9 +113,6 @@ function parseArgs(argv) {
         break;
       case "--surface":
         options.surface = next();
-        break;
-      case "--image-base":
-        options.imageBase = next();
         break;
       case "--state": {
         const value = next();
@@ -160,6 +167,7 @@ async function adHocFixtures() {
   const themes = options.theme === "both" ? ["light", "dark"] : [options.theme];
   const isView = !Array.isArray(raw) && (raw.type === "modal" || raw.type === "home");
   return themes.map((theme) => ({
+    builderView: undefined,
     data: isView ? raw : Array.isArray(raw) ? { blocks: raw } : raw,
     id: `${id}-${theme}`,
     pendingParity: undefined,
@@ -172,10 +180,16 @@ async function adHocFixtures() {
 }
 
 function rewriteImages(value) {
-  if (options.imageBase === undefined) {
-    return value;
+  let json = JSON.stringify(value);
+  for (const [file, publicUrl] of Object.entries(BUILDER_IMAGE_SOURCES)) {
+    json = json.replaceAll(`${HARNESS_IMAGE_ORIGIN}${file}`, publicUrl);
   }
-  return JSON.parse(JSON.stringify(value).replaceAll(HARNESS_IMAGE_BASE, options.imageBase));
+  if (json.includes(HARNESS_IMAGE_ORIGIN)) {
+    throw new Error(
+      `payload still references ${HARNESS_IMAGE_ORIGIN}; add the image to BUILDER_IMAGE_SOURCES`,
+    );
+  }
+  return JSON.parse(json);
 }
 
 // Goldens are message-surface captures (the harness renders every fixture at
@@ -192,17 +206,15 @@ function builderPayload(fixture) {
   const blocks = rewriteImages(
     Array.isArray(data) ? data : typeof data === "string" ? JSON.parse(data).blocks : data.blocks,
   );
-  if (!honorFixtureSurface) {
-    return { blocks };
-  }
-  if (fixture.surface === "modal") {
+  const view = fixture.builderView ?? (honorFixtureSurface ? fixture.surface : "message");
+  if (view === "modal") {
     return {
       type: "modal",
       title: { type: "plain_text", text: "Preview" },
       blocks,
     };
   }
-  if (fixture.surface === "home") {
+  if (view === "home") {
     return { type: "home", blocks };
   }
   return { blocks };
@@ -436,6 +448,10 @@ async function main() {
   const browser = await chromium.connectOverCDP(cdpUrl);
   try {
     const page = await findBuilderPage(browser);
+    if (timezoneId !== "system") {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Emulation.setTimezoneOverride", { timezoneId });
+    }
     const current = new URL(page.url());
     if (!current.pathname.startsWith(BUILDER_PATH)) {
       throw new Error(

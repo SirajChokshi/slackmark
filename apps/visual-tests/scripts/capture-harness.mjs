@@ -7,7 +7,7 @@
 //
 // Usage (from apps/visual-tests):
 //   node --experimental-strip-types scripts/capture-harness.mjs [--state <kind>:<selector>] [fixture-id ...]
-//   BKB_HARNESS_URL=http://127.0.0.1:3011/visual  BKB_OUT=test-results/harness
+//   BKB_HARNESS_URL=http://127.0.0.1:3011/visual  BKB_OUT=captures/harness
 //
 // `--state` mirrors capture-builder.mjs (hover | focus | active | open, scoped
 // to the fixture's renderer root, repeatable, `--<kind>` output suffix) so a
@@ -19,7 +19,7 @@ import { VISUAL_FIXTURES } from "../src/visual-fixtures.ts";
 import { dumpDom } from "./lib/dom-dump.mjs";
 
 const harnessUrl = process.env["BKB_HARNESS_URL"] ?? "http://127.0.0.1:3011/visual";
-const outDir = process.env["BKB_OUT"] ?? "test-results/harness";
+const outDir = process.env["BKB_OUT"] ?? "captures/harness";
 
 function parseArgs(argv) {
   const states = [];

@@ -12,7 +12,9 @@
     "capture:builder": "node --experimental-strip-types scripts/capture-builder.mjs",
     "capture:harness": "node --experimental-strip-types scripts/capture-harness.mjs",
     "compare": "node scripts/compare-captures.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "promote:golden": "node scripts/promote-golden.mjs",
+    "diff-dom": "node scripts/diff-dom.mjs"
   },
   "dependencies": {
     "react": "~19.2.7",
