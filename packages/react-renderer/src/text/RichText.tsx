@@ -72,6 +72,7 @@ const REFERENCE_LABEL_FIELDS = [
   "message_ts",
   "root_message_channel",
   "root_message_ts",
+  "salesforce_record_id",
   "workflow_id",
 ] as const satisfies readonly (keyof RichTextReferenceElementData)[];
 
@@ -268,6 +269,7 @@ const SLUG_ICONS: Readonly<
   file: FileTextIcon,
   list_record: ListRecordIcon,
   message_mention: MessageSquareIcon,
+  // Never drawn: the Builder prints nothing for a salesforce_data_field.
   salesforce_data_field: PackageIcon,
   tag: PackageIcon,
   work_object_mention: PackageIcon,
@@ -501,12 +503,19 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
           )}
         </span>
       );
-    case "team":
+    case "team": {
+      // The Builder (measured 2026-09-06) prints nothing for a team mention it
+      // cannot name; a host that resolves the team gets the mention chip.
+      const teamName = resolvers.team?.(element.team_id);
+      if (teamName === undefined) {
+        return null;
+      }
       return (
         <span {...stylex.props(styles.mention)} data-mention="team">
-          {styledInline(<>@{resolvers.team?.(element.team_id) ?? element.team_id}</>, richStyle)}
+          {styledInline(<>@{teamName}</>, richStyle)}
         </span>
       );
+    }
     case "broadcast":
       return (
         <span {...stylex.props(styles.broadcastMention)}>
@@ -561,15 +570,15 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
         </span>
       );
     case "canvas_message_unfurl":
-      // The Builder (measured 2026-09-06) accepts only root_message_ts and
-      // root_message_channel here and prints nothing for the element; the
-      // unfurl is fetched by the client, not carried in the payload.
+    case "salesforce_data_field":
+      // The Builder (measured 2026-09-06) accepts only ids here (root message
+      // ts/channel, salesforce_record_id) and prints nothing for the element;
+      // the client fetches what to show, the payload carries no text.
       return null;
     case "canvas":
     case "file":
     case "list_record":
     case "message_mention":
-    case "salesforce_data_field":
     case "work_object_mention":
     case "workflow_mention":
       return <EntitySlug element={element} />;

@@ -508,6 +508,16 @@ falls back to the stroke color at low opacity for those indices (inferred).
 | More actions | a `300px` c-menu flush under the button: "Copy table" (tab-separated rows to the clipboard) and "Download table" (CSV), each with a `16px` glyph | same chrome as the sort menu |
 | "View <caption>" | a viewport-centred dialog inset `28px` on every side (at most `1280px` wide): `70px` title bar (`20px/28px` padding, `22px/900` caption, `36px` close button `20px` from the end), the filter field stretched across a `36px` row, then every row without paging. Its header row is a `50px` box of its own — the band tint, a control-border hairline all round, radius `8px` — and the body card hangs off it without a top border, rows parted by `1px rgba(94,93,96,.13)` dividers (rows `49px`, the last `50px` with its bottom border) | `#1a1d21`; dividers `rgba(121,124,129,.3)` |
 
+### Id-only rich text elements (measured September 6, 2026)
+
+`team` mentions, `canvas_message_unfurl` (accepting only `root_message_ts` and
+`root_message_channel`) and `salesforce_data_field` (accepting only
+`salesforce_record_id`) render nothing in the Builder: the client fetches what
+to show and the payload carries no text. The renderer prints nothing for them
+(a `team` mention appears only when the host's `team` resolver names it).
+Synthetic `usergroup` ids are rejected by the Builder, so that chip remains
+unmeasured.
+
 ### Inter-block spacing rhythm
 
 The Builder separates consecutive block wrappers by exactly `4px` (its drag

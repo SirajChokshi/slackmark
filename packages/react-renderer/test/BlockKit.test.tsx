@@ -1038,6 +1038,7 @@ describe("<BlockKit />", () => {
                   root_message_channel: "C1",
                   root_message_ts: "1700000000.000100",
                 },
+                { type: "salesforce_data_field", salesforce_record_id: "001xx000003DGbYAAW" },
               ],
             },
           ],
@@ -1048,9 +1049,11 @@ describe("<BlockKit />", () => {
     const { container } = render(
       <BlockKit data={data} resolvers={{ user: (id) => (id === "U1" ? "Ada" : id) }} />,
     );
-    // The Builder prints nothing for a canvas_message_unfurl.
+    // The Builder prints nothing for a canvas_message_unfurl or a salesforce_data_field.
     expect(container.querySelector('[data-reference="canvas_message_unfurl"]')).toBeNull();
+    expect(container.querySelector('[data-reference="salesforce_data_field"]')).toBeNull();
     expect(container.textContent).not.toContain("1700000000");
+    expect(container.textContent).not.toContain("001xx");
 
     const web = container.querySelector('a[data-citation="web"]');
     expect(web?.getAttribute("href")).toBe("https://example.com/source");

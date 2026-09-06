@@ -1467,8 +1467,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     // The Builder only renders mentions it can resolve in the signed-in
     // workspace: Slackbot exists everywhere, and the channel is that
     // workspace's #general (see HARNESS_MENTIONS). Synthetic usergroup ids
-    // are rejected outright and `team` mentions render as nothing, so those
-    // two element kinds stay unmeasured.
+    // are rejected outright, so that element kind stays unmeasured; `team`
+    // mentions render as nothing (locked below — the renderer prints nothing
+    // without a team resolver).
     title: "Rich text mentions",
     surface: "message",
     data: {
@@ -1481,6 +1482,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               elements: [
                 { type: "text", text: "Ping " },
                 { type: "user", user_id: MENTION_USER_ID },
+                { type: "team", team_id: "T03DB59AR8T" },
                 { type: "text", text: " in " },
                 { type: "channel", channel_id: MENTION_CHANNEL_ID },
                 { type: "text", text: " and " },
@@ -1669,6 +1671,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                   root_message_channel: MENTION_CHANNEL_ID,
                   root_message_ts: "1700000000.000100",
                 },
+                // Likewise: only salesforce_record_id is accepted, nothing is drawn.
+                { type: "salesforce_data_field", salesforce_record_id: "001xx000003DGbYAAW" },
                 { type: "text", text: "." },
               ],
             },

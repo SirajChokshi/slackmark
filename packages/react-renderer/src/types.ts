@@ -84,6 +84,8 @@ export interface RichTextReferenceElementData {
   /** canvas_message_unfurl: the unfurled thread's root message and channel. */
   readonly root_message_channel?: string | undefined;
   readonly root_message_ts?: string | undefined;
+  /** salesforce_data_field: the record whose field the client shows. */
+  readonly salesforce_record_id?: string | undefined;
   readonly workflow_id?: string | undefined;
 }
 
