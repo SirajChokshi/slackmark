@@ -70,6 +70,8 @@ const REFERENCE_LABEL_FIELDS = [
   "canvas_id",
   "record_id",
   "message_ts",
+  "root_message_channel",
+  "root_message_ts",
   "workflow_id",
 ] as const satisfies readonly (keyof RichTextReferenceElementData)[];
 
@@ -260,6 +262,7 @@ const SLUG_ICONS: Readonly<
 > = {
   attachment_mention: FileTextIcon,
   canvas: NotebookTextIcon,
+  // Never drawn: the Builder prints nothing for a canvas_message_unfurl.
   canvas_message_unfurl: MessageSquareIcon,
   canvas_user_mention: NotebookTextIcon,
   file: FileTextIcon,
@@ -557,8 +560,12 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
           {referenceLabel(element)}
         </span>
       );
-    case "canvas":
     case "canvas_message_unfurl":
+      // The Builder (measured 2026-09-06) accepts only root_message_ts and
+      // root_message_channel here and prints nothing for the element; the
+      // unfurl is fetched by the client, not carried in the payload.
+      return null;
+    case "canvas":
     case "file":
     case "list_record":
     case "message_mention":

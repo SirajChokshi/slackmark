@@ -1033,6 +1033,11 @@ describe("<BlockKit />", () => {
                   url: "https://example.com/file.pdf",
                   text: "file.pdf",
                 },
+                {
+                  type: "canvas_message_unfurl",
+                  root_message_channel: "C1",
+                  root_message_ts: "1700000000.000100",
+                },
               ],
             },
           ],
@@ -1043,6 +1048,9 @@ describe("<BlockKit />", () => {
     const { container } = render(
       <BlockKit data={data} resolvers={{ user: (id) => (id === "U1" ? "Ada" : id) }} />,
     );
+    // The Builder prints nothing for a canvas_message_unfurl.
+    expect(container.querySelector('[data-reference="canvas_message_unfurl"]')).toBeNull();
+    expect(container.textContent).not.toContain("1700000000");
 
     const web = container.querySelector('a[data-citation="web"]');
     expect(web?.getAttribute("href")).toBe("https://example.com/source");

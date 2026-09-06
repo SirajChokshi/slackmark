@@ -81,6 +81,9 @@ export interface RichTextReferenceElementData {
   readonly canvas_id?: string | undefined;
   readonly record_id?: string | undefined;
   readonly message_ts?: string | undefined;
+  /** canvas_message_unfurl: the unfurled thread's root message and channel. */
+  readonly root_message_channel?: string | undefined;
+  readonly root_message_ts?: string | undefined;
   readonly workflow_id?: string | undefined;
 }
 

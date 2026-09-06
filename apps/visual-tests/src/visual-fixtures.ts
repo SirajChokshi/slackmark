@@ -1573,6 +1573,13 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                   url: "https://example.com/file.pdf",
                   text: "file.pdf",
                 },
+                // The Builder accepts only the root message fields here and
+                // prints nothing for the element (the client fetches the unfurl).
+                {
+                  type: "canvas_message_unfurl",
+                  root_message_channel: MENTION_CHANNEL_ID,
+                  root_message_ts: "1700000000.000100",
+                },
                 { type: "text", text: "." },
               ],
             },
