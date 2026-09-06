@@ -107,6 +107,8 @@ async function applyState(page, renderer, state) {
   switch (state.kind) {
     case "hover":
       await target.hover();
+      // Tooltips arrive after Slack's hover delay; let them settle on both sides.
+      await page.waitForTimeout(600);
       return async () => {};
     case "focus": {
       // Keyboard focus, so :focus-visible rings render the way a user sees them.
@@ -136,10 +138,10 @@ async function applyState(page, renderer, state) {
   }
 }
 
-/** The clicks (and typing) that reach a declared popover state. */
+/** The interactions (click, hover, focus or active, then follow-up and typing) that reach a declared state. */
 function popoverStates(popover) {
   return [
-    { kind: "open", selector: popover.selector },
+    { kind: popover.kind ?? "open", selector: popover.selector },
     ...(popover.followUp === undefined
       ? []
       : [{ kind: "open", selector: popover.followUp.selector }]),
@@ -227,7 +229,7 @@ async function main() {
           await page.locator("[data-visual-ready='true']").waitFor();
           await page.evaluate(() => document.fonts.ready);
         }
-        const opened = run.states.some((state) => state.kind === "open");
+        const opened = run.states.some((state) => state.kind !== "type");
         // Match the Builder capture: the union of the renderer and its popover
         // on a flat surface, with the neighbouring fixtures out of the way.
         // Installed before the states so the layout does not move under a
@@ -251,6 +253,8 @@ async function main() {
             element.scrollIntoView({ block: "center" });
           });
         }
+        // Park the pointer first: a previous run's hover must not tint this one.
+        await page.mouse.move(0, 0);
         const releases = [];
         for (const state of run.states) {
           releases.push(await applyState(page, renderer, state));

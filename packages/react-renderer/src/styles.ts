@@ -192,8 +192,6 @@ type StyleKey =
   | "imageBlockCaption"
   | "imageBlockImage"
   | "imageBlockMedia"
-  | "imageTooltipArrow"
-  | "imageTooltip"
   | "imageActionMenuWrap"
   | "imageActionButton"
   | "imageActionsVisible"
@@ -430,6 +428,9 @@ type StyleKey =
   | "toggleBarStatic"
   | "toggleBarTitle"
   | "toggleBarTitleText"
+  | "tooltip"
+  | "tooltipArrow"
+  | "tooltipHost"
   | "unhandled"
   | "underline"
   | "video"
@@ -1036,12 +1037,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "inline-flex",
     position: "relative",
   },
-  // Alt-text tooltip: 8px above the image, centred; 13px/700 on the inverse
+  // Slack's tooltip: 8px above its anchor, centred; 13px/700 on the inverse
   // surface with a 9px diamond arrow straddling its bottom edge.
-  imageTooltip: {
+  tooltipHost: {
+    display: "inline-flex",
+    position: "relative",
+  },
+  tooltip: {
     backgroundColor: tokens.tooltipSurface,
     borderRadius: tokens.radiusMedium,
     color: tokens.tooltipText,
+    display: "block",
     fontSize: tokens.smallFontSize,
     fontWeight: 700,
     insetBlockEnd: "calc(100% + 8px)",
@@ -1055,8 +1061,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "nowrap",
     zIndex: 6,
   },
-  imageTooltipArrow: {
+  tooltipArrow: {
     backgroundColor: tokens.tooltipSurface,
+    display: "block",
     height: "9px",
     insetBlockEnd: "-4.5px",
     insetInlineStart: "calc(50% - 4.5px)",

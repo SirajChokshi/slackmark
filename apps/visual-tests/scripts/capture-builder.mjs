@@ -265,6 +265,8 @@ async function applyState(page, renderer, state) {
   switch (state.kind) {
     case "hover":
       await target.hover();
+      // Tooltips arrive after Slack's hover delay; let them settle on both sides.
+      await page.waitForTimeout(600);
       return async () => {};
     case "focus": {
       // Keyboard focus, so :focus-visible rings render the way a user sees them.
@@ -444,12 +446,13 @@ function fixtureRuns(fixture) {
 }
 
 /**
- * The clicks (and typing) that reach a declared popover state: the opening
- * click, an optional follow-up click (`followUp`), and optional typed text.
+ * The interactions that reach a declared state: the opening click (or the
+ * `kind` the state names: hover, focus, active), an optional follow-up click
+ * (`followUp`), and optional typed text.
  */
 function popoverStates(popover, selectorKey) {
   return [
-    { kind: "open", selector: popover[selectorKey] },
+    { kind: popover.kind ?? "open", selector: popover[selectorKey] },
     ...(popover.followUp === undefined
       ? []
       : [{ kind: "open", selector: popover.followUp[selectorKey] }]),
@@ -536,13 +539,15 @@ async function captureFixture(page, base, fixture, run) {
       `warning: ${fixture.id} renderer width ${String(observedWidth)}px (wanted ${String(rendererWidth)}px)\n`,
     );
   }
+  // Park the pointer first: a previous run's hover must not tint this one.
+  await page.mouse.move(0, 0);
   const releases = [];
   for (const state of run.states) {
     releases.push(await applyState(page, renderer, state));
   }
   const outputId = `${fixture.id}${run.suffix}`;
   const pngPath = `${outDir}/${outputId}.png`;
-  const opened = run.states.some((state) => state.kind === "open");
+  const opened = run.states.some((state) => state.kind !== "type");
   let popoverDom = null;
   if (opened) {
     // Menus and popovers portal outside the renderer: shoot the union of the

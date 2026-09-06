@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useId, useState, type ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement, UnhandledElement, useConfirmation } from "../elements/Elements.js";
+import { HoverTooltip } from "../elements/Tooltip.js";
 import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import {
   blockIdentifier,
@@ -249,27 +250,30 @@ export function ContextActionsBlock({
             // pre-existing readable fallback (the raw icon name).
             const IconGlyph = getSlackIconComponent(element.icon);
             return (
-              <button
-                {...buttonSx}
-                aria-label={element.accessibility_label ?? element.text.text}
+              <HoverTooltip
                 key={`${element.type}-${element.action_id ?? "button"}-${String(index)}`}
-                onClick={() => {
-                  confirmed(element.confirm, () => {
-                    if (element.action_id !== undefined) {
-                      onAction?.({
-                        actionId: element.action_id,
-                        type: element.type,
-                        ...(blockId === undefined ? {} : { blockId }),
-                        ...(element.value === undefined ? {} : { value: element.value }),
-                      });
-                    }
-                  });
-                }}
-                title={element.text.text}
-                type="button"
+                label={element.text.text}
               >
-                {IconGlyph === undefined ? element.icon : <IconGlyph size={18} />}
-              </button>
+                <button
+                  {...buttonSx}
+                  aria-label={element.accessibility_label ?? element.text.text}
+                  onClick={() => {
+                    confirmed(element.confirm, () => {
+                      if (element.action_id !== undefined) {
+                        onAction?.({
+                          actionId: element.action_id,
+                          type: element.type,
+                          ...(blockId === undefined ? {} : { blockId }),
+                          ...(element.value === undefined ? {} : { value: element.value }),
+                        });
+                      }
+                    });
+                  }}
+                  type="button"
+                >
+                  {IconGlyph === undefined ? element.icon : <IconGlyph size={18} />}
+                </button>
+              </HoverTooltip>
             );
           }
           if (!isFeedbackButtons(element)) {
@@ -287,40 +291,44 @@ export function ContextActionsBlock({
               {...stylex.props(styles.contextActions)}
               key={`${element.type}-${element.action_id ?? "feedback"}-${String(index)}`}
             >
-              <button
-                {...stylex.props(styles.contextActionButton)}
-                aria-label={element.positive_button.text.text}
-                onClick={() => {
-                  if (element.action_id !== undefined) {
-                    onAction?.({
-                      actionId: element.action_id,
-                      type: element.type,
-                      value: element.positive_button.value,
-                      ...(blockId === undefined ? {} : { blockId }),
-                    });
-                  }
-                }}
-                type="button"
-              >
-                <ThumbsUpIcon size={18} />
-              </button>
-              <button
-                {...stylex.props(styles.contextActionButton)}
-                aria-label={element.negative_button.text.text}
-                onClick={() => {
-                  if (element.action_id !== undefined) {
-                    onAction?.({
-                      actionId: element.action_id,
-                      type: element.type,
-                      value: element.negative_button.value,
-                      ...(blockId === undefined ? {} : { blockId }),
-                    });
-                  }
-                }}
-                type="button"
-              >
-                <ThumbsDownIcon size={18} />
-              </button>
+              <HoverTooltip label={element.positive_button.text.text}>
+                <button
+                  {...stylex.props(styles.contextActionButton)}
+                  aria-label={element.positive_button.text.text}
+                  onClick={() => {
+                    if (element.action_id !== undefined) {
+                      onAction?.({
+                        actionId: element.action_id,
+                        type: element.type,
+                        value: element.positive_button.value,
+                        ...(blockId === undefined ? {} : { blockId }),
+                      });
+                    }
+                  }}
+                  type="button"
+                >
+                  <ThumbsUpIcon size={18} />
+                </button>
+              </HoverTooltip>
+              <HoverTooltip label={element.negative_button.text.text}>
+                <button
+                  {...stylex.props(styles.contextActionButton)}
+                  aria-label={element.negative_button.text.text}
+                  onClick={() => {
+                    if (element.action_id !== undefined) {
+                      onAction?.({
+                        actionId: element.action_id,
+                        type: element.type,
+                        value: element.negative_button.value,
+                        ...(blockId === undefined ? {} : { blockId }),
+                      });
+                    }
+                  }}
+                  type="button"
+                >
+                  <ThumbsDownIcon size={18} />
+                </button>
+              </HoverTooltip>
             </div>
           );
         })

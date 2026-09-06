@@ -243,7 +243,11 @@ export function ActionMenu({
 }: ActionMenuProps): ReactElement {
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+    // Focus without scrolling: opening a menu must not move the page (and so
+    // the pointer) under the item.
+    menuRef.current
+      ?.querySelector<HTMLElement>("[role='menuitem']")
+      ?.focus({ preventScroll: true });
   }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const buttons = Array.from(

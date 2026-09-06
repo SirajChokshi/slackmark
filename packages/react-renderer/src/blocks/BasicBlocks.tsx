@@ -1,13 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useCallback, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useBlockKitContext } from "../context.js";
 import {
   ImageElement,
@@ -16,6 +8,7 @@ import {
   imageSource,
 } from "../elements/Elements.js";
 import { ActionMenu, useDismissOnOutsidePress } from "../elements/Menu.js";
+import { TooltipBubble, useDelayedTooltip } from "../elements/Tooltip.js";
 import {
   CaretDownIcon,
   CaretRightIcon,
@@ -252,9 +245,6 @@ function imagePreviewBox(image: HTMLImageElement): ImagePreviewBox | undefined {
   };
 }
 
-/** Slack shows an image's alt text as a tooltip after this long a hover. */
-const IMAGE_TOOLTIP_DELAY_MS = 300;
-
 interface ImageHoverChromeProps {
   readonly alt: string;
   readonly children: ReactNode;
@@ -267,13 +257,12 @@ interface ImageHoverChromeProps {
  * a 72×40 raised toolbar 10px inside the top-right corner — radius 12, the
  * popover ring plus a 1px/3px drop shadow, two 32px icon buttons with 20px
  * glyphs: "Open in new window" and "More actions" (a 300px menu, top-aligned
- * 4px before the toolbar, offering Copy link and Hide image) — and, 300ms
- * in, the alt text as a tooltip 8px above the image: 13px/700 on the inverse
- * surface, 8px/12px padding, radius 8, with a 9px diamond arrow.
+ * 4px before the toolbar, offering Copy link and Hide image) — and, after
+ * Slack's tooltip delay, the alt text as a tooltip 8px above the image.
  */
 function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps): ReactElement {
   const [hovered, setHovered] = useState(false);
-  const [tooltip, setTooltip] = useState(false);
+  const tooltip = useDelayedTooltip(hovered);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreWrapRef = useRef<HTMLSpanElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -282,18 +271,6 @@ function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps
     setMoreOpen(false);
   }, []);
   useDismissOnOutsidePress(moreOpen, moreWrapRef, closeMore);
-  useEffect(() => {
-    if (!hovered) {
-      setTooltip(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      setTooltip(true);
-    }, IMAGE_TOOLTIP_DELAY_MS);
-    return (): void => {
-      clearTimeout(timer);
-    };
-  }, [hovered]);
   const showChrome = hovered || moreOpen;
   return (
     <div
@@ -306,12 +283,7 @@ function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps
       }}
     >
       {children}
-      {tooltip && alt !== "" ? (
-        <div {...stylex.props(styles.imageTooltip)} role="tooltip">
-          {alt}
-          <span {...stylex.props(styles.imageTooltipArrow)} aria-hidden="true" />
-        </div>
-      ) : null}
+      {tooltip && alt !== "" ? <TooltipBubble label={alt} /> : null}
       <div
         {...stylex.props(styles.imageActions, showChrome && styles.imageActionsVisible)}
         data-image-actions

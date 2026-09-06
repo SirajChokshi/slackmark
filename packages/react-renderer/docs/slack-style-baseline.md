@@ -178,6 +178,7 @@ their `--open-expanded` states, verified 2026-09-06) match except for glyphs.
 
 | Target | Light | Dark |
 | --- | --- | --- |
+| context_actions tooltips (measured 2026-09-06) | Hovering a feedback or icon button shows its label as Slack's tooltip within ~150ms: `13px/700` white on `#1d1c1d`, `8px/12px` padding, radius `8px`, centred `8px` above the button with a `9px` diamond arrow. No other Builder control (buttons, overflow, pickers, data-table toolbar, carousel pagers) shows a tooltip | `#f8f8f8` on `#212428` |
 | context_actions | a row of adjacent `32px` unstyled icon buttons (radius `8px`, `18px` glyph in `#454447`, hover `#eaeaea` with body-tone glyph); no block margins beyond the frame, so the row sits `4px` under the previous block | glyph `#b9babd`, hover `#212428` / `#f8f8f8` |
 | Toggle bar (task_card, plan) | `22.5px` fit-content button (`aria-expanded`): `12px` glyph slot `6px` down and `8px` before the title; title `13px` on Slack's `19.5px` line in `#5e5d60`; `13px` caret `4px` after the title when there is content to reveal — Slack's `caret-right` while collapsed (the default), `caret-down` once expanded; bars stack `8px` apart (the first block drops its top margin) | title/caret `#9a9b9e`, complete glyph `#b9babd` |
 | Status glyph | `in_progress` → 12px blue spinner; `complete` → 12px filled check circle in `#454447` (no caret when nothing expands); `pending` → ring | same |
