@@ -588,6 +588,7 @@ interface PreformattedInlineProps {
  */
 function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
   const { resolvers } = useBlockKitContext();
+  const clock = useViewerClock();
   if (isKnownInlineElement(element)) {
     switch (element.type) {
       case "text":
@@ -609,7 +610,7 @@ function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
       case "date":
         return (
           resolvers.date?.(element.timestamp, element.format) ??
-          formatSlackDate(element.timestamp, element.format, element.fallback)
+          formatSlackDate(element.timestamp, element.format, element.fallback, clock)
         );
       case "color":
         return element.value;

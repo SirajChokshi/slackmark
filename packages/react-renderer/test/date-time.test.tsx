@@ -1,4 +1,4 @@
-import { within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
@@ -143,6 +143,31 @@ describe("date and time rendering", () => {
         }
       }
     }
+  });
+
+  it("reads preformatted rich-text dates on the viewer clock after mount", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "rich_text",
+              elements: [
+                {
+                  type: "rich_text_preformatted",
+                  elements: [
+                    { type: "text", text: "at " },
+                    { type: "date", timestamp: SPRING_FORWARD_AFTER, format: "{time}" },
+                  ],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    // jsdom runs in UTC: 2024-03-10T10:00Z reads 10:00 AM, on Slack's 12-hour clock.
+    expect(screen.getByText(/at 10:00 AM/)).toBeTruthy();
   });
 
   it("formats seeded rich-text dates identically across timezone offsets", () => {
