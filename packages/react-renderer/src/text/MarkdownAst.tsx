@@ -502,14 +502,18 @@ function renderTableCell(
   header: boolean,
   alignment: "center" | "left" | "right" | null | undefined,
   depth: number,
+  firstColumn = false,
   lastColumn = false,
   lastRow = false,
 ): ReactElement {
   const props = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
-    lastColumn && styles.tableCellLastColumn,
-    lastRow && styles.tableCellLastRow,
+    firstColumn && styles.tableCellFirstColumn,
+    header && firstColumn && styles.tableCornerTopStart,
+    header && lastColumn && styles.tableCornerTopEnd,
+    lastRow && firstColumn && styles.tableCornerBottomStart,
+    lastRow && lastColumn && styles.tableCornerBottomEnd,
   );
   const content = node === undefined ? null : phrasingView(node.children, context, depth + 1);
   const style =
@@ -546,6 +550,7 @@ function renderTableRow(
               header,
               align?.[index],
               depth + 1,
+              index === 0,
               index === width - 1,
               lastRow,
             )}
@@ -680,7 +685,7 @@ function renderRootNode(
     case "table":
       return renderTable(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
     case "tableCell":
-      return renderTableCell(node, context, false, undefined, depth, true, true);
+      return renderTableCell(node, context, false, undefined, depth, true, true, true);
     case "tableRow":
       return (
         <table {...stylex.props(styles.table)}>

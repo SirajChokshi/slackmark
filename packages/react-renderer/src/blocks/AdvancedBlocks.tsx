@@ -115,6 +115,7 @@ export interface TableCellProps {
   readonly align?: "center" | "left" | "right" | undefined;
   readonly cell: TableCellData;
   readonly className?: string | undefined;
+  readonly firstColumn?: boolean | undefined;
   readonly header?: boolean | undefined;
   readonly lastColumn?: boolean | undefined;
   readonly lastRow?: boolean | undefined;
@@ -127,6 +128,7 @@ export function TableCell({
   align = "left",
   cell,
   className,
+  firstColumn = false,
   header = false,
   lastColumn = false,
   lastRow = false,
@@ -137,8 +139,11 @@ export function TableCell({
   const sx = stylex.props(
     styles.tableCell,
     header && styles.tableHeader,
-    lastColumn && styles.tableCellLastColumn,
-    lastRow && styles.tableCellLastRow,
+    firstColumn && styles.tableCellFirstColumn,
+    header && firstColumn && styles.tableCornerTopStart,
+    header && lastColumn && styles.tableCornerTopEnd,
+    lastRow && firstColumn && styles.tableCornerBottomStart,
+    lastRow && lastColumn && styles.tableCornerBottomEnd,
     wrapped && styles.tableCellWrapped,
   );
   const content = renderTableCellContent(cell, path);
@@ -179,6 +184,7 @@ export function TableBlock({
                 <TableCell
                   align={columnSettings?.[index]?.align}
                   cell={cell}
+                  firstColumn={index === 0}
                   header
                   key={`header-${String(index)}`}
                   lastColumn={index === headerRow.length - 1}
@@ -196,6 +202,7 @@ export function TableBlock({
                   <TableCell
                     align={columnSettings?.[cellIndex]?.align}
                     cell={cell}
+                    firstColumn={cellIndex === 0}
                     key={`cell-${String(cellIndex)}`}
                     lastColumn={cellIndex === row.length - 1}
                     lastRow={rowIndex === rows.length - 2}

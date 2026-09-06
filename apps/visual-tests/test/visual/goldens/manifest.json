@@ -1196,16 +1196,16 @@
     "table-dark.png": {
       "fixture": "table-dark",
       "rendererWidth": 580,
-      "sha256": "ee88ba75b3bce6aa9bfd7893404b9078decd4395162972984ea09f42aa3683bf",
-      "capturedAt": "2026-09-05",
+      "sha256": "8285d9a1d4cdb00b9c02530dce99b6a763e0b0d7477a785030d7c84f3dc627cc",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
     "table-light.png": {
       "fixture": "table-light",
       "rendererWidth": 580,
-      "sha256": "936e1d45a1b9b29433fee67c37d56d342c5ec6356cb8d004402c5ca631365f7f",
-      "capturedAt": "2026-09-05",
+      "sha256": "af9e4472936695beb5cb22102d4112b215ca20398ac8dd4d64c198aeafbc30f9",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },

@@ -297,6 +297,19 @@ and square thumbnails and a payload without author, provider, or URLs.
 | Play control | full-size unstyled button (`radius 4px`; `8px` when focused) plus a `30px` pill at `16px` from the bottom-left: `rgba(29,28,29,.8)`, `radius 4px`, `padding 4px 8px 4px 6px`, `20px` filled play glyph (`13×14px` rounded triangle), `8px` gap, "Video" `15px/700` white | same (white on the scrim in both themes) |
 | Poster hover | `linear-gradient(rgba(29,28,29,0), rgba(29,28,29,.7) 70%)` over the whole box, `radius 4px` | same |
 | Poster focus | Slack's ring is drawn on the full-size button but clipped by the aspect box, so only 8px corner arcs remain visible; the renderer keeps the whole ring (documented divergence, see below) | same |
+### Table block (measured September 5, 2026)
+
+All three table goldens (`table`, `table-basic-w580`, `table-align-wrap-w580`)
+are pixel-exact. The renderer now mirrors the Builder's per-cell hairline
+model instead of drawing an outer frame: the `<table>` pads `4px 0` and has
+no border; each cell draws `border-right` and `border-bottom`
+(`rgba(94,93,96,.13)` / `rgba(121,124,129,.3)`), header cells add
+`border-top`, first-column cells `border-left`, and the four corner cells
+round their outer corner to `4px`. Every row is `28px` (header included), cells
+pad `2px 12px 0`, and wrapped cells use `overflow-wrap: normal` so a word the
+column was sized to fit never splits. `raw_number` cells still render blank in
+the Builder, so the `table` fixture uses `raw_text` numerals (unit tests cover
+`raw_number`).
 
 ## Builder design tokens
 
