@@ -195,7 +195,9 @@ test("Chrome names blank inputs and only image-shaped future fallbacks", async (
 /**
  * Popovers portal outside the Builder's renderer, so their goldens are the
  * union of the renderer and the popover on a flat surface (see
- * scripts/capture-builder.mjs); the harness shot is framed the same way.
+ * scripts/capture-builder.mjs); the harness shot is framed the same way. An
+ * `open` that only expands content in place (agent toggle bars) has no
+ * popover, and the renderer alone is the golden.
  */
 for (const fixture of VISUAL_FIXTURES) {
   for (const popover of fixture.popovers ?? []) {
@@ -206,6 +208,10 @@ for (const fixture of VISUAL_FIXTURES) {
       const name = `${fixture.id}--open-${popover.id}.png`;
       const goldenPath = testInfo.snapshotPath(name);
       expect(existsSync(goldenPath), `Missing Builder golden: ${goldenPath}`).toBe(true);
+      if (popover.viewport !== undefined) {
+        // A viewport-sized dialog is compared at the Builder's viewport.
+        await page.setViewportSize(popover.viewport);
+      }
       const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
       // Same framing as scripts/capture-harness.mjs: flat surface, neighbours
       // hidden, room for popovers past the start edge — installed before the
@@ -222,15 +228,36 @@ for (const fixture of VISUAL_FIXTURES) {
         element.scrollIntoView({ block: "center" });
       });
       await renderer.locator(popover.selector).first().click();
+      if (popover.followUp !== undefined) {
+        // A follow-up click, possibly inside what the first one opened.
+        const follow = renderer.locator(popover.followUp.selector);
+        const target =
+          (await follow.count()) > 0
+            ? follow.first()
+            : page.locator(popover.followUp.selector).first();
+        await target.click();
+      }
+      if (popover.type !== undefined) {
+        await page.keyboard.type(popover.type);
+      }
       const opened = renderer.locator("[data-popover], [data-dialog]").first();
-      await expect(opened).toBeVisible();
+      const hasPopover = (await opened.count()) > 0;
+      if (hasPopover) {
+        await expect(opened).toBeVisible();
+      }
       // A dialog is centred in the viewport rather than anchored to the
-      // renderer, so its golden is the dialog card alone.
-      const isDialog = (await opened.getAttribute("data-dialog")) !== null;
+      // renderer, so its golden is the dialog card alone — shot with the
+      // pointer parked, as the capture tools do.
+      const isDialog = hasPopover && (await opened.getAttribute("data-dialog")) !== null;
+      if (isDialog) {
+        await page.mouse.move(0, 0);
+      }
       const boxes = (
         isDialog
           ? [await opened.boundingBox()]
-          : [await renderer.boundingBox(), await opened.boundingBox()]
+          : hasPopover
+            ? [await renderer.boundingBox(), await opened.boundingBox()]
+            : [await renderer.boundingBox()]
       ).filter((box): box is NonNullable<typeof box> => box !== null);
       const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
       const x = Math.floor(Math.min(...boxes.map((box) => box.x)) + scroll.x);
