@@ -150,6 +150,23 @@ dark, one anti-aliased text row at Slack's fractional card offsets).
 | Actions | end-aligned, `8px` apart, outline buttons without the `56px` floor | same |
 | Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail) | pager `#1a1d21` / `#b9babd` |
 
+### Image block (measured September 5, 2026)
+
+The `image` and `image-oversized` goldens match at `maxDiffPixels: 0`; the
+only raw differences are anti-aliased edges of the caret, which the Builder
+draws from its "Slack v2" icon font (`\ue271` down, `\ue272` right) and the
+renderer from its own 7×4px triangle. Rest, hover, keyboard-focus, and
+collapsed states were each checked against a matching Builder capture.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Block | `margin: 8px 0`; the first block in a payload drops its top margin (`p-image_block--no_top_margin`) | same |
+| Caption row | `22px` line; title `13px/18px` in `rgb(97, 96, 97)`, then the file size in parentheses (`(777 B)`, `(5 kB)`, `(1 MB)` — Slack's `convertFilesize` with no precision: whole bytes below 1000, otherwise `Math.round` per decimal unit), then the caret | title `#9a9b9e`-family context tone |
+| Caret trigger | `15×16.7px` inline-block button, `margin-top: -4px`, sitting `2px` below the caption's content top; `15px` glyph in the link tone `rgb(18, 100, 163)`; no hover change; `:focus-visible` = the standard ring on an `8px` radius | glyph `rgb(43, 165, 206)` |
+| Collapsed | the Builder swaps to the right caret glyph (no rotation) and removes the image; the caption row keeps its height | same |
+| Preview box | the natural size shrunk to fit `600×400` and **floored** to whole pixels (`1080×1080 → 400×400`, `1280×720 → 600×337`, `1280×854 → 599×400`), then `max-width: 100%` of the column keeps that ratio (`599×400` renders `580×387.3` in a 580px column); `5px` below the caption; radius `8px`; `box-shadow: inset 0 0 0 1px rgba(0,0,0,.1)` over the image (an inset outline in the renderer, since an `<img>` paints over inset shadows) | same hairline |
+| Context image element | `20×20`, radius `2px`, inline on the text baseline (so a `22px` row grows to `25px`), `4px` spacer after; no hairline | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

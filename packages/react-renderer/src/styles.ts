@@ -87,6 +87,7 @@ type StyleKey =
   | "context"
   | "contextElement"
   | "contextImage"
+  | "contextImageLine"
   | "contextText"
   | "dataTable"
   | "dataTableBand"
@@ -124,6 +125,14 @@ type StyleKey =
   | "iconButton"
   | "iconSlot"
   | "image"
+  | "imageBlock"
+  | "imageBlockCaption"
+  | "imageBlockImage"
+  | "imageBlockMedia"
+  | "imageBlockSize"
+  | "imageBlockTitle"
+  | "imageBlockToggle"
+  | "imageBlockToggleGlyph"
   | "imagePlaceholder"
   | "inlineCode"
   | "input"
@@ -615,6 +624,76 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     maxWidth: "100%",
     objectFit: "contain",
   },
+  // Image block (measured 2026-09-05): 8px block margins (the first block
+  // drops its top one), a 22px caption line, then the image 5px below at its
+  // natural size within 600x400 and an 8px radius.
+  imageBlock: {
+    marginBlock: tokens.space2,
+  },
+  imageBlockCaption: {
+    color: tokens.contextText,
+    lineHeight: tokens.lineHeight,
+    minHeight: tokens.lineHeight,
+  },
+  imageBlockTitle: {
+    display: "inline-block",
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+  },
+  imageBlockSize: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+  },
+  // Slack's expandable trigger: a 15px caret in the link tone pulled up 4px so
+  // it rides the caption baseline; keyboard focus draws the standard ring on
+  // an 8px-radius box.
+  imageBlockToggle: {
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: tokens.highlight,
+    cursor: "pointer",
+    display: "inline-block",
+    height: "16.7px",
+    lineHeight: "15px",
+    marginBlockStart: "-4px",
+    outlineStyle: "none",
+    padding: 0,
+    verticalAlign: "baseline",
+    width: "15px",
+  },
+  // The glyph box mirrors Slack's 15x18 icon-font run. Top-aligned so the
+  // button's baseline comes from its 15px text strut (the box then starts 2px
+  // below the caption's content top, as in the Builder) and dropped 2px so the
+  // caret's top edge lands on the Builder's row (15.2px into the caption).
+  imageBlockToggleGlyph: {
+    display: "inline-flex",
+    height: "18px",
+    insetBlockStart: "2px",
+    position: "relative",
+    verticalAlign: "top",
+    width: "15px",
+  },
+  imageBlockMedia: {
+    marginBlockStart: "5px",
+  },
+  // The preview scales to fit a 600x400 box (1080x1080 renders at 400x400,
+  // 1280x720 at 600x337) and never exceeds the column. The 1px hairline is an
+  // inset outline: an inset box-shadow would paint behind an <img>'s content.
+  imageBlockImage: {
+    borderRadius: tokens.radiusMedium,
+    maxHeight: "400px",
+    maxWidth: "min(100%, 600px)",
+    objectFit: "cover",
+    outlineColor: tokens.imageEdge,
+    outlineOffset: "-1px",
+    outlineStyle: "solid",
+    outlineWidth: "1px",
+  },
   // Sourceless images (e.g. slack_file by id) render a placeholder frame;
   // unmeasured chrome (inferred), sized to stay visible at every variant.
   imagePlaceholder: {
@@ -632,8 +711,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     objectFit: "cover",
     width: "88px",
   },
+  // Elements stretch to the row (a 20px inline image grows it to 25px and the
+  // text keeps its top-aligned line, as in the Builder).
   context: {
-    alignItems: "center",
+    alignItems: "stretch",
     color: tokens.text,
     display: "flex",
     flexWrap: "wrap",
@@ -657,11 +738,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
+  // Context images are 20px inline-blocks sitting on the text baseline (which
+  // grows the 22px row to 25px, as in the Builder) with a 4px spacer after.
   contextImage: {
     borderRadius: "2px",
+    display: "inline-block",
     height: "20px",
+    marginInlineEnd: tokens.space1,
     objectFit: "cover",
+    verticalAlign: "baseline",
     width: "20px",
+  },
+  contextImageLine: {
+    lineHeight: tokens.lineHeight,
   },
   // Builder capture: 12px of space above and below the control row. With the
   // block's 4px padding and the root's 4px end padding that is an 8px start

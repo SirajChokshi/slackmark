@@ -1,5 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, useEffect, useId, useState, type ChangeEvent, type ReactElement } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type ReactElement,
+  type ReactEventHandler,
+  type RefCallback,
+} from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import {
@@ -71,7 +81,7 @@ function isKnownInteractiveElement(element: unknown): element is InteractiveElem
   return type !== undefined && Object.hasOwn(INTERACTIVE_ELEMENT_TYPES, type);
 }
 
-function imageSource(element: ImageElementData): string | undefined {
+export function imageSource(element: ImageElementData): string | undefined {
   if (!isRecord(element)) {
     return undefined;
   }
@@ -279,12 +289,25 @@ export function UnhandledElement(props: {
 export interface ImageElementProps {
   readonly className?: string | undefined;
   readonly element: ImageElementData;
-  readonly variant?: "accessory" | "cardHero" | "cardIcon" | "context" | undefined;
+  /** Receives the rendered `<img>` (not the sourceless placeholder). */
+  readonly imgRef?: RefCallback<HTMLImageElement> | undefined;
+  readonly onLoad?: ReactEventHandler<HTMLImageElement> | undefined;
+  /** Data-driven geometry (e.g. a measured preview box) that tokens cannot express. */
+  readonly style?: CSSProperties | undefined;
+  readonly variant?: "accessory" | "block" | "cardHero" | "cardIcon" | "context" | undefined;
 }
 
-export function ImageElement({ className, element, variant }: ImageElementProps): ReactElement {
+export function ImageElement({
+  className,
+  element,
+  imgRef,
+  onLoad,
+  style,
+  variant,
+}: ImageElementProps): ReactElement {
   const sx = stylex.props(
     styles.image,
+    variant === "block" && styles.imageBlockImage,
     variant === "accessory" && styles.accessoryImage,
     variant === "cardHero" && styles.cardHero,
     variant === "cardIcon" && styles.cardIcon,
@@ -297,6 +320,7 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
     const placeholderSx = stylex.props(
       styles.image,
       styles.imagePlaceholder,
+      variant === "block" && styles.imageBlockImage,
       variant === "accessory" && styles.accessoryImage,
       variant === "cardHero" && styles.cardHero,
       variant === "cardIcon" && styles.cardIcon,
@@ -314,7 +338,15 @@ export function ImageElement({ className, element, variant }: ImageElementProps)
     );
   }
   return (
-    <img {...sx} alt={altText} className={joinClassNames(sx.className, className)} src={source} />
+    <img
+      {...sx}
+      alt={altText}
+      className={joinClassNames(sx.className, className)}
+      onLoad={onLoad}
+      ref={imgRef}
+      src={source}
+      style={style}
+    />
   );
 }
 
