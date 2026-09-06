@@ -379,6 +379,9 @@ async function installCaptureCss(page) {
       // Clicking into a block selects it in the editor, which draws a ring
       // and drop shadow around the block wrapper — Builder chrome, not Slack.
       "[class*='dragWrapper'] { box-shadow: none !important; }",
+      // The block's drag handle sits in a sidebar left of the renderer, which
+      // popover unions can reach.
+      "[class*='blockSidebar'] { visibility: hidden !important; }",
       ".p-block_kit_renderer *::-webkit-scrollbar { display: none; }",
       ".p-block_kit_renderer * { scrollbar-width: none; }",
       // Popover lists scroll too; headless Chrome (the harness and the
@@ -403,7 +406,7 @@ function fixtureRuns(fixture) {
   if (options.states.length > 0) {
     return [
       {
-        states: run.states,
+        states: options.states,
         suffix: options.states.map((state) => `--${state.kind}`).join(""),
       },
     ];
@@ -546,7 +549,7 @@ async function captureFixture(page, base, fixture, run) {
     JSON.stringify(
       {
         fixture: fixture.id,
-        states: options.states,
+        states: run.states,
         surface: fixture.surface,
         theme: fixture.theme,
         rendererWidth,

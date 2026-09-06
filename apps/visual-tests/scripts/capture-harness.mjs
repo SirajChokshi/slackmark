@@ -187,23 +187,37 @@ async function main() {
               })),
             ];
       for (const run of runs) {
+        const opened = run.states.some((state) => state.kind === "open");
+        // Match the Builder capture: the union of the renderer and its popover
+        // on a flat surface, with the neighbouring fixtures out of the way.
+        // Installed before the states so the layout does not move under a
+        // hovered element afterwards.
+        const surface = fixture.theme === "dark" ? "#1a1d21" : "#ffffff";
+        const style = opened
+          ? await page.addStyleTag({
+              content: [
+                `.visual-suite { background: ${surface} !important; }`,
+                `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
+                // Popovers may reach past the fixture's start edge (the calendar
+                // right-aligns to a 220px field); give them room like the
+                // Builder's canvas does.
+                ".visual-suite { padding-inline-start: 240px !important; }",
+                `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
+              ].join("\n"),
+            })
+          : null;
+        if (opened) {
+          await renderer.evaluate((element) => {
+            element.scrollIntoView({ block: "center" });
+          });
+        }
         const releases = [];
         for (const state of run.states) {
           releases.push(await applyState(page, renderer, state));
         }
         const outputId = `${fixture.id}${run.suffix}`;
         const path = `${outDir}/${outputId}.png`;
-        if (run.states.some((state) => state.kind === "open")) {
-          // Match the Builder capture: the union of the renderer and its popover
-          // on a flat surface, with the neighbouring fixtures out of the way.
-          const surface = fixture.theme === "dark" ? "#1a1d21" : "#ffffff";
-          const style = await page.addStyleTag({
-            content: [
-              `.visual-suite { background: ${surface} !important; }`,
-              `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
-              `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
-            ].join("\n"),
-          });
+        if (opened) {
           const clip = await unionClip(page, renderer, "[data-popover]");
           await page.screenshot({
             path,
@@ -214,15 +228,17 @@ async function main() {
             scale: "css",
           });
           await page.screenshot({ path: `${outDir}/${outputId}.page.png`, animations: "disabled" });
-          await style.evaluate((element) => {
-            element.remove();
-          });
         } else {
           await renderer.screenshot({ path, animations: "disabled", caret: "hide", scale: "css" });
         }
         const dom = await dumpDom(page, `[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
         for (const release of releases.toReversed()) {
           await release();
+        }
+        if (style !== null) {
+          await style.evaluate((element) => {
+            element.remove();
+          });
         }
         await writeFile(
           `${outDir}/${outputId}.dom.json`,

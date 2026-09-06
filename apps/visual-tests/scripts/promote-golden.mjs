@@ -39,7 +39,14 @@ async function main() {
         `${id}: Builder rendered ${String(meta.observedWidth)}px, fixture wants ${String(meta.rendererWidth)}px`,
       );
     }
-    if (Array.isArray(meta.states) && meta.states.length > 0) {
+    // Declared popovers (`<fixture>--open-<id>`, a single `open` state) are
+    // goldens of their own; any other state capture is evidence only.
+    const declaredPopover =
+      /--open-[a-z0-9-]+$/.test(id) &&
+      Array.isArray(meta.states) &&
+      meta.states.length === 1 &&
+      meta.states[0].kind === "open";
+    if (Array.isArray(meta.states) && meta.states.length > 0 && !declaredPopover) {
       throw new Error(`${id}: state captures are evidence, not goldens`);
     }
     const bytes = await readFile(png);
