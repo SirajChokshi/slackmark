@@ -22,11 +22,26 @@ export interface VisualFixture {
    * the payload at all).
    */
   readonly pendingParity?: string | undefined;
+  /** Popovers the fixture's controls open; see PopoverState. */
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly theme: BlockKitTheme;
   readonly title: string;
   /** Renderer width in px; defaults to the 580px Builder message column. */
   readonly width?: number | undefined;
+}
+
+/**
+ * A popover a fixture can open: the capture tools click `builderSelector` in
+ * the Builder and `selector` in the harness, shoot the union of the renderer
+ * and the popover on a flat surface, and the parity suite compares the
+ * harness shot with the promoted `<fixture>--open-<id>` golden.
+ */
+interface PopoverState {
+  readonly builderSelector: string;
+  readonly id: string;
+  readonly maxDiffPixelRatio?: number | undefined;
+  readonly selector: string;
 }
 
 interface BaseFixture {
@@ -35,6 +50,7 @@ interface BaseFixture {
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly pendingParity?: string | undefined;
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly title: string;
   readonly width?: number | undefined;
@@ -1052,6 +1068,16 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "container",
+    popovers: [
+      {
+        // The collapsible container starts expanded; this is its collapsed state.
+        id: "collapsed",
+        builderSelector: "button[aria-expanded]",
+        selector: "summary",
+        // Caret glyph.
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
     // The collapse caret is a vendored glyph.
     maxDiffPixelRatio: 0.0005,
     title: "Container",
