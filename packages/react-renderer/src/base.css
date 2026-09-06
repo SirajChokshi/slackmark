@@ -140,13 +140,15 @@
    end-side offset (flex items do not collapse). The first block keeps its
    full 4px start padding: every Builder golden opens with the pre-#214
    4px/8px offsets, so no start-side negative margin is applied. */
-[data-block-kit-root] > [data-block-type="section"]:first-child > div {
+[data-block-kit-root] > [data-block-type="section"]:first-child > div,
+[data-container-body] > [data-block-type="section"]:first-child > div {
   margin-block-start: 0;
 }
 
 /* Non-first headers carry a 15px top margin in Slack; the first block in a
    payload was measured at 4px (docs/slack-style-baseline.md). */
-[data-block-kit-root] > [data-block-type="header"]:first-child > :is(h1, h2, h3, h4) {
+[data-block-kit-root] > [data-block-type="header"]:first-child > :is(h1, h2, h3, h4),
+[data-container-body] > [data-block-type="header"]:first-child > :is(h1, h2, h3, h4) {
   margin-block-start: 4px;
 }
 

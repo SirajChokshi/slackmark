@@ -69,9 +69,14 @@ type StyleKey =
   | "colorSwatch"
   | "container"
   | "containerBody"
+  | "containerBodyStatic"
   | "containerChevron"
   | "containerHeader"
   | "containerHeaderDivider"
+  | "containerHeaderStatic"
+  | "containerSubtitle"
+  | "containerTitle"
+  | "containerTitleGroup"
   | "context"
   | "contextElement"
   | "contextImage"
@@ -1194,39 +1199,83 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   alertIconSuccess: {
     color: tokens.alertSuccessIcon,
   },
+  // Builder container (measured 2026-09-05): a 480px card with a faint 1px
+  // hairline and 12px radius, 16px above it; header padded 12px with a 12px
+  // gap between the title group and the trailing 15px caret; title 15px/700
+  // on a 22.5px line, subtitle 13px on a 16.25px line in the secondary tone;
+  // child blocks inset 12px with the first child's frame overlapping the
+  // header's bottom padding by 4px.
   container: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusMedium,
+    borderColor: tokens.outlineFaint,
+    borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
+    display: "flex",
+    flexDirection: "column",
+    marginBlockStart: tokens.space4,
+    maxWidth: "100%",
     overflow: "hidden",
+    width: "480px",
   },
   containerHeader: {
     alignItems: "center",
+    color: tokens.text,
+    cursor: "pointer",
     display: "flex",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space4,
+    gap: tokens.space3,
+    padding: tokens.space3,
   },
-  // Collapsible marker; base.css hides the native <summary> triangle and
-  // rotates this chevron when the <details> host is open.
+  containerHeaderStatic: {
+    cursor: "default",
+  },
+  containerTitleGroup: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  containerTitle: {
+    color: tokens.controlText,
+    fontWeight: 700,
+    lineHeight: "22.5px",
+  },
+  containerSubtitle: {
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "16.25px",
+  },
+  // Collapsible marker at the end of the header; base.css hides the native
+  // <summary> triangle and rotates this caret when the <details> host is open.
   containerChevron: {
     alignItems: "center",
-    color: tokens.textSecondary,
+    color: tokens.text,
     display: "flex",
     flexShrink: 0,
+    marginInlineStart: tokens.space2,
   },
   containerHeaderDivider: {
-    borderBlockEndColor: tokens.border,
+    borderBlockEndColor: tokens.outlineFaint,
     borderBlockEndStyle: "solid",
     borderBlockEndWidth: "1px",
+    marginBlockEnd: tokens.space3,
   },
+  // The Builder pulls the child renderer up 4px to cancel the first child
+  // frame's padding. A collapsible body has an animated explicit height, so
+  // the pull is a relative offset that keeps the box; a static body shrinks
+  // by the same 4px (a negative margin).
   containerBody: {
     display: "flex",
     flexDirection: "column",
-    paddingBlock: tokens.space2,
-    paddingInline: tokens.space4,
+    insetBlockStart: "-4px",
+    paddingBlockEnd: tokens.space3,
+    paddingBlockStart: 0,
+    paddingInline: tokens.space3,
+    position: "relative",
+  },
+  containerBodyStatic: {
+    insetBlockStart: 0,
+    marginBlockStart: "-4px",
   },
   task: {
     borderColor: tokens.border,

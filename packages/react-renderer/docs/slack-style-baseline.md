@@ -58,6 +58,20 @@ renderer capture.
 | URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
 | `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
 
+### Container block (measured September 5, 2026)
+
+The Builder now mounts container payloads (the July "fails to mount" was a
+validation error: `has_header_divider` is only legal when `is_collapsible` is
+false). The `container` golden is exact except for the collapse caret glyph.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Card | `480px` (max `100%`), `1px solid rgba(94,93,96,.13)`, radius `12px`, `margin-top: 16px`, surface background | border `rgba(121,124,129,.3)` |
+| Header | `padding: 12px`, `gap: 12px`; title `15px/700` on a `22.5px` line; subtitle `13px` on a `16.25px` line in `#454447`; collapsible headers end with a `15px` caret (down when expanded, right when collapsed) in the body tone | title `#f8f8f8`, subtitle `#b9babd` |
+| Header divider | `1px` bottom hairline plus `12px` before the children | same |
+| Children | inset `12px` with `12px` below; the child renderer is pulled up `4px` so the first block's frame padding lands flush under the header (collapsible bodies keep their box height for the animation; static bodies shrink by the same 4px) | same |
+| Collapsed | header only (`64.75px` with a subtitle) | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
