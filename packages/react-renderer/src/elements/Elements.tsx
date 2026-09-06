@@ -912,17 +912,11 @@ export interface InputElementProps extends ActionElementProps {
   readonly path?: string | undefined;
 }
 
-function datePickerLabel(value: string | undefined): string {
-  if (value === undefined) {
-    return "Select a date";
-  }
+function datePickerLabel(value: string): string {
   return `${value.slice(5, 7)}/${value.slice(8, 10)}/${value.slice(0, 4)}`;
 }
 
-function timePickerLabel(value: string | undefined): string {
-  if (value === undefined) {
-    return "Select a time";
-  }
+function timePickerLabel(value: string): string {
   const hours = Number(value.slice(0, 2));
   const suffix = hours >= 12 ? "PM" : "AM";
   const hour12 = hours % 12 === 0 ? 12 : hours % 12;
@@ -952,6 +946,7 @@ function ordinalSuffix(day: number): string {
  * to the CLDR generic name.
  */
 const SLACK_TIME_ZONE_LABELS: Readonly<Record<string, string>> = {
+  UTC: "Monrovia, Reykjavik",
   "America/Chicago": "Central Time (US and Canada)",
   "America/Denver": "Mountain Time (US and Canada)",
   "America/Los_Angeles": "Pacific Time (US and Canada)",
@@ -1020,14 +1015,6 @@ function DateTimePicker({
       : dateTimePickerLabels(initialDateTime, zone);
   const value = initialDateTime === undefined ? "" : String(initialDateTime);
   const rowSx = stylex.props(styles.dateTimeRow);
-  const pillSx = stylex.props(styles.button, styles.picker, styles.pickerLarge);
-  const iconSx = stylex.props(styles.pickerIcon, styles.pickerIconLarge);
-  const chevronSx = stylex.props(styles.pickerChevron, styles.pickerChevronLarge);
-  const timeChevronSx = stylex.props(
-    styles.pickerChevron,
-    styles.pickerChevronLarge,
-    styles.pickerChevronLargeTime,
-  );
   return (
     <span
       {...rowSx}
@@ -1035,26 +1022,49 @@ function DateTimePicker({
       className={joinClassNames(rowSx.className, className)}
       role="group"
     >
-      <button
-        {...pillSx}
-        aria-label="Select a date"
-        onClick={() => {
-          onSelect(value);
-        }}
-        suppressHydrationWarning
-        type="button"
-      >
-        <span {...iconSx} aria-hidden="true">
-          <CalendarIcon size={16} />
-        </span>
-        {labels.date}
-        <span {...chevronSx} aria-hidden="true">
-          <ChevronDownIcon size={18} />
-        </span>
-      </button>
       <span {...stylex.props(styles.dateTimeColumn)}>
         <button
-          {...pillSx}
+          {...stylex.props(
+            styles.button,
+            styles.picker,
+            styles.pickerLarge,
+            styles.dateTimeDateField,
+          )}
+          aria-label="Select a date"
+          onClick={() => {
+            onSelect(value);
+          }}
+          suppressHydrationWarning
+          type="button"
+        >
+          <span {...stylex.props(styles.pickerIcon, styles.pickerIconLarge)} aria-hidden="true">
+            <CalendarIcon size={15} />
+          </span>
+          <span
+            {...stylex.props(
+              styles.pickerLabel,
+              styles.pickerLabelDate,
+              initialDateTime === undefined && styles.pickerPlaceholder,
+            )}
+          >
+            {labels.date}
+          </span>
+          <span
+            {...stylex.props(styles.pickerChevron, styles.pickerChevronLarge)}
+            aria-hidden="true"
+          >
+            <ChevronDownIcon size={16} />
+          </span>
+        </button>
+      </span>
+      <span {...stylex.props(styles.dateTimeColumn)}>
+        <button
+          {...stylex.props(
+            styles.button,
+            styles.picker,
+            styles.pickerLarge,
+            styles.pickerLargeTime,
+          )}
           aria-label="Select a time"
           onClick={() => {
             onSelect(value);
@@ -1062,12 +1072,23 @@ function DateTimePicker({
           suppressHydrationWarning
           type="button"
         >
-          <span {...iconSx} aria-hidden="true">
-            <ClockIcon size={16} />
+          <span {...stylex.props(styles.pickerIcon, styles.pickerIconLarge)} aria-hidden="true">
+            <ClockIcon size={15} />
           </span>
-          {labels.time}
-          <span {...timeChevronSx} aria-hidden="true">
-            <ChevronDownIcon size={18} />
+          <span
+            {...stylex.props(
+              styles.pickerLabel,
+              styles.pickerLabelDate,
+              initialDateTime === undefined && styles.pickerPlaceholder,
+            )}
+          >
+            {labels.time}
+          </span>
+          <span
+            {...stylex.props(styles.pickerChevron, styles.pickerChevronLargeTime)}
+            aria-hidden="true"
+          >
+            <ChevronDownIcon size={16} />
           </span>
         </button>
         <span {...stylex.props(styles.dateTimeNote)} suppressHydrationWarning>
@@ -1192,11 +1213,20 @@ export function InputElement({
           }}
           type="button"
         >
-          {/* Builder capture: calendar ink 13×13, chevron ink 9×6. */}
           <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            <CalendarIcon size={14} />
+            <CalendarIcon size={13} />
           </span>
-          {datePickerLabel(element.initial_date)}
+          <span
+            {...stylex.props(
+              styles.pickerLabel,
+              styles.pickerLabelDate,
+              element.initial_date === undefined && styles.pickerPlaceholder,
+            )}
+          >
+            {element.initial_date === undefined
+              ? (element.placeholder?.text ?? "Select a date")
+              : datePickerLabel(element.initial_date)}
+          </span>
           <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
             <ChevronDownIcon size={16} />
           </span>
@@ -1226,10 +1256,24 @@ export function InputElement({
           type="button"
         >
           <span {...stylex.props(styles.pickerIcon)} aria-hidden="true">
-            <ClockIcon size={14} />
+            <ClockIcon size={13} />
           </span>
-          {timePickerLabel(element.initial_time)}
-          <span {...stylex.props(styles.pickerChevron)} aria-hidden="true">
+          <span
+            {...stylex.props(
+              styles.pickerLabel,
+              element.initial_time === undefined
+                ? styles.pickerPlaceholder
+                : styles.pickerLabelTime,
+            )}
+          >
+            {element.initial_time === undefined
+              ? (element.placeholder?.text ?? "Select a time")
+              : timePickerLabel(element.initial_time)}
+          </span>
+          <span
+            {...stylex.props(styles.pickerChevron, styles.pickerChevronTime)}
+            aria-hidden="true"
+          >
             <ChevronDownIcon size={16} />
           </span>
         </button>
