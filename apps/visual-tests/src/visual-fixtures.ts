@@ -97,8 +97,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "section-accessories",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Only the vendored overflow, calendar, and caret glyphs differ.
+    maxDiffPixelRatio: 0.0005,
     title: "Section accessories",
     surface: "message",
     data: {

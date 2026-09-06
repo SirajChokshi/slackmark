@@ -76,6 +76,16 @@ golden is exact except for the calendar, clock, and caret glyphs.
 | Hover | no change on any picker | same |
 | Keyboard focus | `1px + 5px` link ring replaces the border (the Builder's date input also selects its text, which the renderer's button does not emulate) | same |
 
+### Section block and accessories (verified September 5, 2026)
+
+`text-layout` (header, mrkdwn section, context, divider, two-column fields)
+and `section-accessories` (image, button, overflow, and datepicker
+accessories) reproduce the re-harvested Builder goldens pixel for pixel; the
+accessory fixture differs only in the vendored overflow, calendar, and caret
+glyphs. The 88px image accessory is byte-identical because both sides load
+the same Slack-hosted PNG (the Builder as a `background-image`, the renderer
+as an `<img>`), and the accessory column keeps Slack's `margin: 0 0 4px 8px`.
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
