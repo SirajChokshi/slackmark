@@ -53,6 +53,7 @@ export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
   "video-thumb.jpg": "https://i.ytimg.com/vi/RRxQQxiM7AA/hqdefault.jpg",
   "flag-italy.png":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/Flag_of_Italy.svg/1280px-Flag_of_Italy.svg.png",
+  "youtube-icon.png": "https://a.slack-edge.com/80588/img/unfurl_icons/youtube.png",
 };
 /** Byte sizes of the harness images, so image captions print Slack's "(777 B)". */
 export const HARNESS_IMAGE_SIZES: Readonly<Record<string, number>> = {
@@ -65,6 +66,7 @@ const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
 const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
 const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
 const OVERSIZED_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}flag-italy.png`;
+const PROVIDER_ICON_URL = `${HARNESS_IMAGE_ORIGIN}youtube-icon.png`;
 
 const BASE_FIXTURES: readonly BaseFixture[] = [
   {
@@ -827,8 +829,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "video",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Video block",
     surface: "message",
     data: {
@@ -843,7 +843,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           thumbnail_url: VIDEO_THUMBNAIL_URL,
           author_name: "Author",
           provider_name: "YouTube",
-          provider_icon_url: "https://a.slack-edge.com/80588/img/unfurl_icons/youtube.png",
+          provider_icon_url: PROVIDER_ICON_URL,
         },
       ],
     },
