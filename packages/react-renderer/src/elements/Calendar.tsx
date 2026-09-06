@@ -42,6 +42,16 @@ const MONTH_NAMES = [
   "December",
 ] as const;
 
+/** "March 14th, 2026" — how Slack's 36px date fields print their value. */
+export function longDateLabel({ day, month, year }: CalendarDate): string {
+  const mod100 = day % 100;
+  const suffix =
+    mod100 >= 11 && mod100 <= 13
+      ? "th"
+      : (["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][day % 10] ?? "th");
+  return `${MONTH_NAMES[month - 1] ?? ""} ${String(day)}${suffix}, ${String(year)}`;
+}
+
 export function isoDate({ day, month, year }: CalendarDate): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
@@ -64,8 +74,15 @@ export function parseIsoDate(value: string | undefined): CalendarDate | undefine
   return { day, month, year };
 }
 
+/** Date.UTC maps years 0–99 to 1900–1999; build dates through setUTCFullYear instead. */
+function utcDate(year: number, monthIndex: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, monthIndex, day);
+  return date;
+}
+
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return utcDate(year, month, 0).getUTCDate();
 }
 
 /** Shift a month by `delta` months (day clamped to the target month). */
@@ -78,7 +95,7 @@ export function addMonths(date: CalendarDate, delta: number): CalendarDate {
 
 /** Shift a date by `delta` days. */
 export function addDays(date: CalendarDate, delta: number): CalendarDate {
-  const shifted = new Date(Date.UTC(date.year, date.month - 1, date.day + delta));
+  const shifted = utcDate(date.year, date.month - 1, date.day + delta);
   return {
     day: shifted.getUTCDate(),
     month: shifted.getUTCMonth() + 1,
@@ -98,7 +115,7 @@ function sameDay(a: CalendarDate | undefined, b: CalendarDate | undefined): bool
 
 /** Weeks of the month as rows of day numbers (0 for cells outside the month). */
 function monthGrid(year: number, month: number): readonly (readonly number[])[] {
-  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const firstWeekday = utcDate(year, month - 1, 1).getUTCDay();
   const total = daysInMonth(year, month);
   const cells: number[] = Array.from({ length: firstWeekday }, () => 0);
   for (let day = 1; day <= total; day += 1) {

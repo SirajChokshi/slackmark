@@ -62,6 +62,7 @@ import {
   addMonths,
   Calendar,
   isoDate,
+  longDateLabel,
   parseIsoDate,
   type CalendarDate,
 } from "./Calendar.js";
@@ -1008,6 +1009,8 @@ function MultiSelectField({
       case "Escape":
         if (open) {
           event.preventDefault();
+          // Only the list closes; a surrounding dialog stays open.
+          event.stopPropagation();
           close();
         }
         break;
@@ -1254,6 +1257,7 @@ export function SelectElement({
   const [activeIndex, setActiveIndex] = useState(0);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const summaryRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const close = useCallback((): void => {
     setOpen(false);
@@ -1459,6 +1463,7 @@ export function SelectElement({
           onClick={() => {
             setOpen(true);
           }}
+          ref={summaryRef}
           type="button"
         >
           <span data-select-value>
@@ -1471,11 +1476,12 @@ export function SelectElement({
             label={label}
             onCancel={() => {
               close();
-              inputRef.current?.focus();
+              summaryRef.current?.focus();
             }}
             onConfirm={(values) => {
               commit(values, values[values.length - 1] ?? "");
               close();
+              summaryRef.current?.focus();
             }}
             selected={selectedValues}
           />
@@ -2276,22 +2282,32 @@ function zonedParts(timestamp: number, zone: string): ZonedParts {
   };
 }
 
-/** The instant (seconds) at which `zone` shows the given wall-clock parts. */
+/** Seconds since the epoch for wall-clock parts read as UTC (years 0–99 included). */
+function wallSeconds(parts: ZonedParts): number {
+  const date = new Date(0);
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day);
+  date.setUTCHours(parts.hour, parts.minute, 0, 0);
+  return date.getTime() / 1000;
+}
+
+/**
+ * The instant (seconds) at which `zone` shows the given wall-clock parts. A
+ * wall time inside a spring-forward gap does not exist; like Slack's picker,
+ * the later (post-gap) instant is used.
+ */
 function zonedInstant(wall: ZonedParts, zone: string): number {
-  let timestamp = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) / 1000;
-  // Two corrections settle every fixed offset and DST edge Intl can express.
-  for (let pass = 0; pass < 2; pass += 1) {
-    const shown = zonedParts(timestamp, zone);
-    const drift =
-      (Date.UTC(shown.year, shown.month - 1, shown.day, shown.hour, shown.minute) -
-        Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute)) /
-      1000;
+  const target = wallSeconds(wall);
+  let timestamp = target;
+  let drift = 0;
+  for (let pass = 0; pass < 3; pass += 1) {
+    drift = wallSeconds(zonedParts(timestamp, zone)) - target;
     if (drift === 0) {
-      break;
+      return timestamp;
     }
     timestamp -= drift;
   }
-  return timestamp;
+  // Still drifting: the wall time falls in a gap. Take the later instant.
+  return Math.max(timestamp, timestamp + drift);
 }
 
 /**
@@ -2351,7 +2367,7 @@ function DateTimePicker({
       <span {...stylex.props(styles.dateTimeColumn)} suppressHydrationWarning>
         <DatePicker
           label={instant === undefined ? undefined : labels.date}
-          onClear={clear}
+          onClear={instant === undefined ? undefined : clear}
           onPick={pickDate}
           placeholder="Select a date"
           stretch={stretch}
@@ -2436,18 +2452,31 @@ function StandaloneDatePicker({
   onPick,
   stretch,
 }: StandaloneDatePickerProps): ReactElement {
-  const [picked, setPicked] = useState<CalendarDate | undefined>(undefined);
+  // null records an explicit "Clear selection".
+  const [picked, setPicked] = useState<CalendarDate | null | undefined>(undefined);
+  const value = picked === undefined ? parseIsoDate(element.initial_date) : (picked ?? undefined);
   return (
     <DatePicker
       aria-labelledby={ariaLabelledBy}
       className={className}
+      // 28px fields print MM/DD/YYYY; Slack's 36px fields print the long date
+      // and let a value be cleared from the calendar.
+      label={medium && value !== undefined ? longDateLabel(value) : undefined}
+      onClear={
+        medium && value !== undefined
+          ? () => {
+              setPicked(null);
+              onPick("");
+            }
+          : undefined
+      }
       onPick={(date) => {
         setPicked(date);
         onPick(isoDate(date));
       }}
       placeholder={element.placeholder?.text ?? "Select a date"}
       stretch={stretch}
-      value={picked ?? parseIsoDate(element.initial_date)}
+      value={value}
       variant={medium ? "medium" : "small"}
     />
   );

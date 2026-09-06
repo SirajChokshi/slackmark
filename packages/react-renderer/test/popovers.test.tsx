@@ -272,6 +272,40 @@ describe("control popovers", () => {
     expect((combobox as HTMLInputElement).value).toBe("1");
   });
 
+  it("keeps the dialog open when Escape closes its list, and returns focus to the button", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "section",
+              text: { type: "mrkdwn", text: "Pick" },
+              accessory: {
+                type: "multi_static_select",
+                action_id: "teams",
+                placeholder: { type: "plain_text", text: "Teams" },
+                options: [option("Alpha", "alpha"), option("Beta", "beta")],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    const summary = screen.getByRole("button", { name: "Teams" });
+    fireEvent.click(summary);
+    const dialog = screen.getByRole("dialog", { name: "Teams" });
+    expect(document.activeElement).toBe(dialog);
+    const field = screen.getByRole("combobox", { name: "Teams" });
+    fireEvent.mouseDown(dialog.querySelector("[data-select-face]") as HTMLElement);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(summary);
+  });
+
   it("keeps the other half of a datetimepicker instant when one half is picked", () => {
     const actions: BlockKitAction[] = [];
     // 2026-03-22T13:30:00Z; jsdom runs in UTC.
@@ -309,6 +343,35 @@ describe("control popovers", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(actions.at(-1)?.value).toBe("");
     expect(document.querySelectorAll("[data-picker-value]")[0]?.textContent).toBe("Select a date");
+  });
+
+  it("prints long dates in 36px fields and lets them be cleared", () => {
+    const actions: BlockKitAction[] = [];
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "input",
+              label: { type: "plain_text", text: "Date" },
+              element: { type: "datepicker", action_id: "day", initial_date: "2026-03-14" },
+            },
+          ],
+        }}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+        surface="home"
+      />,
+    );
+    expect(document.querySelector("[data-picker-value]")?.textContent).toBe("March 14th, 2026");
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(actions.at(-1)).toEqual({ actionId: "day", type: "datepicker", value: "" });
+    expect(document.querySelector("[data-picker-value]")?.textContent).toBe("Select a date");
+    // Without a value there is nothing to clear.
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
   });
 
   it("lists the 24 hours in the timepicker and accepts a typed time", () => {
