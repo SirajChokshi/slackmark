@@ -411,7 +411,18 @@ function surfaceFixture(
 }
 
 const SURFACE_FIXTURES: readonly BaseFixture[] = [
-  surfaceFixture("modal", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0005),
+  {
+    ...surfaceFixture("modal", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0005),
+    popovers: [
+      {
+        // "+ N more" unfolds the actions block's hidden elements in place.
+        id: "expanded",
+        builderSelector: "button:has-text('more')",
+        selector: "button:has-text('more')",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
+  },
   surfaceFixture(
     "modal",
     "text-inputs",
