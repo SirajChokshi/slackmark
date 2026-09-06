@@ -1179,7 +1179,7 @@ export function AlertBlock({
           ) : level === "info" ? (
             <InfoIcon size={20} />
           ) : (
-            <SlackMarkIcon size={18} />
+            <SlackMarkIcon size={20} />
           )}
         </span>
         <Text text={block.text} />
