@@ -1005,8 +1005,10 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "cards",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The rocket and pager caret glyphs are vendored; in dark, Chrome also
+    // rasterizes the text rows at Slack's fractional card offsets (22.5px +
+    // 16.25px header lines) with a one-row anti-aliasing smear.
+    maxDiffPixelRatio: 0.006,
     title: "Card and carousel",
     surface: "message",
     data: {
