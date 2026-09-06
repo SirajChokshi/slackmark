@@ -196,6 +196,15 @@ false). The `container` golden is exact except for the collapse caret glyph.
 | Header divider | `1px` bottom hairline plus `12px` before the children | same |
 | Children | inset `12px` with `12px` below; the child renderer is pulled up `4px` so the first block's frame padding lands flush under the header (collapsible bodies keep their box height for the animation; static bodies shrink by the same 4px) | same |
 | Collapsed | header only (`64.75px` with a subtitle) | same |
+### Section block and accessories (verified September 5, 2026)
+
+`text-layout` (header, mrkdwn section, context, divider, two-column fields)
+and `section-accessories` (image, button, overflow, and datepicker
+accessories) reproduce the re-harvested Builder goldens pixel for pixel; the
+accessory fixture differs only in the vendored overflow, calendar, and caret
+glyphs. The 88px image accessory is byte-identical because both sides load
+the same Slack-hosted PNG (the Builder as a `background-image`, the renderer
+as an `<img>`), and the accessory column keeps Slack's `margin: 0 0 4px 8px`.
 
 ### Card and carousel (measured September 5, 2026)
 
