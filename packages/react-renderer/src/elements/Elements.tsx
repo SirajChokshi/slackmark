@@ -684,6 +684,10 @@ function selectionOptions(
 }
 
 interface SelectChoice {
+  /** Secondary text after the label (option `description`). */
+  readonly description?: string | undefined;
+  /** Option-group label the option belongs to. */
+  readonly group?: string | undefined;
   readonly label: string;
   /** Drawn in the muted tone (Slack's "Clear selection" row). */
   readonly muted?: boolean | undefined;
@@ -707,11 +711,37 @@ type SelectElementData = Extract<
   }
 >;
 
-function optionChoices(options: readonly OptionData[]): readonly SelectChoice[] {
-  return options.map((option, index) => ({
+function optionChoice(option: OptionData, index: number): SelectChoice {
+  return {
+    description: option.description?.text,
     label: option.text.text,
     value: optionValue(option, index),
-  }));
+  };
+}
+
+function optionChoices(options: readonly OptionData[]): readonly SelectChoice[] {
+  return options.map(optionChoice);
+}
+
+/** Options of a static select, remembering each option group's label. */
+function selectionChoices(
+  element: Extract<
+    InteractiveElementData,
+    { readonly type: "multi_static_select" | "static_select" }
+  >,
+): readonly SelectChoice[] {
+  if (element.options !== undefined) {
+    return optionChoices(element.options);
+  }
+  let offset = 0;
+  return (element.option_groups ?? []).flatMap((group) => {
+    const choices = group.options.map((option, index) => ({
+      ...optionChoice(option, offset + index),
+      group: group.label.text,
+    }));
+    offset += group.options.length;
+    return choices;
+  });
 }
 
 function identifierChoices(identifiers: readonly string[]): readonly SelectChoice[] {
@@ -771,7 +801,7 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
     case "static_select": {
       const options = selectionOptions(element);
       return {
-        choices: optionChoices(options),
+        choices: selectionChoices(element),
         initialValues: selectedOptionValues(
           options,
           element.initial_option === undefined ? undefined : [element.initial_option],
@@ -783,7 +813,7 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
     case "multi_static_select": {
       const options = selectionOptions(element);
       return {
-        choices: optionChoices(options),
+        choices: selectionChoices(element),
         initialValues: selectedOptionValues(options, element.initial_options),
         label,
         multiple: true,
@@ -898,6 +928,8 @@ export interface SelectElementProps extends ActionElementProps {
 }
 
 const PREVIEW_CHOICE: SelectChoice = { label: "Preview option", value: "preview" };
+/** Value of Slack's "Clear selection" list row; picking it empties the control. */
+const CLEAR_SELECTION_VALUE = "";
 
 function selectedLabels(
   choices: readonly SelectChoice[],
@@ -1272,12 +1304,21 @@ export function SelectElement({
   // Workspace-backed selects have no options until Slack resolves them; the
   // preview offers one stand-in so the control stays operable.
   const effectiveChoices = choices.length === 0 ? [PREVIEW_CHOICE] : choices;
+  const selectedChoices = selectedLabels(effectiveChoices, selectedValues);
+  // Input-block selects lead the list with Slack's muted "Clear selection"
+  // row while they hold a value (measured 2026-09-06).
+  const listChoices: readonly SelectChoice[] =
+    !multiple && placement === "input" && selectedChoices.length > 0
+      ? [
+          { label: "Clear selection", muted: true, value: CLEAR_SELECTION_VALUE },
+          ...effectiveChoices,
+        ]
+      : effectiveChoices;
   const needle = query.trim().toLowerCase();
   const visibleChoices =
     needle === ""
-      ? effectiveChoices
-      : effectiveChoices.filter((choice) => choice.label.toLowerCase().includes(needle));
-  const selectedChoices = selectedLabels(effectiveChoices, selectedValues);
+      ? listChoices
+      : listChoices.filter((choice) => choice.label.toLowerCase().includes(needle));
 
   const commit = (values: readonly string[], value: string): void => {
     setPickedValues(values);
@@ -1290,8 +1331,10 @@ export function SelectElement({
       });
     }
   };
+  // The cursor opens on the first real option, past a "Clear selection" row.
+  const firstOptionIndex = listChoices.findIndex((choice) => choice.muted !== true);
   const openList = (): void => {
-    setActiveIndex(0);
+    setActiveIndex(Math.max(firstOptionIndex, 0));
     setOpen(true);
   };
   const pick = (choice: SelectChoice): void => {
@@ -1303,7 +1346,11 @@ export function SelectElement({
       setQuery("");
       return;
     }
-    commit([choice.value], choice.value);
+    if (choice.value === CLEAR_SELECTION_VALUE) {
+      commit([], "");
+    } else {
+      commit([choice.value], choice.value);
+    }
     close();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -2005,8 +2052,6 @@ interface TimePickerProps {
  * pill, 12px past its start and 22px wider than it. Typing filters the hours;
  * Enter also accepts a typed time such as "2:30 PM".
  */
-const CLEAR_SELECTION_VALUE = "";
-
 function TimePicker({
   "aria-labelledby": ariaLabelledBy,
   className,
