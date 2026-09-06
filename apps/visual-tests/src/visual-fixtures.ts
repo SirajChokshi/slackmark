@@ -44,9 +44,13 @@ interface BaseFixture {
  * Fixture images are served from public/img so the harness never depends on
  * the network, while the Builder (whose servers download every image URL)
  * gets the public Slack-hosted original with identical bytes. The capture
- * tooling rewrites the harness origin through this table.
+ * tooling (scripts/capture-builder.mjs) rewrites the harness origin through
+ * this table.
+ *
+ * @public
  */
 export const HARNESS_IMAGE_ORIGIN = "http://127.0.0.1:3011/img/";
+/** Consumed by scripts/capture-builder.mjs (the Builder capture tooling). @public */
 export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
   "new-device.png": "https://api.slack.com/img/blocks/bkb_template_images/approvalsNewDevice.png",
   "notifications.png": "https://api.slack.com/img/blocks/bkb_template_images/notifications.png",
