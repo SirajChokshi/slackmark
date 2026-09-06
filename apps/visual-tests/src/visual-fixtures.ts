@@ -681,6 +681,85 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "select-groups",
+    popovers: [
+      {
+        id: "grouped",
+        builderSelector: "[data-qa='grouped-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        // Caret glyphs.
+        maxDiffPixelRatio: 0.0005,
+      },
+      {
+        id: "described",
+        builderSelector: "[data-qa='described-wrapper']",
+        selector: "[data-block-type='input'] [data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    // Caret glyphs.
+    maxDiffPixelRatio: 0.002,
+    title: "Selects with option groups and descriptions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "static_select",
+              action_id: "grouped",
+              placeholder: { type: "plain_text", text: "Grouped" },
+              option_groups: [
+                {
+                  label: { type: "plain_text", text: "Fruit" },
+                  options: [
+                    {
+                      text: { type: "plain_text", text: "Apple" },
+                      value: "apple",
+                      description: { type: "plain_text", text: "Crisp and sweet" },
+                    },
+                    { text: { type: "plain_text", text: "Banana" }, value: "banana" },
+                  ],
+                },
+                {
+                  label: { type: "plain_text", text: "Vegetables" },
+                  options: [{ text: { type: "plain_text", text: "Carrot" }, value: "carrot" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Described options" },
+          element: {
+            type: "static_select",
+            action_id: "described",
+            placeholder: { type: "plain_text", text: "Pick a fruit" },
+            initial_option: {
+              text: { type: "plain_text", text: "Banana" },
+              value: "banana",
+              description: { type: "plain_text", text: "Soft" },
+            },
+            options: [
+              {
+                text: { type: "plain_text", text: "Apple" },
+                value: "apple",
+                description: { type: "plain_text", text: "Crisp and sweet" },
+              },
+              {
+                text: { type: "plain_text", text: "Banana" },
+                value: "banana",
+                description: { type: "plain_text", text: "Soft" },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
     id: "multi-selects",
     popovers: [
       {

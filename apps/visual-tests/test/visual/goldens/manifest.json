@@ -745,6 +745,54 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "select-groups-dark--open-described.png": {
+      "fixture": "select-groups-dark--open-described",
+      "rendererWidth": 580,
+      "sha256": "411ac35ea6463e9afcded0535037aad74f11af5915ac5c016d71237fa0184fa2",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "select-groups-dark--open-grouped.png": {
+      "fixture": "select-groups-dark--open-grouped",
+      "rendererWidth": 580,
+      "sha256": "ea4083efba0d1a2890dbe0ea95acde77868cfdbe521dd9cd597bc7d3f723aab2",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "select-groups-dark.png": {
+      "fixture": "select-groups-dark",
+      "rendererWidth": 580,
+      "sha256": "740f7360ec2225e52a62e1b41d624c59f8e2eb615288c9ea35e4bad180257c0b",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "select-groups-light--open-described.png": {
+      "fixture": "select-groups-light--open-described",
+      "rendererWidth": 580,
+      "sha256": "8be949bff11d27613993d8d9ba144a6141c94c8e1578cf447c33480828373ddc",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "select-groups-light--open-grouped.png": {
+      "fixture": "select-groups-light--open-grouped",
+      "rendererWidth": 580,
+      "sha256": "b981ce2d1b05623a93c9cd978e922e9aebf3fe9695a743abf452f7e3655f6b7e",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "select-groups-light.png": {
+      "fixture": "select-groups-light",
+      "rendererWidth": 580,
+      "sha256": "700930ac8e42611ad7942ad8629f6279ec3591d3fb1a069a8846ae3e15264e58",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "single-selects-dark--open-static.png": {
       "fixture": "single-selects-dark--open-static",
       "rendererWidth": 580,
