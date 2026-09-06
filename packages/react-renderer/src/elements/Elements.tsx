@@ -325,10 +325,17 @@ interface ActionElementProps {
 }
 
 export interface ButtonElementProps extends ActionElementProps {
+  /** Card actions drop the 56px width floor (measured in the Builder). */
+  readonly compact?: boolean | undefined;
   readonly element: ButtonElementData;
 }
 
-export function ButtonElement({ blockId, className, element }: ButtonElementProps): ReactElement {
+export function ButtonElement({
+  blockId,
+  className,
+  compact = false,
+  element,
+}: ButtonElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -337,6 +344,7 @@ export function ButtonElement({ blockId, className, element }: ButtonElementProp
     styles.button,
     element.style === "primary" && styles.buttonPrimary,
     element.style === "danger" && styles.buttonDanger,
+    compact && styles.buttonCompact,
   );
   const action = (): void => {
     if (element.action_id !== undefined) {
@@ -711,7 +719,7 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
 }
 
 /** Where the element is mounted; Slack sizes selects differently per host block. */
-export type ElementPlacement = "accessory" | "actions" | "input";
+type ElementPlacement = "accessory" | "actions" | "input";
 
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
