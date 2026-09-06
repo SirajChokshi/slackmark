@@ -360,7 +360,8 @@ async function unionClip(page, renderer, popoverSelector, dialogSelector) {
   // A dialog is centred in the viewport, not anchored to the renderer, so
   // its golden is the dialog card alone.
   const dialog = page.locator(dialogSelector).first();
-  const boxes = (await dialog.count()) > 0 ? [await dialog.boundingBox()] : [await renderer.boundingBox()];
+  const boxes =
+    (await dialog.count()) > 0 ? [await dialog.boundingBox()] : [await renderer.boundingBox()];
   const popover = page.locator(popoverSelector).first();
   if (boxes.length === 1 && (await dialog.count()) === 0 && (await popover.count()) > 0) {
     boxes.push(await popover.boundingBox());
