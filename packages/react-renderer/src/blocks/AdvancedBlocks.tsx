@@ -240,6 +240,7 @@ export function DataTableBlock({
   const caption = typeof block.caption === "string" ? block.caption : undefined;
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const headerRow = rows[0] ?? [];
   const trimmedFilter = filter.trim().toLowerCase();
@@ -261,37 +262,47 @@ export function DataTableBlock({
       <div {...stylex.props(styles.dataTable)}>
         <div {...stylex.props(styles.dataTableHeaderBar)}>
           <span {...stylex.props(styles.dataTableTitle)}>{caption}</span>
-          <span {...stylex.props(styles.dataTableFilter)}>
-            {/* Builder capture: magnifier ink 10×10 in body ink. */}
-            <span {...stylex.props(styles.dataTableFilterIcon)} aria-hidden="true">
-              <SearchIcon size={13} />
+          {/* The Builder shows a search icon button; the filter field opens
+              from it (its overlay input is hidden until then). */}
+          {filterOpen ? (
+            <span {...stylex.props(styles.dataTableFilter)}>
+              <input
+                {...stylex.props(styles.dataTableFilterInput)}
+                aria-label={caption === undefined ? "Filter table" : `Filter ${caption}`}
+                autoFocus
+                onChange={(event) => {
+                  setFilter(event.target.value);
+                  setPage(0);
+                }}
+                placeholder="Filter table..."
+                type="text"
+                value={filter}
+              />
             </span>
-            <input
-              {...stylex.props(styles.dataTableFilterInput)}
-              aria-label={caption === undefined ? "Filter table" : `Filter ${caption}`}
-              onChange={(event) => {
-                setFilter(event.target.value);
-                setPage(0);
-              }}
-              placeholder="Filter table..."
-              type="text"
-              value={filter}
-            />
-          </span>
+          ) : null}
+          <button
+            {...stylex.props(styles.dataTableIconButton)}
+            aria-expanded={filterOpen}
+            aria-label="Search table"
+            onClick={() => {
+              setFilterOpen((open) => !open);
+            }}
+            type="button"
+          >
+            <SearchIcon size={16} />
+          </button>
           <button
             {...stylex.props(styles.dataTableIconButton)}
             aria-label={caption === undefined ? "Expand table" : `View ${caption}`}
             type="button"
           >
-            {/* Builder capture: four-corner expand arrows, ink 13×14. */}
-            <ExpandIcon size={18} />
+            <ExpandIcon size={16} />
           </button>
           <button
             {...stylex.props(styles.dataTableIconButton)}
             aria-label="More actions"
             type="button"
           >
-            {/* Builder capture: kebab dots span 12px of ink. */}
             <EllipsisVerticalIcon size={16} />
           </button>
         </div>
@@ -310,7 +321,9 @@ export function DataTableBlock({
                     key={`header-${String(index)}`}
                     scope="col"
                   >
-                    {renderTableCellContent(cell, `${path}.rows[0][${String(index)}]`)}
+                    <span {...stylex.props(styles.dataTableSortLabel)}>
+                      {renderTableCellContent(cell, `${path}.rows[0][${String(index)}]`)}
+                    </span>
                   </th>
                 ))}
               </tr>
@@ -324,6 +337,10 @@ export function DataTableBlock({
                     {row.map((cell, cellIndex) => {
                       const cellSx = stylex.props(
                         styles.dataTableTd,
+                        rowIndex === 0 && styles.dataTableTdFirstRow,
+                        rowIndex === lastVisibleIndex && styles.dataTableTdLastRow,
+                        cellIndex === 0 && styles.dataTableTdFirstColumn,
+                        cellIndex === lastColumnIndex && styles.dataTableTdLastColumn,
                         rowIndex === 0 && cellIndex === 0 && styles.dataTableRadiusTopStart,
                         rowIndex === 0 &&
                           cellIndex === lastColumnIndex &&
@@ -365,8 +382,7 @@ export function DataTableBlock({
                 }}
                 type="button"
               >
-                {/* Builder capture: pagination chevron ink ≈6×8. */}
-                <ChevronLeftIcon size={14} />
+                <ChevronLeftIcon size={18} />
               </button>
               {Array.from({ length: pageCount }, (_, pageIndex) => (
                 <button
@@ -385,7 +401,7 @@ export function DataTableBlock({
                 </button>
               ))}
               <button
-                {...stylex.props(styles.dataTablePageChevron)}
+                {...stylex.props(styles.dataTablePageChevron, styles.dataTablePageChevronNext)}
                 aria-label="Next"
                 disabled={safePage === pageCount - 1}
                 onClick={() => {
@@ -393,7 +409,7 @@ export function DataTableBlock({
                 }}
                 type="button"
               >
-                <ChevronRightIcon size={14} />
+                <ChevronRightIcon size={18} />
               </button>
             </div>
           )}

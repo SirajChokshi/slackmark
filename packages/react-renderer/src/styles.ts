@@ -80,20 +80,25 @@ type StyleKey =
   | "dataTableBand"
   | "dataTableBandUnpaginated"
   | "dataTableFilter"
-  | "dataTableFilterIcon"
   | "dataTableFilterInput"
   | "dataTableHeaderBar"
   | "dataTableIconButton"
   | "dataTablePageButton"
   | "dataTablePageButtonActive"
   | "dataTablePageChevron"
+  | "dataTablePageChevronNext"
   | "dataTablePagination"
   | "dataTableRadiusBottomEnd"
   | "dataTableRadiusBottomStart"
   | "dataTableRadiusTopEnd"
   | "dataTableRadiusTopStart"
+  | "dataTableSortLabel"
   | "dataTableTable"
   | "dataTableTd"
+  | "dataTableTdFirstColumn"
+  | "dataTableTdFirstRow"
+  | "dataTableTdLastColumn"
+  | "dataTableTdLastRow"
   | "dataTableTh"
   | "dataTableTitle"
   | "dateTimeColumn"
@@ -1392,6 +1397,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // data_table chrome; every value measured in the Builder
   // (docs/slack-style-baseline.md, "data_table block").
+  // Builder data_table (measured 2026-09-05, light/dark): 44px header bar
+  // (15px/900 title, three 28px bordered icon buttons 8px apart), then a
+  // 12px-radius sunken band padded 0 4px holding a 36px header row of 28px
+  // sort buttons, 48px body rows on one card (outer hairline only, 8px
+  // corners), and a 32px pagination footer.
   dataTable: {
     display: "flex",
     flexDirection: "column",
@@ -1405,6 +1415,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space1,
   },
   dataTableTitle: {
+    color: tokens.controlText,
     flexGrow: 1,
     fontWeight: 900,
     minWidth: 0,
@@ -1427,12 +1438,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space1,
     width: "188px",
   },
-  // Slack draws the filter magnifier in body ink (#1d1c1d measured), not the
-  // secondary tone the surrounding icon buttons use.
-  dataTableFilterIcon: {
-    color: tokens.text,
-    paddingInlineStart: tokens.space1,
-  },
   dataTableFilterInput: {
     backgroundColor: "transparent",
     borderStyle: "none",
@@ -1449,13 +1454,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     alignItems: "center",
     backgroundColor: {
       default: "transparent",
-      ":hover": tokens.surfaceSunken,
+      ":hover": tokens.iconButtonHoverSurface,
     },
     borderColor: tokens.controlBorder,
     borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.textSecondary,
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.controlText,
+    },
     cursor: "pointer",
     display: "inline-flex",
     flexShrink: 0,
@@ -1475,11 +1483,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   dataTableBandUnpaginated: {
     paddingBlockEnd: tokens.space1,
   },
+  // Slack lays the grid out with equal columns.
   dataTableTable: {
     borderCollapse: "separate",
     borderSpacing: 0,
     fontSize: tokens.fontSize,
     lineHeight: tokens.lineHeight,
+    tableLayout: "fixed",
     width: "100%",
   },
   dataTableTh: {
@@ -1493,17 +1503,44 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     textAlign: "start",
     verticalAlign: "middle",
   },
+  // Header labels sit in a 28px sort button; its 18px text box is 5px down.
+  dataTableSortLabel: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // Row-header cells are <th scope="row"> for semantics but Slack paints them
+  // like any other cell (regular weight).
   dataTableTd: {
     backgroundColor: tokens.surfaceRaised,
-    borderBlockStartColor: tokens.controlBorder,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: "1px",
-    color: tokens.text,
+    color: tokens.controlText,
+    fontWeight: 400,
     height: "48px",
     paddingBlock: 0,
     paddingInline: tokens.space3,
     textAlign: "start",
     verticalAlign: "middle",
+  },
+  dataTableTdFirstRow: {
+    borderBlockStartColor: tokens.controlBorder,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+  },
+  dataTableTdLastRow: {
+    borderBlockEndColor: tokens.controlBorder,
+    borderBlockEndStyle: "solid",
+    borderBlockEndWidth: "1px",
+  },
+  dataTableTdFirstColumn: {
+    borderInlineStartColor: tokens.controlBorder,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "1px",
+  },
+  dataTableTdLastColumn: {
+    borderInlineEndColor: tokens.controlBorder,
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: "1px",
   },
   dataTableRadiusTopStart: {
     borderStartStartRadius: tokens.radiusMedium,
@@ -1517,12 +1554,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   dataTableRadiusBottomEnd: {
     borderEndEndRadius: tokens.radiusMedium,
   },
+  // 32px footer: 20px controls 4px apart, chevrons at half opacity when
+  // disabled, the current page filled primary.
   dataTablePagination: {
     alignItems: "center",
     color: tokens.textSecondary,
     display: "flex",
     fontSize: tokens.smallFontSize,
-    gap: tokens.space2,
     justifyContent: "center",
     lineHeight: tokens.smallLineHeight,
     paddingBlock: "6px",
@@ -1535,23 +1573,25 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.textSecondary,
     cursor: "pointer",
     display: "inline-flex",
-    fontSize: tokens.fontSize,
     height: "20px",
     justifyContent: "center",
     opacity: {
       default: 1,
-      ":disabled": 0.4,
+      ":disabled": 0.5,
     },
     paddingBlock: 0,
     paddingInline: 0,
     width: "20px",
+  },
+  dataTablePageChevronNext: {
+    marginInlineStart: tokens.space1,
   },
   dataTablePageButton: {
     alignItems: "center",
     backgroundColor: "transparent",
     borderRadius: tokens.radiusSmall,
     borderStyle: "none",
-    color: tokens.fadedText,
+    color: tokens.pageText,
     cursor: "pointer",
     display: "inline-flex",
     fontSize: tokens.smallFontSize,

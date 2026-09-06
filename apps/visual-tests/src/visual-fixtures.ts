@@ -885,8 +885,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "data-table",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Search, expand, kebab, and pagination caret glyphs are vendored.
+    maxDiffPixelRatio: 0.0005,
     title: "Data table",
     surface: "message",
     data: {
@@ -2300,8 +2300,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "data-table-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Search, expand, kebab, and pagination caret glyphs are vendored.
+    maxDiffPixelRatio: 0.0005,
     title: "Data table",
     surface: "message",
     width: 580,

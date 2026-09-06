@@ -41,6 +41,22 @@ The renderer root itself is transparent inside Slack's message preview card.
 | Foreground | `rgb(29, 28, 29)` | `rgb(248, 248, 248)` |
 | Border | `rgba(94, 93, 96, 0.45)` | `rgba(121, 124, 129, 0.5)` |
 
+### data_table block (measured September 5, 2026)
+
+Slack changed the data table since July: the header bar no longer shows a
+filter field but a search icon button beside the expand and more-actions
+buttons, and body rows no longer draw separators. Both `data-table` goldens
+are exact except for the vendored glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Outer margin | `4px 0` | same |
+| Header bar | `44px` (`padding: 8px 4px`, `gap: 8px`); title `15px/900` fills the row; three `28px` icon buttons: `1px` control border, radius `8px`, `16px` glyph in `#454447`; hover `#eaeaea` with body-color glyph | title `#f8f8f8`, glyphs `#b9babd`, hover `#212428` / `#f8f8f8` |
+| Band | `rgba(29,28,29,.06)`, radius `12px`, `padding: 0 4px` | `rgba(248,248,248,.06)` |
+| Header row | `36px`; equal-width columns; `28px` sort button per column (`padding: 0 12px`, radius `8px`) with `13px/700 #454447` label; sort caret hidden until sorted | `#b9babd` |
+| Body rows | `48px`, one card: cells `#fff`, outer `1px` control-border hairline only (top on the first row, bottom on the last, start/end on the outer columns), `8px` corners on the four corner cells, `padding: 0 12px`, `15px/22px` body text at regular weight (also in the row-header column) | cells `#1a1d21`, text `#f8f8f8` |
+| Pagination | `32px` footer; `20px` controls `4px` apart: caret buttons (radius `8px`, `#454447`, opacity `.5` when disabled), page buttons (`padding: 0 6px`, radius `4px`, `13px`), current page `#007a5a` with white text, others `rgba(29,28,29,.7)` | others `rgba(232,232,232,.7)` |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
