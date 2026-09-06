@@ -611,6 +611,11 @@ function isStandaloneBlock(node: RootContent): boolean {
   return node.type === "heading" || node.type === "table" || node.type === "thematicBreak";
 }
 
+/** Wraps a block in the 8px spacer only when a successor follows it. */
+function withSpacer(element: ReactElement, spacerAfter: boolean): ReactElement {
+  return spacerAfter ? <div {...stylex.props(styles.mdSpacerAfter)}>{element}</div> : element;
+}
+
 function renderRootNode(
   node: RootContent,
   context: MarkdownRenderContext,
@@ -623,16 +628,15 @@ function renderRootNode(
   const gap = spacerAfter ? styles.mdSpacerAfter : undefined;
   switch (node.type) {
     case "blockquote":
-      return (
-        <div {...stylex.props(gap)}>
-          <blockquote {...stylex.props(styles.quote)}>
-            {node.children.map((child, index) => (
-              <Fragment key={nodeKey(child, index)}>
-                {renderRootNode(child, context, depth + 1)}
-              </Fragment>
-            ))}
-          </blockquote>
-        </div>
+      return withSpacer(
+        <blockquote {...stylex.props(styles.quote)}>
+          {node.children.map((child, index) => (
+            <Fragment key={nodeKey(child, index)}>
+              {renderRootNode(child, context, depth + 1)}
+            </Fragment>
+          ))}
+        </blockquote>,
+        spacerAfter,
       );
     case "break":
     case "delete":
@@ -647,10 +651,9 @@ function renderRootNode(
     case "text":
       return phrasingView([node], context, depth, node.type !== "break");
     case "code":
-      return (
-        <div {...stylex.props(gap)}>
-          <CodePanel language={node.lang ?? undefined}>{node.value}</CodePanel>
-        </div>
+      return withSpacer(
+        <CodePanel language={node.lang ?? undefined}>{node.value}</CodePanel>,
+        spacerAfter,
       );
     case "definition":
       return null;
