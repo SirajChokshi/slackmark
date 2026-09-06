@@ -73,7 +73,9 @@ without description"` as their accessible name. A missing, unusable, or
   Escape, Tab, or an outside press. A multi-select in a section accessory or
   actions block is a summary button (`aria-haspopup="dialog"`) that opens
   Slack's picker dialog (`role="dialog"`, `aria-modal`) holding the same
-  token field, with Cancel and Confirm. Overflow buttons open a `role="menu"` of
+  token field, with Cancel and Confirm. An element's `confirm` object opens a
+  `role="alertdialog"` before its `onAction` fires; denying it leaves the
+  control's new state in place, as the Builder does. Overflow buttons open a `role="menu"` of
   `menuitem`s with arrow-key focus movement. Workspace-backed selects (users,
   channels, conversations, external) list a single stand-in option because
   the preview cannot query Slack.

@@ -3,6 +3,7 @@ import type {
   ActionsBlockElement,
   Button,
   CardBlock as SlackCardBlock,
+  ConfirmationDialog,
   HeaderBlock as SlackHeaderBlock,
   KnownBlock,
   Option,
@@ -335,6 +336,8 @@ export type InteractiveElementData = DeepReadonly<
   ActionsBlockElement | InputBlockElement | SectionBlockAccessory
 >;
 export type ButtonElementData = DeepReadonly<Button>;
+/** The `confirm` object an interactive element may carry. */
+export type ConfirmDialogData = DeepReadonly<ConfirmationDialog>;
 export type ImageElementData = DeepReadonly<
   Extract<SectionBlockAccessory, { readonly type: "image" }>
 >;

@@ -288,6 +288,7 @@ type StyleKey =
   | "dialogFooter"
   | "dialogHeader"
   | "dialogScrim"
+  | "dialogText"
   | "dialogTitle"
   | "keyboardKey"
   | "listOption"
@@ -1126,6 +1127,8 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   // Slack's medium button (home tab everywhere, measured 2026-09-06): 36px,
   // 15px text, 8px radius, and an 80px width floor.
+  // Medium buttons (measured 2026-09-06 on the confirm dialog's deny button,
+  // whose label outgrows the 80px floor): 12px insets.
   buttonMedium: {
     borderRadius: {
       default: tokens.radiusMedium,
@@ -1134,6 +1137,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.fontSize,
     height: "36px",
     minWidth: "80px",
+    paddingInline: tokens.space3,
   },
   // The actions block's "+ N more" trigger pads 12px instead of 8px.
   buttonMore: {
@@ -1923,6 +1927,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: "14px",
     paddingInlineEnd: "28px",
     paddingInlineStart: "24px",
+  },
+  // The confirm dialog's text: one 22px body line, no vertical padding.
+  dialogText: {
+    color: tokens.text,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    paddingInline: "24px",
   },
   dialogFooter: {
     alignItems: "center",

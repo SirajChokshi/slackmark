@@ -14,6 +14,7 @@ import {
   type MouseEvent,
   type ReactElement,
   type ReactEventHandler,
+  type ReactNode,
   type RefCallback,
 } from "react";
 import { assertNever } from "../assert-never.js";
@@ -66,11 +67,13 @@ import {
   parseIsoDate,
   type CalendarDate,
 } from "./Calendar.js";
+import { ConfirmDialog, confirmDialogData } from "./ConfirmDialog.js";
 import { ActionMenu, OptionList, optionId, useDismissOnOutsidePress } from "./Menu.js";
 import { joinClassNames, styles } from "../styles.js";
 import type {
   BlockKitSurface,
   ButtonElementData,
+  ConfirmDialogData,
   ImageElementData,
   InteractiveElementData,
   OptionData,
@@ -294,6 +297,46 @@ function textInputInitialValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+interface PendingConfirmation {
+  readonly action: () => void;
+  readonly confirm: ConfirmDialogData;
+}
+
+/**
+ * Gates an element's `onAction` dispatch behind its `confirm` object, the
+ * way the Builder does: the control's own state (a picked option, a checked
+ * box) changes at once, the dialog asks, and confirming dispatches while
+ * denying just closes.
+ */
+export function useConfirmation(): {
+  readonly confirmed: (confirm: unknown, action: () => void) => void;
+  readonly dialog: ReactNode;
+} {
+  const [pending, setPending] = useState<PendingConfirmation | undefined>(undefined);
+  const confirmed = (confirm: unknown, action: () => void): void => {
+    const data = confirmDialogData(confirm);
+    if (data === undefined) {
+      action();
+    } else {
+      setPending({ action, confirm: data });
+    }
+  };
+  const dialog =
+    pending === undefined ? null : (
+      <ConfirmDialog
+        confirm={pending.confirm}
+        onConfirm={() => {
+          setPending(undefined);
+          pending.action();
+        }}
+        onDeny={() => {
+          setPending(undefined);
+        }}
+      />
+    );
+  return { confirmed, dialog };
+}
+
 export function UnhandledElement(props: {
   readonly as?: "div" | "span" | undefined;
   readonly category?: string | undefined;
@@ -415,6 +458,7 @@ export function ButtonElement({
   size = "small",
 }: ButtonElementProps): ReactElement {
   const { onAction, surface } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
@@ -429,40 +473,48 @@ export function ButtonElement({
     fill && styles.controlFill,
   );
   const action = (): void => {
-    if (element.action_id !== undefined) {
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        ...(blockId === undefined ? {} : { blockId }),
-        ...(element.value === undefined ? {} : { value: element.value }),
-      });
-    }
+    confirmed(element.confirm, () => {
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          ...(blockId === undefined ? {} : { blockId }),
+          ...(element.value === undefined ? {} : { value: element.value }),
+        });
+      }
+    });
   };
   const href = safeHref(element.url);
   if (href !== undefined) {
     return (
-      <a
-        {...sx}
-        aria-label={element.accessibility_label}
-        className={joinClassNames(sx.className, className)}
-        href={href}
-        onClick={action}
-        rel="noreferrer"
-      >
-        {element.text.text}
-      </a>
+      <>
+        <a
+          {...sx}
+          aria-label={element.accessibility_label}
+          className={joinClassNames(sx.className, className)}
+          href={href}
+          onClick={action}
+          rel="noreferrer"
+        >
+          {element.text.text}
+        </a>
+        {dialog}
+      </>
     );
   }
   return (
-    <button
-      {...sx}
-      aria-label={element.accessibility_label}
-      className={joinClassNames(sx.className, className)}
-      onClick={action}
-      type="button"
-    >
-      {element.text.text}
-    </button>
+    <>
+      <button
+        {...sx}
+        aria-label={element.accessibility_label}
+        className={joinClassNames(sx.className, className)}
+        onClick={action}
+        type="button"
+      >
+        {element.text.text}
+      </button>
+      {dialog}
+    </>
   );
 }
 
@@ -489,6 +541,7 @@ export function OverflowElement({
   size = "small",
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -548,17 +601,20 @@ export function OverflowElement({
           onPick={(item) => {
             close();
             buttonRef.current?.focus();
-            if (element.action_id !== undefined) {
-              onAction?.({
-                actionId: element.action_id,
-                type: element.type,
-                value: item.value,
-                ...(blockId === undefined ? {} : { blockId }),
-              });
-            }
+            confirmed(element["confirm"], () => {
+              if (element.action_id !== undefined) {
+                onAction?.({
+                  actionId: element.action_id,
+                  type: element.type,
+                  value: item.value,
+                  ...(blockId === undefined ? {} : { blockId }),
+                });
+              }
+            });
           }}
         />
       ) : null}
+      {dialog}
     </span>
   );
 }
@@ -589,6 +645,7 @@ export function ChoiceGroup({
   element,
 }: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   // Radio exclusivity is DOM-scoped by `name`. action_id is optional and only
   // unique within one block, so a per-instance id is the only value that both
   // groups unnamed radios and keeps same-action_id groups in different blocks
@@ -636,11 +693,14 @@ export function ChoiceGroup({
                           (input) => input.value,
                         )
                       : undefined;
-                  onAction?.({
-                    actionId: element.action_id,
-                    type: element.type,
-                    ...(blockId === undefined ? {} : { blockId }),
-                    ...(values === undefined ? { value } : { values }),
+                  const actionId = element.action_id;
+                  confirmed(element.confirm, () => {
+                    onAction?.({
+                      actionId,
+                      type: element.type,
+                      ...(blockId === undefined ? {} : { blockId }),
+                      ...(values === undefined ? { value } : { values }),
+                    });
                   });
                 }
               }}
@@ -667,6 +727,7 @@ export function ChoiceGroup({
           </label>
         );
       })}
+      {dialog}
     </fieldset>
   );
 }
@@ -1283,6 +1344,7 @@ export function SelectElement({
   size = "small",
 }: SelectElementProps): ReactElement {
   const { onAction, surface } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   const [pickedValues, setPickedValues] = useState<readonly string[] | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -1322,14 +1384,16 @@ export function SelectElement({
 
   const commit = (values: readonly string[], value: string): void => {
     setPickedValues(values);
-    if (element.action_id !== undefined) {
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        ...(blockId === undefined ? {} : { blockId }),
-        ...(multiple ? { values } : { value }),
-      });
-    }
+    confirmed(element.confirm, () => {
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          ...(blockId === undefined ? {} : { blockId }),
+          ...(multiple ? { values } : { value }),
+        });
+      }
+    });
   };
   // The cursor opens on the first real option, past a "Clear selection" row.
   const firstOptionIndex = listChoices.findIndex((choice) => choice.muted !== true);
@@ -1476,17 +1540,20 @@ export function SelectElement({
   if (multiple) {
     if (placement === "input") {
       return (
-        <MultiSelectField
-          aria-labelledby={ariaLabelledBy}
-          choices={effectiveChoices}
-          className={className}
-          label={label}
-          onChange={(values) => {
-            commit(values, values[values.length - 1] ?? "");
-          }}
-          selected={selectedValues}
-          type={element.type}
-        />
+        <>
+          <MultiSelectField
+            aria-labelledby={ariaLabelledBy}
+            choices={effectiveChoices}
+            className={className}
+            label={label}
+            onChange={(values) => {
+              commit(values, values[values.length - 1] ?? "");
+            }}
+            selected={selectedValues}
+            type={element.type}
+          />
+          {dialog}
+        </>
       );
     }
     // Section accessories and actions show a summary button; Slack opens a
@@ -1533,6 +1600,7 @@ export function SelectElement({
             selected={selectedValues}
           />
         ) : null}
+        {dialog}
       </span>
     );
   }
@@ -1587,6 +1655,7 @@ export function SelectElement({
         </span>
       </span>
       {list}
+      {dialog}
     </span>
   );
 }
@@ -2484,6 +2553,8 @@ interface StandaloneDatePickerProps {
   readonly "aria-labelledby"?: string | undefined;
   readonly className?: string | undefined;
   readonly element: Extract<InputElementData, { readonly type: "datepicker" }>;
+  /** Input-block fields (36px) print the long date and can be cleared. */
+  readonly formField: boolean;
   readonly medium: boolean;
   readonly onPick: (value: string) => void;
   readonly stretch: boolean;
@@ -2493,6 +2564,7 @@ function StandaloneDatePicker({
   "aria-labelledby": ariaLabelledBy,
   className,
   element,
+  formField,
   medium,
   onPick,
   stretch,
@@ -2504,11 +2576,11 @@ function StandaloneDatePicker({
     <DatePicker
       aria-labelledby={ariaLabelledBy}
       className={className}
-      // 28px fields print MM/DD/YYYY; Slack's 36px fields print the long date
-      // and let a value be cleared from the calendar.
-      label={medium && value !== undefined ? longDateLabel(value) : undefined}
+      // Actions and accessories print MM/DD/YYYY; Slack's 36px input-block
+      // fields print the long date and let a value be cleared from the calendar.
+      label={formField && value !== undefined ? longDateLabel(value) : undefined}
       onClear={
-        medium && value !== undefined
+        formField && value !== undefined
           ? () => {
               setPicked(null);
               onPick("");
@@ -2527,32 +2599,55 @@ function StandaloneDatePicker({
   );
 }
 
-export function InputElement({
+export function InputElement(props: InputElementProps): ReactElement {
+  const { blockId, element } = props;
+  const { onAction } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
+  const emit = (value: string): void => {
+    const raw: unknown = element;
+    if (!isRecord(raw)) {
+      return;
+    }
+    const actionId = raw["action_id"];
+    const type = raw["type"];
+    confirmed(raw["confirm"], () => {
+      if (typeof actionId === "string" && typeof type === "string") {
+        onAction?.({
+          actionId,
+          type,
+          value,
+          ...(blockId === undefined ? {} : { blockId }),
+        });
+      }
+    });
+  };
+  return (
+    <>
+      <InputControl {...props} emit={emit} />
+      {dialog}
+    </>
+  );
+}
+
+interface InputControlProps extends InputElementProps {
+  readonly emit: (value: string) => void;
+}
+
+function InputControl({
   "aria-labelledby": ariaLabelledBy,
-  blockId,
   className,
   element,
+  emit,
   fill = false,
   path = "element",
   placement = "input",
   size = "small",
-}: InputElementProps): ReactElement {
-  const { onAction } = useBlockKitContext();
+}: InputControlProps): ReactElement {
   if (!isRenderableInput(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const medium = size === "medium";
   const sx = stylex.props(styles.input, medium && styles.inputMedium);
-  const emit = (value: string): void => {
-    if (element.action_id !== undefined) {
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        value,
-        ...(blockId === undefined ? {} : { blockId }),
-      });
-    }
-  };
   const onChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     emit(event.currentTarget.value);
   };
@@ -2654,6 +2749,7 @@ export function InputElement({
           aria-labelledby={ariaLabelledBy}
           className={className}
           element={element}
+          formField={medium && placement === "input"}
           medium={medium}
           onPick={emit}
           stretch={fill || placement === "input"}
