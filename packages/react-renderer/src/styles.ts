@@ -1,6 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { tokens } from "./tokens.stylex.js";
 
+/**
+ * Checkbox and radio groups in the Block Kit Builder shrink to their content
+ * but never below this width (measured 2026-09-05; 20.3333rem in Slack's CSS).
+ * StyleX evaluates style values at compile time, so the constant lives here.
+ */
+const CHOICE_GROUP_MIN_WIDTH = "325.33px";
+
 type StyleKey =
   | "accessory"
   | "accessoryImage"
@@ -60,8 +67,11 @@ type StyleKey =
   | "chartYAxisLabelText"
   | "choice"
   | "choiceCheckbox"
+  | "choiceDescription"
+  | "choiceDescriptionRadio"
   | "choiceGroup"
   | "choiceRadio"
+  | "choiceText"
   | "codePanel"
   | "codePanelCopy"
   | "codePanelHeader"
@@ -1090,62 +1100,100 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space3,
     position: "relative",
   },
-  // Choice groups own their actions row (Builder golden: each group renders
-  // full-width) and add 8px under the group on top of the 8px flex gap.
+  // Builder checkbox/radio groups (measured 2026-09-05): a fit-content group
+  // no narrower than Slack's 325.33px floor, one 22px row per option plus 8px
+  // under every row (the last one included), descriptions on their own 22px
+  // body line under the label.
   choiceGroup: {
     borderStyle: "none",
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space2,
     margin: 0,
-    marginBlockEnd: tokens.space2,
+    maxWidth: "calc(100% - 8px)",
+    minWidth: CHOICE_GROUP_MIN_WIDTH,
     padding: 0,
-    width: "100%",
+    width: "fit-content",
   },
   choice: {
     alignItems: "flex-start",
     display: "flex",
-    gap: tokens.space2,
+    marginBlockEnd: tokens.space2,
+    minHeight: "22px",
   },
-  // Builder checkbox: 14x14, 3px radius, controlBorder when unchecked and a
-  // link-blue fill with a white check when checked, centered on the 22px
-  // first label line.
+  // The label column: Slack pulls the text block up 1px against the control.
+  choiceText: {
+    minWidth: 0,
+    position: "relative",
+    insetBlockStart: "-1px",
+  },
+  choiceDescription: {
+    color: tokens.textSecondary,
+    display: "block",
+  },
+  // Radio descriptions use the tertiary tone (measured; checkbox descriptions
+  // keep the secondary tone).
+  choiceDescriptionRadio: {
+    color: tokens.textTertiary,
+  },
+  // Builder checkbox: 14x14, 4px radius, control border when unchecked and a
+  // borderless link-blue fill with a 10px white check when checked; 8px gap
+  // to the label, 3px under the row top.
   choiceCheckbox: {
+    "::before": {
+      backgroundColor: "currentColor",
+      content: '""',
+      display: "block",
+      height: "10px",
+      maskImage:
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+      maskPosition: "center",
+      maskRepeat: "no-repeat",
+      maskSize: "contain",
+      width: "10px",
+    },
+    alignItems: "center",
     appearance: "none",
     backgroundColor: {
       default: tokens.surfaceRaised,
-      ":checked": tokens.link,
+      ":checked": tokens.checkboxCheckedSurface,
     },
-    backgroundImage: {
-      default: "none",
-      ":checked":
-        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    },
-    backgroundPosition: "center",
-    backgroundRepeat: "no-repeat",
-    backgroundSize: "12px 12px",
     borderColor: {
       default: tokens.controlBorder,
-      ":checked": tokens.link,
+      ":checked": tokens.checkboxCheckedSurface,
     },
-    borderRadius: "3px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.checkboxFocusRing,
+    },
+    outlineStyle: "none",
+    // The 10px check is a currentColor-filled mask on ::before (like Slack's
+    // own control), so it vanishes while unchecked and takes the theme's
+    // check tone once checked.
+    color: {
+      default: "transparent",
+      ":checked": tokens.checkboxCheck,
+    },
+    display: "flex",
+    justifyContent: "center",
+    borderRadius: tokens.radiusSmall,
     borderStyle: "solid",
     borderWidth: "1px",
     cursor: "pointer",
     flexShrink: 0,
     height: "14px",
     margin: 0,
-    // Golden: checkbox tops sit 3px under the row (the 13px radio uses 4px).
     marginBlockStart: "3px",
+    marginInlineEnd: tokens.space2,
     width: "14px",
   },
-  // Radios stay native (the Builder golden shows Chrome's 13px accent
-  // control); only the default margins are normalized.
+  // Radios stay native (Chrome's 13px accent control, as in the Builder) with
+  // a 12px gap to the label and 4px under the row top.
   choiceRadio: {
     flexShrink: 0,
     height: "13px",
     margin: 0,
     marginBlockStart: tokens.space1,
+    marginInlineEnd: tokens.space3,
     width: "13px",
   },
   inputBlock: {

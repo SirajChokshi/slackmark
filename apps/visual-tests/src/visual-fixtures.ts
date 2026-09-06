@@ -384,8 +384,9 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "choices",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // The 10px check glyph is a vendored mask, not Slack's: 4 anti-aliased
+    // edge pixels per checked box.
+    maxDiffPixelRatio: 0.0001,
     title: "Checkboxes and radio buttons",
     surface: "message",
     data: {
