@@ -261,7 +261,8 @@ const SURFACE_PICKER_INPUT_BLOCKS: readonly unknown[] = [
   {
     type: "input",
     label: { type: "plain_text", text: "Date" },
-    element: { type: "datepicker", action_id: "s-input-date" },
+    // A fixed date keeps the opened calendar's month (and its golden) stable.
+    element: { type: "datepicker", action_id: "s-input-date", initial_date: "2026-03-14" },
   },
   {
     type: "input",
@@ -418,7 +419,8 @@ const SURFACE_FIXTURES: readonly BaseFixture[] = [
     "picker-inputs",
     "Picker and URL input blocks",
     [...SURFACE_PICKER_INPUT_BLOCKS, ...SURFACE_TEXT_INPUT_BLOCKS.slice(4)],
-    0.001,
+    // Calendar, clock, mail, link and caret glyphs are ours.
+    0.0015,
   ),
   surfaceFixture("modal", "sections", "Header and section blocks", SURFACE_SECTION_BLOCKS, 0.0005),
   surfaceFixture("modal", "accessories", "Section accessories", SURFACE_ACCESSORY_BLOCKS, 0.0001),

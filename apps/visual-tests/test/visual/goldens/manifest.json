@@ -332,7 +332,7 @@
     "home-inputs-dark--open-date.png": {
       "fixture": "home-inputs-dark--open-date",
       "rendererWidth": 610,
-      "sha256": "9975fbe7464f27c6152852bb20849fec98f0cc035af4a67890f670e939d63e88",
+      "sha256": "503b0d0e198ffef174709e2768c9f9445940ed826a779b0e14dce02c2e24575a",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "home"
@@ -340,7 +340,7 @@
     "home-inputs-dark.png": {
       "fixture": "home-inputs-dark",
       "rendererWidth": 610,
-      "sha256": "51562b8a3d8ec839ad6c38ba6d714253851da409abd651d9ee9ac171594b3620",
+      "sha256": "3d0f1fdda96e49bd212aa1db0e0e942fb60fef801fde8350adfa69627369a74f",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "home"
@@ -348,7 +348,7 @@
     "home-inputs-light--open-date.png": {
       "fixture": "home-inputs-light--open-date",
       "rendererWidth": 610,
-      "sha256": "3e6530e554bbe8c96fd61f6e67a574e11761cff0959ee578d531ed6a206f4542",
+      "sha256": "77414596bf3657b2840744a57af0b6cc49886b93800315c090d9998eb96ff5e5",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "home"
@@ -356,7 +356,7 @@
     "home-inputs-light.png": {
       "fixture": "home-inputs-light",
       "rendererWidth": 610,
-      "sha256": "fee87d4f8f2812eda38a542426ad9b25a6b9d8fe96837bedd79e26c2cafef959",
+      "sha256": "bf2a948c484f1ebc39e23e3b1eb23e410a8f45c7fe5d5567667b2d97dd07873d",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "home"
@@ -492,7 +492,7 @@
     "modal-picker-inputs-dark.png": {
       "fixture": "modal-picker-inputs-dark",
       "rendererWidth": 472,
-      "sha256": "365904b3c9a11da49703b892784007c4355b905c8fe7f83a476896a74b5f2171",
+      "sha256": "dcfc116c05635585169e8aeea79a24013e3f449a08d2bb4df4b7799111b776c8",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "modal"
@@ -500,7 +500,7 @@
     "modal-picker-inputs-light.png": {
       "fixture": "modal-picker-inputs-light",
       "rendererWidth": 472,
-      "sha256": "5893de1440264df8d375c7941fa12dc2b79e21087ab073b679ca84c08389c3db",
+      "sha256": "6a3ea9947944f3854b7938e855c8883793dfbba77287038a085ff390c51c098e",
       "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "modal"
