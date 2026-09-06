@@ -159,7 +159,9 @@ type StyleKey =
   | "reference"
   | "richBorder"
   | "richSection"
+  | "richSectionCompact"
   | "richText"
+  | "richTextCompact"
   | "root"
   | "rootDark"
   | "rootLight"
@@ -186,6 +188,26 @@ type StyleKey =
   | "toggleBar"
   | "toggleBarCaret"
   | "toggleBarContent"
+  | "planTaskContent"
+  | "planTaskCaret"
+  | "planTaskTitle"
+  | "planTaskHeaderButton"
+  | "planTaskHeader"
+  | "planTaskBodyFirst"
+  | "planTaskBody"
+  | "planTaskSpinner"
+  | "planTaskDotDone"
+  | "planTaskDot"
+  | "planTaskIcon"
+  | "planTaskLineTail"
+  | "planTaskLineFirst"
+  | "planTaskLine"
+  | "planTaskIndicator"
+  | "planTask"
+  | "taskSources"
+  | "taskContentSources"
+  | "taskContentSection"
+  | "toggleBarButton"
   | "toggleBarHost"
   | "toggleBarIcon"
   | "toggleBarIconComplete"
@@ -344,6 +366,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   richSection: {
     minHeight: tokens.lineHeight,
     whiteSpace: "pre-wrap",
+  },
+  // Task details (Slack's agent blocks) run at 13px on a 19.07px line.
+  richTextCompact: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.0668px",
+  },
+  richSectionCompact: {
+    minHeight: "19.0668px",
   },
   // Slack list geometry (measured): lists carry no padding; each bullet item
   // indents 28px, each ordered item 20px margin + 8px padding. Slack draws
@@ -1308,16 +1338,140 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     verticalAlign: "-2px",
     width: "13px",
   },
+  // The bar is a real button (Slack's toggleBarButton): no chrome of its own.
+  toggleBarButton: {
+    borderStyle: "none",
+    fontFamily: tokens.fontFamily,
+    margin: 0,
+    outlineStyle: "none",
+    textAlign: "start",
+  },
+  // Revealed content runs at 13px/19.07 in the tertiary tone.
   toggleBarContent: {
-    display: "flex",
-    flexDirection: "column",
-    gap: tokens.space2,
-    paddingBlockStart: tokens.space2,
+    color: tokens.textTertiary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.0668px",
+  },
+  // Standalone task card content: details/output indented 20px; the sources
+  // row sits 4px lower (Slack's empty output slot keeps its 4px margin).
+  taskContentSection: {
     paddingInlineStart: "20px",
+  },
+  taskContentSources: {
+    paddingBlockStart: tokens.space1,
+  },
+  taskSources: {
+    alignItems: "center",
+    display: "flex",
+    flexWrap: "wrap",
+    gap: tokens.space2,
+    minHeight: "19.0668px",
   },
   plan: {
     display: "flex",
     flexDirection: "column",
+  },
+  // Plan timeline (measured 2026-09-06): each task is a flex row with an 8px
+  // gap between a 12px indicator column and the content.
+  planTask: {
+    display: "flex",
+    gap: tokens.space2,
+  },
+  planTaskIndicator: {
+    alignItems: "center",
+    display: "flex",
+    flexDirection: "column",
+    flexShrink: 0,
+    gap: tokens.space1,
+    width: "12px",
+  },
+  // A 1px hairline: 6px above the icon (12px on the first task), then filling
+  // down to the row's end.
+  planTaskLine: {
+    backgroundColor: tokens.planLine,
+    flexShrink: 0,
+    height: "6px",
+    width: "1px",
+  },
+  planTaskLineFirst: {
+    height: "12px",
+  },
+  planTaskLineTail: {
+    flexGrow: 1,
+    height: "auto",
+  },
+  // 12×8 icon slot with 2px block margins: a 5px dot, or the 12px spinner
+  // overflowing it evenly.
+  planTaskIcon: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "8px",
+    justifyContent: "center",
+    marginBlock: "2px",
+    width: "12px",
+  },
+  planTaskDot: {
+    backgroundColor: tokens.textTertiary,
+    borderRadius: "50%",
+    display: "block",
+    height: "5px",
+    width: "5px",
+  },
+  planTaskDotDone: {
+    backgroundColor: tokens.textSecondary,
+  },
+  planTaskSpinner: {
+    color: tokens.textTertiary,
+    display: "flex",
+    flexShrink: 0,
+    height: "12px",
+    width: "12px",
+  },
+  planTaskBody: {
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  planTaskBodyFirst: {
+    paddingBlockStart: "6px",
+  },
+  // 31px header: 4px block padding around a 19.07px title with 2px margins,
+  // and a 13px caret 6px down when the task can collapse.
+  planTaskHeader: {
+    alignItems: "center",
+    color: tokens.textTertiary,
+    display: "flex",
+    gap: tokens.space1,
+    paddingBlock: tokens.space1,
+    width: "fit-content",
+  },
+  planTaskHeaderButton: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    margin: 0,
+    outlineStyle: "none",
+    paddingInline: 0,
+    textAlign: "start",
+  },
+  planTaskTitle: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.0668px",
+    marginBlock: "2px",
+  },
+  planTaskCaret: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    display: "flex",
+    height: "13px",
+    marginBlockStart: "6px",
+    width: "13px",
+  },
+  planTaskContent: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.space1,
   },
   // context_actions (measured 2026-09-05): adjacent 32px unstyled icon
   // buttons with 18px glyphs in the secondary tone, radius 8, no gap, no

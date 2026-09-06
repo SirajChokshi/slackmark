@@ -162,7 +162,7 @@ describe("icon glyphs", () => {
 
   it("maps task_card statuses onto status glyphs", () => {
     const statuses = [
-      { status: "complete", icon: "circle-check" },
+      { status: "complete", icon: "circle-check-filled" },
       { status: "error", icon: "circle-alert" },
       { status: "in_progress", icon: "loader-circle" },
       { status: "pending", icon: "circle" },

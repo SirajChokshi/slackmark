@@ -1,11 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { assertNever } from "../assert-never.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
 import {
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleAlertIcon,
+  CircleCheckFilledIcon,
   CircleCheckIcon,
   CircleIcon,
   EllipsisVerticalIcon,
@@ -655,7 +657,7 @@ function TaskStatusGlyph({ status }: { readonly status: TaskStatus }): ReactElem
           {...stylex.props(styles.toggleBarIcon, styles.toggleBarIconComplete)}
           aria-hidden="true"
         >
-          <CircleCheckIcon size={13} />
+          <CircleCheckFilledIcon size={12} />
         </span>
       );
     case "error":
@@ -695,11 +697,15 @@ interface ToggleBarProps {
 }
 
 /**
- * Slack's agent "toggle bar" (measured 2026-09-05): a 22.5px row with a 12px
- * status glyph, a 13px tertiary-tone title, and a 13px caret when there is
- * content to reveal. The content is collapsed by default, as in the Builder.
+ * Slack's agent "toggle bar" (measured 2026-09-05/06): a 22.5px button with
+ * a 12px status glyph, a 13px tertiary-tone title, and a 13px caret when
+ * there is content to reveal — pointing right while collapsed (the default,
+ * as in the Builder) and down once expanded. The content follows the bar at
+ * 13px/19.07 in the tertiary tone.
  */
 function ToggleBar({ children, status, title }: ToggleBarProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
   const bar = (
     <>
       <TaskStatusGlyph status={status} />
@@ -707,7 +713,7 @@ function ToggleBar({ children, status, title }: ToggleBarProps): ReactElement {
         <span {...stylex.props(styles.toggleBarTitleText)}>{title}</span>
         {children === undefined ? null : (
           <span {...stylex.props(styles.toggleBarCaret)} aria-hidden="true" data-toggle-bar-caret>
-            <ChevronRightIcon size={13} />
+            {open ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
           </span>
         )}
       </span>
@@ -717,16 +723,30 @@ function ToggleBar({ children, status, title }: ToggleBarProps): ReactElement {
     return <div {...stylex.props(styles.toggleBar, styles.toggleBarStatic)}>{bar}</div>;
   }
   return (
-    <details {...stylex.props(styles.toggleBarHost)}>
-      <summary {...stylex.props(styles.toggleBar)}>{bar}</summary>
-      <div {...stylex.props(styles.toggleBarContent)}>{children}</div>
-    </details>
+    <div {...stylex.props(styles.toggleBarHost)}>
+      <button
+        {...stylex.props(styles.toggleBar, styles.toggleBarButton)}
+        aria-controls={open ? contentId : undefined}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((current) => !current);
+        }}
+        type="button"
+      >
+        {bar}
+      </button>
+      {/* Collapsed content stays in the tree (hidden) so links and images keep
+          their sanitised attributes for hosts that inspect the markup. */}
+      <div {...stylex.props(styles.toggleBarContent)} hidden={!open} id={contentId}>
+        {children}
+      </div>
+    </div>
   );
 }
 
 function TaskSources({ sources }: { readonly sources: readonly unknown[] }): ReactElement {
   return (
-    <div {...stylex.props(styles.context)}>
+    <div {...stylex.props(styles.taskSources)}>
       {sources.map((source, index) => {
         if (!isRecord(source)) {
           return (
@@ -754,7 +774,21 @@ function TaskSources({ sources }: { readonly sources: readonly unknown[] }): Rea
   );
 }
 
-function TaskCard({
+function taskHasContent(block: TaskCardBlockData): boolean {
+  const sources: unknown = block.sources;
+  return (
+    block.details !== undefined ||
+    block.output !== undefined ||
+    (Array.isArray(sources) && sources.length > 0)
+  );
+}
+
+/**
+ * A standalone task card's revealed content (measured 2026-09-06): details
+ * and output as 13px/19.07 rich text indented 20px, then the sources row
+ * 4px below.
+ */
+function TaskCardContent({
   block,
   path,
 }: {
@@ -762,26 +796,126 @@ function TaskCard({
   readonly path: string;
 }): ReactElement {
   const sources: unknown = block.sources;
+  return (
+    <>
+      {block.details === undefined ? null : (
+        <div {...stylex.props(styles.taskContentSection)}>
+          <RichText block={block.details} compact path={`${path}.details`} />
+        </div>
+      )}
+      {block.output === undefined ? null : (
+        <div {...stylex.props(styles.taskContentSection)}>
+          <RichText block={block.output} compact path={`${path}.output`} />
+        </div>
+      )}
+      {Array.isArray(sources) && sources.length > 0 ? (
+        <div {...stylex.props(styles.taskContentSection, styles.taskContentSources)}>
+          <TaskSources sources={sources} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function TaskCard({
+  block,
+  path,
+}: {
+  readonly block: TaskCardBlockData;
+  readonly path: string;
+}): ReactElement {
   const status = taskStatus(block.status);
   const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "task");
-  const hasContent =
-    block.details !== undefined ||
-    block.output !== undefined ||
-    (Array.isArray(sources) && sources.length > 0);
   return (
     <ToggleBar status={status} title={title}>
-      {hasContent ? (
-        <>
-          {block.details === undefined ? null : (
-            <RichText block={block.details} path={`${path}.details`} />
-          )}
-          {block.output === undefined ? null : (
-            <RichText block={block.output} path={`${path}.output`} />
-          )}
-          {Array.isArray(sources) && sources.length > 0 ? <TaskSources sources={sources} /> : null}
-        </>
-      ) : undefined}
+      {taskHasContent(block) ? <TaskCardContent block={block} path={path} /> : undefined}
     </ToggleBar>
+  );
+}
+
+/**
+ * A task inside an expanded plan (measured 2026-09-06): Slack lays the tasks
+ * out as a timeline — a 12px indicator column carrying a 1px hairline through
+ * a 5px status dot (or the 12px spinner) — beside a 31px header button whose
+ * caret points down while the task's details and sources are shown, which
+ * they are by default.
+ */
+function PlanTask({
+  block,
+  first,
+  path,
+}: {
+  readonly block: TaskCardBlockData;
+  readonly first: boolean;
+  readonly path: string;
+}): ReactElement {
+  const [open, setOpen] = useState(true);
+  const contentId = useId();
+  const status = taskStatus(block.status);
+  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "task");
+  const collapsible = taskHasContent(block);
+  const sources: unknown = block.sources;
+  const header = (
+    <>
+      <span {...stylex.props(styles.planTaskTitle)}>{title}</span>
+      {collapsible ? (
+        <span {...stylex.props(styles.planTaskCaret)} aria-hidden="true">
+          {open ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
+        </span>
+      ) : null}
+    </>
+  );
+  return (
+    <div {...stylex.props(styles.planTask)} data-plan-task={status}>
+      <div {...stylex.props(styles.planTaskIndicator)} aria-hidden="true">
+        <span {...stylex.props(styles.planTaskLine, first && styles.planTaskLineFirst)} />
+        <span {...stylex.props(styles.planTaskIcon)}>
+          {status === "in_progress" ? (
+            <span {...stylex.props(styles.planTaskSpinner)}>
+              <LoaderCircleIcon size={12} />
+            </span>
+          ) : (
+            <span
+              {...stylex.props(
+                styles.planTaskDot,
+                (status === "complete" || status === "error") && styles.planTaskDotDone,
+              )}
+            />
+          )}
+        </span>
+        <span {...stylex.props(styles.planTaskLine, styles.planTaskLineTail)} />
+      </div>
+      <div {...stylex.props(styles.planTaskBody, first && styles.planTaskBodyFirst)}>
+        {collapsible ? (
+          <button
+            {...stylex.props(styles.planTaskHeader, styles.planTaskHeaderButton)}
+            aria-controls={open ? contentId : undefined}
+            aria-expanded={open}
+            onClick={() => {
+              setOpen((current) => !current);
+            }}
+            type="button"
+          >
+            {header}
+          </button>
+        ) : (
+          <div {...stylex.props(styles.planTaskHeader)}>{header}</div>
+        )}
+        {collapsible ? (
+          <div {...stylex.props(styles.planTaskContent)} hidden={!open} id={contentId}>
+            {block.details === undefined ? null : (
+              <RichText block={block.details} compact path={`${path}.details`} />
+            )}
+            {block.output === undefined ? null : (
+              <RichText block={block.output} compact path={`${path}.output`} />
+            )}
+            {Array.isArray(sources) && sources.length > 0 ? (
+              <TaskSources sources={sources} />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -824,8 +958,9 @@ export function PlanBlock({
           <div {...stylex.props(styles.plan)}>
             {taskList.map((task, index) =>
               isTaskCardBlockData(task) ? (
-                <TaskCard
+                <PlanTask
                   block={task}
+                  first={index === 0}
                   key={`${
                     typeof task["task_id"] === "string" ? task["task_id"] : "task"
                   }-${String(index)}`}
