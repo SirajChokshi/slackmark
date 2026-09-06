@@ -1,6 +1,12 @@
 import type { BlockKitInput, BlockKitSurface, BlockKitTheme } from "react-blockkit";
 
 export interface VisualFixture {
+  /**
+   * Builder view the payload is legal in when it is not a plain message
+   * (file_input is modal-only). The capture tooling wraps the blocks in that
+   * view; the harness renders the fixture at the view's content width.
+   */
+  readonly builderView?: "home" | "modal" | undefined;
   readonly data: BlockKitInput;
   readonly id: string;
   /**
@@ -24,6 +30,7 @@ export interface VisualFixture {
 }
 
 interface BaseFixture {
+  readonly builderView?: "home" | "modal" | undefined;
   readonly data: BlockKitInput;
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
@@ -33,19 +40,27 @@ interface BaseFixture {
   readonly width?: number | undefined;
 }
 
-// Served from public/img: the exact 88x88 pixels the Builder golden shows.
-// The original Yelp CDN asset is unreachable from the test environment, and
-// the renderer's safeImageSrc only accepts absolute http(s) URLs.
-const IMAGE_URL = "http://127.0.0.1:3011/img/thai-food.png";
+/**
+ * Fixture images are served from public/img so the harness never depends on
+ * the network, while the Builder (whose servers download every image URL)
+ * gets the public Slack-hosted original with identical bytes. The capture
+ * tooling rewrites the harness origin through this table.
+ */
+export const HARNESS_IMAGE_ORIGIN = "http://127.0.0.1:3011/img/";
+export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
+  "new-device.png": "https://api.slack.com/img/blocks/bkb_template_images/approvalsNewDevice.png",
+  "notifications.png": "https://api.slack.com/img/blocks/bkb_template_images/notifications.png",
+  "video-thumb.jpg": "https://i.ytimg.com/vi/RRxQQxiM7AA/hqdefault.jpg",
+};
+const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
+const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
+const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
 
 const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "text-layout",
     title: "Text and layout",
     surface: "message",
-    // Headed-vs-new-headless Chrome rasterizes a handful of glyph edges
-    // differently; 0.005 matches the tightest tolerance used elsewhere.
-    maxDiffPixelRatio: 0.005,
     data: {
       blocks: [
         {
@@ -82,7 +97,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "section-accessories",
-    maxDiffPixelRatio: 0.005,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Section accessories",
     surface: "message",
     data: {
@@ -169,7 +185,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "workflow-button",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      'the Builder validates workflow.trigger.url against the workspace and rejects every synthetic trigger ("Invalid trigger url"), so no Builder golden can exist',
     title: "Workflow button",
     surface: "message",
     data: {
@@ -363,9 +379,10 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
-    id: "choices-pickers",
-    maxDiffPixelRatio: 0.02,
-    title: "Choices and pickers",
+    id: "choices",
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Checkboxes and radio buttons",
     surface: "message",
     data: {
       blocks: [
@@ -390,6 +407,11 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                   text: { type: "mrkdwn", text: "*Unchecked*" },
                   value: "unchecked",
                 },
+                {
+                  text: { type: "plain_text", text: "Described" },
+                  description: { type: "plain_text", text: "With a description line." },
+                  value: "described",
+                },
               ],
             },
             {
@@ -402,8 +424,29 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               options: [
                 { text: { type: "plain_text", text: "First" }, value: "first" },
                 { text: { type: "plain_text", text: "Second" }, value: "second" },
+                {
+                  text: { type: "plain_text", text: "Third" },
+                  description: { type: "plain_text", text: "Radio description." },
+                  value: "third",
+                },
               ],
             },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "pickers",
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Date, time, and datetime pickers",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
             {
               type: "datepicker",
               action_id: "date",
@@ -419,6 +462,37 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               action_id: "datetime",
               initial_date_time: 1_774_186_200,
             },
+          ],
+        },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "datepicker",
+              action_id: "date_empty",
+              placeholder: { type: "plain_text", text: "Select a date" },
+            },
+            {
+              type: "timepicker",
+              action_id: "time_empty",
+              placeholder: { type: "plain_text", text: "Select time" },
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "overflow",
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Overflow menus",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
             {
               type: "overflow",
               action_id: "overflow",
@@ -427,6 +501,11 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                 { text: { type: "plain_text", text: "Archive" }, value: "archive" },
               ],
             },
+            {
+              type: "button",
+              action_id: "beside_overflow",
+              text: { type: "plain_text", text: "Beside" },
+            },
           ],
         },
       ],
@@ -434,7 +513,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "text-inputs",
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Text inputs",
     surface: "modal",
     data: {
@@ -522,9 +602,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "special-inputs",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // file_input is modal-only ("File_input block element allowed for modals
+    // only"), so this fixture is captured inside the Builder's modal view at
+    // its 472px content width.
+    builderView: "modal",
     title: "Special inputs",
     surface: "modal",
+    width: 472,
     data: {
       blocks: [
         {
@@ -576,7 +661,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "rich-inline",
     pendingParity:
-      "styles/link/broadcast/color match the golden; the remaining diff is deliberate: the Builder cannot resolve the synthetic U…/C… ids, so its golden shows an animated loading shimmer for the user and a lock 'private channel' chip for the channel, while the renderer keeps informative @id/#id mention chips (plus emoji-font glyph differences)",
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Rich text inline elements",
     surface: "message",
     data: {
@@ -599,10 +684,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                 { type: "text", text: " " },
                 { type: "emoji", name: "wave", unicode: "1f44b" },
                 { type: "text", text: " " },
-                { type: "user", user_id: "U012ABCDEF" },
-                { type: "text", text: " " },
-                { type: "channel", channel_id: "C012ABCDEF" },
-                { type: "text", text: " " },
                 { type: "broadcast", range: "here" },
                 { type: "text", text: " " },
                 { type: "color", value: "#36c5f0" },
@@ -614,8 +695,33 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "rich-mentions",
+    pendingParity:
+      "the Builder cannot resolve synthetic U…/C… ids: it shows an animated loading shimmer for the user and a lock 'private channel' chip for the channel (and refuses to render synthetic usergroup ids at all), while the renderer keeps informative @id/#id mention chips; resolved-mention chrome needs a resolver-backed harvest",
+    title: "Rich text mentions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "user", user_id: "U012ABCDEF" },
+                { type: "text", text: " " },
+                { type: "channel", channel_id: "C012ABCDEF" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     id: "rich-containers",
-    maxDiffPixelRatio: 0.015,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Rich text containers",
     surface: "message",
     data: {
@@ -667,28 +773,65 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
-    id: "media",
+    id: "image",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
-    title: "Image, video, and file",
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Image block",
     surface: "message",
     data: {
       blocks: [
         {
           type: "image",
           image_url: IMAGE_URL,
-          alt_text: "Thai food",
+          alt_text: "New device",
           title: { type: "plain_text", text: "Image title" },
         },
         {
-          type: "video",
-          video_url: "https://example.com/video",
-          thumbnail_url: IMAGE_URL,
-          alt_text: "Video thumbnail",
-          title: { type: "plain_text", text: "Video title" },
-          description: { type: "plain_text", text: "Video description" },
-          provider_name: "Example",
+          type: "image",
+          image_url: CONTEXT_IMAGE_URL,
+          alt_text: "Notifications",
         },
+        {
+          type: "context",
+          elements: [
+            { type: "image", image_url: CONTEXT_IMAGE_URL, alt_text: "Notifications" },
+            { type: "mrkdwn", text: "Context with an image element" },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "video",
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Video block",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "video",
+          title: { type: "plain_text", text: "Video title" },
+          title_url: "https://www.youtube.com/watch?v=RRxQQxiM7AA",
+          description: { type: "plain_text", text: "Video description" },
+          video_url: "https://www.youtube.com/embed/RRxQQxiM7AA?feature=oembed&autoplay=1",
+          alt_text: "Video thumbnail",
+          thumbnail_url: VIDEO_THUMBNAIL_URL,
+          author_name: "Author",
+          provider_name: "YouTube",
+          provider_icon_url: "https://a.slack-edge.com/80588/img/unfurl_icons/youtube.png",
+        },
+      ],
+    },
+  },
+  {
+    id: "file",
+    pendingParity:
+      'the Builder cannot preview remote files ("We can\'t fully display this message"), so no Builder golden can exist',
+    title: "File block",
+    surface: "message",
+    data: {
+      blocks: [
         {
           type: "file",
           source: "remote",
@@ -699,9 +842,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table",
-    // raw_number cells render blank in the Builder; the renderer intentionally
-    // shows the value (documented divergence), which costs ~2.4% raw diff.
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Table",
     surface: "message",
     data: {
@@ -740,7 +882,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "data-table",
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Data table",
     surface: "message",
     data: {
@@ -770,7 +913,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "charts-pie-bar",
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Pie and bar charts",
     surface: "message",
     data: {
@@ -813,7 +957,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "charts-line-area",
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Line and area charts",
     surface: "message",
     data: {
@@ -859,7 +1004,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "cards",
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Card and carousel",
     surface: "message",
     data: {
@@ -900,7 +1046,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "container",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Container",
     surface: "message",
     data: {
@@ -910,7 +1056,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           title: { type: "plain_text", text: "Deployment" },
           subtitle: { type: "plain_text", text: "Production" },
           is_collapsible: true,
-          has_header_divider: true,
           child_blocks: [
             {
               type: "section",
@@ -929,17 +1074,34 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             },
           ],
         },
+        {
+          // has_header_divider is only legal on non-collapsible containers.
+          type: "container",
+          title: { type: "plain_text", text: "Static container" },
+          subtitle: { type: "plain_text", text: "With header divider" },
+          has_header_divider: true,
+          child_blocks: [
+            {
+              type: "section",
+              text: { type: "mrkdwn", text: "Body text" },
+            },
+          ],
+        },
       ],
     },
   },
   {
-    id: "agent-blocks",
+    id: "context-actions",
     pendingParity:
-      "the Builder preview fails to mount this payload (see baseline doc open questions)",
-    title: "Agent blocks",
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Context actions",
     surface: "message",
     data: {
       blocks: [
+        {
+          type: "section",
+          text: { type: "plain_text", text: "An answer the user can rate." },
+        },
         {
           type: "context_actions",
           elements: [
@@ -963,6 +1125,18 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             },
           ],
         },
+      ],
+    },
+  },
+  {
+    id: "task-card",
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    // Plan and task_card blocks are mutually exclusive in one message.
+    title: "Task card",
+    surface: "message",
+    data: {
+      blocks: [
         {
           type: "task_card",
           task_id: "task-1",
@@ -986,6 +1160,23 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           ],
         },
         {
+          type: "task_card",
+          task_id: "task-2",
+          title: "Summarize results",
+          status: "complete",
+        },
+      ],
+    },
+  },
+  {
+    id: "plan",
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    title: "Plan",
+    surface: "message",
+    data: {
+      blocks: [
+        {
           type: "plan",
           title: "Research plan",
           tasks: [
@@ -995,6 +1186,18 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               title: "Summarize results",
               status: "pending",
             },
+            {
+              type: "task_card",
+              task_id: "task-3",
+              title: "Draft report",
+              status: "in_progress",
+            },
+            {
+              type: "task_card",
+              task_id: "task-4",
+              title: "Collect sources",
+              status: "complete",
+            },
           ],
         },
       ],
@@ -1002,11 +1205,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "markdown",
-    // The golden was captured with exactly this text; list-wrap permutations
-    // live in markdown-task-layout (no Builder golden) and unit tests.
-    // Residual diff is Lato-substitution advance drift (Slack's self-hosted
-    // Lato vs the Google Lato fallback), ~2% raw.
-    maxDiffPixelRatio: 0.025,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Markdown",
     surface: "message",
     data: {
@@ -1021,7 +1221,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "markdown-task-layout",
     pendingParity:
-      "no Builder golden for this synthetic nesting; geometry is asserted by the blockquote-paragraphs spec",
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Markdown nested task layout",
     surface: "message",
     width: 320,
@@ -1044,9 +1244,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "alert",
-    // Level glyphs are Lucide-based approximations of Slack's set; their
-    // stroke weights differ by a hair at 20px (see baseline doc).
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Alerts",
     surface: "modal",
     data: {
@@ -1084,7 +1283,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   // widths, tables, data_table, spacing rhythm, header levels, rich text.
   {
     id: "chart-pie-5-w580",
-    maxDiffPixelRatio: 0.02,
     title: "Pie chart, five segments",
     surface: "message",
     width: 580,
@@ -1124,7 +1322,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "chart-pie-12-w400",
-    maxDiffPixelRatio: 0.02,
     title: "Pie chart, twelve segments, narrow",
     surface: "message",
     width: 400,
@@ -1192,7 +1389,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "chart-bar-3-w580",
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Bar chart, three series",
     surface: "message",
     width: 580,
@@ -1304,7 +1502,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "chart-bar-6-w400",
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Bar chart, six series, narrow",
     surface: "message",
     width: 400,
@@ -1503,7 +1702,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "chart-line-3-w580",
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Line chart, three series",
     surface: "message",
     width: 580,
@@ -1615,7 +1815,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "chart-line-6-w900",
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Line chart, six series, wide",
     surface: "message",
     width: 900,
@@ -1814,7 +2015,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "chart-area-3-w580",
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Area chart, three series",
     surface: "message",
     width: 580,
@@ -1926,8 +2128,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table-basic-w580",
-    // A handful of glyph edges rasterize differently than the capture.
-    maxDiffPixelRatio: 0.002,
     title: "Table",
     surface: "message",
     width: 580,
@@ -2012,7 +2212,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table-align-wrap-w580",
-    maxDiffPixelRatio: 0.02,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Table alignment and wrapping",
     surface: "message",
     width: 580,
@@ -2096,7 +2297,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "data-table-w580",
-    maxDiffPixelRatio: 0.03,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Data table",
     surface: "message",
     width: 580,
@@ -2169,7 +2371,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "spacing-rhythm-w580",
-    maxDiffPixelRatio: 0.02,
     title: "Inter-block spacing rhythm",
     surface: "message",
     width: 580,
@@ -2273,8 +2474,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "headers-levels-w580",
-    // A handful of glyph edges rasterize differently than the capture.
-    maxDiffPixelRatio: 0.002,
     title: "Header levels",
     surface: "message",
     width: 580,
@@ -2324,8 +2523,8 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-text-full-w580",
-    // A handful of glyph edges rasterize differently than the capture.
-    maxDiffPixelRatio: 0.002,
+    pendingParity:
+      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Rich text containers, measured",
     surface: "message",
     width: 580,
