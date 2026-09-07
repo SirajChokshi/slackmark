@@ -147,6 +147,10 @@
 
 /* Non-first headers carry a 15px top margin in Slack; the first block in a
    payload was measured at 4px (docs/slack-style-baseline.md). */
+[data-block-kit-root] > [data-block-type="image"]:first-child > div {
+  margin-block-start: 0;
+}
+
 [data-block-kit-root] > [data-block-type="header"]:first-child > :is(h1, h2, h3, h4),
 [data-container-body] > [data-block-type="header"]:first-child > :is(h1, h2, h3, h4) {
   margin-block-start: 4px;

@@ -1,7 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactElement, ReactNode } from "react";
-import { ImageElement, InteractiveElement, UnhandledElement } from "../elements/Elements.js";
-import { PaperclipIcon, PlayIcon } from "../icons.js";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { useBlockKitContext } from "../context.js";
+import {
+  ImageElement,
+  InteractiveElement,
+  UnhandledElement,
+  imageSource,
+} from "../elements/Elements.js";
+import { CaretDownIcon, CaretRightIcon, PaperclipIcon, PlayIcon } from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
@@ -147,16 +153,117 @@ export function DividerBlock({
   );
 }
 
+const IMAGE_SIZE_UNITS = ["kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"] as const;
+
+function formatImageSize(bytes: number): string {
+  if (bytes === 0) {
+    return "0 bytes";
+  }
+  if (Math.abs(bytes) < 1000) {
+    return `${String(Math.round(bytes))} B`;
+  }
+  let unit = 0;
+  let size = bytes / 1000;
+  while (Math.abs(size) >= 1000 && unit < IMAGE_SIZE_UNITS.length - 1) {
+    size /= 1000;
+    unit += 1;
+  }
+  return `${String(Math.round(size))} ${IMAGE_SIZE_UNITS[unit]}`;
+}
+
+const IMAGE_PREVIEW_MAX_WIDTH = 600;
+const IMAGE_PREVIEW_MAX_HEIGHT = 400;
+
+function imagePreviewBox(image: HTMLImageElement): { height: number; width: number } | undefined {
+  const { naturalHeight, naturalWidth } = image;
+  if (naturalWidth <= 0 || naturalHeight <= 0) {
+    return undefined;
+  }
+  const scale = Math.min(
+    1,
+    IMAGE_PREVIEW_MAX_WIDTH / naturalWidth,
+    IMAGE_PREVIEW_MAX_HEIGHT / naturalHeight,
+  );
+  return {
+    height: Math.floor(naturalHeight * scale),
+    width: Math.floor(naturalWidth * scale),
+  };
+}
+
 export function ImageBlock({
   block,
   className,
 }: BlockComponentProps<ImageBlockData>): ReactElement {
+  const { resolvers } = useBlockKitContext();
+  const source = imageSource(block);
+  const [expanded, setExpanded] = useState(true);
+  const [box, setBox] = useState<{ height: number; width: number } | undefined>(undefined);
+  const [boxSource, setBoxSource] = useState(source);
+  if (boxSource !== source) {
+    setBoxSource(source);
+    setBox(undefined);
+  }
+  const measure = (image: HTMLImageElement | null): void => {
+    if (image === null || !image.complete) {
+      return;
+    }
+    const next = imagePreviewBox(image);
+    if (next === undefined) {
+      return;
+    }
+    setBox((current) =>
+      current?.width === next.width && current.height === next.height ? current : next,
+    );
+  };
+  const size = source === undefined ? undefined : resolvers.imageSize?.(source);
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <ImageElement element={block} />
-      {block.title === undefined ? null : (
-        <Text className={stylex.props(styles.smallText).className} text={block.title} />
-      )}
+      <div {...stylex.props(styles.imageBlock)}>
+        <div {...stylex.props(styles.imageBlockCaption)}>
+          {block.title === undefined ? null : (
+            <Text className={stylex.props(styles.imageBlockTitle).className} text={block.title} />
+          )}
+          {size === undefined ? null : (
+            <span {...stylex.props(styles.imageBlockSize)}>
+              {block.title === undefined ? "" : " "}({formatImageSize(size)})
+            </span>
+          )}
+          <button
+            {...stylex.props(styles.imageBlockToggle)}
+            aria-expanded={expanded}
+            aria-label={expanded ? "Hide image" : "Show image"}
+            onClick={() => {
+              setExpanded((open) => !open);
+            }}
+            type="button"
+          >
+            <span {...stylex.props(styles.imageBlockToggleGlyph)} aria-hidden="true">
+              {expanded ? <CaretDownIcon size={15} /> : <CaretRightIcon size={15} />}
+            </span>
+          </button>
+        </div>
+        {expanded ? (
+          <div {...stylex.props(styles.imageBlockMedia)}>
+            <ImageElement
+              key={source ?? "empty"}
+              element={block}
+              imgRef={measure}
+              onLoad={(event) => {
+                measure(event.currentTarget);
+              }}
+              style={
+                box === undefined
+                  ? undefined
+                  : {
+                      aspectRatio: `${String(box.width)} / ${String(box.height)}`,
+                      width: `${String(box.width)}px`,
+                    }
+              }
+              variant="block"
+            />
+          </div>
+        ) : null}
+      </div>
     </Frame>
   );
 }
@@ -190,11 +297,12 @@ export function ContextBlock({
           elements.map((element, index) => {
             if (isImageElementData(element)) {
               return (
-                <ImageElement
-                  element={element}
+                <span
+                  {...stylex.props(styles.contextImageLine)}
                   key={`${element.type}-${String(index)}`}
-                  variant="context"
-                />
+                >
+                  <ImageElement element={element} variant="context" />
+                </span>
               );
             }
             if (!isContextTextElement(element)) {

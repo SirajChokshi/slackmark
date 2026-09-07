@@ -64,10 +64,19 @@ export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
   "new-device.png": "https://api.slack.com/img/blocks/bkb_template_images/approvalsNewDevice.png",
   "notifications.png": "https://api.slack.com/img/blocks/bkb_template_images/notifications.png",
   "video-thumb.jpg": "https://i.ytimg.com/vi/RRxQQxiM7AA/hqdefault.jpg",
+  "flag-italy.png":
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/Flag_of_Italy.svg/1280px-Flag_of_Italy.svg.png",
+};
+export const HARNESS_IMAGE_SIZES: Readonly<Record<string, number>> = {
+  "new-device.png": 777,
+  "notifications.png": 4843,
+  "video-thumb.jpg": 20_558,
+  "flag-italy.png": 3034,
 };
 const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
 const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
 const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
+const OVERSIZED_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}flag-italy.png`;
 
 const BASE_FIXTURES: readonly BaseFixture[] = [
   {
@@ -780,8 +789,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "image",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Image block",
     surface: "message",
     data: {
@@ -803,6 +810,21 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             { type: "image", image_url: CONTEXT_IMAGE_URL, alt_text: "Notifications" },
             { type: "mrkdwn", text: "Context with an image element" },
           ],
+        },
+      ],
+    },
+  },
+  {
+    id: "image-oversized",
+    title: "Image block (oversized source)",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "image",
+          image_url: OVERSIZED_IMAGE_URL,
+          alt_text: "Flag of Italy",
+          title: { type: "plain_text", text: "Oversized image" },
         },
       ],
     },

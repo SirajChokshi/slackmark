@@ -92,6 +92,22 @@ export function CalendarIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+export function CaretDownIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="caret-down" size={size}>
+      <path d="M6.4 8.32h11.2L12 14.72z" stroke="none" />
+    </IconSvg>
+  );
+}
+
+export function CaretRightIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg fill="currentColor" name="caret-right" size={size}>
+      <path d="M8.8 6.24v11.2L15.2 11.84z" stroke="none" />
+    </IconSvg>
+  );
+}
+
 export function ChevronDownIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="chevron-down" size={size}>
