@@ -211,6 +211,7 @@ describe("total rendering", () => {
       [],
       {},
       { type: "plain_text" },
+      { type: "plain_text", text: { nested: true } },
       [null],
     ];
     const crashes: string[] = [];

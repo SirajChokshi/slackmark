@@ -439,8 +439,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "pickers",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    maxDiffPixelRatio: 0.002,
     title: "Date, time, and datetime pickers",
     surface: "message",
     data: {

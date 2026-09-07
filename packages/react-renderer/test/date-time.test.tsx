@@ -258,6 +258,17 @@ describe("date and time rendering", () => {
     }
   });
 
+  it("degrades date and time pickers whose placeholder text is not a string", () => {
+    const placeholder = { type: "plain_text", text: { nested: true } };
+    for (const type of ["datepicker", "timepicker"] as const) {
+      const { html, warnings } = renderInputElement({ type, placeholder }, "modal");
+
+      expect(warnings).toEqual([]);
+      expect(html).toContain(`data-unhandled-element="${type}"`);
+      expect(html).not.toContain("[object Object]");
+    }
+  });
+
   it("keeps picker SSR clock-independent and exposes accessible controls", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-08T00:30:00.000Z"));
@@ -354,7 +365,7 @@ describe("date and time rendering", () => {
       const consoleErrors: unknown[][] = [];
 
       expect(timePill?.textContent).toBe(testCase.serverTime);
-      expect(container.textContent).toContain("Time zone: GMT");
+      expect(container.textContent).toContain("Time zone: Monrovia, Reykjavik");
 
       useTimeZone("America/Los_Angeles");
       // React reports hydration mismatches through this process boundary.
