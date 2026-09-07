@@ -70,6 +70,22 @@ dark, one anti-aliased text row at Slack's fractional card offsets).
 | Body / subtext | `15px/22px`; subtext `13px/18px` at `rgba(29,28,29,.7)` | subtext `rgba(232,232,232,.7)` |
 | Actions | end-aligned, `8px` apart, outline buttons without the `56px` floor | same |
 | Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail). The pagers are "Scroll left" / "Scroll right"; each press moves the rail one card (`356px`, verified 2026-09-06), and the left pager appears once the rail has scrolled | pager `#1a1d21` / `#b9babd` |
+### Rich text (measured September 5, 2026)
+
+`rich-inline`, `rich-containers`, and `rich-text-full` match the re-harvested
+goldens except for glyph artwork (bullet discs/rings/squares, the copy icon,
+and the platform emoji face).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Code panel wrapper (`c-mrkdwn__pre`) | `margin: 4px 0; padding: 8px` — the same for markdown fences, which the Builder renders through rich text | same |
+| Code panel | `margin: 4px 0`, background `#f8f8f8`, `1px solid rgba(29,28,29,.06)`, radius `12px` | `#212428`, border `rgba(248,248,248,.06)` |
+| Panel header | `40px` row, `padding: 4px 4px 4px 12px`; language `13px/700 #7c7a7f`; copy button `32px`, radius `8px`, `16px` glyph in `#454447`; hover `#eaeaea` surface with body-color glyph | label `#797c81`, glyph `#b9babd`; hover `#212428` / `#f8f8f8` |
+| Panel code | row `padding: 0 12px 8px 0`; `pre` `padding: 0 8px 8px`, `12px/18px` Roboto Mono | same |
+| Emoji | `22px × 22px` inline box filling the line (Slack draws an image; the renderer keeps the platform glyph at 17px inside the same box) | same |
+| Broadcast mention | `padding: 1px 2px`, radius `3px`, `700`, surface `rgba(255,198,0,.18)` | `rgba(160,115,0,.18)`, text `#dea700` |
+| Color swatch | `13px` box, `1px` context-gray ring, radius `3px`, `2px` after the hex text, 1px under the baseline | same |
+| Lists, quotes | unchanged from the July measurements (`li` margin `28px`, `::before` `22px × 15px` glyph gutter; quote `padding-left: 16px`, `4px` bar) — verified exact | same |
 
 ## Builder design tokens
 

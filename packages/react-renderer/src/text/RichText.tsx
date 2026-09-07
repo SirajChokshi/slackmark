@@ -272,18 +272,18 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
         </a>
       );
     }
-    case "emoji":
+    case "emoji": {
+      const glyph =
+        resolvers.emoji?.(element.name, element.unicode) ??
+        unicodeEmoji(element.unicode) ??
+        coreEmojiGlyph(element.name);
+      const label = `:${element.name}:`;
       return (
-        <span aria-label={`:${element.name}:`} role="img">
-          {styledInline(
-            resolvers.emoji?.(element.name, element.unicode) ??
-              unicodeEmoji(element.unicode) ??
-              coreEmojiGlyph(element.name) ??
-              `:${element.name}:`,
-            richStyle,
-          )}
+        <span {...stylex.props(glyph !== undefined && styles.emoji)} aria-label={label} role="img">
+          {styledInline(glyph ?? label, richStyle)}
         </span>
       );
+    }
     case "user":
       return (
         <span {...stylex.props(styles.mention)}>
@@ -497,7 +497,7 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
       // keeps the plain sunken pre otherwise.
       if (element.language !== undefined && element.language !== "") {
         return (
-          <CodePanel bordered={element.border === 1} language={element.language} spacing="richText">
+          <CodePanel bordered={element.border === 1} language={element.language}>
             {code}
           </CodePanel>
         );
