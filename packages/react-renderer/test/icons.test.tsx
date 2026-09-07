@@ -132,11 +132,11 @@ describe("icon glyphs", () => {
     expect(names).toContain("expand");
     expect(names).toContain("ellipsis-vertical");
     expect(
-      screen.getByRole("button", { name: "Previous" }).querySelector("svg")?.dataset["icon"],
+      screen.getByRole("button", { name: "Previous page" }).querySelector("svg")?.dataset["icon"],
     ).toBe("chevron-left");
-    expect(screen.getByRole("button", { name: "Next" }).querySelector("svg")?.dataset["icon"]).toBe(
-      "chevron-right",
-    );
+    expect(
+      screen.getByRole("button", { name: "Next page" }).querySelector("svg")?.dataset["icon"],
+    ).toBe("chevron-right");
   });
 
   it("maps alert levels onto Slack's glyph shapes", () => {

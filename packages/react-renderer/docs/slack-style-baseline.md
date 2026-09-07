@@ -41,6 +41,21 @@ The renderer root itself is transparent inside Slack's message preview card.
 | Foreground | `rgb(29, 28, 29)` | `rgb(248, 248, 248)` |
 | Border | `rgba(94, 93, 96, 0.45)` | `rgba(121, 124, 129, 0.5)` |
 
+### data_table block (measured September 5, 2026)
+
+Slack changed the data table since July: the header bar no longer shows a
+filter field but a search icon button beside the expand and more-actions
+buttons, and body rows no longer draw separators. Both `data-table` goldens
+are exact except for the vendored glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Outer margin | `4px 0` | same |
+| Header bar | `44px` (`padding: 8px 4px`, `gap: 8px`); title `15px/900` fills the row; three `28px` icon buttons: `1px` control border, radius `8px`, `16px` glyph in `#454447`; hover `#eaeaea` with body-color glyph | title `#f8f8f8`, glyphs `#b9babd`, hover `#212428` / `#f8f8f8` |
+| Band | `rgba(29,28,29,.06)`, radius `12px`, `padding: 0 4px` | `rgba(248,248,248,.06)` |
+| Header row | `36px`; equal-width columns; `28px` sort button per column (`padding: 0 12px`, radius `8px`) with `13px/700 #454447` label; sort caret hidden until sorted | `#b9babd` |
+| Body rows | `48px`, one card: cells `#fff`, outer `1px` control-border hairline only (top on the first row, bottom on the last, start/end on the outer columns), `8px` corners on the four corner cells, `padding: 0 12px`, `15px/22px` body text at regular weight (also in the row-header column) | cells `#1a1d21`, text `#f8f8f8` |
+| Pagination | `32px` footer; `20px` controls `4px` apart: caret buttons (radius `8px`, `#454447`, opacity `.5` when disabled), page buttons (`padding: 0 6px`, radius `4px`, `13px`), current page `#007a5a` with white text, others `rgba(29,28,29,.7)` | others `rgba(232,232,232,.7)` |
 ### Button styles and states (measured September 5, 2026)
 
 Re-harvested from the signed-in Builder (Chrome 148, DPR 1) with the
@@ -541,6 +556,11 @@ falls back to the stroke color at low opacity for those indices (inferred).
 | Body row card | first row top corners / last row bottom corners radius `8px`; rows separated by `1px solid rgba(94, 93, 96, 0.45)` top borders | `rgba(121, 124, 129, 0.5)` |
 | Pagination | inside container: chevron buttons `20px`, radius `8px`; page buttons `20px`, radius `4px`, `padding: 0 6px`, `13px`; active page `background: rgb(0, 122, 90)`, white text; inactive `rgba(29, 28, 29, 0.7)` | inactive `rgba(232, 232, 232, 0.7)` |
 | Unpaginated | a `4px` strip remains under the last row when no pagination renders (container `136px` for a header plus two rows) | same |
+| Band height (measured 2026-09-06) | header + `min(rows, page_size)` × `48px` body rows + the `32px` footer whenever the unfiltered table needs paging; a later page or a filter that leaves fewer rows keeps the height (blank rows), and a filter down to one page hides the pager but keeps the footer. Cell text sits `13px` under the cell's top edge rather than centred, so a one-row page (top and bottom borders) prints at the same offset | same |
+| Column header menu | each header is a `28px` sortable button (`padding: 0 12px`, `4px` gap, `aria-haspopup`); clicking opens a `200px` c-menu flush under it with a `26px` "Sort" caption (`13px`, `rgba(29,28,29,.7)`, `4px/24px` padding) and Ascending / Descending items carrying `16px` arrow glyphs in a `20px` slot `8px` before the label; the sorted header grows a `16px` arrow after its label. Numbers sort by `value`, text by locale | menu on `#222529`, caption `rgba(232,232,232,.7)` |
+| Search | the search button becomes a `256px` c-filter_input in place (`28px`, radius `8px`, control border, `4px` insets, a `20px` search glyph then a `13px` input with placeholder "Filter table…"); focused, the link-blue ring replaces the border. Text adds an underlined `13px` "Clear" link `8px` from the field's end in `#5e5d60`; matches wear `rgba(255,198,0,.18)` | Clear `#9a9b9e`; highlight `rgba(160,115,0,.18)` with `#dea700` text |
+| More actions | a `300px` c-menu flush under the button: "Copy table" (tab-separated rows to the clipboard) and "Download table" (CSV), each with a `16px` glyph | same chrome as the sort menu |
+| "View <caption>" | a viewport-centred dialog inset `28px` on every side (at most `1280px` wide): `70px` title bar (`20px/28px` padding, `22px/900` caption, `36px` close button `20px` from the end), the filter field stretched across a `36px` row, then every row without paging. Its header row is a `50px` box of its own — the band tint, a control-border hairline all round, radius `8px` — and the body card hangs off it without a top border, rows parted by `1px rgba(94,93,96,.13)` dividers (rows `49px`, the last `50px` with its bottom border) | `#1a1d21`; dividers `rgba(121,124,129,.3)` |
 
 ### Inter-block spacing rhythm
 

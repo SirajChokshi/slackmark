@@ -201,6 +201,9 @@ for (const fixture of VISUAL_FIXTURES) {
       const name = `${fixture.id}--open-${popover.id}.png`;
       const goldenPath = testInfo.snapshotPath(name);
       expect(existsSync(goldenPath), `Missing Builder golden: ${goldenPath}`).toBe(true);
+      if (popover.viewport !== undefined) {
+        await page.setViewportSize(popover.viewport);
+      }
       const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
       await page.addStyleTag({
         content: [
@@ -214,12 +217,26 @@ for (const fixture of VISUAL_FIXTURES) {
         element.scrollIntoView({ block: "center" });
       });
       await renderer.locator(popover.selector).first().click();
+      if (popover.followUp !== undefined) {
+        const follow = renderer.locator(popover.followUp.selector);
+        const target =
+          (await follow.count()) > 0
+            ? follow.first()
+            : page.locator(popover.followUp.selector).first();
+        await target.click();
+      }
+      if (popover.type !== undefined) {
+        await page.keyboard.type(popover.type);
+      }
       const opened = renderer.locator("[data-popover], [data-dialog]").first();
       const hasOverlay = (await opened.count()) > 0;
       if (hasOverlay) {
         await expect(opened).toBeVisible();
       }
       const isDialog = hasOverlay && (await opened.getAttribute("data-dialog")) !== null;
+      if (isDialog) {
+        await page.mouse.move(0, 0);
+      }
       const boxes = (
         isDialog
           ? [await opened.boundingBox()]

@@ -35,6 +35,9 @@ interface PopoverState {
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly selector: string;
+  readonly followUp?: { readonly builderSelector: string; readonly selector: string } | undefined;
+  readonly type?: string | undefined;
+  readonly viewport?: { readonly width: number; readonly height: number } | undefined;
 }
 
 interface BaseFixture {
@@ -1675,9 +1678,92 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "data-table-states",
+    popovers: [
+      {
+        id: "page-2",
+        builderSelector: "button[aria-label='Next page']",
+        selector: "button[aria-label='Next page']",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "search",
+        builderSelector: "button[aria-label='Search table']",
+        selector: "button[aria-label='Search table']",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "filtered",
+        builderSelector: "button[aria-label='Search table']",
+        selector: "button[aria-label='Search table']",
+        type: "Ada",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "sort",
+        builderSelector: "button:has-text('Score')",
+        selector: "button:has-text('Score')",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "sorted",
+        builderSelector: "button:has-text('Score')",
+        selector: "button:has-text('Score')",
+        followUp: {
+          builderSelector: ".c-menu_item__button:has-text('Descending')",
+          selector: "[role='menuitem']:has-text('Descending')",
+        },
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "more",
+        builderSelector: "button[aria-label='More actions']",
+        selector: "button[aria-label='More actions']",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "view",
+        builderSelector: "button[aria-label='View Team scores']",
+        selector: "button[aria-label='View Team scores']",
+        viewport: { width: 1800, height: 1400 },
+        maxDiffPixelRatio: 0.002,
+      },
+    ],
+    maxDiffPixelRatio: 0.002,
+    title: "Data table interactions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "data_table",
+          caption: "Team scores",
+          page_size: 2,
+          row_header_column_index: 0,
+          rows: [
+            [
+              { type: "raw_text", text: "Name" },
+              { type: "raw_text", text: "Score" },
+            ],
+            [
+              { type: "raw_text", text: "Ada" },
+              { type: "raw_number", value: 98, text: "98" },
+            ],
+            [
+              { type: "raw_text", text: "Grace" },
+              { type: "raw_number", value: 95, text: "95" },
+            ],
+            [
+              { type: "raw_text", text: "Linus" },
+              { type: "raw_number", value: 91, text: "91" },
+            ],
+          ],
+        },
+      ],
+    },
+  },
+  {
     id: "data-table",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    maxDiffPixelRatio: 0.0005,
     title: "Data table",
     surface: "message",
     data: {
@@ -3159,8 +3245,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "data-table-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    maxDiffPixelRatio: 0.0005,
     title: "Data table",
     surface: "message",
     width: 580,

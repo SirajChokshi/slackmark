@@ -1,8 +1,19 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { assertNever } from "../assert-never.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
+import { ActionMenu, useDismissOnOutsidePress } from "../elements/Menu.js";
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -10,6 +21,8 @@ import {
   CircleCheckFilledIcon,
   CircleCheckIcon,
   CircleIcon,
+  CopyIcon,
+  DownloadIcon,
   EllipsisVerticalIcon,
   ExpandIcon,
   getSlackIconComponent,
@@ -19,6 +32,7 @@ import {
   SearchIcon,
   SlackMarkIcon,
   TriangleAlertIcon,
+  XIcon,
 } from "../icons.js";
 import {
   blockIdentifier,
@@ -27,7 +41,8 @@ import {
   imageAccessibleName,
   isRecord,
 } from "../runtime.js";
-import { safeHref } from "../safe-url.js";
+import { safeHref, visibleLinkText } from "../safe-url.js";
+import { formatSlackDate } from "../text/date.js";
 import { joinClassNames, styles } from "../styles.js";
 import { RichText } from "../text/RichText.js";
 import { Text } from "../text/Text.js";
@@ -205,11 +220,66 @@ export function TableBlock({
   );
 }
 
-/**
- * Plain-text projection of a cell for the client-side filter. Cells are
- * untrusted runtime payloads: every branch must return a real string or
- * the filter's `.toLowerCase()` throws on the first keystroke.
- */
+function richTextPlain(value: unknown, seen: Set<object> = new Set()): string {
+  if (Array.isArray(value)) {
+    return value.map((item) => richTextPlain(item, seen)).join("");
+  }
+  if (!isRecord(value) || seen.has(value)) {
+    return "";
+  }
+  seen.add(value);
+  const type = value["type"];
+  if (type === "text") {
+    return typeof value["text"] === "string" ? value["text"] : "";
+  }
+  if (type === "link") {
+    const text = typeof value["text"] === "string" ? value["text"] : undefined;
+    const url = typeof value["url"] === "string" ? value["url"] : "";
+    return visibleLinkText(text, url);
+  }
+  if (type === "emoji") {
+    return typeof value["name"] === "string" ? `:${value["name"]}:` : "";
+  }
+  if (type === "user") {
+    return typeof value["user_id"] === "string" ? `@${value["user_id"]}` : "";
+  }
+  if (type === "usergroup") {
+    return typeof value["usergroup_id"] === "string" ? `@${value["usergroup_id"]}` : "";
+  }
+  if (type === "channel") {
+    return typeof value["channel_id"] === "string" ? `#${value["channel_id"]}` : "";
+  }
+  if (type === "team") {
+    return typeof value["team_id"] === "string" ? `@${value["team_id"]}` : "";
+  }
+  if (type === "broadcast") {
+    return typeof value["range"] === "string" ? `@${value["range"]}` : "";
+  }
+  if (type === "date") {
+    const fallback = typeof value["fallback"] === "string" ? value["fallback"] : undefined;
+    const timestamp = value["timestamp"];
+    const format = value["format"];
+    if (typeof timestamp === "number" && typeof format === "string") {
+      return formatSlackDate(timestamp, format, fallback);
+    }
+    return fallback ?? "";
+  }
+  if (type === "color") {
+    return typeof value["value"] === "string" ? value["value"] : "";
+  }
+  if (type === "citation") {
+    if (typeof value["index"] === "number") {
+      return `[${String(value["index"])}]`;
+    }
+    return typeof value["text"] === "string" ? `[${value["text"]}]` : "[source]";
+  }
+  const elements = value["elements"];
+  if (Array.isArray(elements)) {
+    return richTextPlain(elements, seen);
+  }
+  return typeof value["text"] === "string" ? value["text"] : "";
+}
+
 function cellFilterText(cell: TableCellData): string {
   const runtimeCell: unknown = cell;
   if (!isRecord(runtimeCell)) {
@@ -228,11 +298,476 @@ function cellFilterText(cell: TableCellData): string {
     return typeof value === "number" || typeof value === "string" ? String(value) : "";
   }
   if (cell.type === "rich_text") {
-    // JSON.stringify returns undefined for undefined input — guard it.
-    const serialized = JSON.stringify(runtimeCell["elements"]);
-    return typeof serialized === "string" ? serialized : "";
+    return richTextPlain(runtimeCell["elements"]);
   }
   return "";
+}
+
+type SortDirection = "ascending" | "descending";
+
+interface TableSort {
+  readonly column: number;
+  readonly direction: SortDirection;
+}
+
+function cellSortKey(cell: TableCellData): number | string {
+  const runtimeCell: unknown = cell;
+  if (isRecord(runtimeCell) && runtimeCell["type"] === "raw_number") {
+    const value = runtimeCell["value"];
+    if (typeof value === "number") {
+      return value;
+    }
+    const parsed = Number(runtimeCell["text"]);
+    return Number.isFinite(parsed) ? parsed : cellFilterText(cell);
+  }
+  return cellFilterText(cell);
+}
+
+function compareCells(left: TableCellData, right: TableCellData): number {
+  const a = cellSortKey(left);
+  const b = cellSortKey(right);
+  if (typeof a === "number" && typeof b === "number") {
+    return a - b;
+  }
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+}
+
+function highlightMatches(text: string, needle: string): ReactNode {
+  if (needle === "") {
+    return text;
+  }
+  const lower = text.toLowerCase();
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  let found = lower.indexOf(needle, cursor);
+  while (found !== -1) {
+    if (found > cursor) {
+      parts.push(text.slice(cursor, found));
+    }
+    parts.push(
+      <mark {...stylex.props(styles.dataTableHighlight)} key={`match-${String(found)}`}>
+        {text.slice(found, found + needle.length)}
+      </mark>,
+    );
+    cursor = found + needle.length;
+    found = lower.indexOf(needle, cursor);
+  }
+  if (cursor < text.length) {
+    parts.push(text.slice(cursor));
+  }
+  return parts;
+}
+
+function renderFilteredCell(cell: TableCellData, path: string, needle: string): ReactNode {
+  const runtimeCell: unknown = cell;
+  if (
+    needle !== "" &&
+    isRecord(runtimeCell) &&
+    (runtimeCell["type"] === "raw_text" || runtimeCell["type"] === "raw_number")
+  ) {
+    return highlightMatches(cellFilterText(cell), needle);
+  }
+  return renderTableCellContent(cell, path);
+}
+
+function serialiseRows(rows: readonly (readonly TableCellData[])[], separator: string): string {
+  const escape = (text: string): string =>
+    separator === "," && /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return rows
+    .map((row) => row.map((cell) => escape(cellFilterText(cell))).join(separator))
+    .join("\n");
+}
+
+interface TableFilterFieldProps {
+  readonly caption: string | undefined;
+  readonly fill?: boolean | undefined;
+  readonly onChange: (value: string) => void;
+  readonly onClose?: (() => void) | undefined;
+  readonly value: string;
+}
+
+function TableFilterField({
+  caption,
+  fill = false,
+  onChange,
+  onClose,
+  value,
+}: TableFilterFieldProps): ReactElement {
+  return (
+    <span {...stylex.props(styles.dataTableFilter, fill && styles.dataTableFilterFill)}>
+      <span {...stylex.props(styles.dataTableFilterIcon)} aria-hidden="true">
+        <SearchIcon size={14} />
+      </span>
+      <input
+        {...stylex.props(styles.dataTableFilterInput)}
+        aria-label={caption === undefined ? "Filter table" : `Filter ${caption}`}
+        autoFocus={onClose !== undefined}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && onClose !== undefined) {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+        placeholder="Filter table…"
+        type="text"
+        value={value}
+      />
+      {value === "" ? null : (
+        <button
+          {...stylex.props(styles.dataTableFilterClear)}
+          onClick={() => {
+            onChange("");
+          }}
+          type="button"
+        >
+          Clear
+        </button>
+      )}
+    </span>
+  );
+}
+
+interface SortableHeaderProps {
+  readonly cell: TableCellData;
+  readonly column: number;
+  readonly menuOpen: boolean;
+  readonly onOpenMenu: (column: number | undefined) => void;
+  readonly onSort: (sort: TableSort) => void;
+  readonly path: string;
+  readonly sort: TableSort | undefined;
+}
+
+function SortableHeader({
+  cell,
+  column,
+  menuOpen,
+  onOpenMenu,
+  onSort,
+  path,
+  sort,
+}: SortableHeaderProps): ReactElement {
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const close = useCallback((): void => {
+    onOpenMenu(undefined);
+  }, [onOpenMenu]);
+  useDismissOnOutsidePress(menuOpen, wrapRef, close);
+  const direction = sort?.column === column ? sort.direction : undefined;
+  return (
+    <span {...stylex.props(styles.dataTableSortWrap)} ref={wrapRef}>
+      <button
+        {...stylex.props(styles.dataTableSortButton)}
+        aria-controls={menuOpen ? menuId : undefined}
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        onClick={() => {
+          onOpenMenu(menuOpen ? undefined : column);
+        }}
+        ref={buttonRef}
+        type="button"
+      >
+        <span {...stylex.props(styles.dataTableSortLabel)}>
+          {renderTableCellContent(cell, path)}
+        </span>
+        {direction === undefined ? null : (
+          <span {...stylex.props(styles.dataTableSortArrow)} aria-hidden="true">
+            {direction === "ascending" ? <ArrowUpIcon size={16} /> : <ArrowDownIcon size={16} />}
+          </span>
+        )}
+      </button>
+      {menuOpen ? (
+        <ActionMenu
+          flush
+          header="Sort"
+          id={menuId}
+          items={[
+            { icon: <ArrowUpIcon size={16} />, label: "Ascending", value: "ascending" },
+            { icon: <ArrowDownIcon size={16} />, label: "Descending", value: "descending" },
+          ]}
+          label="Sort"
+          onClose={() => {
+            close();
+            buttonRef.current?.focus();
+          }}
+          onPick={(item) => {
+            close();
+            buttonRef.current?.focus();
+            onSort({
+              column,
+              direction: item.value === "ascending" ? "ascending" : "descending",
+            });
+          }}
+          width="narrow"
+        />
+      ) : null}
+    </span>
+  );
+}
+
+interface DataTableModel {
+  readonly caption: string | undefined;
+  readonly headerRow: readonly TableCellData[];
+  readonly pageSize: number;
+  readonly path: string;
+  readonly rowHeaderColumnIndex: number;
+  readonly rows: readonly (readonly TableCellData[])[];
+}
+
+function dataTableModel(block: DataTableBlockData, path: string): DataTableModel {
+  const requestedPageSize = block.page_size ?? 5;
+  const pageSize =
+    Number.isFinite(requestedPageSize) && requestedPageSize > 0
+      ? Math.max(1, Math.trunc(requestedPageSize))
+      : 5;
+  const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
+  return {
+    caption: typeof block.caption === "string" ? block.caption : undefined,
+    headerRow: rows[0] ?? [],
+    pageSize,
+    path,
+    rowHeaderColumnIndex: block.row_header_column_index ?? 0,
+    rows: rows.slice(1),
+  };
+}
+
+interface TableGridProps {
+  readonly fillerRows?: number | undefined;
+  readonly fullscreen?: boolean | undefined;
+  readonly model: DataTableModel;
+  readonly needle: string;
+  readonly onSort: (sort: TableSort) => void;
+  readonly rows: readonly (readonly TableCellData[])[];
+  readonly sort: TableSort | undefined;
+  readonly sourceIndices: readonly number[];
+}
+
+function TableGrid({
+  fillerRows = 0,
+  fullscreen = false,
+  model,
+  needle,
+  onSort,
+  rows,
+  sort,
+  sourceIndices,
+}: TableGridProps): ReactElement {
+  const [sortMenuColumn, setSortMenuColumn] = useState<number | undefined>(undefined);
+  const lastVisibleIndex = rows.length - 1;
+  return (
+    <table {...stylex.props(styles.dataTableTable)}>
+      {model.caption === undefined ? null : (
+        <caption {...stylex.props(styles.visuallyHidden)}>{model.caption}</caption>
+      )}
+      <thead>
+        <tr>
+          {model.headerRow.map((cell, index) => (
+            <th
+              {...stylex.props(
+                styles.dataTableTh,
+                fullscreen && styles.dataTableThFullscreen,
+                fullscreen && index === 0 && styles.dataTableThFullscreenFirst,
+                fullscreen &&
+                  index === model.headerRow.length - 1 &&
+                  styles.dataTableThFullscreenLast,
+              )}
+              aria-sort={sort?.column === index ? sort.direction : undefined}
+              key={`header-${String(index)}`}
+              scope="col"
+            >
+              <SortableHeader
+                cell={cell}
+                column={index}
+                menuOpen={sortMenuColumn === index}
+                onOpenMenu={setSortMenuColumn}
+                onSort={onSort}
+                path={`${model.path}.rows[0][${String(index)}]`}
+                sort={sort}
+              />
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, rowIndex) => {
+          const sourceIndex = sourceIndices[rowIndex] ?? rowIndex + 1;
+          const lastColumnIndex = row.length - 1;
+          return (
+            <tr key={`row-${String(sourceIndex)}`}>
+              {row.map((cell, cellIndex) => {
+                const cellSx = stylex.props(
+                  styles.dataTableTd,
+                  rowIndex === 0 && !fullscreen && styles.dataTableTdFirstRow,
+                  rowIndex === lastVisibleIndex && styles.dataTableTdLastRow,
+                  rowIndex > 0 && fullscreen && styles.dataTableTdDivided,
+                  fullscreen &&
+                    rowIndex > 0 &&
+                    (rowIndex === lastVisibleIndex
+                      ? styles.dataTableTdTall
+                      : styles.dataTableTdDividedTall),
+                  fullscreen &&
+                    rowIndex === 0 &&
+                    rowIndex === lastVisibleIndex &&
+                    styles.dataTableTdDividedTall,
+                  cellIndex === 0 && styles.dataTableTdFirstColumn,
+                  cellIndex === lastColumnIndex && styles.dataTableTdLastColumn,
+                  rowIndex === 0 &&
+                    cellIndex === 0 &&
+                    !fullscreen &&
+                    styles.dataTableRadiusTopStart,
+                  rowIndex === 0 &&
+                    cellIndex === lastColumnIndex &&
+                    !fullscreen &&
+                    styles.dataTableRadiusTopEnd,
+                  rowIndex === lastVisibleIndex &&
+                    cellIndex === 0 &&
+                    styles.dataTableRadiusBottomStart,
+                  rowIndex === lastVisibleIndex &&
+                    cellIndex === lastColumnIndex &&
+                    styles.dataTableRadiusBottomEnd,
+                );
+                const content = renderFilteredCell(
+                  cell,
+                  `${model.path}.rows[${String(sourceIndex)}][${String(cellIndex)}]`,
+                  needle,
+                );
+                return cellIndex === model.rowHeaderColumnIndex ? (
+                  <th {...cellSx} key={`cell-${String(cellIndex)}`} scope="row">
+                    {content}
+                  </th>
+                ) : (
+                  <td {...cellSx} key={`cell-${String(cellIndex)}`}>
+                    {content}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
+        {Array.from({ length: fillerRows }, (_, index) => (
+          <tr aria-hidden="true" key={`filler-${String(index)}`}>
+            <td {...stylex.props(styles.dataTableTdFiller)} colSpan={model.headerRow.length} />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function visibleRows(
+  model: DataTableModel,
+  needle: string,
+  sort: TableSort | undefined,
+): {
+  readonly rows: readonly (readonly TableCellData[])[];
+  readonly sourceIndices: readonly number[];
+} {
+  const indexed = model.rows
+    .map((row, index) => ({ index: index + 1, row }))
+    .filter(
+      ({ row }) =>
+        needle === "" || row.some((cell) => cellFilterText(cell).toLowerCase().includes(needle)),
+    );
+  const empty: TableCellData = { type: "raw_text", text: "" };
+  const ordered =
+    sort === undefined
+      ? indexed
+      : indexed.toSorted((left, right) => {
+          const order = compareCells(
+            left.row[sort.column] ?? empty,
+            right.row[sort.column] ?? empty,
+          );
+          return (sort.direction === "ascending" ? order : -order) || left.index - right.index;
+        });
+  return {
+    rows: ordered.map((entry) => entry.row),
+    sourceIndices: ordered.map((entry) => entry.index),
+  };
+}
+
+interface DataTableDialogProps {
+  readonly filter: string;
+  readonly model: DataTableModel;
+  readonly onClose: () => void;
+  readonly onFilter: (value: string) => void;
+  readonly onSort: (sort: TableSort) => void;
+  readonly sort: TableSort | undefined;
+}
+
+function DataTableDialog({
+  filter,
+  model,
+  onClose,
+  onFilter,
+  onSort,
+  sort,
+}: DataTableDialogProps): ReactElement {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+  const needle = filter.trim().toLowerCase();
+  const { rows, sourceIndices } = visibleRows(model, needle, sort);
+  return (
+    <div
+      {...stylex.props(styles.dialogScrim)}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        {...stylex.props(styles.dialog, styles.dataTableDialog)}
+        aria-labelledby={titleId}
+        aria-modal="true"
+        data-dialog
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <div {...stylex.props(styles.dataTableDialogHeader)}>
+          <h1 {...stylex.props(styles.dialogTitle)} id={titleId}>
+            {model.caption ?? ""}
+          </h1>
+          <button
+            {...stylex.props(styles.dialogClose, styles.dataTableDialogClose)}
+            aria-label="Close"
+            onClick={onClose}
+            type="button"
+          >
+            <XIcon size={20} />
+          </button>
+        </div>
+        <div {...stylex.props(styles.dataTableDialogBody)}>
+          <div {...stylex.props(styles.dataTableDialogFilter)}>
+            <TableFilterField caption={model.caption} fill onChange={onFilter} value={filter} />
+          </div>
+          <div {...stylex.props(styles.dataTableDialogGrid)}>
+            <TableGrid
+              fullscreen
+              model={model}
+              needle={needle}
+              onSort={onSort}
+              rows={rows}
+              sort={sort}
+              sourceIndices={sourceIndices}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function DataTableBlock({
@@ -240,143 +775,148 @@ export function DataTableBlock({
   className,
   path = "block",
 }: BlockComponentProps<DataTableBlockData>): ReactElement {
-  const requestedPageSize = block.page_size ?? 5;
-  const pageSize =
-    Number.isFinite(requestedPageSize) && requestedPageSize > 0
-      ? Math.max(1, Math.trunc(requestedPageSize))
-      : 5;
-  const rows = Array.isArray(block.rows) ? block.rows.filter(isTableRow) : [];
-  const rowHeaderColumnIndex = block.row_header_column_index ?? 0;
-  const caption = typeof block.caption === "string" ? block.caption : undefined;
+  const model = dataTableModel(block, path);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sort, setSort] = useState<TableSort | undefined>(undefined);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const moreWrapRef = useRef<HTMLSpanElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreMenuId = useId();
+  const closeMore = useCallback((): void => {
+    setMoreOpen(false);
+  }, []);
+  useDismissOnOutsidePress(moreOpen, moreWrapRef, closeMore);
 
-  const headerRow = rows[0] ?? [];
-  const trimmedFilter = filter.trim().toLowerCase();
-  const dataRows =
-    trimmedFilter === ""
-      ? rows.slice(1)
-      : rows
-          .slice(1)
-          .filter((row) =>
-            row.some((cell) => cellFilterText(cell).toLowerCase().includes(trimmedFilter)),
-          );
+  const { caption, pageSize } = model;
+  const needle = filter.trim().toLowerCase();
+  const { rows: dataRows, sourceIndices } = visibleRows(model, needle, sort);
+  const paginated = model.rows.length > pageSize;
   const pageCount = Math.max(1, Math.ceil(dataRows.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const visibleRows = dataRows.slice(safePage * pageSize, (safePage + 1) * pageSize);
-  const lastVisibleIndex = visibleRows.length - 1;
+  const pageRows = dataRows.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const pageSourceIndices = sourceIndices.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const allRows = [model.headerRow, ...model.rows];
+  const changeFilter = (value: string): void => {
+    setFilter(value);
+    setPage(0);
+  };
 
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
       <div {...stylex.props(styles.dataTable)}>
         <div {...stylex.props(styles.dataTableHeaderBar)}>
           <span {...stylex.props(styles.dataTableTitle)}>{caption}</span>
-          <span {...stylex.props(styles.dataTableFilter)}>
-            {/* Builder capture: magnifier ink 10×10 in body ink. */}
-            <span {...stylex.props(styles.dataTableFilterIcon)} aria-hidden="true">
-              <SearchIcon size={13} />
-            </span>
-            <input
-              {...stylex.props(styles.dataTableFilterInput)}
-              aria-label={caption === undefined ? "Filter table" : `Filter ${caption}`}
-              onChange={(event) => {
-                setFilter(event.target.value);
-                setPage(0);
+          {filterOpen ? (
+            <TableFilterField
+              caption={caption}
+              onChange={changeFilter}
+              onClose={() => {
+                setFilterOpen(false);
               }}
-              placeholder="Filter table..."
-              type="text"
               value={filter}
             />
-          </span>
+          ) : (
+            <button
+              {...stylex.props(styles.dataTableIconButton)}
+              aria-expanded={false}
+              aria-label="Search table"
+              onClick={() => {
+                setFilterOpen(true);
+              }}
+              type="button"
+            >
+              <SearchIcon size={16} />
+            </button>
+          )}
           <button
             {...stylex.props(styles.dataTableIconButton)}
             aria-label={caption === undefined ? "Expand table" : `View ${caption}`}
+            onClick={() => {
+              setExpanded(true);
+            }}
             type="button"
           >
-            {/* Builder capture: four-corner expand arrows, ink 13×14. */}
-            <ExpandIcon size={18} />
+            <ExpandIcon size={16} />
           </button>
-          <button
-            {...stylex.props(styles.dataTableIconButton)}
-            aria-label="More actions"
-            type="button"
-          >
-            {/* Builder capture: kebab dots span 12px of ink. */}
-            <EllipsisVerticalIcon size={16} />
-          </button>
+          <span {...stylex.props(styles.dataTableMoreWrap)} ref={moreWrapRef}>
+            <button
+              {...stylex.props(styles.dataTableIconButton)}
+              aria-controls={moreOpen ? moreMenuId : undefined}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              aria-label="More actions"
+              onClick={() => {
+                setMoreOpen((open) => !open);
+              }}
+              ref={moreButtonRef}
+              type="button"
+            >
+              <EllipsisVerticalIcon size={16} />
+            </button>
+            {moreOpen ? (
+              <ActionMenu
+                flush
+                id={moreMenuId}
+                items={[
+                  { icon: <CopyIcon size={16} />, label: "Copy table", value: "copy" },
+                  { icon: <DownloadIcon size={16} />, label: "Download table", value: "download" },
+                ]}
+                label="More actions"
+                onClose={() => {
+                  closeMore();
+                  moreButtonRef.current?.focus();
+                }}
+                onPick={(item) => {
+                  closeMore();
+                  moreButtonRef.current?.focus();
+                  if (item.value === "copy") {
+                    void navigator.clipboard?.writeText(serialiseRows(allRows, "\t"));
+                  } else {
+                    const url = URL.createObjectURL(
+                      new Blob([serialiseRows(allRows, ",")], { type: "text/csv;charset=utf-8" }),
+                    );
+                    const anchor = document.createElement("a");
+                    anchor.href = url;
+                    anchor.download = `${caption ?? "table"}.csv`;
+                    anchor.click();
+                    URL.revokeObjectURL(url);
+                  }
+                }}
+                width="wide"
+              />
+            ) : null}
+          </span>
         </div>
-        <div
-          {...stylex.props(styles.dataTableBand, pageCount <= 1 && styles.dataTableBandUnpaginated)}
-        >
-          <table {...stylex.props(styles.dataTableTable)}>
-            {caption === undefined ? null : (
-              <caption {...stylex.props(styles.visuallyHidden)}>{caption}</caption>
-            )}
-            <thead>
-              <tr>
-                {headerRow.map((cell, index) => (
-                  <th
-                    {...stylex.props(styles.dataTableTh)}
-                    key={`header-${String(index)}`}
-                    scope="col"
-                  >
-                    {renderTableCellContent(cell, `${path}.rows[0][${String(index)}]`)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row, rowIndex) => {
-                const sourceIndex = safePage * pageSize + rowIndex + 1;
-                const lastColumnIndex = row.length - 1;
-                return (
-                  <tr key={`row-${String(sourceIndex)}`}>
-                    {row.map((cell, cellIndex) => {
-                      const cellSx = stylex.props(
-                        styles.dataTableTd,
-                        rowIndex === 0 && cellIndex === 0 && styles.dataTableRadiusTopStart,
-                        rowIndex === 0 &&
-                          cellIndex === lastColumnIndex &&
-                          styles.dataTableRadiusTopEnd,
-                        rowIndex === lastVisibleIndex &&
-                          cellIndex === 0 &&
-                          styles.dataTableRadiusBottomStart,
-                        rowIndex === lastVisibleIndex &&
-                          cellIndex === lastColumnIndex &&
-                          styles.dataTableRadiusBottomEnd,
-                      );
-                      const content = renderTableCellContent(
-                        cell,
-                        `${path}.rows[${String(sourceIndex)}][${String(cellIndex)}]`,
-                      );
-                      return cellIndex === rowHeaderColumnIndex ? (
-                        <th {...cellSx} key={`cell-${String(cellIndex)}`} scope="row">
-                          {content}
-                        </th>
-                      ) : (
-                        <td {...cellSx} key={`cell-${String(cellIndex)}`}>
-                          {content}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {pageCount <= 1 ? null : (
-            <div {...stylex.props(styles.dataTablePagination)}>
+        <div {...stylex.props(styles.dataTableBand, !paginated && styles.dataTableBandUnpaginated)}>
+          <TableGrid
+            fillerRows={Math.min(model.rows.length, pageSize) - pageRows.length}
+            model={model}
+            needle={needle}
+            onSort={setSort}
+            rows={pageRows}
+            sort={sort}
+            sourceIndices={pageSourceIndices}
+          />
+          {paginated ? (
+            <div
+              {...stylex.props(
+                styles.dataTablePagination,
+                pageCount <= 1 && styles.dataTablePaginationHidden,
+              )}
+            >
               <button
                 {...stylex.props(styles.dataTablePageChevron)}
-                aria-label="Previous"
+                aria-label="Previous page"
                 disabled={safePage === 0}
                 onClick={() => {
                   setPage((current) => Math.max(0, current - 1));
                 }}
                 type="button"
               >
-                {/* Builder capture: pagination chevron ink ≈6×8. */}
-                <ChevronLeftIcon size={14} />
+                <ChevronLeftIcon size={18} />
               </button>
               {Array.from({ length: pageCount }, (_, pageIndex) => (
                 <button
@@ -385,6 +925,7 @@ export function DataTableBlock({
                     pageIndex === safePage && styles.dataTablePageButtonActive,
                   )}
                   aria-current={pageIndex === safePage ? "page" : undefined}
+                  aria-label={String(pageIndex + 1)}
                   key={`page-${String(pageIndex)}`}
                   onClick={() => {
                     setPage(pageIndex);
@@ -395,20 +936,32 @@ export function DataTableBlock({
                 </button>
               ))}
               <button
-                {...stylex.props(styles.dataTablePageChevron)}
-                aria-label="Next"
+                {...stylex.props(styles.dataTablePageChevron, styles.dataTablePageChevronNext)}
+                aria-label="Next page"
                 disabled={safePage === pageCount - 1}
                 onClick={() => {
                   setPage((current) => Math.min(pageCount - 1, current + 1));
                 }}
                 type="button"
               >
-                <ChevronRightIcon size={14} />
+                <ChevronRightIcon size={18} />
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
+      {expanded ? (
+        <DataTableDialog
+          filter={filter}
+          model={model}
+          onClose={() => {
+            setExpanded(false);
+          }}
+          onFilter={changeFilter}
+          onSort={setSort}
+          sort={sort}
+        />
+      ) : null}
     </Frame>
   );
 }

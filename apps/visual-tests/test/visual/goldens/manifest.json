@@ -361,6 +361,86 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "data-table-states-dark--open-filtered.png": {
+      "fixture": "data-table-states-dark--open-filtered",
+      "rendererWidth": 580,
+      "sha256": "018d059487924cc8505b7d5db36b43e668c4c985c0fe51eb37c3a49e9a004800",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-dark--open-more.png": {
+      "fixture": "data-table-states-dark--open-more",
+      "rendererWidth": 580,
+      "sha256": "1ee4581941a690798f9a4a2e50beca0058dad726c6fb2b620db270addd516c06",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-dark--open-sort.png": {
+      "fixture": "data-table-states-dark--open-sort",
+      "rendererWidth": 580,
+      "sha256": "91676af83c43c73f855225d5db76d33dfdb9fec3d8d3e3fd032d2efd1702dd45",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-dark--open-sorted.png": {
+      "fixture": "data-table-states-dark--open-sorted",
+      "rendererWidth": 580,
+      "sha256": "1daa815ffecbea6f4fb1d5e66963397e8b8afecced402826a1bbfd731926f891",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-dark--open-view.png": {
+      "fixture": "data-table-states-dark--open-view",
+      "rendererWidth": 580,
+      "sha256": "4b2281a91ea18e8c24a99997eea27fa501979411cfaf4e2806423e373f6dbceb",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-light--open-filtered.png": {
+      "fixture": "data-table-states-light--open-filtered",
+      "rendererWidth": 580,
+      "sha256": "740c96e7d2ffd5e07ca6b3eff2e4d39418684f9dd3912b4429fbaf8d939831a0",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-light--open-more.png": {
+      "fixture": "data-table-states-light--open-more",
+      "rendererWidth": 580,
+      "sha256": "72f56fd8b30e09f491437bcac4dd9a16139c409fb0a5e1310b81999803e6264f",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-light--open-sort.png": {
+      "fixture": "data-table-states-light--open-sort",
+      "rendererWidth": 580,
+      "sha256": "3b2a5304a666a9b5000abf9e1bc5aec4b2d2c71d4f391d494218ee028527e163",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-light--open-sorted.png": {
+      "fixture": "data-table-states-light--open-sorted",
+      "rendererWidth": 580,
+      "sha256": "b931f8dde0c899f3e956453cef4c28b0c4a7ae82302c96fbebab1f3e3a8d770e",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "data-table-states-light--open-view.png": {
+      "fixture": "data-table-states-light--open-view",
+      "rendererWidth": 580,
+      "sha256": "6deac711878401c4d3c30b69fbbaa27003e1db636afc6691983c57665c4e7bcc",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "data-table-w580-dark.png": {
       "fixture": "data-table-w580-dark",
       "rendererWidth": 580,

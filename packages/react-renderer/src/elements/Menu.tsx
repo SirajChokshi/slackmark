@@ -1,5 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, type KeyboardEvent, type ReactElement, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { assertNever } from "../assert-never.js";
 import { CheckIcon } from "../icons.js";
 import { styles } from "../styles.js";
@@ -177,15 +184,31 @@ export function OptionList({
   );
 }
 
-export interface ActionMenuProps {
-  readonly id: string;
-  readonly items: readonly MenuChoice[];
-  readonly label: string;
-  readonly onClose: () => void;
-  readonly onPick: (item: MenuChoice) => void;
+interface MenuItem extends MenuChoice {
+  readonly icon?: ReactNode;
 }
 
-export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProps): ReactElement {
+export interface ActionMenuProps {
+  readonly flush?: boolean | undefined;
+  readonly header?: string | undefined;
+  readonly id: string;
+  readonly items: readonly MenuItem[];
+  readonly label: string;
+  readonly onClose: () => void;
+  readonly onPick: (item: MenuItem) => void;
+  readonly width?: "narrow" | "regular" | "wide" | undefined;
+}
+
+export function ActionMenu({
+  flush = false,
+  header,
+  id,
+  items,
+  label,
+  onClose,
+  onPick,
+  width = "regular",
+}: ActionMenuProps): ReactElement {
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
@@ -222,7 +245,15 @@ export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProp
     }
   };
   return (
-    <div {...stylex.props(styles.menuPopover)} data-popover="menu">
+    <div
+      {...stylex.props(
+        styles.menuPopover,
+        width === "narrow" && styles.menuPopoverNarrow,
+        width === "wide" && styles.menuPopoverWide,
+        flush && styles.menuPopoverFlush,
+      )}
+      data-popover="menu"
+    >
       <div
         {...stylex.props(styles.menuItems)}
         aria-label={label}
@@ -231,6 +262,11 @@ export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProp
         ref={menuRef}
         role="menu"
       >
+        {header === undefined ? null : (
+          <div {...stylex.props(styles.menuHeader)} role="presentation">
+            {header}
+          </div>
+        )}
         {items.map((item) => (
           <button
             {...stylex.props(styles.menuItem)}
@@ -243,6 +279,11 @@ export function ActionMenu({ id, items, label, onClose, onPick }: ActionMenuProp
             tabIndex={-1}
             type="button"
           >
+            {item.icon === undefined ? null : (
+              <span {...stylex.props(styles.menuItemIcon)} aria-hidden="true">
+                {item.icon}
+              </span>
+            )}
             <span {...stylex.props(styles.menuItemLabel)}>{item.label}</span>
           </button>
         ))}
