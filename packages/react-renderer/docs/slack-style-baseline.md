@@ -110,6 +110,14 @@ golden is exact except for the calendar, clock, and caret glyphs.
 | Text baselines | date values and placeholders sit 1px below a flex-centered line (text input), 28px time values 1px above it (select line), time placeholders on it | same |
 | Hover | no change on any picker | same |
 | Keyboard focus | `1px + 5px` link ring replaces the border (the Builder's date input also selects its text, which the renderer's button does not emulate) | same |
+### Overflow menu (verified September 5, 2026)
+
+The `overflow` golden matches the Builder except for 16 anti-aliased pixels of
+the ellipsis glyph. The 30px × 28px outline pill, its 13px filled-dot glyph
+centered at the same point as the renderer's 16px ellipsis, and its hover
+(shadow + sunken fill) and keyboard-focus (link ring) states all reproduce the
+Builder; the Builder's option menu opens in a popover the preview does not
+emulate.
 
 ### Card and carousel (measured September 5, 2026)
 
