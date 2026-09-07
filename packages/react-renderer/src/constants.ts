@@ -67,6 +67,9 @@ export const CHART_SVG_HEIGHT = 360;
 export const CHART_PLOT_GUTTER = 74;
 export const CHART_PLOT_TOP = 9;
 export const CHART_PLOT_BOTTOM = 334;
+export const CHART_LAST_LABEL_MARGIN = 3;
+export const CHART_TICK_MEASURE_FONT = "13px Slack-Lato, appleLogo, sans-serif";
+export const CHART_TICK_GLYPH_ESTIMATE = 6.7;
 export const PIE_CENTER_Y = 180;
 export const PIE_RADIUS = 144;
 

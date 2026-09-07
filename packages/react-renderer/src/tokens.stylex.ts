@@ -35,6 +35,7 @@ type TokenName =
   | "chartSeriesTint5"
   | "chartSeriesTint6"
   | "chartTickFontFamily"
+  | "chartText"
   | "chartTickText"
   | "checkboxBorder"
   | "codeLabelText"
@@ -152,6 +153,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   space4: "16px",
   space5: "20px",
   chartTickText: "#5e5d60",
+  chartText: "#1d1c1d",
   chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
   chartAreaFallbackOpacity: "0.12",
   chartSeries1: "#e96825",
@@ -241,6 +243,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   space4: "16px",
   space5: "20px",
   chartTickText: "#5e5d60",
+  chartText: "#1d1c1d",
   chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
   chartAreaFallbackOpacity: "0.12",
   chartSeries1: "#e96825",
@@ -329,6 +332,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   space4: "16px",
   space5: "20px",
   chartTickText: "#9a9b9e",
+  chartText: "#f8f8f8",
   chartTickFontFamily: "Lato, Slack-Lato, appleLogo, sans-serif",
   chartAreaFallbackOpacity: "0.24",
   chartSeries1: "#d56a37",

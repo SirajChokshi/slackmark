@@ -891,8 +891,6 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   },
   {
     id: "charts-pie-bar",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Pie and bar charts",
     surface: "message",
     data: {
@@ -935,8 +933,6 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   },
   {
     id: "charts-line-area",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Line and area charts",
     surface: "message",
     data: {
@@ -1365,8 +1361,6 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   },
   {
     id: "chart-bar-3-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Bar chart, three series",
     surface: "message",
     width: 580,
@@ -1478,8 +1472,6 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   },
   {
     id: "chart-bar-6-w400",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Bar chart, six series, narrow",
     surface: "message",
     width: 400,
@@ -1678,8 +1670,6 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   },
   {
     id: "chart-line-3-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Line chart, three series",
     surface: "message",
     width: 580,
@@ -1790,12 +1780,10 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
     },
   },
   {
-    id: "chart-line-6-w900",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    id: "chart-line-6-w640",
     title: "Line chart, six series, wide",
     surface: "message",
-    width: 900,
+    width: 640,
     data: {
       blocks: [
         {
@@ -1991,8 +1979,6 @@ const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   },
   {
     id: "chart-area-3-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Area chart, three series",
     surface: "message",
     width: 580,
