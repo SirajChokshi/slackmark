@@ -84,10 +84,12 @@ describe("icon glyphs", () => {
 
     render(<BlockKit data={data} />);
     const single = screen.getByRole("combobox", { name: "Pick one" });
-    const multi = screen.getByRole("listbox", { name: "Pick many" });
+    const multi = screen.getByRole("combobox", { name: "Pick many" });
 
     expect(single.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
-    expect(multi.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeNull();
+    expect(
+      multi.closest("[data-select]")?.querySelector('svg[data-icon="chevron-down"]'),
+    ).toBeNull();
   });
 
   it("renders calendar and chevron glyphs in the datepicker", () => {

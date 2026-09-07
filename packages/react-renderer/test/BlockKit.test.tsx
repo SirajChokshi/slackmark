@@ -779,26 +779,32 @@ describe("<BlockKit />", () => {
         }}
       />,
     );
-    const single = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Pick one",
-    });
-    const multi = screen.getByRole<HTMLSelectElement>("listbox", {
-      name: "Pick many",
-    });
+    const single = screen.getByRole("combobox", { name: "Pick one" });
+    const multi = screen.getByRole("combobox", { name: "Pick many" });
 
-    expect(single.value).toBe("beta");
-    expect(Array.from(multi.selectedOptions, (option) => option.value)).toEqual(["beta"]);
+    expect(single.parentElement?.querySelector("[data-select-value]")?.textContent).toBe("Beta");
+    expect(single.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("listbox")).toBeNull();
 
-    for (const option of multi.options) {
-      option.selected = option.value === "alpha" || option.value === "beta";
-    }
-    fireEvent.change(multi);
+    fireEvent.mouseDown(multi.parentElement as HTMLElement);
+    const list = screen.getByRole("listbox", { name: "Pick many" });
+    expect(list.getAttribute("aria-multiselectable")).toBe("true");
+    const options = screen.getAllByRole("option");
+    expect(options.map((option) => option.getAttribute("aria-selected"))).toEqual([
+      "false",
+      "true",
+    ]);
+
+    fireEvent.click(options[0] as HTMLElement);
 
     expect(actions.at(-1)).toEqual({
       actionId: "multi",
       type: "multi_static_select",
-      values: ["alpha", "beta"],
+      values: ["beta", "alpha"],
     });
+    expect(
+      screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected")),
+    ).toEqual(["true", "true"]);
   });
 
   it("emits the complete checked option set", () => {

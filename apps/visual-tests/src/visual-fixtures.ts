@@ -393,13 +393,23 @@ const SURFACE_FIXTURES: readonly BaseFixture[] = [
     SURFACE_TEXT_INPUT_BLOCKS.slice(0, 4),
     0.0005,
   ),
-  surfaceFixture(
-    "modal",
-    "select-inputs",
-    "Select and choice input blocks",
-    SURFACE_SELECT_INPUT_BLOCKS,
-    0.0001,
-  ),
+  {
+    ...surfaceFixture(
+      "modal",
+      "select-inputs",
+      "Select and choice input blocks",
+      SURFACE_SELECT_INPUT_BLOCKS,
+      0.0001,
+    ),
+    popovers: [
+      {
+        id: "static",
+        builderSelector: ".c-select_input__wrapper",
+        selector: "[data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0001,
+      },
+    ],
+  },
   surfaceFixture(
     "modal",
     "picker-inputs",
@@ -595,6 +605,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
+    popovers: [
+      {
+        id: "static",
+        builderSelector: "[data-qa='static-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
     maxDiffPixelRatio: 0.001,
     title: "Single selects",
     surface: "message",
@@ -666,7 +684,93 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "select-groups",
+    popovers: [
+      {
+        id: "grouped",
+        builderSelector: "[data-qa='grouped-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0005,
+      },
+      {
+        id: "described",
+        builderSelector: "[data-qa='described-wrapper']",
+        selector: "[data-block-type='input'] [data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    maxDiffPixelRatio: 0.002,
+    title: "Selects with option groups and descriptions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "static_select",
+              action_id: "grouped",
+              placeholder: { type: "plain_text", text: "Grouped" },
+              option_groups: [
+                {
+                  label: { type: "plain_text", text: "Fruit" },
+                  options: [
+                    {
+                      text: { type: "plain_text", text: "Apple" },
+                      value: "apple",
+                      description: { type: "plain_text", text: "Crisp and sweet" },
+                    },
+                    { text: { type: "plain_text", text: "Banana" }, value: "banana" },
+                  ],
+                },
+                {
+                  label: { type: "plain_text", text: "Vegetables" },
+                  options: [{ text: { type: "plain_text", text: "Carrot" }, value: "carrot" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Described options" },
+          element: {
+            type: "static_select",
+            action_id: "described",
+            placeholder: { type: "plain_text", text: "Pick a fruit" },
+            initial_option: {
+              text: { type: "plain_text", text: "Banana" },
+              value: "banana",
+              description: { type: "plain_text", text: "Soft" },
+            },
+            options: [
+              {
+                text: { type: "plain_text", text: "Apple" },
+                value: "apple",
+                description: { type: "plain_text", text: "Crisp and sweet" },
+              },
+              {
+                text: { type: "plain_text", text: "Banana" },
+                value: "banana",
+                description: { type: "plain_text", text: "Soft" },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
     id: "multi-selects",
+    popovers: [
+      {
+        id: "static",
+        builderSelector: "[data-qa='multi_select_input']",
+        selector:
+          "[data-block-type='input'] [data-select='multi_static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.0002,
+      },
+    ],
     // Slack only allows multi selects as section accessories and input
     // elements (the Builder rejects them inside actions blocks).
     title: "Multi selects",
@@ -821,6 +925,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "pickers",
+    popovers: [
+      {
+        id: "time",
+        builderSelector: "[data-qa='bk_time_picker-wrapper']",
+        selector: "[data-picker='time']",
+        maxDiffPixelRatio: 0.0015,
+      },
+    ],
     maxDiffPixelRatio: 0.002,
     title: "Date, time, and datetime pickers",
     surface: "message",
@@ -866,6 +978,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "overflow",
+    popovers: [
+      {
+        id: "menu",
+        builderSelector: ".p-block_kit_overflow_element__button",
+        selector: "button[aria-haspopup='menu']",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
     maxDiffPixelRatio: 0.001,
     title: "Overflow menus",
     surface: "message",
