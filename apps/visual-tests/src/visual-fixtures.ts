@@ -698,6 +698,69 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "confirm-dialogs",
+    popovers: [
+      {
+        id: "danger",
+        builderSelector: ".p-block_kit_renderer button:has-text('Delete')",
+        selector: "button:has-text('Delete')",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "defaults",
+        builderSelector: ".p-block_kit_renderer button:has-text('Minimal')",
+        selector: "button:has-text('Minimal')",
+        maxDiffPixelRatio: 0.002,
+      },
+    ],
+    maxDiffPixelRatio: 0.002,
+    title: "Confirmation dialogs",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              action_id: "delete",
+              text: { type: "plain_text", text: "Delete" },
+              style: "danger",
+              confirm: {
+                title: { type: "plain_text", text: "Are you sure?" },
+                text: { type: "mrkdwn", text: "This *cannot* be undone." },
+                confirm: { type: "plain_text", text: "Do it" },
+                deny: { type: "plain_text", text: "Stop, I've changed my mind!" },
+                style: "danger",
+              },
+            },
+            {
+              type: "button",
+              action_id: "minimal",
+              text: { type: "plain_text", text: "Minimal" },
+              confirm: { text: { type: "plain_text", text: "Only text here." } },
+            },
+            {
+              type: "static_select",
+              action_id: "confirmed_select",
+              placeholder: { type: "plain_text", text: "Pick" },
+              confirm: {
+                title: { type: "plain_text", text: "Change?" },
+                text: { type: "plain_text", text: "Switch option." },
+                confirm: { type: "plain_text", text: "Yes" },
+                deny: { type: "plain_text", text: "No" },
+              },
+              options: [
+                { text: { type: "plain_text", text: "One" }, value: "one" },
+                { text: { type: "plain_text", text: "Two" }, value: "two" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     id: "select-groups",
     popovers: [
       {

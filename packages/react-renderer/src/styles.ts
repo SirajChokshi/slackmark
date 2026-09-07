@@ -297,6 +297,7 @@ type StyleKey =
   | "dialogFooter"
   | "dialogHeader"
   | "dialogScrim"
+  | "dialogText"
   | "dialogTitle"
   | "keyboardKey"
   | "listOption"
@@ -1165,6 +1166,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.fontSize,
     height: "36px",
     minWidth: "80px",
+    paddingInline: tokens.space3,
   },
   buttonMore: {
     paddingInline: tokens.space3,
@@ -1856,6 +1858,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: "14px",
     paddingInlineEnd: "28px",
     paddingInlineStart: "24px",
+  },
+  dialogText: {
+    color: tokens.text,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    paddingInline: "24px",
   },
   dialogFooter: {
     alignItems: "center",

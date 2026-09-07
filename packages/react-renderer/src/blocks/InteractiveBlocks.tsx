@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useId, useState, type ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
+import { useConfirmation } from "../elements/ConfirmDialog.js";
 import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
 import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
 import {
@@ -225,6 +226,7 @@ export function ContextActionsBlock({
   className,
 }: BlockComponentProps<ContextActionsBlockData>): ReactElement {
   const { onAction } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   const sx = stylex.props(styles.block, styles.contextActions);
   const elements: unknown = block.elements;
   const blockId = blockIdentifier(block);
@@ -235,6 +237,7 @@ export function ContextActionsBlock({
       data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
+      {dialog}
       {Array.isArray(elements) ? (
         elements.map((element, index) => {
           if (isIconButton(element)) {
@@ -247,14 +250,16 @@ export function ContextActionsBlock({
                 aria-label={element.accessibility_label ?? element.text.text}
                 key={`${element.type}-${element.action_id ?? "button"}-${String(index)}`}
                 onClick={() => {
-                  if (element.action_id !== undefined) {
-                    onAction?.({
-                      actionId: element.action_id,
-                      type: element.type,
-                      ...(blockId === undefined ? {} : { blockId }),
-                      ...(element.value === undefined ? {} : { value: element.value }),
-                    });
-                  }
+                  confirmed(element.confirm, () => {
+                    if (element.action_id !== undefined) {
+                      onAction?.({
+                        actionId: element.action_id,
+                        type: element.type,
+                        ...(blockId === undefined ? {} : { blockId }),
+                        ...(element.value === undefined ? {} : { value: element.value }),
+                      });
+                    }
+                  });
                 }}
                 title={element.text.text}
                 type="button"

@@ -451,7 +451,7 @@ describe("control popovers", () => {
     expect(document.querySelectorAll("[data-picker-value]")[0]?.textContent).toBe("Select a date");
   });
 
-  it("prints long dates in 36px fields and lets them be cleared", () => {
+  it("prints long dates in 36px input-block fields and lets them be cleared", () => {
     const actions: BlockKitAction[] = [];
     render(
       <BlockKit
