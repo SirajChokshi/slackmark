@@ -58,7 +58,9 @@ type TokenName =
   | "focusRing"
   | "fontFamily"
   | "fontSize"
+  | "highlight"
   | "iconButtonHoverSurface"
+  | "imageEdge"
   | "info"
   | "inlineCodeSurface"
   | "largeFontSize"
@@ -123,6 +125,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   buttonDangerSurface: "#e01e5a",
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  highlight: "#1264a3",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -225,6 +229,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   buttonDangerSurface: "#e01e5a",
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  highlight: "#1264a3",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -329,6 +335,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   buttonDangerSurface: "#d3305d",
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
+  imageEdge: "rgba(0, 0, 0, 0.1)",
+  highlight: "#1d9bd1",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",

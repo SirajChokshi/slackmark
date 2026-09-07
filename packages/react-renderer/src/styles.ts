@@ -87,6 +87,7 @@ type StyleKey =
   | "contextActions"
   | "contextElement"
   | "contextImage"
+  | "contextImageLine"
   | "contextText"
   | "dataTable"
   | "dataTableBand"
@@ -124,6 +125,14 @@ type StyleKey =
   | "heading4"
   | "iconSlot"
   | "image"
+  | "imageBlock"
+  | "imageBlockCaption"
+  | "imageBlockImage"
+  | "imageBlockMedia"
+  | "imageBlockSize"
+  | "imageBlockTitle"
+  | "imageBlockToggle"
+  | "imageBlockToggleGlyph"
   | "imagePlaceholder"
   | "inlineCode"
   | "input"
@@ -670,6 +679,63 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     maxWidth: "100%",
     objectFit: "contain",
   },
+  imageBlock: {
+    marginBlock: tokens.space2,
+  },
+  imageBlockCaption: {
+    color: tokens.contextText,
+    lineHeight: tokens.lineHeight,
+    minHeight: tokens.lineHeight,
+  },
+  imageBlockTitle: {
+    display: "inline-block",
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+  },
+  imageBlockSize: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+  },
+  imageBlockToggle: {
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: tokens.highlight,
+    cursor: "pointer",
+    display: "inline-block",
+    height: "16.7px",
+    lineHeight: "15px",
+    marginBlockStart: "-4px",
+    outlineStyle: "none",
+    padding: 0,
+    verticalAlign: "baseline",
+    width: "15px",
+  },
+  imageBlockToggleGlyph: {
+    display: "inline-flex",
+    height: "18px",
+    insetBlockStart: "2px",
+    position: "relative",
+    verticalAlign: "top",
+    width: "15px",
+  },
+  imageBlockMedia: {
+    marginBlockStart: "5px",
+  },
+  imageBlockImage: {
+    borderRadius: tokens.radiusMedium,
+    maxHeight: "400px",
+    maxWidth: "min(100%, 600px)",
+    objectFit: "cover",
+    outlineColor: tokens.imageEdge,
+    outlineOffset: "-1px",
+    outlineStyle: "solid",
+    outlineWidth: "1px",
+  },
   // Sourceless images (e.g. slack_file by id) render a placeholder frame;
   // unmeasured chrome (inferred), sized to stay visible at every variant.
   imagePlaceholder: {
@@ -688,7 +754,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "88px",
   },
   context: {
-    alignItems: "center",
+    alignItems: "stretch",
     color: tokens.text,
     display: "flex",
     flexWrap: "wrap",
@@ -714,9 +780,15 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   contextImage: {
     borderRadius: "2px",
+    display: "inline-block",
     height: "20px",
+    marginInlineEnd: tokens.space1,
     objectFit: "cover",
+    verticalAlign: "baseline",
     width: "20px",
+  },
+  contextImageLine: {
+    lineHeight: tokens.lineHeight,
   },
   // Builder capture: 12px of space above and below the control row. With the
   // block's 4px padding and the root's 4px end padding that is an 8px start

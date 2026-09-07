@@ -300,6 +300,7 @@ export interface BlockKitResolvers {
   readonly channel?: (id: string) => ReactNode | undefined;
   readonly date?: (timestamp: number, format: string) => ReactNode | undefined;
   readonly emoji?: (name: string, unicode?: string) => ReactNode | undefined;
+  readonly imageSize?: (url: string) => number | undefined;
   readonly team?: (id: string) => ReactNode | undefined;
   readonly user?: (id: string) => ReactNode | undefined;
   readonly usergroup?: (id: string) => ReactNode | undefined;
