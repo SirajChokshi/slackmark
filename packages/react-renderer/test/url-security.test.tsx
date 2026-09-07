@@ -144,7 +144,7 @@ describe("rendered URL safety", () => {
     const links = [...container.querySelectorAll("a")];
     const images = [...container.querySelectorAll("img")];
 
-    expect(links).toHaveLength(9);
+    expect(links).toHaveLength(10);
     for (const link of links) {
       expect(link.getAttribute("href")).toBe(SAFE_URL);
       expect(link.getAttribute("rel")).toBe("noreferrer");
