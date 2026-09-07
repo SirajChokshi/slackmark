@@ -74,6 +74,15 @@ export const HARNESS_IMAGE_SIZES: Readonly<Record<string, number>> = {
   "video-thumb.jpg": 20_558,
   "flag-italy.png": 3034,
 };
+const MENTION_USER_ID = "USLACKBOT";
+const MENTION_CHANNEL_ID = "C03DPPM55B3";
+export const HARNESS_RESOLVERS: {
+  readonly channel: (id: string) => string | undefined;
+  readonly user: (id: string) => string | undefined;
+} = {
+  channel: (id: string): string | undefined => (id === MENTION_CHANNEL_ID ? "general" : undefined),
+  user: (id: string): string | undefined => (id === MENTION_USER_ID ? "Slackbot" : undefined),
+};
 const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
 const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
 const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
@@ -722,8 +731,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-mentions",
-    pendingParity:
-      "the Builder cannot resolve synthetic U…/C… ids: it shows an animated loading shimmer for the user and a lock 'private channel' chip for the channel (and refuses to render synthetic usergroup ids at all), while the renderer keeps informative @id/#id mention chips; resolved-mention chrome needs a resolver-backed harvest",
     title: "Rich text mentions",
     surface: "message",
     data: {
@@ -734,9 +741,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             {
               type: "rich_text_section",
               elements: [
-                { type: "user", user_id: "U012ABCDEF" },
-                { type: "text", text: " " },
-                { type: "channel", channel_id: "C012ABCDEF" },
+                { type: "text", text: "Ping " },
+                { type: "user", user_id: MENTION_USER_ID },
+                { type: "text", text: " in " },
+                { type: "channel", channel_id: MENTION_CHANNEL_ID },
+                { type: "text", text: " and " },
+                { type: "user", user_id: MENTION_USER_ID, style: { bold: true } },
+                { type: "text", text: " or " },
+                { type: "channel", channel_id: MENTION_CHANNEL_ID, style: { italic: true } },
+                { type: "text", text: "." },
               ],
             },
           ],

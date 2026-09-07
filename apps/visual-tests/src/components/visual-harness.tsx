@@ -2,9 +2,15 @@
 
 import { BlockKit } from "react-blockkit";
 import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
-import { HARNESS_IMAGE_ORIGIN, HARNESS_IMAGE_SIZES, VISUAL_FIXTURES } from "../visual-fixtures.js";
+import {
+  HARNESS_IMAGE_ORIGIN,
+  HARNESS_IMAGE_SIZES,
+  HARNESS_RESOLVERS,
+  VISUAL_FIXTURES,
+} from "../visual-fixtures.js";
 
 const resolvers = {
+  ...HARNESS_RESOLVERS,
   imageSize: (url: string): number | undefined =>
     url.startsWith(HARNESS_IMAGE_ORIGIN)
       ? HARNESS_IMAGE_SIZES[url.slice(HARNESS_IMAGE_ORIGIN.length)]
