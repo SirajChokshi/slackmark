@@ -65,6 +65,7 @@ import {
   parseIsoDate,
   type CalendarDate,
 } from "./Calendar.js";
+import { confirmDialogData, useConfirmation } from "./ConfirmDialog.js";
 import {
   ActionMenu,
   OptionList,
@@ -422,6 +423,7 @@ export function ButtonElement({
   size = "small",
 }: ButtonElementProps): ReactElement {
   const { onAction, surface } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
@@ -434,41 +436,56 @@ export function ButtonElement({
     surface === "modal" && placement === "accessory" && styles.buttonAccessoryModal,
     fill && styles.controlFill,
   );
-  const action = (): void => {
-    if (element.action_id !== undefined) {
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        ...(blockId === undefined ? {} : { blockId }),
-        ...(element.value === undefined ? {} : { value: element.value }),
-      });
-    }
-  };
   const href = safeHref(element.url);
+  const action = (event: MouseEvent<HTMLAnchorElement | HTMLButtonElement>): void => {
+    const gatedHref = confirmDialogData(element.confirm) === undefined ? undefined : href;
+    if (gatedHref !== undefined) {
+      event.preventDefault();
+    }
+    confirmed(element.confirm, () => {
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          ...(blockId === undefined ? {} : { blockId }),
+          ...(element.value === undefined ? {} : { value: element.value }),
+        });
+      }
+      if (gatedHref !== undefined) {
+        globalThis.location.assign(gatedHref);
+      }
+    });
+  };
   if (href !== undefined) {
     return (
-      <a
-        {...sx}
-        aria-label={element.accessibility_label}
-        className={joinClassNames(sx.className, className)}
-        href={href}
-        onClick={action}
-        rel="noreferrer"
-      >
-        {element.text.text}
-      </a>
+      <>
+        <a
+          {...sx}
+          aria-label={element.accessibility_label}
+          className={joinClassNames(sx.className, className)}
+          href={href}
+          onClick={action}
+          rel="noreferrer"
+        >
+          {element.text.text}
+        </a>
+        {dialog}
+      </>
     );
   }
   return (
-    <button
-      {...sx}
-      aria-label={element.accessibility_label}
-      className={joinClassNames(sx.className, className)}
-      onClick={action}
-      type="button"
-    >
-      {element.text.text}
-    </button>
+    <>
+      <button
+        {...sx}
+        aria-label={element.accessibility_label}
+        className={joinClassNames(sx.className, className)}
+        onClick={action}
+        type="button"
+      >
+        {element.text.text}
+      </button>
+      {dialog}
+    </>
   );
 }
 
@@ -488,6 +505,7 @@ export function OverflowElement({
   size = "small",
 }: OverflowElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -544,17 +562,20 @@ export function OverflowElement({
           onPick={(item) => {
             close();
             buttonRef.current?.focus();
-            if (element.action_id !== undefined) {
-              onAction?.({
-                actionId: element.action_id,
-                type: element.type,
-                value: item.value,
-                ...(blockId === undefined ? {} : { blockId }),
-              });
-            }
+            confirmed(element.confirm, () => {
+              if (element.action_id !== undefined) {
+                onAction?.({
+                  actionId: element.action_id,
+                  type: element.type,
+                  value: item.value,
+                  ...(blockId === undefined ? {} : { blockId }),
+                });
+              }
+            });
           }}
         />
       ) : null}
+      {dialog}
     </span>
   );
 }
@@ -585,6 +606,7 @@ export function ChoiceGroup({
   element,
 }: ChoiceGroupProps): ReactElement {
   const { onAction } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   // Radio exclusivity is DOM-scoped by `name`. action_id is optional and only
   // unique within one block, so a per-instance id is the only value that both
   // groups unnamed radios and keeps same-action_id groups in different blocks
@@ -632,11 +654,14 @@ export function ChoiceGroup({
                           (input) => input.value,
                         )
                       : undefined;
-                  onAction?.({
-                    actionId: element.action_id,
-                    type: element.type,
-                    ...(blockId === undefined ? {} : { blockId }),
-                    ...(values === undefined ? { value } : { values }),
+                  const actionId = element.action_id;
+                  confirmed(element.confirm, () => {
+                    onAction?.({
+                      actionId,
+                      type: element.type,
+                      ...(blockId === undefined ? {} : { blockId }),
+                      ...(values === undefined ? { value } : { values }),
+                    });
                   });
                 }
               }}
@@ -663,6 +688,7 @@ export function ChoiceGroup({
           </label>
         );
       })}
+      {dialog}
     </fieldset>
   );
 }
@@ -1213,6 +1239,7 @@ export function SelectElement({
   size = "small",
 }: SelectElementProps): ReactElement {
   const { onAction, surface } = useBlockKitContext();
+  const { confirmed, dialog } = useConfirmation();
   const [pickedValues, setPickedValues] = useState<readonly string[] | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -1250,14 +1277,16 @@ export function SelectElement({
 
   const commit = (values: readonly string[], value: string): void => {
     setPickedValues(values);
-    if (element.action_id !== undefined) {
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        ...(blockId === undefined ? {} : { blockId }),
-        ...(multiple ? { values } : { value }),
-      });
-    }
+    confirmed(element.confirm, () => {
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          ...(blockId === undefined ? {} : { blockId }),
+          ...(multiple ? { values } : { value }),
+        });
+      }
+    });
   };
   const firstOptionIndex = listChoices.findIndex((choice) => choice.muted !== true);
   const openList = (): void => {
@@ -1402,17 +1431,20 @@ export function SelectElement({
   if (multiple) {
     if (placement === "input") {
       return (
-        <MultiSelectField
-          aria-labelledby={ariaLabelledBy}
-          choices={effectiveChoices}
-          className={className}
-          label={label}
-          onChange={(values) => {
-            commit(values, values[values.length - 1] ?? "");
-          }}
-          selected={selectedValues}
-          type={element.type}
-        />
+        <>
+          <MultiSelectField
+            aria-labelledby={ariaLabelledBy}
+            choices={effectiveChoices}
+            className={className}
+            label={label}
+            onChange={(values) => {
+              commit(values, values[values.length - 1] ?? "");
+            }}
+            selected={selectedValues}
+            type={element.type}
+          />
+          {dialog}
+        </>
       );
     }
     const wrapSx = stylex.props(styles.selectWrap, styles.selectWrapAuto);
@@ -1456,6 +1488,7 @@ export function SelectElement({
             selected={selectedValues}
           />
         ) : null}
+        {dialog}
       </span>
     );
   }
@@ -1506,6 +1539,7 @@ export function SelectElement({
         </span>
       </span>
       {list}
+      {dialog}
     </span>
   );
 }
@@ -2394,16 +2428,31 @@ function StandaloneDatePicker({
   );
 }
 
-export function InputElement({
+export function InputElement(props: InputElementProps): ReactElement {
+  const { confirmed, dialog } = useConfirmation();
+  return (
+    <>
+      <InputControl {...props} confirmed={confirmed} />
+      {dialog}
+    </>
+  );
+}
+
+interface InputControlProps extends InputElementProps {
+  readonly confirmed: (confirm: unknown, action: () => void) => void;
+}
+
+function InputControl({
   "aria-labelledby": ariaLabelledBy,
   blockId,
   className,
+  confirmed,
   element,
   fill = false,
   path = "element",
   placement = "input",
   size = "small",
-}: InputElementProps): ReactElement {
+}: InputControlProps): ReactElement {
   const { onAction } = useBlockKitContext();
   if (!isRenderableInput(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -2411,14 +2460,16 @@ export function InputElement({
   const medium = size === "medium";
   const sx = stylex.props(styles.input, medium && styles.inputMedium);
   const emit = (value: string): void => {
-    if (element.action_id !== undefined) {
-      onAction?.({
-        actionId: element.action_id,
-        type: element.type,
-        value,
-        ...(blockId === undefined ? {} : { blockId }),
-      });
-    }
+    confirmed("confirm" in element ? element.confirm : undefined, () => {
+      if (element.action_id !== undefined) {
+        onAction?.({
+          actionId: element.action_id,
+          type: element.type,
+          value,
+          ...(blockId === undefined ? {} : { blockId }),
+        });
+      }
+    });
   };
   const onChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     emit(event.currentTarget.value);

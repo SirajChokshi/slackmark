@@ -153,6 +153,22 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "chart-line-6-w900-dark.png": {
+      "fixture": "chart-line-6-w900-dark",
+      "rendererWidth": 900,
+      "sha256": "4e454a967f99169ba6bd31d3a4202f76146170f042896b3e67efa432d1204c10",
+      "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "chart-line-6-w900-light.png": {
+      "fixture": "chart-line-6-w900-light",
+      "rendererWidth": 900,
+      "sha256": "69236d7bddc563b29dd97f1bf4a38c23178f8790697334914fcf5e60355227c0",
+      "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "chart-pie-12-w400-dark.png": {
       "fixture": "chart-pie-12-w400-dark",
       "rendererWidth": 400,
@@ -230,6 +246,54 @@
       "rendererWidth": 580,
       "sha256": "e92e855f1adad626c996f691e685055e98b952cfbc05908951d687bfb25586d1",
       "capturedAt": "2026-09-05",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "confirm-dialogs-dark--open-danger.png": {
+      "fixture": "confirm-dialogs-dark--open-danger",
+      "rendererWidth": 580,
+      "sha256": "8c9044ab61133851418ea1b8e0388ce1380e94d8c4ad631dd784b6d687741a29",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "confirm-dialogs-dark--open-defaults.png": {
+      "fixture": "confirm-dialogs-dark--open-defaults",
+      "rendererWidth": 580,
+      "sha256": "f28645dca0bda318654440065107e67738f28cf93d01cdbc3ca11e66c337a254",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "confirm-dialogs-dark.png": {
+      "fixture": "confirm-dialogs-dark",
+      "rendererWidth": 580,
+      "sha256": "3843bbeb2e53b1e711ec1ce5b874da72903a3a0f474f20238afd9017d5ec2c3d",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "confirm-dialogs-light--open-danger.png": {
+      "fixture": "confirm-dialogs-light--open-danger",
+      "rendererWidth": 580,
+      "sha256": "4921b5d8c053f22771229088464313633e033651f777a9b0dc54df47214468d0",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "confirm-dialogs-light--open-defaults.png": {
+      "fixture": "confirm-dialogs-light--open-defaults",
+      "rendererWidth": 580,
+      "sha256": "43ad81e8be409ce7171f4d986ce2ca817a57bd8408c052584f3ce4c15d946e69",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "confirm-dialogs-light.png": {
+      "fixture": "confirm-dialogs-light",
+      "rendererWidth": 580,
+      "sha256": "189670191df8972c96cfb6d3dc9191c05f59cf3614f929c7514c70f8008c9c6d",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
