@@ -379,6 +379,21 @@ scrollbar.
 | Context image element | `20px` | `16px` | `20px` |
 | Header | `4px` margins | same | same |
 
+### file_input and rich_text_input (measured September 5, 2026, modal view)
+
+Both elements are modal-only ("File_input block element allowed for modals
+only"), so the `special-inputs` golden is a 472px modal capture. It matches
+except for the upload, composer tool, formatting, emoji, and caret glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| `file_input` | a medium outline button ("Upload File", `15px/700`, `padding 0 12px 1px`, radius `8px`, `16px` file-upload glyph `4px` before the label) inside a `fieldset` whose `legend` is the block label; the fieldset ends with a `20px` margin | same chrome, `#f8f8f8` label ink |
+| Composer card | `1px` `rgba(29,28,29,.13)` border, radius `4px`, white | `#222529` fill, `#565856` border |
+| Formatting bar | `38px`, `padding 4px`, `#f8f8f8`, top radius `8px`; ten `28x28` icon buttons (`margin 2px 2px 0`, `padding 2px`, radius `4px`, `18px` filled glyphs in `rgba(29,28,29,.7)` at **30% opacity** while unfocused) in groups of 4/3/3 split by `1x20px` `rgba(29,28,29,.13)` separators on `2px 4px` margins | `#222529` bar, glyphs `rgba(232,232,232,.7)`, separators `rgba(232,232,232,.13)` |
+| Editor | `min-height 38px`, `padding 8px 12px`, `15px/22px` body ink | `#d1d2d3` |
+| Footer | `40px`, `padding 0 4px 0 6px`, buttons `28x28` on `2px` margins in `#454447`; the formatting toggle is active with a `21x1.5px` underline `4px` above the button's bottom; emoji button beside it | `#b9babd` |
+| Focus | the upload button takes the standard ring (the Builder also pops a tooltip, which is not block chrome) | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

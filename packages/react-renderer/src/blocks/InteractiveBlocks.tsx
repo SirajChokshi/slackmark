@@ -185,13 +185,9 @@ export function InputBlock({
   const sx = stylex.props(styles.block, styles.inputBlock);
   const label: unknown = block.label;
   const labelText = inputBlockLabel(label, block.element);
-  return (
-    <div
-      {...sx}
-      className={joinClassNames(sx.className, className)}
-      data-block-id={blockIdentifier(block)}
-      data-block-type={block.type}
-    >
+  const fileInput = discriminator(block.element) === "file_input";
+  const body = (
+    <>
       {/* The Builder marks neither required nor optional inputs on the label. */}
       <div {...stylex.props(styles.inputLabel)} id={labelId}>
         {labelText}
@@ -210,6 +206,16 @@ export function InputBlock({
           </span>
         </div>
       )}
+    </>
+  );
+  return (
+    <div
+      {...sx}
+      className={joinClassNames(sx.className, className)}
+      data-block-id={blockIdentifier(block)}
+      data-block-type={block.type}
+    >
+      {fileInput ? <div {...stylex.props(styles.fileInputFieldset)}>{body}</div> : body}
     </div>
   );
 }

@@ -909,6 +909,47 @@ describe("<BlockKit />", () => {
     });
   });
 
+  it("keeps composer chrome display-only and file-input hints flush with the button", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "input",
+              label: { type: "plain_text", text: "Files" },
+              hint: { type: "plain_text", text: "PNG or JPG" },
+              element: { type: "file_input", action_id: "files" },
+            },
+            {
+              type: "input",
+              label: { type: "plain_text", text: "Notes" },
+              element: { type: "rich_text_input", action_id: "notes" },
+            },
+          ],
+        }}
+      />,
+    );
+
+    const chrome = [
+      screen.getByRole("button", { name: "Bold" }),
+      screen.getByRole("button", { name: "Hide formatting" }),
+      screen.getByRole("button", { name: "Emoji" }),
+    ];
+    for (const button of chrome) {
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.tabIndex).toBe(-1);
+    }
+
+    const block = screen.getByText("Files").closest("[data-block-type='input']");
+    const hint = screen.getByText("PNG or JPG");
+    const upload = screen.getByText("Upload File");
+    const fieldset = upload.parentElement?.parentElement;
+    expect(fieldset).not.toBe(block);
+    expect(fieldset?.contains(screen.getByText("Files"))).toBe(true);
+    expect(fieldset?.contains(hint)).toBe(true);
+    expect(upload.closest("span")?.nextElementSibling?.textContent).toContain("PNG or JPG");
+  });
+
   it("renders rich text styles and resolved references", () => {
     const data: BlockKitData = {
       blocks: [

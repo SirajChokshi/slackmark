@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { tokens } from "./tokens.stylex.js";
+import { composerVars, tokens } from "./tokens.stylex.js";
 
 type StyleKey =
   | "accessory"
@@ -102,6 +102,17 @@ type StyleKey =
   | "contextImageModal"
   | "contextModal"
   | "contextText"
+  | "fileInputFieldset"
+  | "fileInputLabel"
+  | "composerToolbar"
+  | "composerToolbarButton"
+  | "composerSeparator"
+  | "composerFooterButtonActive"
+  | "composerFooterButton"
+  | "composerFooter"
+  | "composerEditor"
+  | "composerButton"
+  | "composer"
   | "controlFill"
   | "dataTable"
   | "dataTableBand"
@@ -831,6 +842,110 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     outlineOffset: "-1px",
     outlineStyle: "solid",
     outlineWidth: "1px",
+  },
+  fileInputFieldset: {
+    marginBlockEnd: tokens.space5,
+  },
+  fileInputLabel: {
+    alignItems: "center",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":focus-within": tokens.focusRing,
+    },
+    display: "inline-flex",
+    gap: tokens.space1,
+  },
+  composer: {
+    backgroundColor: tokens.composerSurface,
+    borderColor: {
+      default: tokens.composerBorder,
+      ":focus-within": "transparent",
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    color: tokens.text,
+    [composerVars.toolbarButtonOpacity]: {
+      default: "0.3",
+      ":focus-within": "1",
+    },
+    width: "100%",
+  },
+  composerToolbar: {
+    backgroundColor: tokens.composerToolbarSurface,
+    borderStartEndRadius: tokens.radiusMedium,
+    borderStartStartRadius: tokens.radiusMedium,
+    display: "flex",
+    height: "38px",
+    padding: tokens.space1,
+  },
+  composerButton: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.fadedText,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "28px",
+    justifyContent: "center",
+    marginBlockStart: "2px",
+    marginInline: "2px",
+    padding: "2px",
+    width: "28px",
+  },
+  composerToolbarButton: {
+    opacity: composerVars.toolbarButtonOpacity,
+  },
+  composerSeparator: {
+    backgroundColor: tokens.codeBorder,
+    flexShrink: 0,
+    height: "20px",
+    marginBlock: "2px",
+    marginInline: tokens.space1,
+    width: "1px",
+  },
+  composerEditor: {
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    minHeight: "38px",
+    outlineStyle: "none",
+    paddingBlock: tokens.space2,
+    paddingInline: tokens.space3,
+  },
+  composerFooter: {
+    alignItems: "center",
+    display: "flex",
+    height: "40px",
+    paddingInlineEnd: tokens.space1,
+    paddingInlineStart: "6px",
+  },
+  composerFooterButton: {
+    color: tokens.textSecondary,
+    marginBlockEnd: "2px",
+    position: "relative",
+  },
+  composerFooterButtonActive: {
+    "::after": {
+      backgroundColor: tokens.textSecondary,
+      content: '""',
+      height: "1.5px",
+      insetBlockEnd: tokens.space1,
+      insetInlineStart: "3.5px",
+      position: "absolute",
+      width: "21px",
+    },
   },
   // Sourceless images (e.g. slack_file by id) render a placeholder frame;
   // unmeasured chrome (inferred), sized to stay visible at every variant.

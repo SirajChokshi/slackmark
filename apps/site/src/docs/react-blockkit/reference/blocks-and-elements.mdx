@@ -220,6 +220,11 @@ Apart from `workflow_button` and `image`, all of these report through
 `onAction` when they carry an `action_id`. See
 [Handling actions](/react-blockkit/docs/guides/handling-actions).
 
+`file_input` renders Slack's "Upload File" button over a hidden file input and
+reports the chosen file name. `rich_text_input` renders Slack's composer — a
+dimmed formatting toolbar, the editable area, and the formatting/emoji footer —
+and reports the edited text; the toolbar and footer buttons are display-only.
+
 An `icon_button` uses its `accessibility_label` or visible text as its
 accessible name. The positive and negative feedback buttons use
 `positive_button.text.text` and `negative_button.text.text`, respectively.

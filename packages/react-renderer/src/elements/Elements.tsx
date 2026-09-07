@@ -19,13 +19,25 @@ import {
   isValidSlackTimestamp,
 } from "../date-time.js";
 import {
+  BoldIcon,
   CalendarIcon,
   ChevronDownIcon,
   ClockIcon,
+  CodeBlockIcon,
+  CodeIcon,
   EllipsisIcon,
+  FormattingIcon,
   ImageIcon,
+  ItalicIcon,
   LinkIcon,
+  ListIcon,
+  ListOrderedIcon,
   MailIcon,
+  SmileIcon,
+  StrikethroughIcon,
+  TextQuoteIcon,
+  UnderlineIcon,
+  UploadIcon,
   XIcon,
 } from "../icons.js";
 import {
@@ -1373,38 +1385,143 @@ export function InputElement({
     }
     case "file_input":
       return (
-        <input
-          {...sx}
-          aria-labelledby={ariaLabelledBy}
-          accept={element.filetypes?.map((type) => `.${type}`).join(",")}
-          className={joinClassNames(sx.className, className)}
-          multiple={(element.max_files ?? 10) > 1}
-          onChange={(event) => {
-            emit(event.currentTarget.files?.[0]?.name ?? "");
-          }}
-          type="file"
-        />
+        <span className={className}>
+          <label
+            {...stylex.props(
+              styles.button,
+              medium && styles.buttonMedium,
+              styles.buttonMore,
+              styles.fileInputLabel,
+            )}
+          >
+            <UploadIcon size={16} />
+            Upload File
+            <input
+              {...stylex.props(styles.visuallyHidden)}
+              aria-labelledby={ariaLabelledBy}
+              accept={element.filetypes?.map((type) => `.${type}`).join(",")}
+              multiple={(element.max_files ?? 10) > 1}
+              onChange={(event) => {
+                emit(event.currentTarget.files?.[0]?.name ?? "");
+              }}
+              type="file"
+            />
+          </label>
+        </span>
       );
     case "rich_text_input":
       return (
-        <div
-          {...sx}
+        <RichTextComposer
           aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(sx.className, className)}
-          contentEditable
-          onInput={(event) => {
-            emit(event.currentTarget.textContent ?? "");
-          }}
-          role="textbox"
-          suppressContentEditableWarning
-        >
-          {element.initial_value === undefined ? null : (
-            <RichText block={element.initial_value} path={`${path}.initial_value`} />
-          )}
-        </div>
+          className={className}
+          element={element}
+          onInput={emit}
+          path={path}
+        />
       );
   }
   return assertNever(element);
+}
+
+const COMPOSER_TOOLS = [
+  [
+    { label: "Bold", Icon: BoldIcon },
+    { label: "Italic", Icon: ItalicIcon },
+    { label: "Underline", Icon: UnderlineIcon },
+    { label: "Strikethrough", Icon: StrikethroughIcon },
+  ],
+  [
+    { label: "Link", Icon: LinkIcon },
+    { label: "Ordered list", Icon: ListOrderedIcon },
+    { label: "Bulleted list", Icon: ListIcon },
+  ],
+  [
+    { label: "Blockquote", Icon: TextQuoteIcon },
+    { label: "Code", Icon: CodeIcon },
+    { label: "Code block", Icon: CodeBlockIcon },
+  ],
+];
+
+interface RichTextComposerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className: string | undefined;
+  readonly element: Extract<InputElementData, { readonly type: "rich_text_input" }>;
+  readonly onInput: (value: string) => void;
+  readonly path: string;
+}
+
+function RichTextComposer({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  element,
+  onInput,
+  path,
+}: RichTextComposerProps): ReactElement {
+  const sx = stylex.props(styles.composer);
+  return (
+    <div {...sx} className={joinClassNames(sx.className, className)}>
+      <div {...stylex.props(styles.composerToolbar)} aria-label="Formatting" role="toolbar">
+        {COMPOSER_TOOLS.map((group, groupIndex) => (
+          <Fragment key={group[0]?.label ?? String(groupIndex)}>
+            {groupIndex === 0 ? null : (
+              <span {...stylex.props(styles.composerSeparator)} aria-hidden="true" />
+            )}
+            {group.map(({ label, Icon }) => (
+              <button
+                {...stylex.props(styles.composerButton, styles.composerToolbarButton)}
+                aria-disabled="true"
+                aria-label={label}
+                key={label}
+                tabIndex={-1}
+                type="button"
+              >
+                <Icon size={18} />
+              </button>
+            ))}
+          </Fragment>
+        ))}
+      </div>
+      <div
+        {...stylex.props(styles.composerEditor)}
+        aria-labelledby={ariaLabelledBy}
+        contentEditable
+        onInput={(event) => {
+          onInput(event.currentTarget.textContent ?? "");
+        }}
+        role="textbox"
+        suppressContentEditableWarning
+      >
+        {element.initial_value === undefined ? null : (
+          <RichText block={element.initial_value} path={`${path}.initial_value`} />
+        )}
+      </div>
+      <div {...stylex.props(styles.composerFooter)} aria-label="Composer actions" role="toolbar">
+        <button
+          {...stylex.props(
+            styles.composerButton,
+            styles.composerFooterButton,
+            styles.composerFooterButtonActive,
+          )}
+          aria-disabled="true"
+          aria-label="Hide formatting"
+          aria-pressed="true"
+          tabIndex={-1}
+          type="button"
+        >
+          <FormattingIcon size={18} />
+        </button>
+        <button
+          {...stylex.props(styles.composerButton, styles.composerFooterButton)}
+          aria-disabled="true"
+          aria-label="Emoji"
+          tabIndex={-1}
+          type="button"
+        >
+          <SmileIcon size={18} />
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export interface InteractiveElementProps extends ActionElementProps {
