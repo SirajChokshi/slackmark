@@ -226,6 +226,259 @@ describe("control popovers", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("opens the datepicker calendar, moves the cursor with arrows and picks a day", () => {
+    const actions: BlockKitAction[] = [];
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datepicker", action_id: "day", initial_date: "2026-07-20" }],
+            },
+          ],
+        }}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    const combobox = screen.getByRole("combobox", { name: "Select a date" });
+    expect(combobox.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.mouseDown(combobox.parentElement as HTMLElement);
+    const calendar = screen.getByRole("dialog", { name: "July 2026" });
+    const days = calendar.querySelectorAll("[data-date]");
+    expect(days).toHaveLength(31);
+    expect(days[0]?.getAttribute("data-date")).toBe("2026-07-01");
+    expect(calendar.querySelector("[data-date='2026-07-20']")?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(calendar.querySelectorAll("thead th")).toHaveLength(7);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("dialog", { name: "August 2026" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Previous year" }));
+    expect(screen.getByRole("dialog", { name: "August 2025" })).toBeTruthy();
+
+    fireEvent.keyDown(combobox, { key: "ArrowRight" });
+    expect(screen.getByRole("dialog", { name: "July 2026" })).toBeTruthy();
+    fireEvent.keyDown(combobox, { key: "Enter" });
+    expect(actions).toEqual([{ actionId: "day", type: "datepicker", value: "2026-07-21" }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector("[data-picker='date'] [data-picker-value]")?.textContent).toBe(
+      "07/21/2026",
+    );
+
+    fireEvent.mouseDown(combobox.parentElement as HTMLElement);
+    fireEvent.click(
+      screen.getByRole("dialog").querySelector("[data-date='2026-07-04']") as Element,
+    );
+    expect(actions.at(-1)?.value).toBe("2026-07-04");
+    fireEvent.mouseDown(combobox.parentElement as HTMLElement);
+    fireEvent.change(combobox, { target: { value: "12/25/2026" } });
+    fireEvent.keyDown(combobox, { key: "Enter" });
+    expect(actions.at(-1)?.value).toBe("2026-12-25");
+  });
+
+  it("opens the calendar from the caret trigger and closes it with Escape", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datepicker", action_id: "day" }],
+            },
+          ],
+        }}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Open calendar" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+    const calendar = screen.getByRole("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(calendar.querySelector("[aria-current='date']")).toBeTruthy();
+    expect(document.activeElement).toBe(calendar);
+    const heading = calendar.getAttribute("aria-label");
+    fireEvent.keyDown(calendar, { key: "PageDown" });
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).not.toBe(heading);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Select a date" }));
+  });
+
+  it("returns focus to the date field when a trigger-opened calendar picks a day", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datepicker", action_id: "day", initial_date: "2026-07-20" }],
+            },
+          ],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    fireEvent.click(
+      screen.getByRole("dialog").querySelector("[data-date='2026-07-04']") as Element,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Select a date" }));
+  });
+
+  it("lets focus leave the date field after a trigger-opened calendar closes", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datepicker", action_id: "day" }],
+            },
+          ],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    const combobox = screen.getByRole("combobox", { name: "Select a date" });
+    expect(document.activeElement).toBe(combobox);
+
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    outside.focus();
+    fireEvent.blur(combobox, { relatedTarget: outside });
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it("initialises the calendar when typing opens an empty datepicker", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datepicker", action_id: "day" }],
+            },
+          ],
+        }}
+      />,
+    );
+    const combobox = screen.getByRole("combobox", { name: "Select a date" });
+    fireEvent.change(combobox, { target: { value: "1" } });
+    const calendar = screen.getByRole("dialog");
+    const now = new Date();
+    expect(calendar.getAttribute("aria-label")).toContain(String(now.getFullYear()));
+    expect(calendar.querySelector("[aria-current='date']")).toBeTruthy();
+    expect((combobox as HTMLInputElement).value).toBe("1");
+  });
+
+  it("keeps the dialog open when Escape closes its list, and returns focus to the button", () => {
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "section",
+              text: { type: "mrkdwn", text: "Pick" },
+              accessory: {
+                type: "multi_static_select",
+                action_id: "teams",
+                placeholder: { type: "plain_text", text: "Teams" },
+                options: [option("Alpha", "alpha"), option("Beta", "beta")],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    const summary = screen.getByRole("button", { name: "Teams" });
+    fireEvent.click(summary);
+    const dialog = screen.getByRole("dialog", { name: "Teams" });
+    expect(document.activeElement).toBe(dialog);
+    const field = screen.getByRole("combobox", { name: "Teams" });
+    fireEvent.mouseDown(dialog.querySelector("[data-select-face]") as HTMLElement);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(summary);
+  });
+
+  it("keeps the other half of a datetimepicker instant when one half is picked", () => {
+    const actions: BlockKitAction[] = [];
+    const initial = 1_774_186_200;
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "actions",
+              elements: [{ type: "datetimepicker", action_id: "when", initial_date_time: initial }],
+            },
+          ],
+        }}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+      />,
+    );
+    const [dateBox] = screen.getAllByRole("combobox", { name: "Select a date" });
+    const [timeBox] = screen.getAllByRole("combobox", { name: "Select a time" });
+    fireEvent.mouseDown(timeBox?.parentElement as HTMLElement);
+    expect(screen.getAllByRole("option")[0]?.textContent).toBe("Clear selection");
+    fireEvent.click(screen.getByRole("option", { name: "3:00 PM" }));
+    expect(Number(actions.at(-1)?.value)).toBe(initial + 90 * 60);
+
+    fireEvent.mouseDown(dateBox?.parentElement as HTMLElement);
+    fireEvent.click(
+      screen.getByRole("dialog").querySelector("[data-date='2026-03-23']") as Element,
+    );
+    expect(Number(actions.at(-1)?.value)).toBe(initial + 90 * 60 + 24 * 60 * 60);
+
+    fireEvent.mouseDown(dateBox?.parentElement as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(actions.at(-1)?.value).toBe("");
+    expect(document.querySelectorAll("[data-picker-value]")[0]?.textContent).toBe("Select a date");
+  });
+
+  it("prints long dates in 36px fields and lets them be cleared", () => {
+    const actions: BlockKitAction[] = [];
+    render(
+      <BlockKit
+        data={{
+          blocks: [
+            {
+              type: "input",
+              label: { type: "plain_text", text: "Date" },
+              element: { type: "datepicker", action_id: "day", initial_date: "2026-03-14" },
+            },
+          ],
+        }}
+        onAction={(action) => {
+          actions.push(action);
+        }}
+        surface="home"
+      />,
+    );
+    expect(document.querySelector("[data-picker-value]")?.textContent).toBe("March 14th, 2026");
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(actions.at(-1)).toEqual({ actionId: "day", type: "datepicker", value: "" });
+    expect(document.querySelector("[data-picker-value]")?.textContent).toBe("Select a date");
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+  });
+
   it("lists the 24 hours in the timepicker and accepts a typed time", () => {
     const actions: BlockKitAction[] = [];
     render(

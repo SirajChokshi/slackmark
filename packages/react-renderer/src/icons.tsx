@@ -123,6 +123,24 @@ export function ChevronDownIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+export function ChevronsLeftIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="chevrons-left" size={size}>
+      <path d="m11 17-5-5 5-5" />
+      <path d="m18 17-5-5 5-5" />
+    </IconSvg>
+  );
+}
+
+export function ChevronsRightIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="chevrons-right" size={size}>
+      <path d="m6 17 5-5-5-5" />
+      <path d="m13 17 5-5-5-5" />
+    </IconSvg>
+  );
+}
+
 export function ChevronLeftIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="chevron-left" size={size}>

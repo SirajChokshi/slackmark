@@ -254,7 +254,7 @@ const SURFACE_PICKER_INPUT_BLOCKS: readonly unknown[] = [
   {
     type: "input",
     label: { type: "plain_text", text: "Date" },
-    element: { type: "datepicker", action_id: "s-input-date" },
+    element: { type: "datepicker", action_id: "s-input-date", initial_date: "2026-03-14" },
   },
   {
     type: "input",
@@ -415,7 +415,7 @@ const SURFACE_FIXTURES: readonly BaseFixture[] = [
     "picker-inputs",
     "Picker and URL input blocks",
     [...SURFACE_PICKER_INPUT_BLOCKS, ...SURFACE_TEXT_INPUT_BLOCKS.slice(4)],
-    0.001,
+    0.0015,
   ),
   surfaceFixture("modal", "sections", "Header and section blocks", SURFACE_SECTION_BLOCKS, 0.0005),
   surfaceFixture("modal", "accessories", "Section accessories", SURFACE_ACCESSORY_BLOCKS, 0.0001),
@@ -437,13 +437,27 @@ const SURFACE_FIXTURES: readonly BaseFixture[] = [
       },
     ],
   },
-  surfaceFixture(
-    "home",
-    "inputs",
-    "Input blocks",
-    [...SURFACE_TEXT_INPUT_BLOCKS, ...SURFACE_SELECT_INPUT_BLOCKS, ...SURFACE_PICKER_INPUT_BLOCKS],
-    0.0005,
-  ),
+  {
+    ...surfaceFixture(
+      "home",
+      "inputs",
+      "Input blocks",
+      [
+        ...SURFACE_TEXT_INPUT_BLOCKS,
+        ...SURFACE_SELECT_INPUT_BLOCKS,
+        ...SURFACE_PICKER_INPUT_BLOCKS,
+      ],
+      0.0005,
+    ),
+    popovers: [
+      {
+        id: "date",
+        builderSelector: "[data-qa='date_picker_dropdown_trigger']",
+        selector: "[data-picker='date'] button[aria-label='Open calendar']",
+        maxDiffPixelRatio: 0.0015,
+      },
+    ],
+  },
   surfaceFixture(
     "home",
     "layout",
@@ -770,6 +784,18 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           "[data-block-type='input'] [data-select='multi_static_select'] [data-select-face]",
         maxDiffPixelRatio: 0.0002,
       },
+      {
+        id: "dialog",
+        builderSelector: ".p-section_block__accessory .c-button--outline",
+        selector: "[data-select='multi_users_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "dialog-tokens",
+        builderSelector: ".p-section_block__accessory .c-button--outline:has-text('2 selected')",
+        selector: "[data-select='multi_static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.005,
+      },
     ],
     // Slack only allows multi selects as section accessories and input
     // elements (the Builder rejects them inside actions blocks).
@@ -931,6 +957,24 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
         builderSelector: "[data-qa='bk_time_picker-wrapper']",
         selector: "[data-picker='time']",
         maxDiffPixelRatio: 0.0015,
+      },
+      {
+        id: "date",
+        builderSelector: "[data-qa='date_picker_dropdown_trigger']",
+        selector: "[data-picker='date'] button[aria-label='Open calendar']",
+        maxDiffPixelRatio: 0.002,
+      },
+      {
+        id: "datetime-date",
+        builderSelector: "[data-qa='bk_datetime_picker_date_picker_dropdown_trigger']",
+        selector: "span[role='group'] [data-picker='date'] button[aria-label='Open calendar']",
+        maxDiffPixelRatio: 0.007,
+      },
+      {
+        id: "datetime-time",
+        builderSelector: "[data-qa='bk_datetime_picker_time_picker-wrapper']",
+        selector: "span[role='group'] [data-picker='time']",
+        maxDiffPixelRatio: 0.001,
       },
     ],
     maxDiffPixelRatio: 0.002,

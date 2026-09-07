@@ -70,13 +70,19 @@ without description"` as their accessible name. A missing, unusable, or
   `role="combobox"` (`aria-expanded`, `aria-activedescendant`) over the
   painted pill, token field, or summary button, and a `role="listbox"` popover
   that opens on focus or click, filters as you type, and closes on Enter,
-  Escape, Tab, or an outside press. Overflow buttons open a `role="menu"` of
+  Escape, Tab, or an outside press. A multi-select in a section accessory or
+  actions block is a summary button (`aria-haspopup="dialog"`) that opens
+  Slack's picker dialog (`role="dialog"`, `aria-modal`) holding the same
+  token field, with Cancel and Confirm. Overflow buttons open a `role="menu"` of
   `menuitem`s with arrow-key focus movement. Workspace-backed selects (users,
   channels, conversations, external) list a single stand-in option because
   the preview cannot query Slack.
-- Date pickers and the `datetimepicker` are display-only buttons (no calendar
-  popover yet) and `workflow_button` is display-only. None of the controls
-  reproduce Slack network behavior.
+- Date pickers (and the `datetimepicker`'s date half) are combobox fields
+  with `aria-haspopup="dialog"`: the field or its "Open calendar" trigger
+  opens a `role="dialog"` calendar (`role="grid"`, `aria-current="date"` on
+  today, `aria-pressed` on the pick) where arrows move the cursor, PageUp and
+  PageDown change month, Enter picks, and Escape closes. `workflow_button` is
+  display-only. None of the controls reproduce Slack network behavior.
 - Resolvers may return any React node. Your resolver is responsible for the
   accessibility of custom avatars, links, or interactive content it returns.
 
