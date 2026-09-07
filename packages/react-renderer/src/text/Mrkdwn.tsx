@@ -4,8 +4,8 @@ import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import { joinClassNames, styles } from "../styles.js";
 import { safeHref, visibleLinkText } from "../safe-url.js";
-import { formatSlackDate } from "./date.js";
 import { coreEmojiGlyph } from "./emoji.js";
+import { ViewerDate } from "./viewer-date.js";
 
 export type MrkdwnToken =
   | { readonly kind: "text"; readonly value: string }
@@ -496,15 +496,16 @@ export function MrkdwnTokenView({ suppressLinks = false, token }: TokenViewProps
     case "date": {
       const seconds = Number(token.id);
       const fallback = nonEmptyFallback(token.fallback);
-      const content = Number.isFinite(seconds)
-        ? (resolvers.date?.(seconds, token.format ?? "") ??
-          formatSlackDate(seconds, token.format ?? "", fallback))
-        : (fallback ?? token.id);
+      const content = Number.isFinite(seconds) ? (
+        <ViewerDate fallback={fallback} format={token.format ?? ""} timestamp={seconds} />
+      ) : (
+        (fallback ?? token.id)
+      );
       const href = suppressLinks ? undefined : safeHref(token.href);
       return href === undefined ? (
-        content
+        <span suppressHydrationWarning>{content}</span>
       ) : (
-        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
+        <a {...stylex.props(styles.link)} href={href} rel="noreferrer" suppressHydrationWarning>
           {content}
         </a>
       );
