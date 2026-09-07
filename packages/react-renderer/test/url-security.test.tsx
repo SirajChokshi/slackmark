@@ -144,7 +144,7 @@ describe("rendered URL safety", () => {
     const links = [...container.querySelectorAll("a")];
     const images = [...container.querySelectorAll("img")];
 
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     for (const link of links) {
       expect(link.getAttribute("href")).toBe(SAFE_URL);
       expect(link.getAttribute("rel")).toBe("noreferrer");
@@ -193,7 +193,7 @@ describe("rendered URL safety", () => {
     const mailto = "mailto:security@example.test";
     const { container } = render(<BlockKit data={urlSurfaceData(mailto)} />);
 
-    expect(container.querySelectorAll(`a[href="${mailto}"]`)).toHaveLength(8);
+    expect(container.querySelectorAll(`a[href="${mailto}"]`)).toHaveLength(9);
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("[src]")).toBeNull();
     expect(container.querySelector('[role="img"][aria-label="Image block"]')).toBeTruthy();

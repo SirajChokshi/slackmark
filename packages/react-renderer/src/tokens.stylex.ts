@@ -72,6 +72,10 @@ type TokenName =
   | "mentionSurface"
   | "monoFamily"
   | "outlineFaint"
+  | "posterBacking"
+  | "posterInk"
+  | "posterScrim"
+  | "posterShade"
   | "primary"
   | "quoteBar"
   | "radiusControl"
@@ -127,6 +131,10 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   imageEdge: "rgba(0, 0, 0, 0.1)",
   highlight: "#1264a3",
+  posterBacking: "#000000",
+  posterInk: "#ffffff",
+  posterScrim: "rgba(29, 28, 29, 0.8)",
+  posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -231,6 +239,10 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   imageEdge: "rgba(0, 0, 0, 0.1)",
   highlight: "#1264a3",
+  posterBacking: "#000000",
+  posterInk: "#ffffff",
+  posterScrim: "rgba(29, 28, 29, 0.8)",
+  posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -337,6 +349,10 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   focusRing: "0 0 0 1px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
   imageEdge: "rgba(0, 0, 0, 0.1)",
   highlight: "#1d9bd1",
+  posterBacking: "#000000",
+  posterInk: "#ffffff",
+  posterScrim: "rgba(29, 28, 29, 0.8)",
+  posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",

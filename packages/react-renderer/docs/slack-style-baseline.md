@@ -245,6 +245,25 @@ collapsed states were each checked against a matching Builder capture.
 | Preview box | the natural size shrunk to fit `600×400` and **floored** to whole pixels (`1080×1080 → 400×400`, `1280×720 → 600×337`, `1280×854 → 599×400`), then `max-width: 100%` of the column keeps that ratio (`599×400` renders `580×387.3` in a 580px column); `5px` below the caption; radius `8px`; `box-shadow: inset 0 0 0 1px rgba(0,0,0,.1)` over the image (an inset outline in the renderer, since an `<img>` paints over inset shadows) | same hairline |
 | Context image element | `20×20`, radius `2px`, inline on the text baseline (so a `22px` row grows to `25px`), `4px` spacer after; no hairline | same |
 
+### Video block (measured September 5, 2026)
+
+The `video` golden matches at `maxDiffPixels: 0`; raw differences are the
+caret and play glyph edges (Slack's icon font `\ue271` / `\ue539` versus our
+triangles). Rest, poster hover, keyboard focus, and collapsed states were
+checked against Builder captures; the poster box was probed with 4:3, 16:9,
+and square thumbnails and a payload without author, provider, or URLs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Block | `padding: 8px 0` (no first-block exception); rows are omitted when their fields are absent | same |
+| Byline | `15px/22px`; `16×16` provider icon (`radius 2px`, `vertical-align: middle`, `margin: 0 8px 3px 0` — the middle alignment lifts the row to `22.7px`, so everything below sits at a `.7` offset), provider name `900` in the body ink, ` \| ` in the border tone `#dddddd`, author in the context tone `#616061` | name `#d1d2d3`, separator `#35373b`, author `#ababad` |
+| Description | `15px/22px` body ink | `#d1d2d3` |
+| Title row | link tone with `title_url` (plain body ink without), then a space and the `15px` caret trigger (same geometry and glyph swap as the image block) | link `#2ba5ce` |
+| Poster box | fixed `360×283` (`padding-top: 78.61%` aspect box) whatever the thumbnail's ratio, `max-width: 100%`, `24px` reserved to the right, black backing, thumbnail `object-fit: contain`; no radius on the box | same |
+| Play control | full-size unstyled button (`radius 4px`; `8px` when focused) plus a `30px` pill at `16px` from the bottom-left: `rgba(29,28,29,.8)`, `radius 4px`, `padding 4px 8px 4px 6px`, `20px` filled play glyph (`13×14px` rounded triangle), `8px` gap, "Video" `15px/700` white | same (white on the scrim in both themes) |
+| Poster hover | `linear-gradient(rgba(29,28,29,0), rgba(29,28,29,.7) 70%)` over the whole box, `radius 4px` | same |
+| Poster focus | Slack's ring is drawn on the full-size button but clipped by the aspect box, so only 8px corner arcs remain visible; the renderer keeps the whole ring (documented divergence, see below) | same |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:
@@ -469,6 +488,12 @@ Additional observations from the same captures:
 - Scrollbar rendering (macOS overlay vs classic) flips between sessions, so
   the renderer hides scroller scrollbars and the goldens are captured with
   scrollbars hidden.
+- The `video` block's full-size play button gets Slack's standard focus ring,
+  but an `overflow: hidden` aspect box clips it to four faint corner arcs, so
+  keyboard focus on the poster is effectively invisible in the Builder. The
+  renderer keeps the whole ring (same colours and 8px radius) for WCAG 2.4.7.
+  The Builder plays `video_url` inline in an iframe; the renderer links the
+  control to `video_url` instead of embedding third-party frames.
 
 ### Open questions (not measurable in this pass)
 
