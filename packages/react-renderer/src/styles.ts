@@ -118,20 +118,47 @@ type StyleKey =
   | "dataTableBand"
   | "dataTableBandUnpaginated"
   | "dataTableFilter"
-  | "dataTableFilterIcon"
   | "dataTableFilterInput"
+  | "dataTableDialogGrid"
+  | "dataTableDialogFilter"
+  | "dataTableDialogBody"
+  | "dataTableDialogClose"
+  | "dataTableDialogHeader"
+  | "dataTableDialog"
+  | "dataTablePaginationHidden"
+  | "dataTableTdDivided"
+  | "dataTableTdFiller"
+  | "dataTableTdTall"
+  | "dataTableTdDividedTall"
+  | "dataTableThFullscreen"
+  | "dataTableThFullscreenLast"
+  | "dataTableThFullscreenFirst"
+  | "dataTableSortArrow"
+  | "dataTableSortButton"
+  | "dataTableSortWrap"
+  | "dataTableMoreWrap"
+  | "dataTableHighlight"
+  | "dataTableFilterClear"
+  | "dataTableFilterIcon"
+  | "dataTableFilterFill"
   | "dataTableHeaderBar"
   | "dataTableIconButton"
   | "dataTablePageButton"
   | "dataTablePageButtonActive"
   | "dataTablePageChevron"
+  | "dataTablePageChevronNext"
   | "dataTablePagination"
   | "dataTableRadiusBottomEnd"
   | "dataTableRadiusBottomStart"
   | "dataTableRadiusTopEnd"
   | "dataTableRadiusTopStart"
+  | "dataTableSortLabel"
   | "dataTableTable"
   | "dataTableTd"
+  | "dataTableTdFirstColumn"
+  | "dataTableTdFirstRow"
+  | "dataTableTdLastColumn"
+  | "dataTableTdLastRow"
   | "dataTableTh"
   | "dataTableTitle"
   | "dateTimeColumn"
@@ -320,6 +347,11 @@ type StyleKey =
   | "menuItem"
   | "menuItemLabel"
   | "menuItems"
+  | "menuItemIcon"
+  | "menuHeader"
+  | "menuPopoverFlush"
+  | "menuPopoverWide"
+  | "menuPopoverNarrow"
   | "menuPopover"
   | "multiSearchInput"
   | "selectInput"
@@ -1478,8 +1510,32 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "250px",
     zIndex: 20,
   },
+  menuPopoverNarrow: {
+    width: "200px",
+  },
+  menuPopoverWide: {
+    width: "300px",
+  },
+  menuPopoverFlush: {
+    insetBlockStart: "100%",
+  },
   menuItems: {
     paddingBlock: tokens.space3,
+  },
+  menuHeader: {
+    color: tokens.listMutedText,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space1,
+    paddingInline: "24px",
+  },
+  menuItemIcon: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "16px",
+    marginInlineEnd: tokens.space2,
+    width: "20px",
   },
   menuItem: {
     alignItems: "center",
@@ -2904,8 +2960,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     height: "10px",
     width: "10px",
   },
-  // data_table chrome; every value measured in the Builder
-  // (docs/slack-style-baseline.md, "data_table block").
   dataTable: {
     display: "flex",
     flexDirection: "column",
@@ -2919,6 +2973,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space1,
   },
   dataTableTitle: {
+    color: tokens.controlText,
     flexGrow: 1,
     fontWeight: 900,
     minWidth: 0,
@@ -2928,48 +2983,93 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   dataTableFilter: {
     alignItems: "center",
+    position: "relative",
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-within": "transparent",
+    },
     borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-within": tokens.focusRing,
+    },
+    boxSizing: "border-box",
     color: tokens.text,
     display: "flex",
     flexShrink: 0,
     fontSize: tokens.smallFontSize,
     height: "28px",
     paddingInline: tokens.space1,
-    width: "188px",
+    width: "256px",
   },
-  // Slack draws the filter magnifier in body ink (#1d1c1d measured), not the
-  // secondary tone the surrounding icon buttons use.
+  dataTableFilterFill: {
+    width: "100%",
+  },
   dataTableFilterIcon: {
+    alignItems: "center",
     color: tokens.text,
-    paddingInlineStart: tokens.space1,
+    display: "flex",
+    flexShrink: 0,
+    height: "20px",
+    justifyContent: "center",
+    width: "20px",
   },
   dataTableFilterInput: {
     backgroundColor: "transparent",
     borderStyle: "none",
     color: tokens.text,
+    flexGrow: 1,
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
+    height: "16px",
+    lineHeight: "16px",
     minWidth: 0,
     outline: "none",
     paddingBlock: 0,
     paddingInline: tokens.space1,
-    width: "100%",
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
+  dataTableFilterClear: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.textTertiary,
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    insetBlockStart: "4px",
+    insetInlineEnd: "7px",
+    lineHeight: tokens.smallLineHeight,
+    padding: 0,
+    position: "absolute",
+    textDecorationLine: "underline",
+  },
+  dataTableHighlight: {
+    backgroundColor: tokens.filterHighlight,
+    color: tokens.filterHighlightText,
+  },
+  dataTableMoreWrap: {
+    display: "inline-flex",
+    position: "relative",
   },
   dataTableIconButton: {
     alignItems: "center",
     backgroundColor: {
       default: "transparent",
-      ":hover": tokens.surfaceSunken,
+      ":hover": tokens.iconButtonHoverSurface,
     },
     borderColor: tokens.controlBorder,
     borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.textSecondary,
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.controlText,
+    },
     cursor: "pointer",
     display: "inline-flex",
     flexShrink: 0,
@@ -2982,10 +3082,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   dataTableBand: {
     backgroundColor: tokens.sunkenBand,
     borderRadius: tokens.radiusLarge,
+    display: "flex",
+    flexDirection: "column",
     paddingInline: tokens.space1,
   },
-  // Without a pagination row the Builder keeps a 4px strip under the last
-  // row (measured 136px container for header + two 48px rows).
   dataTableBandUnpaginated: {
     paddingBlockEnd: tokens.space1,
   },
@@ -2994,6 +3094,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderSpacing: 0,
     fontSize: tokens.fontSize,
     lineHeight: tokens.lineHeight,
+    tableLayout: "fixed",
     width: "100%",
   },
   dataTableTh: {
@@ -3002,22 +3103,113 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontWeight: 700,
     height: "36px",
     lineHeight: tokens.smallLineHeight,
-    paddingBlock: 0,
-    paddingInline: tokens.space3,
+    padding: 0,
     textAlign: "start",
     verticalAlign: "middle",
   },
-  dataTableTd: {
-    backgroundColor: tokens.surfaceRaised,
-    borderBlockStartColor: tokens.controlBorder,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: "1px",
-    color: tokens.text,
-    height: "48px",
+  dataTableSortWrap: {
+    display: "block",
+    position: "relative",
+  },
+  dataTableSortButton: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: "inherit",
+    cursor: "pointer",
+    display: "flex",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    gap: tokens.space1,
+    height: "28px",
+    lineHeight: tokens.smallLineHeight,
+    margin: 0,
     paddingBlock: 0,
     paddingInline: tokens.space3,
     textAlign: "start",
-    verticalAlign: "middle",
+    width: "100%",
+  },
+  dataTableSortLabel: {
+    display: "block",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  dataTableSortArrow: {
+    display: "flex",
+    flexShrink: 0,
+    height: "16px",
+    width: "16px",
+  },
+  dataTableThFullscreen: {
+    backgroundColor: tokens.sunkenBand,
+    borderBlockColor: tokens.controlBorder,
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    height: "50px",
+  },
+  dataTableThFullscreenFirst: {
+    borderEndStartRadius: tokens.radiusMedium,
+    borderInlineStartColor: tokens.controlBorder,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "1px",
+    borderStartStartRadius: tokens.radiusMedium,
+  },
+  dataTableThFullscreenLast: {
+    borderEndEndRadius: tokens.radiusMedium,
+    borderInlineEndColor: tokens.controlBorder,
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: "1px",
+    borderStartEndRadius: tokens.radiusMedium,
+  },
+  dataTableTdDivided: {
+    borderBlockStartColor: tokens.outlineFaint,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+  },
+  dataTableTdFiller: {
+    height: "48px",
+    padding: 0,
+  },
+  dataTableTdDividedTall: {
+    height: "49px",
+  },
+  dataTableTdTall: {
+    height: "50px",
+  },
+  dataTableTd: {
+    backgroundColor: tokens.surfaceRaised,
+    color: tokens.controlText,
+    fontWeight: 400,
+    height: "48px",
+    paddingBlockEnd: 0,
+    paddingBlockStart: "13px",
+    paddingInline: tokens.space3,
+    textAlign: "start",
+    verticalAlign: "top",
+  },
+  dataTableTdFirstRow: {
+    borderBlockStartColor: tokens.controlBorder,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+  },
+  dataTableTdLastRow: {
+    borderBlockEndColor: tokens.controlBorder,
+    borderBlockEndStyle: "solid",
+    borderBlockEndWidth: "1px",
+  },
+  dataTableTdFirstColumn: {
+    borderInlineStartColor: tokens.controlBorder,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "1px",
+  },
+  dataTableTdLastColumn: {
+    borderInlineEndColor: tokens.controlBorder,
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: "1px",
   },
   dataTableRadiusTopStart: {
     borderStartStartRadius: tokens.radiusMedium,
@@ -3036,10 +3228,52 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.textSecondary,
     display: "flex",
     fontSize: tokens.smallFontSize,
-    gap: tokens.space2,
     justifyContent: "center",
     lineHeight: tokens.smallLineHeight,
+    marginBlockStart: "auto",
     paddingBlock: "6px",
+  },
+  dataTablePaginationHidden: {
+    visibility: "hidden",
+  },
+  dataTableDialog: {
+    display: "flex",
+    flexDirection: "column",
+    height: "calc(100vh - 56px)",
+    maxWidth: "1280px",
+    overflow: "hidden",
+    width: "calc(100vw - 56px)",
+  },
+  dataTableDialogHeader: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "70px",
+    paddingBlock: "20px",
+    paddingInlineEnd: "76px",
+    paddingInlineStart: "28px",
+    position: "relative",
+  },
+  dataTableDialogClose: {
+    insetBlockStart: "20px",
+    insetInlineEnd: "20px",
+    position: "absolute",
+  },
+  dataTableDialogBody: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minHeight: 0,
+    paddingInline: "28px",
+  },
+  dataTableDialogFilter: {
+    flexShrink: 0,
+    paddingBlockEnd: tokens.space2,
+  },
+  dataTableDialogGrid: {
+    flexGrow: 1,
+    minHeight: 0,
+    overflowY: "auto",
   },
   dataTablePageChevron: {
     alignItems: "center",
@@ -3049,23 +3283,25 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.textSecondary,
     cursor: "pointer",
     display: "inline-flex",
-    fontSize: tokens.fontSize,
     height: "20px",
     justifyContent: "center",
     opacity: {
       default: 1,
-      ":disabled": 0.4,
+      ":disabled": 0.5,
     },
     paddingBlock: 0,
     paddingInline: 0,
     width: "20px",
+  },
+  dataTablePageChevronNext: {
+    marginInlineStart: tokens.space1,
   },
   dataTablePageButton: {
     alignItems: "center",
     backgroundColor: "transparent",
     borderRadius: tokens.radiusSmall,
     borderStyle: "none",
-    color: tokens.fadedText,
+    color: tokens.pageText,
     cursor: "pointer",
     display: "inline-flex",
     fontSize: tokens.smallFontSize,

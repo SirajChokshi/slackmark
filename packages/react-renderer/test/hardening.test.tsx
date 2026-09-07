@@ -281,6 +281,8 @@ describe("renderer hardening", () => {
 
     render(<BlockKit data={data} />);
 
+    // The filter field opens from the header's search button, as in Slack.
+    fireEvent.click(screen.getByRole("button", { name: "Search table" }));
     const filter = screen.getByRole("textbox", { name: /filter/i });
     fireEvent.change(filter, { target: { value: "ada" } });
 

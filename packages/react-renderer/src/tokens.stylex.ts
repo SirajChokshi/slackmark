@@ -61,6 +61,8 @@ type TokenName =
   | "focusRing"
   | "fontFamily"
   | "fontSize"
+  | "filterHighlight"
+  | "filterHighlightText"
   | "highlight"
   | "iconButtonHoverSurface"
   | "imageEdge"
@@ -91,6 +93,7 @@ type TokenName =
   | "mentionSurface"
   | "monoFamily"
   | "outlineFaint"
+  | "pageText"
   | "posterBacking"
   | "posterInk"
   | "posterScrim"
@@ -161,6 +164,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   borderStrong: "#b7b7b7",
   cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
+  pageText: "rgba(29, 28, 29, 0.7)",
   textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
@@ -180,6 +184,8 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   posterInk: "#ffffff",
   posterScrim: "rgba(29, 28, 29, 0.8)",
   posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
+  filterHighlight: "rgba(255, 198, 0, 0.18)",
+  filterHighlightText: "#1d1c1d",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -291,6 +297,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   borderStrong: "#b7b7b7",
   cardBorder: "#eaeaea",
   outlineFaint: "rgba(94, 93, 96, 0.13)",
+  pageText: "rgba(29, 28, 29, 0.7)",
   textTertiary: "#5e5d60",
   quoteBar: "#dddddd",
   sunkenBand: "rgba(29, 28, 29, 0.06)",
@@ -310,6 +317,8 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   posterInk: "#ffffff",
   posterScrim: "rgba(29, 28, 29, 0.8)",
   posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
+  filterHighlight: "rgba(255, 198, 0, 0.18)",
+  filterHighlightText: "#1d1c1d",
   warning: "#ecb22e",
   info: "#1d9bd1",
   success: "#2eb67d",
@@ -423,6 +432,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   borderStrong: "#5b5e62",
   cardBorder: "#373a3e",
   outlineFaint: "rgba(121, 124, 129, 0.3)",
+  pageText: "rgba(232, 232, 232, 0.7)",
   textTertiary: "#9a9b9e",
   quoteBar: "#b9babd",
   sunkenBand: "rgba(248, 248, 248, 0.06)",
@@ -442,6 +452,8 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   posterInk: "#ffffff",
   posterScrim: "rgba(29, 28, 29, 0.8)",
   posterShade: "linear-gradient(rgba(29, 28, 29, 0), rgba(29, 28, 29, 0.7) 70%)",
+  filterHighlight: "rgba(160, 115, 0, 0.18)",
+  filterHighlightText: "#dea700",
   warning: "#ecb22e",
   info: "#36c5f0",
   success: "#2eb67d",
