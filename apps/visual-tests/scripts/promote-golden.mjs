@@ -1,15 +1,3 @@
-// Promotes Builder captures to parity goldens: copies
-// captures/builder/<id>.png into test/visual/goldens/<id>.png and records
-// the sha256, renderer width, capture date, and browser (from the capture's
-// .dom.json user agent) in goldens/manifest.json.
-//
-// Only Builder captures may become goldens — never harness screenshots. The
-// script refuses ids that have no .dom.json beside the PNG for that reason.
-//
-// Usage (from apps/visual-tests):
-//   node scripts/promote-golden.mjs <fixture-id ...>
-//   BKB_OUT=captures/builder (where capture-builder.mjs wrote)
-
 import { createHash } from "node:crypto";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 
@@ -39,9 +27,6 @@ async function main() {
         `${id}: Builder rendered ${String(meta.observedWidth)}px, fixture wants ${String(meta.rendererWidth)}px`,
       );
     }
-    // Declared popovers (`<fixture>--open-<id>`: opening clicks, optionally a
-    // follow-up click and typed text) are goldens of their own; any other
-    // state capture (hover, focus, active) is evidence only.
     const declaredPopover =
       /--open-[a-z0-9-]+$/.test(id) &&
       Array.isArray(meta.states) &&

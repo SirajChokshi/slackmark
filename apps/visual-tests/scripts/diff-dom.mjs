@@ -1,17 +1,3 @@
-// Aligns a Builder `.dom.json` with a harness `.dom.json` (both written by the
-// capture tools) and prints geometry and computed-style differences for the
-// matching elements, so a parity fix starts from measured values.
-//
-// Alignment is by text content and tag family, in document order: elements
-// with their own text (labels, headings, runs) match on exact text; controls
-// without text (img, svg, hr, input, select, textarea, table cells) match in
-// order within their family. Wrapper divs on either side are skipped, which is
-// what makes the two differently-nested trees comparable at all.
-//
-// Usage (from apps/visual-tests):
-//   node scripts/diff-dom.mjs <builder.dom.json> <harness.dom.json> [--all] [--props a,b,c]
-// --all prints matched elements even when nothing differs.
-
 import { readFile } from "node:fs/promises";
 
 const CONTROL_TAGS = new Set([
@@ -56,7 +42,6 @@ const DEFAULT_PROPS = [
   "whiteSpace",
   "opacity",
 ];
-// Sub-pixel layout noise below this many CSS px is not reported.
 const GEOMETRY_TOLERANCE = 0.51;
 
 const args = process.argv.slice(2);
@@ -81,10 +66,6 @@ function family(node) {
   return node.tag;
 }
 
-/**
- * Text of the node plus its descendants (the dump is in document order with
- * depths, so a subtree is the run of following nodes with a greater depth).
- */
 function annotate(nodes) {
   return nodes.map((node, index) => {
     const parts = [node.text];
@@ -95,18 +76,17 @@ function annotate(nodes) {
     ) {
       parts.push(nodes[cursor].text);
     }
-    const inControl = (() => {
-      let depth = node.depth;
-      for (let cursor = index - 1; cursor >= 0 && depth > 0; cursor -= 1) {
-        if (nodes[cursor].depth < depth) {
-          depth = nodes[cursor].depth;
-          if (CONTROL_TAGS.has(nodes[cursor].tag)) {
-            return true;
-          }
+    let inControl = false;
+    let depth = node.depth;
+    for (let cursor = index - 1; cursor >= 0 && depth > 0; cursor -= 1) {
+      if (nodes[cursor].depth < depth) {
+        depth = nodes[cursor].depth;
+        if (CONTROL_TAGS.has(nodes[cursor].tag)) {
+          inControl = true;
+          break;
         }
       }
-      return false;
-    })();
+    }
     return { ...node, inControl, subtreeText: parts.filter((part) => part !== "").join(" ") };
   });
 }
@@ -126,22 +106,15 @@ function matchText(node) {
   return CONTROL_TAGS.has(node.tag) ? node.subtreeText : node.text;
 }
 
-function normalizeFont(value) {
-  // Both sides resolve to the Slack Lato stack; ignore quoting differences.
-  return value.replaceAll('"', "").replaceAll(", ", ",").toLowerCase();
-}
-
-function normalizeColor(value) {
-  // rgb(x, y, z) vs rgba(x, y, z, 1) — same paint.
-  return value.replace(/^rgba\((\d+), (\d+), (\d+), 1\)$/, "rgb($1, $2, $3)");
-}
-
 function sameValue(prop, a, b) {
   if (prop === "fontFamily") {
-    return normalizeFont(a) === normalizeFont(b);
+    const normalize = (value) => value.replaceAll('"', "").replaceAll(", ", ",").toLowerCase();
+    return normalize(a) === normalize(b);
   }
   if (prop.toLowerCase().includes("color")) {
-    return normalizeColor(a) === normalizeColor(b);
+    const normalize = (value) =>
+      value.replace(/^rgba\((\d+), (\d+), (\d+), 1\)$/, "rgb($1, $2, $3)");
+    return normalize(a) === normalize(b);
   }
   if (prop === "lineHeight") {
     return Math.abs(Number.parseFloat(a) - Number.parseFloat(b)) < 0.01 || a === b;

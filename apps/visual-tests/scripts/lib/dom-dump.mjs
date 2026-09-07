@@ -1,9 +1,4 @@
-// Computed-style dump of a rendered Block Kit subtree, shared by the Builder
-// and harness capture tools so both sides record the same properties and a
-// mismatch can be read off the JSON instead of guessed from pixels.
-
-// Computed properties recorded for every element of the preview subtree.
-export const RECORDED_STYLES = [
+const RECORDED_STYLES = [
   "display",
   "position",
   "flexDirection",
@@ -64,11 +59,26 @@ export const RECORDED_STYLES = [
   "outlineColor",
   "outlineStyle",
 ];
+const RECORDED_ATTRS = [
+  "role",
+  "type",
+  "aria-label",
+  "aria-checked",
+  "aria-pressed",
+  "aria-expanded",
+  "aria-disabled",
+  "disabled",
+  "data-qa",
+  "href",
+  "alt",
+  "placeholder",
+  "value",
+];
 const MAX_DOM_NODES = 4000;
 
 export async function dumpDom(page, selector) {
   return page.evaluate(
-    ({ selector, props, max }) => {
+    ({ selector, props, attrs, max }) => {
       const root = document.querySelector(selector);
       if (root === null) {
         return null;
@@ -99,23 +109,7 @@ export async function dumpDom(page, selector) {
           classes: Array.from(element.classList),
           attrs: Object.fromEntries(
             Array.from(element.attributes)
-              .filter((attr) =>
-                [
-                  "role",
-                  "type",
-                  "aria-label",
-                  "aria-checked",
-                  "aria-pressed",
-                  "aria-expanded",
-                  "aria-disabled",
-                  "disabled",
-                  "data-qa",
-                  "href",
-                  "alt",
-                  "placeholder",
-                  "value",
-                ].includes(attr.name),
-              )
+              .filter((attr) => attrs.includes(attr.name))
               .map((attr) => [attr.name, attr.value]),
           ),
           text: text.length > 120 ? `${text.slice(0, 117)}...` : text,
@@ -196,6 +190,6 @@ export async function dumpDom(page, selector) {
         nodes,
       };
     },
-    { selector, props: RECORDED_STYLES, max: MAX_DOM_NODES },
+    { selector, props: RECORDED_STYLES, attrs: RECORDED_ATTRS, max: MAX_DOM_NODES },
   );
 }

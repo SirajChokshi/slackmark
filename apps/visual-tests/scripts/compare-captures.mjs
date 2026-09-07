@@ -1,24 +1,6 @@
-// Diffs a Builder capture against a renderer capture and writes a
-// side-by-side review sheet (expected | actual | diff) plus a JSON summary.
-//
-// The comparison reproduces the suite's pixel rule (pixelmatch YIQ distance,
-// threshold 0.2) so the reported ratio predicts what `toHaveScreenshot` will
-// say once the Builder PNG becomes the golden. It does not run pixelmatch's
-// anti-aliasing exclusion, so it over-counts glyph edges slightly — treat the
-// ratio as an upper bound. Decoding and compositing run inside headless
-// Chrome (canvas), so no image dependency is needed.
-//
-// Usage (from apps/visual-tests):
-//   node scripts/compare-captures.mjs <expected.png> <actual.png> <out-prefix> [threshold]
-//     [--crop x,y,w,h] [--scale n]
-// Writes <out-prefix>-diff.png, <out-prefix>-sheet.png, <out-prefix>.json.
-// --crop limits the comparison to a region and --scale magnifies the sheet
-// (nearest neighbour) so sub-pixel offsets can be read off the review image.
-
 import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
-// pixelmatch's YIQ ceiling: 35215 is the maximum YIQ distance squared.
 const YIQ_MAX_DELTA = 35215;
 const DEFAULT_THRESHOLD = 0.2;
 const SHEET_GUTTER = 16;
@@ -66,8 +48,6 @@ async function main() {
             image.src = `data:image/png;base64,${b64}`;
           });
         const [fullA, fullB] = await Promise.all([load(expectedB64), load(actualB64)]);
-        // Optional crop: draw the region into a same-size canvas so the rest
-        // of the pipeline sees two plain images.
         const cropped = (image) => {
           if (crop === undefined) {
             return image;
@@ -100,7 +80,6 @@ async function main() {
         const pa = pixels(a);
         const pb = pixels(b);
         const diff = new ImageData(width, height);
-        // pixelmatch color distance: alpha-blended RGB → YIQ, squared weights.
         const blend = (c, alpha) => 255 + (c - 255) * alpha;
         const rgb2y = (r, g, bl) => r * 0.29889531 + g * 0.58662247 + bl * 0.11448223;
         const rgb2i = (r, g, bl) => r * 0.59597799 - g * 0.2741761 - bl * 0.32180189;
@@ -137,7 +116,6 @@ async function main() {
             if (yPos < minY) minY = yPos;
             if (yPos > maxY) maxY = yPos;
           } else {
-            // Faded grayscale of the expected image keeps the diff legible.
             const gray = 255 - (255 - rgb2y(r1, g1, b1)) * 0.1;
             diff.data[o] = gray;
             diff.data[o + 1] = gray;
