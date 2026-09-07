@@ -89,6 +89,7 @@ type TokenName =
   | "text"
   | "textSecondary"
   | "textTertiary"
+  | "tokenSurface"
   | "warning";
 
 type TokenValues = Readonly<Record<TokenName, string>>;
@@ -148,6 +149,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
+  tokenSurface: "rgba(54, 197, 240, 0.13)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
@@ -245,6 +247,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   broadcastText: "#1d1c1d",
   mentionSurface: "#e8f5fa",
   selectionSurface: "#f1f2f3",
+  tokenSurface: "rgba(54, 197, 240, 0.13)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",
@@ -341,6 +344,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   broadcastText: "#dea700",
   mentionSurface: "#1b3947",
   selectionSurface: "#35373b",
+  tokenSurface: "rgba(3, 102, 150, 0.25)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",
   fontFamily: "Slack-Lato, Slack-Fractions, appleLogo, sans-serif",
   monoFamily: "Slack-Roboto-Mono, Monaco, Menlo, Consolas, Courier New, monospace",

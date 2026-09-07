@@ -87,8 +87,7 @@ describe("icon glyphs", () => {
     const multi = screen.getByRole("listbox", { name: "Pick many" });
 
     expect(single.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
-    // The listbox stays unwrapped: no chevron span around the multi select.
-    expect(multi.parentElement?.tagName).toBe("DIV");
+    expect(multi.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeNull();
   });
 
   it("renders calendar and chevron glyphs in the datepicker", () => {

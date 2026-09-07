@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useId, useState, type ChangeEvent, type ReactElement } from "react";
+import { Fragment, useEffect, useId, useState, type ChangeEvent, type ReactElement } from "react";
 import { assertNever } from "../assert-never.js";
 import { useBlockKitContext } from "../context.js";
 import {
@@ -16,6 +16,7 @@ import {
   ImageIcon,
   LinkIcon,
   MailIcon,
+  XIcon,
 } from "../icons.js";
 import {
   discriminator,
@@ -718,6 +719,7 @@ function selectRenderModel(element: SelectElementData): SelectRenderModel {
 
 export interface SelectElementProps extends ActionElementProps {
   readonly element: SelectElementData;
+  readonly placement?: "input" | undefined;
 }
 
 export function SelectElement({
@@ -725,20 +727,19 @@ export function SelectElement({
   blockId,
   className,
   element,
+  placement,
 }: SelectElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
-  const [pickedValue, setPickedValue] = useState<string | undefined>(undefined);
+  const [pickedValues, setPickedValues] = useState<readonly string[] | undefined>(undefined);
   if (!isRenderableSelect(element)) {
     return <UnhandledElement className={className} element={element} />;
   }
   const { choices, initialValues, label, multiple } = selectRenderModel(element);
-  const selectedValue = pickedValue ?? initialValues[0] ?? "";
+  const selectedValues = pickedValues ?? initialValues;
   const onChange = (event: ChangeEvent<HTMLSelectElement>): void => {
-    if (!multiple) {
-      setPickedValue(event.currentTarget.value);
-    }
+    const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
+    setPickedValues(values);
     if (element.action_id !== undefined) {
-      const values = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
       onAction?.({
         actionId: element.action_id,
         type: element.type,
@@ -748,59 +749,103 @@ export function SelectElement({
     }
   };
 
+  const effectiveChoices =
+    choices.length === 0 ? [{ label: "Preview option", value: "preview" }] : choices;
   const options = (
     <>
       <option disabled value="">
         {label}
       </option>
-      {choices.length === 0 ? (
-        <option value="preview">Preview option</option>
-      ) : (
-        choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.label}
-          </option>
-        ))
-      )}
+      {effectiveChoices.map((choice) => (
+        <option key={choice.value} value={choice.value}>
+          {choice.label}
+        </option>
+      ))}
     </>
   );
+  const selectedChoices = effectiveChoices.filter((choice) =>
+    selectedValues.includes(choice.value),
+  );
+  const inInput = placement === "input";
+
   if (multiple) {
-    // Multi selects render as a native listbox, which has no dropdown arrow.
-    const sx = stylex.props(styles.select, styles.selectMulti);
+    const wrapSx = stylex.props(
+      styles.selectWrap,
+      inInput ? styles.selectWrapFull : styles.selectWrapAuto,
+    );
+    const faceSx = inInput
+      ? stylex.props(styles.multiField, selectedChoices.length > 0 && styles.multiFieldWithTokens)
+      : stylex.props(styles.button, styles.multiSummaryButton);
     return (
-      <select
-        {...sx}
-        aria-label={label}
-        aria-labelledby={ariaLabelledBy}
-        className={joinClassNames(sx.className, className)}
-        defaultValue={initialValues}
-        multiple
-        onChange={onChange}
-      >
-        {options}
-      </select>
+      <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
+        <span {...faceSx}>
+          <select
+            {...stylex.props(styles.selectNative, styles.selectNativeMulti)}
+            aria-label={label}
+            aria-labelledby={ariaLabelledBy}
+            defaultValue={initialValues}
+            multiple
+            onChange={onChange}
+          >
+            {options}
+          </select>
+          {inInput ? (
+            selectedChoices.length === 0 ? (
+              <span {...stylex.props(styles.multiPlaceholder)} aria-hidden="true" data-select-value>
+                {label}
+              </span>
+            ) : (
+              <span {...stylex.props(styles.multiTokenRow)} aria-hidden="true">
+                {selectedChoices.map((choice) => (
+                  <Fragment key={choice.value}>
+                    <span {...stylex.props(styles.multiToken)}>
+                      <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
+                      <span {...stylex.props(styles.multiTokenRemove)}>
+                        <XIcon size={18} />
+                      </span>
+                    </span>
+                    {"\u00A0"}
+                  </Fragment>
+                ))}
+              </span>
+            )
+          ) : (
+            <span aria-hidden="true" data-select-value>
+              {selectedChoices.length === 0 ? label : `${String(selectedChoices.length)} selected`}
+            </span>
+          )}
+        </span>
+      </span>
     );
   }
-  // appearance: none strips the native arrow, so single selects draw the
-  // chevron Slack shows (Builder capture: 10×6px ink at the inline end).
-  const wrapSx = stylex.props(styles.selectWrap);
+
+  const selectedChoice = selectedChoices[0];
+  const wrapSx = stylex.props(styles.selectWrap, inInput && styles.selectWrapFull);
   return (
     <span {...wrapSx} className={joinClassNames(wrapSx.className, className)}>
-      <select
-        {...stylex.props(
-          styles.select,
-          styles.selectSingle,
-          selectedValue === "" && styles.selectPlaceholder,
-        )}
-        aria-label={label}
-        aria-labelledby={ariaLabelledBy}
-        defaultValue={initialValues[0] ?? ""}
-        onChange={onChange}
-      >
-        {options}
-      </select>
-      <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
-        <ChevronDownIcon size={16} />
+      <span {...stylex.props(styles.selectFace)}>
+        <select
+          {...stylex.props(styles.selectNative)}
+          aria-label={label}
+          aria-labelledby={ariaLabelledBy}
+          defaultValue={initialValues[0] ?? ""}
+          onChange={onChange}
+        >
+          {options}
+        </select>
+        <span
+          {...stylex.props(
+            styles.selectValue,
+            selectedChoice === undefined && styles.selectPlaceholder,
+          )}
+          aria-hidden="true"
+          data-select-value
+        >
+          {selectedChoice === undefined ? label : selectedChoice.label}
+        </span>
+        <span {...stylex.props(styles.selectChevron)} aria-hidden="true">
+          <ChevronDownIcon size={16} />
+        </span>
       </span>
     </span>
   );
@@ -1189,6 +1234,7 @@ export function InputElement({
 export interface InteractiveElementProps extends ActionElementProps {
   readonly element: unknown;
   readonly path?: string | undefined;
+  readonly placement?: "input" | undefined;
 }
 
 export function InteractiveElement({
@@ -1197,6 +1243,7 @@ export function InteractiveElement({
   className,
   element,
   path = "element",
+  placement,
 }: InteractiveElementProps): ReactElement {
   if (!isKnownInteractiveElement(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -1234,6 +1281,7 @@ export function InteractiveElement({
           blockId={blockId}
           className={className}
           element={element}
+          placement={placement}
         />
       );
     case "datepicker":
