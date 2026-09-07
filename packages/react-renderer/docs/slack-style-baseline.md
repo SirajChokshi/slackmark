@@ -86,6 +86,19 @@ and the platform emoji face).
 | Broadcast mention | `padding: 1px 2px`, radius `3px`, `700`, surface `rgba(255,198,0,.18)` | `rgba(160,115,0,.18)`, text `#dea700` |
 | Color swatch | `13px` box, `1px` context-gray ring, radius `3px`, `2px` after the hex text, 1px under the baseline | same |
 | Lists, quotes | unchanged from the July measurements (`li` margin `28px`, `::before` `22px × 15px` glyph gutter; quote `padding-left: 16px`, `4px` bar) — verified exact | same |
+### Table block (measured September 5, 2026)
+
+All three table goldens (`table`, `table-basic-w580`, `table-align-wrap-w580`)
+are pixel-exact. The renderer now mirrors the Builder's per-cell hairline
+model instead of drawing an outer frame: the `<table>` pads `4px 0` and has
+no border; each cell draws `border-right` and `border-bottom`
+(`rgba(94,93,96,.13)` / `rgba(121,124,129,.3)`), header cells add
+`border-top`, first-column cells `border-left`, and the four corner cells
+round their outer corner to `4px`. Every row is `28px` (header included), cells
+pad `2px 12px 0`, and wrapped cells use `overflow-wrap: normal` so a word the
+column was sized to fit never splits. `raw_number` cells still render blank in
+the Builder, so the `table` fixture uses `raw_text` numerals (unit tests cover
+`raw_number`).
 
 ## Builder design tokens
 
