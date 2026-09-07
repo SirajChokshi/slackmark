@@ -48,7 +48,7 @@ interface FrameProps {
 
 /** Shared per-block wrapper (data attributes + base style); internal to blocks/. */
 export function Frame({ blockId, blockType, children, className }: FrameProps): ReactElement {
-  const sx = stylex.props(styles.block);
+  const sx = stylex.props(styles.block, blockType === "markdown" && styles.blockFlush);
   const runtimeBlockId: unknown = blockId;
   return (
     <div

@@ -16,6 +16,7 @@ type StyleKey =
   | "alertSuccess"
   | "alertWarning"
   | "block"
+  | "blockFlush"
   | "bold"
   | "button"
   | "buttonCompact"
@@ -160,7 +161,9 @@ type StyleKey =
   | "listTaskDone"
   | "markdown"
   | "mdBlockGap"
+  | "mdHeading"
   | "mdHeadingFirst"
+  | "mdSpacerAfter"
   | "mediaToggle"
   | "mediaToggleGlyph"
   | "mention"
@@ -308,6 +311,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlockEnd: "-4px",
     minWidth: 0,
     paddingBlock: tokens.space1,
+  },
+  blockFlush: {
+    paddingBlock: 0,
   },
   section: {
     alignItems: "flex-start",
@@ -494,7 +500,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     alignItems: "center",
     backgroundColor: "transparent",
     borderColor: tokens.checkboxBorder,
-    borderRadius: tokens.radiusSmall,
+    borderRadius: "3px",
     borderStyle: "solid",
     borderWidth: "1.5px",
     color: tokens.surface,
@@ -1825,12 +1831,12 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   markdown: {
     display: "block",
   },
-  mdBlockGap: {
-    marginBlockEnd: tokens.space2,
+  mdSpacerAfter: {
+    paddingBlockEnd: tokens.space2,
   },
-  // Golden: the first markdown heading sits flush with the block's top edge.
-  mdHeadingFirst: {
-    marginBlockStart: 0,
+  mdHeading: {
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space1,
   },
   // data_visualization card + plot chrome; every value measured in the
   // Builder (docs/slack-style-baseline.md, "data_visualization card").

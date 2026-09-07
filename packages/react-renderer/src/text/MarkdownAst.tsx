@@ -468,12 +468,7 @@ function renderListItem(
   );
 }
 
-function renderList(
-  node: List,
-  context: MarkdownRenderContext,
-  depth: number,
-  additionalStyle?: stylex.StyleXStyles,
-): ReactElement {
+function renderList(node: List, context: MarkdownRenderContext, depth: number): ReactElement {
   const ordered = node.ordered === true;
   // The Builder promotes a whole unordered list to a task list as soon as any
   // item carries task syntax: plain siblings get an unchecked checkbox.
@@ -486,13 +481,13 @@ function renderList(
   ));
   return ordered ? (
     <ol
-      {...stylex.props(styles.list, styles.listOrdered, additionalStyle)}
+      {...stylex.props(styles.list, styles.listOrdered)}
       start={node.start === null ? undefined : node.start}
     >
       {items}
     </ol>
   ) : (
-    <ul {...stylex.props(styles.list, additionalStyle)}>{items}</ul>
+    <ul {...stylex.props(styles.list)}>{items}</ul>
   );
 }
 
@@ -561,15 +556,10 @@ function renderTableRow(
   );
 }
 
-function renderTable(
-  node: Table,
-  context: MarkdownRenderContext,
-  depth: number,
-  additionalStyle?: stylex.StyleXStyles,
-): ReactElement {
+function renderTable(node: Table, context: MarkdownRenderContext, depth: number): ReactElement {
   const [header, ...rows] = node.children;
   return (
-    <div {...stylex.props(styles.tableScroller, additionalStyle)}>
+    <div {...stylex.props(styles.tableScroller)}>
       <table {...stylex.props(styles.table)}>
         {header === undefined ? null : (
           <thead>
@@ -604,11 +594,30 @@ function renderTable(
   );
 }
 
+function spacerAfterNode(nodes: ReadonlyArray<RootContent>, index: number): boolean {
+  const node = nodes[index];
+  if (
+    node === undefined ||
+    node.type === "heading" ||
+    node.type === "table" ||
+    node.type === "thematicBreak" ||
+    node.type === "definition"
+  ) {
+    return false;
+  }
+  for (let cursor = index + 1; cursor < nodes.length; cursor += 1) {
+    const successor = nodes[cursor];
+    if (successor !== undefined && successor.type !== "definition") {
+      return true;
+    }
+  }
+  return false;
+}
+
 function renderRootNode(
   node: RootContent,
   context: MarkdownRenderContext,
   depth: number,
-  first = false,
 ): ReactNode {
   if (depth >= MARKDOWN_STRUCTURE_DEPTH_MAX) {
     return renderDepthFallback(node, context);
@@ -657,13 +666,7 @@ function renderRootNode(
       );
     case "heading":
       return (
-        <div
-          {...stylex.props(
-            styles.heading,
-            headingStyle(node.depth),
-            first && styles.mdHeadingFirst,
-          )}
-        >
+        <div {...stylex.props(styles.heading, headingStyle(node.depth), styles.mdHeading)}>
           {phrasingView(node.children, context, depth + 1)}
         </div>
       );
@@ -671,19 +674,13 @@ function renderRootNode(
     case "yaml":
       return <div {...stylex.props(styles.text)}>{node.value}</div>;
     case "list":
-      return renderList(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
+      return renderList(node, context, depth);
     case "listItem":
       return renderListItem(node, context, false, depth);
     case "paragraph":
-      return phrasingView(
-        node.children,
-        context,
-        depth + 1,
-        false,
-        depth === 0 ? styles.mdBlockGap : undefined,
-      );
+      return phrasingView(node.children, context, depth + 1);
     case "table":
-      return renderTable(node, context, depth, depth === 0 ? styles.mdBlockGap : undefined);
+      return renderTable(node, context, depth);
     case "tableCell":
       return renderTableCell(node, context, false, undefined, depth, true, true, true);
     case "tableRow":
@@ -712,11 +709,18 @@ export function MarkdownDocumentView({ root, source }: MarkdownDocumentViewProps
   };
   return (
     <>
-      {root.children.map((node, index) => (
-        <Fragment key={nodeKey(node, index)}>
-          {renderRootNode(node, context, 0, index === 0)}
-        </Fragment>
-      ))}
+      {root.children.map((node, index) => {
+        const rendered = renderRootNode(node, context, 0);
+        return (
+          <Fragment key={nodeKey(node, index)}>
+            {spacerAfterNode(root.children, index) ? (
+              <div {...stylex.props(styles.mdSpacerAfter)}>{rendered}</div>
+            ) : (
+              rendered
+            )}
+          </Fragment>
+        );
+      })}
     </>
   );
 }
