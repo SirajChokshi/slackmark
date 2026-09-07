@@ -99,6 +99,21 @@ pad `2px 12px 0`, and wrapped cells use `overflow-wrap: normal` so a word the
 column was sized to fit never splits. `raw_number` cells still render blank in
 the Builder, so the `table` fixture uses `raw_text` numerals (unit tests cover
 `raw_number`).
+### Alert block (measured September 5, 2026)
+
+The `alert` golden is exact except for the level glyphs. Chip: `48px`
+fit-content, `padding: 12px 16px` inside a `1px` border, radius `8px`,
+`margin: 8px 0`; `20px` glyph, `12px` gap, `15px/22px` message (body tone
+light, `#f8f8f8` dark). Surfaces are translucent tints over the message
+background — default `#eaeaea`, info `rgba(54,197,240,.13)`, warning
+`rgba(255,198,0,.18)`, error `rgba(255,129,170,.13)`, success
+`rgba(76,200,148,.25)`; dark default `#212428` with a `rgba(121,124,129,.5)`
+border, info `rgba(3,102,150,.25)`, warning `rgba(160,115,0,.18)`, error
+`rgba(180,21,65,.25)`, success `rgba(16,111,77,.33)` — which composite to the
+opaque tokens the renderer already used. Glyph tints: default `#5e5d60` /
+`#9a9b9e`, info link blue, warning `#6b5000` / `#dea700`, error `#c01343` /
+`#de678a`, success `#007a5a` / `#3daa7c`; the error glyph is the same triangle
+as warning.
 
 ## Builder design tokens
 
