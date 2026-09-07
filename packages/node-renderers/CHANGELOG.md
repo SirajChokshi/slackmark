@@ -1,5 +1,12 @@
 # slackmark-node
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies [[`ceade9a`](https://github.com/SirajChokshi/slackmark/commit/ceade9af874ebd2c4e8e04e22334539bf8a0e0ce), [`ceade9a`](https://github.com/SirajChokshi/slackmark/commit/ceade9af874ebd2c4e8e04e22334539bf8a0e0ce), [`ceade9a`](https://github.com/SirajChokshi/slackmark/commit/ceade9af874ebd2c4e8e04e22334539bf8a0e0ce), [`ceade9a`](https://github.com/SirajChokshi/slackmark/commit/ceade9af874ebd2c4e8e04e22334539bf8a0e0ce), [`ceade9a`](https://github.com/SirajChokshi/slackmark/commit/ceade9af874ebd2c4e8e04e22334539bf8a0e0ce), [`ceade9a`](https://github.com/SirajChokshi/slackmark/commit/ceade9af874ebd2c4e8e04e22334539bf8a0e0ce)]:
+  - slackmark@0.6.6
+
 ## 0.1.6
 
 ### Patch Changes
