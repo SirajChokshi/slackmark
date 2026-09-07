@@ -79,6 +79,20 @@ pixel-exact and single differs only in the caret glyph's anti-aliasing.
 | Multi select as section accessory | outline button with `12px` insets reading the placeholder, or `"N selected"` once options are selected | same |
 | Multi select in actions | rejected by the Builder ("Unsupported element: multiselect"); Slack only allows multi selects in sections and inputs | same |
 | Input block label / hint | label row `30px` (`22px` line + `8px`); hint is `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the control | hint `#9a9b9e` |
+### Checkboxes and radio buttons (measured September 5, 2026)
+
+The `choices` golden is exact except for the check glyph's anti-aliased edges.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Group | `fit-content`, never narrower than `325.33px` (20.3333rem), `max-width: calc(100% - 8px)`; consecutive groups in one actions block sit 8px apart | same |
+| Option row | `22px` line (`44px` with a description) plus `8px` margin under every row, the last included | same |
+| Label text | `15px/22px`, block pulled up `1px` against the control | same |
+| Description | own `22px` body line under the label; `#454447` under checkboxes, `#5e5d60` under radios | `#b9babd` / `#9a9b9e` |
+| Checkbox | `14px`, radius `4px`, `3px` under the row top, `8px` before the label; unchecked `1px` control border on the surface; checked borderless `#1264a3` with a `10px` `#fff` check | checked `#0a77a7` with a `#f8f8f8` check |
+| Checkbox hover | no change | no change |
+| Checkbox keyboard focus | `box-shadow: 0 0 0 3px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` (a wider ring than buttons) | `#2ba5ce` |
+| Radio | native `13px` Chrome control, `4px` under the row top, `12px` before the label; native focus ring | same |
 
 ### Card and carousel (measured September 5, 2026)
 

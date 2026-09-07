@@ -60,8 +60,11 @@ type StyleKey =
   | "chartYAxisLabelText"
   | "choice"
   | "choiceCheckbox"
+  | "choiceDescription"
+  | "choiceDescriptionRadio"
   | "choiceGroup"
   | "choiceRadio"
+  | "choiceText"
   | "codePanel"
   | "codePanelBody"
   | "codePanelCopy"
@@ -1026,62 +1029,85 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space3,
     position: "relative",
   },
-  // Choice groups own their actions row (Builder golden: each group renders
-  // full-width) and add 8px under the group on top of the 8px flex gap.
   choiceGroup: {
     borderStyle: "none",
     display: "flex",
     flexDirection: "column",
-    gap: tokens.space2,
     margin: 0,
-    marginBlockEnd: tokens.space2,
+    maxWidth: "calc(100% - 8px)",
+    minWidth: "325.33px",
     padding: 0,
-    width: "100%",
+    width: "fit-content",
   },
   choice: {
     alignItems: "flex-start",
     display: "flex",
-    gap: tokens.space2,
+    marginBlockEnd: tokens.space2,
+    minHeight: "22px",
   },
-  // Builder checkbox: 14x14, 3px radius, controlBorder when unchecked and a
-  // link-blue fill with a white check when checked, centered on the 22px
-  // first label line.
+  choiceText: {
+    minWidth: 0,
+    position: "relative",
+    insetBlockStart: "-1px",
+  },
+  choiceDescription: {
+    color: tokens.textSecondary,
+    display: "block",
+  },
+  choiceDescriptionRadio: {
+    color: tokens.textTertiary,
+  },
   choiceCheckbox: {
+    "::before": {
+      backgroundColor: "currentColor",
+      content: '""',
+      display: "block",
+      height: "10px",
+      maskImage:
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+      maskPosition: "center",
+      maskRepeat: "no-repeat",
+      maskSize: "contain",
+      width: "10px",
+    },
+    alignItems: "center",
     appearance: "none",
     backgroundColor: {
       default: tokens.surfaceRaised,
-      ":checked": tokens.link,
+      ":checked": tokens.checkboxCheckedSurface,
     },
-    backgroundImage: {
-      default: "none",
-      ":checked":
-        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    },
-    backgroundPosition: "center",
-    backgroundRepeat: "no-repeat",
-    backgroundSize: "12px 12px",
     borderColor: {
       default: tokens.controlBorder,
-      ":checked": tokens.link,
+      ":checked": tokens.checkboxCheckedSurface,
     },
-    borderRadius: "3px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.checkboxFocusRing,
+    },
+    outlineStyle: "none",
+    color: {
+      default: "transparent",
+      ":checked": tokens.checkboxCheck,
+    },
+    display: "flex",
+    justifyContent: "center",
+    borderRadius: tokens.radiusSmall,
     borderStyle: "solid",
     borderWidth: "1px",
     cursor: "pointer",
     flexShrink: 0,
     height: "14px",
     margin: 0,
-    // Golden: checkbox tops sit 3px under the row (the 13px radio uses 4px).
     marginBlockStart: "3px",
+    marginInlineEnd: tokens.space2,
     width: "14px",
   },
-  // Radios stay native (the Builder golden shows Chrome's 13px accent
-  // control); only the default margins are normalized.
   choiceRadio: {
     flexShrink: 0,
     height: "13px",
     margin: 0,
     marginBlockStart: tokens.space1,
+    marginInlineEnd: tokens.space3,
     width: "13px",
   },
   inputBlock: {
