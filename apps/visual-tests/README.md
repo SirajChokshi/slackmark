@@ -26,3 +26,62 @@ renderer root against Builder goldens with `threshold: 0.2` and
 `maxDiffPixels: 0` (unless a fixture opts into a ratio). Missing goldens and any
 differing pixel fail the suite; local snapshots must never be accepted as
 Builder goldens — see `.cursor/skills/block-kit-style-harvest/SKILL.md`.
+
+## Harvesting Builder goldens
+
+The goldens come from the real Block Kit Builder, which needs a Slack session.
+The harvest runs against a Chrome you have signed in to, never against a
+headless profile with stored credentials:
+
+```bash
+# 1. Start Chrome with a dedicated profile and a CDP port, open the Builder,
+#    and sign in to a workspace in that window.
+google-chrome --remote-debugging-port=9222 \
+  --user-data-dir="$HOME/.config/google-chrome-bkb" \
+  --force-device-scale-factor=1 --window-size=1800,1150 \
+  https://app.slack.com/block-kit-builder/
+
+# 2. Capture every fixture (or a subset by id) from the Builder preview.
+pnpm --filter @slackmark/visual-tests capture:builder -- buttons single-selects
+
+# 3. Capture the same fixtures from the running harness and diff them.
+pnpm --filter @slackmark/visual-tests capture:harness -- buttons single-selects
+pnpm --filter @slackmark/visual-tests compare -- \
+  test-results/builder/buttons-light.png test-results/harness/buttons-light.png \
+  test-results/buttons-light
+```
+
+`promote:golden` copies a Builder capture into `test/visual/goldens` and
+records its sha256, capture date, browser, and surface in the manifest; it
+refuses harness screenshots and state captures. Captures land in
+`captures/` (gitignored) so Playwright's `test-results` cleanup never wipes
+them.
+
+`capture:builder` loads each fixture payload through the Builder URL hash,
+forces the fixture's theme with the Builder's theme toggle, screenshots
+`.p-block_kit_renderer` at DPR 1 (the same capture the existing goldens use;
+see `test/visual/goldens/manifest.json`), and writes a `.dom.json` next to each
+PNG with the bounding box and computed styles of every element in the preview
+subtree. `capture:harness` writes the same dump for the renderer, so a
+mismatch is read off the two JSON files rather than guessed from pixels.
+`compare` writes a `-diff.png`, a three-up `-sheet.png` (Builder | renderer |
+diff), and a JSON summary using the suite's pixel rule. A capture becomes a
+golden only when the fixture JSON, theme, and renderer width match, and the
+manifest entry is updated with the new sha256.
+
+Both capture tools accept `--state <kind>:<selector>` (`hover`, `focus`,
+`active`, `open`; repeatable) to record interaction states, and
+`capture:builder` takes `--json <file>` for one-off probe payloads that are not
+fixtures yet (`--id`, `--theme`, `--width`, `--surface` refine it). Without
+`--state`, both tools also walk the fixture's declared `popovers` — an opening
+click, an optional `followUp` click, optional typed `type` text, and an
+optional `viewport` for dialogs sized to it — and write
+`<fixture>--open-<id>` captures that `promote` accepts as goldens; each such
+run starts from a fresh page, and dialogs are shot with the pointer parked. The
+Builder tab is emulated to the harness's `America/Los_Angeles` zone
+(`BKB_TIMEZONE`) so viewer-zone labels compare like-for-like, and payloads the
+Builder rejects are reported with its validation message instead of a timeout.
+`compare` takes `--crop x,y,w,h --scale n` to magnify a region. `diff-dom`
+aligns a Builder `.dom.json` with a harness one and prints the geometry and
+computed-style differences. See the header comments of the scripts for the
+full option list.

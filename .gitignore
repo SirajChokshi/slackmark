@@ -14,3 +14,6 @@ pnpm-debug.log*
 # run-built-conformance.mjs cleans this up itself, but a killed run leaves it
 # behind, where it becomes untracked bundle output that fails the next lint.
 .conformance-*/
+
+# Builder/harness captures written by apps/visual-tests/scripts (never goldens)
+**/captures/
