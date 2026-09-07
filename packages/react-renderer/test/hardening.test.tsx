@@ -588,6 +588,10 @@ describe("renderer hardening", () => {
     expect(screen.getByRole("img", { name: ":workspace_invalid:" }).textContent).toBe(
       ":workspace_invalid:",
     );
+    const glyphClass = screen.getByRole("img", { name: ":rocket:" }).className;
+    expect(glyphClass).not.toBe("");
+    expect(screen.getByRole("img", { name: ":workspace_custom:" }).className).not.toBe(glyphClass);
+    expect(screen.getByRole("img", { name: ":workspace_invalid:" }).className).not.toBe(glyphClass);
     const link = screen.getByRole("link", { name: "Styled link" });
     expect(link.querySelector("em strong")).toBeTruthy();
     expect(container.querySelector("blockquote")?.getAttribute("data-border")).toBe("1");
