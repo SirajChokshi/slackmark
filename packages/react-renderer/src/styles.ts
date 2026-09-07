@@ -3,8 +3,15 @@ import { tokens } from "./tokens.stylex.js";
 
 type StyleKey =
   | "accessory"
+  | "accessoryModal"
+  | "accessoryStacked"
+  | "accessoryStackedModal"
   | "accessoryImage"
   | "actions"
+  | "actionsGrid"
+  | "actionsCellModal"
+  | "actionsCellFull"
+  | "actionsCell"
   | "alert"
   | "alertError"
   | "alertIcon"
@@ -19,8 +26,11 @@ type StyleKey =
   | "blockFlush"
   | "bold"
   | "button"
+  | "buttonAccessoryModal"
   | "buttonCompact"
   | "buttonDanger"
+  | "buttonMedium"
+  | "buttonMore"
   | "buttonPrimary"
   | "card"
   | "cardActions"
@@ -89,7 +99,10 @@ type StyleKey =
   | "contextElement"
   | "contextImage"
   | "contextImageLine"
+  | "contextImageModal"
+  | "contextModal"
   | "contextText"
+  | "controlFill"
   | "dataTable"
   | "dataTableBand"
   | "dataTableBandUnpaginated"
@@ -114,6 +127,7 @@ type StyleKey =
   | "dateTimeDateField"
   | "dateTimeNote"
   | "dateTimeRow"
+  | "dateTimeRowFull"
   | "divider"
   | "emoji"
   | "fields"
@@ -130,6 +144,8 @@ type StyleKey =
   | "imageBlockCaption"
   | "imageBlockImage"
   | "imageBlockMedia"
+  | "imageBlockMediaCentred"
+  | "imageBlockModal"
   | "imageBlockSize"
   | "imageBlockTitle"
   | "imagePlaceholder"
@@ -137,12 +153,15 @@ type StyleKey =
   | "input"
   | "inputBlock"
   | "inputIcon"
+  | "inputIconMedium"
   | "inputHint"
   | "inputHintLine"
   | "inputIconWrap"
   | "inputLabel"
   | "inputMultiline"
+  | "inputMedium"
   | "inputWithIcon"
+  | "inputWithIconMedium"
   | "italic"
   | "link"
   | "list"
@@ -166,11 +185,15 @@ type StyleKey =
   | "mediaToggleGlyph"
   | "mention"
   | "overflowButton"
+  | "overflowButtonMedium"
   | "picker"
   | "pickerChevron"
   | "pickerChevronLarge"
   | "pickerChevronLargeTime"
   | "pickerChevronTime"
+  | "pickerFull"
+  | "pickerMedium"
+  | "pickerMediumTime"
   | "pickerIcon"
   | "pickerIconLarge"
   | "pickerLabel"
@@ -190,9 +213,12 @@ type StyleKey =
   | "richText"
   | "richTextCompact"
   | "root"
+  | "iconButton"
   | "rootDark"
   | "rootLight"
   | "section"
+  | "sectionModal"
+  | "sectionStacked"
   | "sectionContent"
   | "multiField"
   | "multiFieldWithTokens"
@@ -204,13 +230,17 @@ type StyleKey =
   | "multiTokenRow"
   | "selectChevron"
   | "selectFace"
+  | "selectFaceMedium"
   | "selectNative"
   | "selectNativeMulti"
   | "selectPlaceholder"
+  | "selectPlaceholderMedium"
   | "selectValue"
+  | "selectValueMedium"
   | "selectWrap"
   | "selectWrapAuto"
   | "selectWrapFull"
+  | "selectWrapModalAccessory"
   | "smallText"
   | "strike"
   | "table"
@@ -344,7 +374,27 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   accessory: {
     flexShrink: 0,
     marginBlockEnd: tokens.space1,
-    maxWidth: "40%",
+  },
+  sectionModal: {
+    gap: tokens.space3,
+    marginBlockEnd: 0,
+    marginBlockStart: 0,
+  },
+  accessoryModal: {
+    marginBlockEnd: 0,
+  },
+  sectionStacked: {
+    flexDirection: "column",
+    gap: 0,
+  },
+  accessoryStacked: {
+    marginBlockEnd: tokens.space1,
+    marginBlockStart: tokens.space1,
+    maxWidth: "none",
+  },
+  accessoryStackedModal: {
+    marginBlockEnd: 0,
+    marginBlockStart: tokens.space2,
   },
   text: {
     marginBlock: 0,
@@ -707,6 +757,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     objectFit: "contain",
   },
   imageBlock: {
+    display: "flow-root",
     marginBlock: tokens.space2,
   },
   imageBlockCaption: {
@@ -752,6 +803,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   imageBlockMedia: {
     marginBlockStart: "5px",
+  },
+  imageBlockModal: {
+    marginBlock: 0,
+    textAlign: "center",
+  },
+  imageBlockMediaCentred: {
+    display: "flex",
+    justifyContent: "center",
   },
   imageBlockImage: {
     borderRadius: tokens.radiusMedium,
@@ -817,6 +876,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   contextImageLine: {
     lineHeight: tokens.lineHeight,
   },
+  contextImageModal: {
+    height: "16px",
+    width: "16px",
+  },
+  contextModal: {
+    marginBlock: 0,
+  },
   // Builder capture: 12px of space above and below the control row. With the
   // block's 4px padding and the root's 4px end padding that is an 8px start
   // margin (kept on the first block by base.css) and a 4px end margin.
@@ -829,7 +895,28 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexWrap: "wrap",
     gap: tokens.space2,
     marginBlockEnd: tokens.space1,
-    marginBlockStart: tokens.space2,
+    paddingBlockStart: tokens.space3,
+  },
+  actionsCell: {
+    display: "contents",
+  },
+  actionsCellFull: {
+    display: "block",
+    flexBasis: "100%",
+  },
+  actionsGrid: {
+    alignItems: "stretch",
+  },
+  actionsCellModal: {
+    display: "block",
+    flexBasis: "calc(50% - 8px)",
+    flexGrow: 0,
+    flexShrink: 0,
+    minWidth: 0,
+  },
+  controlFill: {
+    maxWidth: "none",
+    width: "100%",
   },
   button: {
     alignItems: "center",
@@ -878,6 +965,21 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   buttonCompact: {
     minWidth: 0,
   },
+  buttonMedium: {
+    borderRadius: {
+      default: tokens.radiusMedium,
+      ":focus-visible": tokens.radiusMedium,
+    },
+    fontSize: tokens.fontSize,
+    height: "36px",
+    minWidth: "80px",
+  },
+  buttonMore: {
+    paddingInline: tokens.space3,
+  },
+  buttonAccessoryModal: {
+    minWidth: "120px",
+  },
   buttonPrimary: {
     backgroundColor: tokens.buttonPrimarySurface,
     borderWidth: 0,
@@ -892,6 +994,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     minWidth: "30px",
     paddingInline: "7px",
     width: "30px",
+  },
+  overflowButtonMedium: {
+    width: "31px",
   },
   picker: {
     backgroundColor: tokens.surfaceRaised,
@@ -919,6 +1024,8 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "220px",
   },
   pickerTime: {
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
     width: "190px",
   },
   pickerLarge: {
@@ -927,6 +1034,22 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     lineHeight: "22.5px",
     paddingInlineEnd: "32px",
     paddingInlineStart: "32px",
+    width: "100%",
+  },
+  pickerMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+    width: "256px",
+  },
+  pickerMediumTime: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+    width: "190px",
+  },
+  pickerFull: {
     width: "100%",
   },
   pickerPlaceholder: {
@@ -988,6 +1111,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     gap: tokens.space2,
     maxWidth: "100%",
   },
+  dateTimeRowFull: {
+    display: "flex",
+    width: "100%",
+  },
   dateTimeColumn: {
     display: "flex",
     flexBasis: 0,
@@ -1008,6 +1135,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     marginBlockStart: tokens.space1,
     whiteSpace: "nowrap",
   },
+  iconButton: {
+    borderRadius: tokens.radiusSmall,
+    height: "32px",
+    // Icon-only controls must not inherit the 56px text-button floor
+    // (overflowButton already resets to 30px).
+    minWidth: 0,
+    paddingInline: tokens.space2,
+  },
   // Flex slot that keeps a decorative icon glyph centered and unsquished.
   iconSlot: {
     alignItems: "center",
@@ -1023,6 +1158,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   selectWrapFull: {
     width: "100%",
+  },
+  selectWrapModalAccessory: {
+    width: "195px",
   },
   selectWrapAuto: {
     width: "auto",
@@ -1083,6 +1221,19 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflowY: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  selectFaceMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingBlock: 0,
+    paddingInline: tokens.space3,
+  },
+  selectValueMedium: {
+    lineHeight: "22.5px",
+  },
+  selectPlaceholderMedium: {
+    insetBlockStart: 0,
   },
   selectPlaceholder: {
     color: tokens.textTertiary,
@@ -1326,6 +1477,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   inputWithIcon: {
     paddingInlineStart: "28px",
   },
+  inputMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "normal",
+    paddingBlockEnd: tokens.space1,
+    paddingBlockStart: tokens.space1,
+    paddingInline: tokens.space3,
+  },
+  inputWithIconMedium: {
+    paddingInlineStart: "28px",
+  },
   inputIconWrap: {
     display: "block",
     position: "relative",
@@ -1341,6 +1503,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+  },
+  inputIconMedium: {
+    insetInlineStart: "7px",
   },
   // Scrollbars are hidden for deterministic rendering across platforms
   // (macOS overlay scrollbars appear nondeterministically in captures).

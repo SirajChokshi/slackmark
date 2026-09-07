@@ -30,15 +30,15 @@ export function Preview({ payload }: { payload: BlockKitInput }) {
 }
 ```
 
-| Prop         | Type                               | Default                     | Description                                                                                                            |
-| ------------ | ---------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `data`       | `BlockKitInput`                    | required                    | Payload object, block array, or JSON string; rendering does not run strict validation                                  |
-| `theme`      | `"light" \| "dark"`                | `"light"`                   | Color theme; also sets `color-scheme` for native controls                                                              |
-| `surface`    | `"message" \| "modal" \| "home"`   | `"message"`                 | Metadata for `data-surface` and context; does not validate, filter, or restyle blocks                                  |
-| `onAction`   | `(action: BlockKitAction) => void` | —                           | Receives local interactions from supported elements with an `action_id`; `workflow_button` renders but does not emit   |
-| `resolvers`  | `BlockKitResolvers`                | —                           | Maps user/channel/usergroup/team IDs, emoji, and dates to display values; `imageSize` supplies image-block byte counts |
-| `className`  | `string`                           | —                           | Appended to the root element's class list                                                                              |
-| `aria-label` | `string`                           | `"Slack Block Kit preview"` | Accessible name for the root `role="article"` element                                                                  |
+| Prop         | Type                               | Default                     | Description                                                                                                                     |
+| ------------ | ---------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `data`       | `BlockKitInput`                    | required                    | Payload object, block array, or JSON string; rendering does not run strict validation                                           |
+| `theme`      | `"light" \| "dark"`                | `"light"`                   | Color theme; also sets `color-scheme` for native controls                                                                       |
+| `surface`    | `"message" \| "modal" \| "home"`   | `"message"`                 | Slack's per-surface presentation (control sizes, block rhythm, actions layout) plus `data-surface`; does not validate or filter |
+| `onAction`   | `(action: BlockKitAction) => void` | —                           | Receives local interactions from supported elements with an `action_id`; `workflow_button` renders but does not emit            |
+| `resolvers`  | `BlockKitResolvers`                | —                           | Maps user/channel/usergroup/team IDs, emoji, and dates to display values; `imageSize` supplies image-block byte counts          |
+| `className`  | `string`                           | —                           | Appended to the root element's class list                                                                                       |
+| `aria-label` | `string`                           | `"Slack Block Kit preview"` | Accessible name for the root `role="article"` element                                                                           |
 
 A string `data` that fails `JSON.parse` throws `BlockKitInvariantError` with
 `code: "invalid_json"`. Unknown discriminators render labeled fallbacks; see
