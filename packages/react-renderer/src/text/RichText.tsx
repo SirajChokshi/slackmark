@@ -16,7 +16,7 @@ import type {
 import {
   FileTextIcon,
   LinkIcon,
-  ListIcon,
+  ListRecordIcon,
   MessageSquareIcon,
   NotebookTextIcon,
   PackageIcon,
@@ -259,7 +259,7 @@ const SLUG_ICONS: Readonly<
   canvas_message_unfurl: MessageSquareIcon,
   canvas_user_mention: NotebookTextIcon,
   file: FileTextIcon,
-  list_record: ListIcon,
+  list_record: ListRecordIcon,
   message_mention: MessageSquareIcon,
   salesforce_data_field: PackageIcon,
   tag: PackageIcon,

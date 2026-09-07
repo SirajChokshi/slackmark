@@ -52,6 +52,9 @@ type TokenName =
   | "controlBorder"
   | "controlHoverShadow"
   | "controlText"
+  | "composerBorder"
+  | "composerSurface"
+  | "composerToolbarSurface"
   | "contextText"
   | "danger"
   | "fadedText"
@@ -109,6 +112,12 @@ type TokenName =
 
 type TokenValues = Readonly<Record<TokenName, string>>;
 
+export const composerVars: stylex.VarGroup<{
+  readonly toolbarButtonOpacity: string;
+}> = stylex.defineVars({
+  toolbarButtonOpacity: "0.3",
+});
+
 export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   surface: "#ffffff",
   surfaceRaised: "#ffffff",
@@ -135,6 +144,9 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   imageEdge: "rgba(0, 0, 0, 0.1)",
+  composerSurface: "#ffffff",
+  composerBorder: "rgba(29, 28, 29, 0.13)",
+  composerToolbarSurface: "#f8f8f8",
   highlight: "#1264a3",
   posterBacking: "#000000",
   posterInk: "#ffffff",
@@ -248,6 +260,9 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #1264a3, 0 0 0 5px rgba(18, 100, 163, 0.3)",
   imageEdge: "rgba(0, 0, 0, 0.1)",
+  composerSurface: "#ffffff",
+  composerBorder: "rgba(29, 28, 29, 0.13)",
+  composerToolbarSurface: "#f8f8f8",
   highlight: "#1264a3",
   posterBacking: "#000000",
   posterInk: "#ffffff",
@@ -363,6 +378,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   controlHoverShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.098), 0 1px 2px -1px rgba(0, 0, 0, 0.098)",
   focusRing: "0 0 0 1px #2ba5ce, 0 0 0 5px rgba(43, 165, 206, 0.3)",
   imageEdge: "rgba(0, 0, 0, 0.1)",
+  composerSurface: "#222529",
+  composerBorder: "#565856",
+  composerToolbarSurface: "#222529",
   highlight: "#1d9bd1",
   posterBacking: "#000000",
   posterInk: "#ffffff",
