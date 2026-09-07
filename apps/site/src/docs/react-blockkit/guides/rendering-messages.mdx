@@ -86,13 +86,24 @@ export function Preview({ data }: { data: BlockKitInput }) {
 ```
 
 `surface` is `"message"` (default), `"modal"`, or `"home"`. It sets the root's
-`data-surface` attribute and provider context. The prop does not validate,
-filter, or restyle blocks. This message example includes an `input` block,
-which both Slack's current message surface and the renderer support:
+`data-surface` attribute and provider context, and it selects the presentation
+Slack uses on that surface (measured in the Block Kit Builder):
+
+- `message`: small 28px controls, `actions` elements flowing inline, 4px between
+  blocks.
+- `modal`: medium 36px controls in `input` blocks, small controls in a stretched
+  two-column `actions` grid, 12px between blocks (4px before `context` and
+  `divider`), and `image` blocks centred with the title beneath.
+- `home`: medium 36px controls everywhere with inline `actions`, and `image`
+  blocks with the title beneath.
+
+On every surface an `actions` block shows its first five elements and folds
+the rest behind a "+ N more" button. The prop does not validate or filter
+blocks. This message example includes an `input` block, which both Slack's
+current message surface and the renderer support:
 
 <BlockKitExample label='surface="message"' data={SURFACE_DEMO} />
 
-The built-in block presentation does not change when you switch surfaces.
 Validation helpers have their own, separate surface argument:
 
 ```ts

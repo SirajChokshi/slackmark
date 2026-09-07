@@ -182,3 +182,20 @@
 [data-block-kit-root] details[open] > summary [data-container-chevron] {
   transform: rotate(90deg);
 }
+
+[data-block-kit-root][data-surface="modal"] > [data-block-type] + [data-block-type] {
+  margin-block-start: 12px;
+}
+
+[data-block-kit-root][data-surface="modal"] > [data-block-type] + [data-block-type="context"],
+[data-block-kit-root][data-surface="modal"] > [data-block-type] + [data-block-type="divider"] {
+  margin-block-start: 4px;
+}
+
+[data-block-kit-root][data-surface="modal"] > [data-block-type="actions"] {
+  margin-block-end: -4px;
+}
+
+[data-block-kit-root][data-surface="modal"] > [data-block-type="divider"] > hr {
+  margin-block: 0;
+}

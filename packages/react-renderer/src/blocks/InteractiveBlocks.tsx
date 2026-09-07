@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useId, type ReactElement } from "react";
+import { useId, useState, type ReactElement } from "react";
 import { useBlockKitContext } from "../context.js";
 import { InteractiveElement, UnhandledElement } from "../elements/Elements.js";
 import { getSlackIconComponent, ThumbsDownIcon, ThumbsUpIcon } from "../icons.js";
@@ -107,13 +107,25 @@ function isIconButton(value: unknown): value is IconButtonData {
   );
 }
 
+const VISIBLE_ACTIONS = 5;
+
+function isChoiceGroup(element: unknown): boolean {
+  const type = discriminator(element);
+  return type === "checkboxes" || type === "radio_buttons";
+}
+
 export function ActionsBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<ActionsBlockData>): ReactElement {
-  const sx = stylex.props(styles.block, styles.actions);
+  const { surface } = useBlockKitContext();
+  const [expanded, setExpanded] = useState(false);
+  const modal = surface === "modal";
+  const sx = stylex.props(styles.block, styles.actions, modal && styles.actionsGrid);
   const elements = Array.isArray(block.elements) ? block.elements : [];
+  const folded = !expanded && elements.length > VISIBLE_ACTIONS;
+  const shown = folded ? elements.slice(0, VISIBLE_ACTIONS) : elements;
   return (
     <div
       {...sx}
@@ -121,18 +133,45 @@ export function ActionsBlock({
       data-block-id={blockIdentifier(block)}
       data-block-type={block.type}
     >
-      {elements.map((element, index) => (
-        <InteractiveElement
-          blockId={blockIdentifier(block)}
-          element={element}
+      {shown.map((element, index) => (
+        <div
+          {...stylex.props(
+            styles.actionsCell,
+            isChoiceGroup(element) && styles.actionsCellFull,
+            modal && !isChoiceGroup(element) && styles.actionsCellModal,
+          )}
           key={`${discriminator(element) ?? "unknown"}-${
             isRecord(element) && typeof element["action_id"] === "string"
               ? element["action_id"]
               : "action"
           }-${String(index)}`}
-          path={`${path}.elements[${String(index)}]`}
-        />
+        >
+          <InteractiveElement
+            blockId={blockIdentifier(block)}
+            element={element}
+            fill={modal && !isChoiceGroup(element)}
+            path={`${path}.elements[${String(index)}]`}
+          />
+        </div>
       ))}
+      {folded ? (
+        <div {...stylex.props(styles.actionsCell, modal && styles.actionsCellModal)}>
+          <button
+            {...stylex.props(
+              styles.button,
+              surface === "home" && styles.buttonMedium,
+              styles.buttonMore,
+              modal && styles.controlFill,
+            )}
+            onClick={() => {
+              setExpanded(true);
+            }}
+            type="button"
+          >
+            + {String(elements.length - VISIBLE_ACTIONS)} more
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

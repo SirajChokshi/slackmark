@@ -170,6 +170,47 @@ accessory fixture differs only in the vendored overflow, calendar, and caret
 glyphs. The 88px image accessory is byte-identical because both sides load
 the same Slack-hosted PNG (the Builder as a `background-image`, the renderer
 as an `<img>`), and the accessory column keeps Slack's `margin: 0 0 4px 8px`.
+### Date, time, and datetime pickers (measured September 5, 2026)
+
+Captured with the Builder tab emulated to `America/Los_Angeles` (the zone the
+harness pins), so datetimepicker labels match the renderer's. The `pickers`
+golden is exact except for the calendar, clock, and caret glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Datepicker (actions) | `220px × 28px` text field: `1px` control border, radius `8px`, `13px/18px` value with `28px` insets, calendar glyph (`13px`, `#616061`) `8px` in, caret slot `20px` in a `28px` button flush right (glyph `4px` from the edge) in `#454447` | glyph `#ababad`, caret `#b9babd` |
+| Timepicker (actions) | the `190px` select pill: clock glyph `8px` in, value on the `19.5px` line `29px` in, caret `8px` from the end in the body tone | same |
+| Datetimepicker row | `display: flex; gap: 8px`, columns `flex: 1 1 0; min-width: min(200px, 100%)`; Chrome sizes the row to the sum of the columns' max-content widths and splits it evenly. The date field is a 20-character `<input>` (max-content `256px` at 15px Lato); the time column's max-content is its timezone caption | same |
+| Datetimepicker pills | `36px` tall, radius `8px`, `15px` text; date pads `32px / 36px` with a `15px` calendar glyph `12px` in and a `#454447` caret `8px` from the end; time pads `33px / 33px` with a clock glyph and a body-tone caret `12px` from the end | same |
+| Timezone caption | `13px/18px` `#616061`, `4px` under the time pill, e.g. "Time zone: Pacific Time (US and Canada)"; UTC reads "Monrovia, Reykjavik" | `#ababad` |
+| Placeholders | `#5e5d60` ("Select a date", or the element's `placeholder`) | `#9a9b9e` |
+| Text baselines | date values and placeholders sit 1px below a flex-centered line (text input), 28px time values 1px above it (select line), time placeholders on it | same |
+| Hover | no change on any picker | same |
+| Keyboard focus | `1px + 5px` link ring replaces the border (the Builder's date input also selects its text, which the renderer's button does not emulate) | same |
+
+### Checkboxes and radio buttons (measured September 5, 2026)
+
+The `choices` golden is exact except for the check glyph's anti-aliased edges.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Group | `fit-content`, never narrower than `325.33px` (20.3333rem), `max-width: calc(100% - 8px)`; consecutive groups in one actions block sit 8px apart | same |
+| Option row | `22px` line (`44px` with a description) plus `8px` margin under every row, the last included | same |
+| Label text | `15px/22px`, block pulled up `1px` against the control | same |
+| Description | own `22px` body line under the label; `#454447` under checkboxes, `#5e5d60` under radios | `#b9babd` / `#9a9b9e` |
+| Checkbox | `14px`, radius `4px`, `3px` under the row top, `8px` before the label; unchecked `1px` control border on the surface; checked borderless `#1264a3` with a `10px` `#fff` check | checked `#0a77a7` with a `#f8f8f8` check |
+| Checkbox hover | no change | no change |
+| Checkbox keyboard focus | `box-shadow: 0 0 0 3px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` (a wider ring than buttons) | `#2ba5ce` |
+| Radio | native `13px` Chrome control, `4px` under the row top, `12px` before the label; native focus ring | same |
+
+### Overflow menu (verified September 5, 2026)
+
+The `overflow` golden matches the Builder except for 16 anti-aliased pixels of
+the ellipsis glyph. The 30px × 28px outline pill, its 13px filled-dot glyph
+centered at the same point as the renderer's 16px ellipsis, and its hover
+(shadow + sunken fill) and keyboard-focus (link ring) states all reproduce the
+Builder; the Builder's option menu opens in a popover the preview does not
+emulate.
 
 ### Card and carousel (measured September 5, 2026)
 
@@ -288,6 +329,50 @@ for the task-check and copy glyphs.
 Divergence kept: the Builder flattens a blockquote nested inside a task item
 into the item's text and drops the nested task list; the renderer keeps the
 CommonMark structure (`markdown-task-layout` stays pending with that reason).
+
+### Image block (measured September 5, 2026)
+
+The `image` and `image-oversized` goldens match at `maxDiffPixels: 0`; the
+only raw differences are anti-aliased edges of the caret, which the Builder
+draws from its "Slack v2" icon font (`\ue271` down, `\ue272` right) and the
+renderer from its own 7×4px triangle. Rest, hover, keyboard-focus, and
+collapsed states were each checked against a matching Builder capture.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Block | `margin: 8px 0`; the first block in a payload drops its top margin (`p-image_block--no_top_margin`) | same |
+| Caption row | `22px` line; title `13px/18px` in `rgb(97, 96, 97)`, then the file size in parentheses (`(777 B)`, `(5 kB)`, `(1 MB)` — Slack's `convertFilesize` with no precision: whole bytes below 1000, otherwise `Math.round` per decimal unit), then the caret | title `#9a9b9e`-family context tone |
+| Caret trigger | `15×16.7px` inline-block button, `margin-top: -4px`, sitting `2px` below the caption's content top; `15px` glyph in the link tone `rgb(18, 100, 163)`; no hover change; `:focus-visible` = the standard ring on an `8px` radius | glyph `rgb(43, 165, 206)` |
+| Collapsed | the Builder swaps to the right caret glyph (no rotation) and removes the image; the caption row keeps its height | same |
+| Preview box | the natural size shrunk to fit `600×400` and **floored** to whole pixels (`1080×1080 → 400×400`, `1280×720 → 600×337`, `1280×854 → 599×400`), then `max-width: 100%` of the column keeps that ratio (`599×400` renders `580×387.3` in a 580px column); `5px` below the caption; radius `8px`; `box-shadow: inset 0 0 0 1px rgba(0,0,0,.1)` over the image (an inset outline in the renderer, since an `<img>` paints over inset shadows) | same hairline |
+| Context image element | `20×20`, radius `2px`, inline on the text baseline (so a `22px` row grows to `25px`), `4px` spacer after; no hairline | same |
+
+### Surfaces: modal and home tab (measured September 6, 2026)
+
+Captured in the Builder's modal (472px column) and home (610px column) views
+with the same block sets (`modal-*` and `home-*` goldens; all match except
+for control glyphs and the 16px context image's resampling). The Builder's
+modal preview caps at a 640px card whose 494px body scrolls — a taller
+payload grows a scrollbar (464px column) and composites the text differently,
+so the modal fixtures stay short and the capture tooling hides that
+scrollbar.
+
+| Target | Message | Modal | Home |
+| --- | --- | --- | --- |
+| Block rhythm | 4px between block frames | every block after the first carries a 12px wrapper margin (`4px` before `context` and `divider`); `context`/`divider`/`section`/`actions` drop their own block margins; the root ends flush | as message |
+| Control size | small: `28px`, `13px` text, button radius `4px`, button floor `56px` | small in `actions` and section accessories; medium in `input` blocks | medium everywhere |
+| Medium button | — | `36px`, `15px/700`, radius `8px`, padding `0 8px 1px`, floor `80px` | same |
+| Medium select | — | `36px` pill, insets `12px`, `15px` value on a `22.5px` line, `20px` caret `12px` from the end; placeholder keeps only the horizontal 1px inset | same |
+| Medium text field | — | `36px`, `15px`, padding `4px 12px`, radius `8px`; email/URL glyph `15px` in a `24px` slot `4px` in, text `28px` in; multiline unchanged (`104px`, `8px 12px 4px`) | same |
+| Medium pickers | — | datepicker `256px` (`100%` in input blocks), padding `32/36`, `15px` glyph `12px` in, `36px` caret button; timepicker `190px`, padding `32/32`; datetimepicker columns fill the block in input blocks | same |
+| Medium overflow | — | `31x36`, radius `8px`, `15px` glyph | same |
+| Default placeholders | "Write something", "Enter an email address", "Enter a URL", "Enter a number" | same | same |
+| Actions block | rows 8px apart with 8px above the first; 5 visible elements, then "+ N more" (outline, `padding 0 12px`); checkbox/radio groups take a full row; `8px` bottom margin | two stretched columns `calc(50% - 8px)` wide, 8px apart (`228px` in 472); no bottom margin | as message, medium |
+| Section accessory | `8px` after the text, `4px` bottom margin, intrinsic width | `12px` after the text, flush; button floor `120px`, select `195px` | as message |
+| Checkbox / radio accessory | stacks under the text, full width, `4px` above and below | stacks under the text, `8px` above | as message |
+| Image block | caption row (title, size, caret) then the preview 5px below | preview first, centred; title row (13px, centred) beneath; no caret, size, or 5px gap | preview first, `5px` down; title row beneath; `8px` block margins |
+| Context image element | `20px` | `16px` | `20px` |
+| Header | `4px` margins | same | same |
 
 ## Builder design tokens
 

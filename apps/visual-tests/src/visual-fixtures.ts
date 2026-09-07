@@ -89,6 +89,360 @@ const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
 const OVERSIZED_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}flag-italy.png`;
 const PROVIDER_ICON_URL = `${HARNESS_IMAGE_ORIGIN}youtube-icon.png`;
 
+const SURFACE_OPTIONS = [
+  { text: { type: "plain_text", text: "First option" }, value: "first" },
+  { text: { type: "plain_text", text: "Second option" }, value: "second" },
+  { text: { type: "plain_text", text: "Third option" }, value: "third" },
+] as const;
+
+const SURFACE_ACTIONS_BLOCKS: readonly unknown[] = [
+  {
+    type: "actions",
+    elements: [
+      { type: "button", text: { type: "plain_text", text: "Default" }, action_id: "s-default" },
+      {
+        type: "button",
+        text: { type: "plain_text", text: "Primary" },
+        style: "primary",
+        action_id: "s-primary",
+      },
+      {
+        type: "button",
+        text: { type: "plain_text", text: "Danger" },
+        style: "danger",
+        action_id: "s-danger",
+      },
+      {
+        type: "static_select",
+        placeholder: { type: "plain_text", text: "Pick an option" },
+        action_id: "s-select",
+        options: SURFACE_OPTIONS,
+      },
+      { type: "datepicker", action_id: "s-date", initial_date: "2026-03-14" },
+      { type: "timepicker", action_id: "s-time", initial_time: "13:30" },
+      { type: "overflow", action_id: "s-overflow", options: SURFACE_OPTIONS },
+    ],
+  },
+  {
+    type: "actions",
+    elements: [
+      { type: "timepicker", action_id: "s-time-2", initial_time: "13:30" },
+      { type: "overflow", action_id: "s-overflow-2", options: SURFACE_OPTIONS },
+      { type: "datepicker", action_id: "s-date-2" },
+    ],
+  },
+  {
+    type: "actions",
+    elements: [
+      {
+        type: "checkboxes",
+        action_id: "s-checks",
+        options: SURFACE_OPTIONS.slice(0, 2),
+        initial_options: [SURFACE_OPTIONS[0]],
+      },
+      {
+        type: "radio_buttons",
+        action_id: "s-radios",
+        options: SURFACE_OPTIONS.slice(0, 2),
+        initial_option: SURFACE_OPTIONS[1],
+      },
+    ],
+  },
+];
+
+const SURFACE_TEXT_INPUT_BLOCKS: readonly unknown[] = [
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Plain text" },
+    element: {
+      type: "plain_text_input",
+      action_id: "s-plain",
+      placeholder: { type: "plain_text", text: "Type here" },
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Multiline" },
+    hint: { type: "plain_text", text: "A hint under the field" },
+    element: {
+      type: "plain_text_input",
+      action_id: "s-multiline",
+      multiline: true,
+      initial_value: "Several lines\nof text",
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Number" },
+    element: {
+      type: "number_input",
+      action_id: "s-number",
+      is_decimal_allowed: false,
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Email" },
+    element: {
+      type: "email_text_input",
+      action_id: "s-email",
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "URL" },
+    element: {
+      type: "url_text_input",
+      action_id: "s-url",
+    },
+  },
+];
+
+const SURFACE_SELECT_INPUT_BLOCKS: readonly unknown[] = [
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Select" },
+    element: {
+      type: "static_select",
+      action_id: "s-input-select",
+      placeholder: { type: "plain_text", text: "Pick an option" },
+      options: SURFACE_OPTIONS,
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Selected" },
+    element: {
+      type: "static_select",
+      action_id: "s-input-selected",
+      options: SURFACE_OPTIONS,
+      initial_option: SURFACE_OPTIONS[1],
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Multi select" },
+    element: {
+      type: "multi_static_select",
+      action_id: "s-input-multi",
+      options: SURFACE_OPTIONS,
+      initial_options: [SURFACE_OPTIONS[0], SURFACE_OPTIONS[2]],
+    },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Checkboxes" },
+    element: {
+      type: "checkboxes",
+      action_id: "s-input-checks",
+      options: SURFACE_OPTIONS.slice(0, 2),
+    },
+  },
+  {
+    type: "input",
+    optional: true,
+    label: { type: "plain_text", text: "Radio buttons" },
+    element: {
+      type: "radio_buttons",
+      action_id: "s-input-radios",
+      options: SURFACE_OPTIONS.slice(0, 2),
+    },
+  },
+];
+
+const SURFACE_PICKER_INPUT_BLOCKS: readonly unknown[] = [
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Date" },
+    element: { type: "datepicker", action_id: "s-input-date" },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Time" },
+    element: { type: "timepicker", action_id: "s-input-time", initial_time: "09:00" },
+  },
+  {
+    type: "input",
+    label: { type: "plain_text", text: "Date and time" },
+    element: {
+      type: "datetimepicker",
+      action_id: "s-input-datetime",
+      initial_date_time: 1773495000,
+    },
+  },
+];
+
+const SURFACE_SECTION_BLOCKS: readonly unknown[] = [
+  { type: "header", text: { type: "plain_text", text: "Header block" } },
+  {
+    type: "section",
+    text: { type: "mrkdwn", text: "Section with a *button* accessory" },
+    accessory: {
+      type: "button",
+      text: { type: "plain_text", text: "Open" },
+      action_id: "s-acc-button",
+    },
+  },
+  {
+    type: "section",
+    fields: [
+      { type: "mrkdwn", text: "*Field one*\nValue" },
+      { type: "mrkdwn", text: "*Field two*\nValue" },
+    ],
+    accessory: {
+      type: "static_select",
+      action_id: "s-acc-select",
+      placeholder: { type: "plain_text", text: "Pick" },
+      options: SURFACE_OPTIONS,
+    },
+  },
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with a date picker" },
+    accessory: { type: "datepicker", action_id: "s-acc-date", initial_date: "2026-03-14" },
+  },
+];
+
+const SURFACE_ACCESSORY_BLOCKS: readonly unknown[] = [
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with an overflow menu" },
+    accessory: { type: "overflow", action_id: "s-acc-overflow", options: SURFACE_OPTIONS },
+  },
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with an image accessory" },
+    accessory: { type: "image", image_url: IMAGE_URL, alt_text: "New device" },
+  },
+  {
+    type: "section",
+    text: { type: "plain_text", text: "Section with checkboxes" },
+    accessory: {
+      type: "checkboxes",
+      action_id: "s-acc-checks",
+      options: SURFACE_OPTIONS.slice(0, 2),
+    },
+  },
+];
+
+const SURFACE_CONTENT_BLOCKS: readonly unknown[] = [
+  {
+    type: "context",
+    elements: [
+      { type: "image", image_url: CONTEXT_IMAGE_URL, alt_text: "Notifications" },
+      { type: "mrkdwn", text: "Context with an image element" },
+    ],
+  },
+  { type: "divider" },
+  {
+    type: "image",
+    image_url: IMAGE_URL,
+    alt_text: "New device",
+    title: { type: "plain_text", text: "Image title" },
+  },
+  {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [
+          { type: "text", text: "Rich text with " },
+          { type: "text", text: "bold", style: { bold: true } },
+          { type: "text", text: " and " },
+          { type: "text", text: "code", style: { code: true } },
+        ],
+      },
+    ],
+  },
+];
+
+function surfaceFixture(
+  surface: "home" | "modal",
+  id: string,
+  title: string,
+  blocks: readonly unknown[],
+  maxDiffPixelRatio: number,
+): BaseFixture {
+  return {
+    id: `${surface}-${id}`,
+    builderView: surface,
+    maxDiffPixelRatio,
+    title: `${title} (${surface})`,
+    surface,
+    width: surface === "modal" ? 472 : 610,
+    data: { blocks },
+  };
+}
+
+const SURFACE_FIXTURES: readonly BaseFixture[] = [
+  {
+    ...surfaceFixture("modal", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0005),
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "button:has-text('more')",
+        selector: "button:has-text('more')",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
+  },
+  surfaceFixture(
+    "modal",
+    "text-inputs",
+    "Text input blocks",
+    SURFACE_TEXT_INPUT_BLOCKS.slice(0, 4),
+    0.0005,
+  ),
+  surfaceFixture(
+    "modal",
+    "select-inputs",
+    "Select and choice input blocks",
+    SURFACE_SELECT_INPUT_BLOCKS,
+    0.0001,
+  ),
+  surfaceFixture(
+    "modal",
+    "picker-inputs",
+    "Picker and URL input blocks",
+    [...SURFACE_PICKER_INPUT_BLOCKS, ...SURFACE_TEXT_INPUT_BLOCKS.slice(4)],
+    0.001,
+  ),
+  surfaceFixture("modal", "sections", "Header and section blocks", SURFACE_SECTION_BLOCKS, 0.0005),
+  surfaceFixture("modal", "accessories", "Section accessories", SURFACE_ACCESSORY_BLOCKS, 0.0001),
+  surfaceFixture(
+    "modal",
+    "content",
+    "Context, divider, image, rich text",
+    SURFACE_CONTENT_BLOCKS,
+    0.0007,
+  ),
+  {
+    ...surfaceFixture("home", "actions", "Actions blocks", SURFACE_ACTIONS_BLOCKS, 0.0007),
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "button:has-text('more')",
+        selector: "button:has-text('more')",
+        maxDiffPixelRatio: 0.0015,
+      },
+    ],
+  },
+  surfaceFixture(
+    "home",
+    "inputs",
+    "Input blocks",
+    [...SURFACE_TEXT_INPUT_BLOCKS, ...SURFACE_SELECT_INPUT_BLOCKS, ...SURFACE_PICKER_INPUT_BLOCKS],
+    0.0005,
+  ),
+  surfaceFixture(
+    "home",
+    "layout",
+    "Layout blocks",
+    [...SURFACE_SECTION_BLOCKS, ...SURFACE_ACCESSORY_BLOCKS, ...SURFACE_CONTENT_BLOCKS],
+    0.0002,
+  ),
+];
+
 const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "text-layout",
@@ -542,7 +896,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "text-inputs",
     maxDiffPixelRatio: 0.001,
     title: "Text inputs",
-    surface: "modal",
+    surface: "message",
     data: {
       blocks: [
         {
@@ -611,7 +965,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     pendingParity:
       "malformed and future payload shapes cannot be represented in the Block Kit Builder",
     title: "Accessibility fallbacks",
-    surface: "modal",
+    surface: "message",
     data: {
       blocks: [
         {
@@ -1374,7 +1728,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "alert",
     maxDiffPixelRatio: 0.001,
     title: "Alerts",
-    surface: "modal",
+    surface: "message",
     data: {
       blocks: [
         {
@@ -2752,6 +3106,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
       ],
     },
   },
+  ...SURFACE_FIXTURES,
 ];
 
 export const VISUAL_FIXTURES: readonly VisualFixture[] = BASE_FIXTURES.flatMap((fixture) =>
