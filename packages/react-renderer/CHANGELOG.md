@@ -1,19 +1,5 @@
 # react-blockkit
 
-## 0.6.0
-
-### Minor Changes
-
-- [#208](https://github.com/SirajChokshi/slackmark/pull/208) [`70381ae`](https://github.com/SirajChokshi/slackmark/commit/70381ae0290931a7794f16bfd279f8eb4bf019d1) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Remove public `tokens` keys `codeSurface`, `focus`, `space6`, and `textFaint`. That shrinks the published type surface, so this is a minor (0.5 → 0.6): caret `^0.5.x` would otherwise auto-install a break.
-
-### Patch Changes
-
-- [#215](https://github.com/SirajChokshi/slackmark/pull/215) [`dc3ad9f`](https://github.com/SirajChokshi/slackmark/commit/dc3ad9f062366acdd0c272bc0d6df88a6467c31c) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Match the Block Kit Builder's measured control and content chrome. Buttons gain the 28px/13px-bold geometry with a 56px floor; selects, pickers, and text inputs get Builder pill and field geometry (leading mail/link icons, grouped date+time buttons, no required asterisk); alerts use the sampled per-level palette with the Slack-mark default glyph; cards render at 340px with carousel scroll pagers; markdown switches to document flow with task-list checkboxes and shared code panels (language label plus copy button, also used by `rich_text_preformatted` with a language); tables draw a rounded outer frame with internal dividers; broadcast mentions highlight and color swatches trail their value; section fields form a gapless two-column grid.
-
-- [#214](https://github.com/SirajChokshi/slackmark/pull/214) [`7c29018`](https://github.com/SirajChokshi/slackmark/commit/7c29018d9da8f6a716633924a325b583e7e1f3a0) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Load Lato and Roboto Mono from a CORS-safe font host so Slack-Lato actually paints in isolated previews, fill section field columns (`1fr 1fr` plus the measured 16px/8px gaps), use the faint outline token for dividers, and map homepage card `slack_icon` names `receipt` and `computer`.
-
-- [#211](https://github.com/SirajChokshi/slackmark/pull/211) [`6d9a0d3`](https://github.com/SirajChokshi/slackmark/commit/6d9a0d3ba1ee3f1004afe3aca1b7f1e8dda2d5ec) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Treat `number_input` `is_decimal_allowed` as decimal (`step="any"`) only when the value is boolean `true`. Truthy non-booleans such as `"true"`, `"false"`, or `1` now use integer step like `false`.
-
 ## 0.5.2
 
 ### Patch Changes

@@ -64,13 +64,13 @@ const LINK_IMAGE_ATOMS: ReadonlyArray<ProjectionAtom> = [
 ];
 
 const SLACK_ATOMS: ReadonlyArray<ProjectionAtom> = [
-  { source: "<@U012AB3CD>", text: "<@U012AB3CD>", fallbackProbe: "<@U012AB3CD>" },
+  { source: "<@U012AB3CD>", text: "@U012AB3CD", fallbackProbe: "@U012AB3CD" },
   {
     source: "<#C123ABC456|general>",
-    text: "<#C123ABC456>",
-    fallbackProbe: "<#C123ABC456>",
+    text: "#C123ABC456",
+    fallbackProbe: "#C123ABC456",
   },
-  { source: "<!here>", text: "<!here>", fallbackProbe: "<!here>" },
+  { source: "<!here>", text: "@here", fallbackProbe: "@here" },
   {
     source: "<https://e.test|two  words>",
     text: "two  words",
