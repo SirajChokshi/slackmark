@@ -608,9 +608,6 @@ export function AlertBlock({
           level === "success" && styles.alertSuccess,
         )}
       >
-        {/* Builder golden: 20px level glyphs (18px ink); warning and error
-            share the triangle, and the default level shows the Slack mark
-            (a hair smaller — its ink fills the whole box). */}
         <span
           {...stylex.props(
             styles.iconSlot,
@@ -629,7 +626,7 @@ export function AlertBlock({
           ) : level === "info" ? (
             <InfoIcon size={20} />
           ) : (
-            <SlackMarkIcon size={18} />
+            <SlackMarkIcon size={20} />
           )}
         </span>
         <Text text={block.text} />
