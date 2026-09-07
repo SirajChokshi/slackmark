@@ -19,7 +19,7 @@ export function VisualHarness(): ReactElement {
       await Promise.all(
         Array.from(document.images, (image) => {
           if (image.complete) {
-            return;
+            return Promise.resolve();
           }
           return new Promise<void>((resolve) => {
             image.addEventListener("load", () => resolve(), { once: true });
