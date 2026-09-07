@@ -406,6 +406,41 @@ describe("renderer hardening", () => {
     expect(container.querySelector('[data-unhandled-element="datepicker"]')).toBeTruthy();
   });
 
+  it("degrades static selects whose option groups lack a string label", () => {
+    const option = { text: { type: "plain_text", text: "Apple" }, value: "apple" };
+    const data = {
+      blocks: [
+        {
+          type: "actions",
+          elements: [
+            { type: "static_select", option_groups: [{ options: [option] }] },
+            {
+              type: "static_select",
+              option_groups: [
+                { label: { type: "plain_text", text: { nested: true } }, options: [option] },
+              ],
+            },
+            {
+              type: "multi_static_select",
+              option_groups: [{ label: "Fruit", options: [option] }],
+            },
+            {
+              type: "static_select",
+              placeholder: { type: "plain_text", text: "Pick fruit" },
+              option_groups: [{ label: { type: "plain_text", text: "Fruit" }, options: [option] }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<BlockKit data={data} />);
+
+    expect(container.querySelectorAll('[data-unhandled-element="static_select"]')).toHaveLength(2);
+    expect(container.querySelector('[data-unhandled-element="multi_static_select"]')).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Pick fruit" })).toBeTruthy();
+  });
+
   it("ignores malformed fields the element type never renders", () => {
     const option = { text: { type: "plain_text", text: "Alpha" }, value: "alpha" };
     const data = {

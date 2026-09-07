@@ -337,7 +337,10 @@ describe("date and time rendering", () => {
       "03/10/2024",
       "March 10th, 2024",
     ]);
-    expect(timeButtons.map((button) => button.textContent)).toEqual(["10:00 AM", "3:00 AM"]);
+    expect(timeButtons.map((button) => button.textContent)).toEqual(["10:00 AM"]);
+    const timeCombobox = within(container).getByRole("combobox", { name: "Select a time" });
+    expect(timeCombobox.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector("[data-picker-value]")?.textContent).toBe("3:00 AM");
   });
 
   it("reconciles server and viewer timezones after hydration across DST boundaries", async () => {

@@ -196,6 +196,7 @@ type StyleKey =
   | "mediaToggleGlyph"
   | "mention"
   | "overflowButton"
+  | "overflowWrap"
   | "overflowButtonMedium"
   | "picker"
   | "pickerChevron"
@@ -213,6 +214,12 @@ type StyleKey =
   | "pickerLarge"
   | "pickerPlaceholder"
   | "pickerTime"
+  | "timeInputMedium"
+  | "timeInput"
+  | "pickerFaceOpen"
+  | "pickerFace"
+  | "pickerWrapFull"
+  | "pickerWrap"
   | "pieSlice"
   | "plan"
   | "pre"
@@ -252,12 +259,38 @@ type StyleKey =
   | "selectChevron"
   | "selectFace"
   | "selectFaceMedium"
-  | "selectNative"
-  | "selectNativeMulti"
   | "selectPlaceholder"
   | "selectPlaceholderMedium"
   | "selectValue"
+  | "selectValueOpen"
   | "selectValueMedium"
+  | "keyboardKey"
+  | "listOption"
+  | "listOptionActive"
+  | "listOptionActiveMulti"
+  | "listOptionCheck"
+  | "listOptionLabel"
+  | "listDividerRule"
+  | "listDivider"
+  | "listGroupOption"
+  | "listGroupHeader"
+  | "listOptionDescription"
+  | "listOptionText"
+  | "listOptionMuted"
+  | "listOptionSelected"
+  | "listOptionShortcut"
+  | "listPopover"
+  | "listPopoverSelect"
+  | "listScroller"
+  | "menuItem"
+  | "menuItemLabel"
+  | "menuItems"
+  | "menuPopover"
+  | "multiSearchInput"
+  | "selectInput"
+  | "selectInputMedium"
+  | "selectInputSummary"
+  | "selectInputOpen"
   | "selectWrap"
   | "selectWrapAuto"
   | "selectWrapFull"
@@ -1115,6 +1148,11 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderWidth: 0,
     color: "#ffffff",
   },
+  overflowWrap: {
+    display: "inline-flex",
+    position: "relative",
+    verticalAlign: "top",
+  },
   overflowButton: {
     minWidth: "30px",
     paddingInline: "7px",
@@ -1274,6 +1312,299 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "flex",
     flexShrink: 0,
   },
+  listPopover: {
+    backgroundColor: tokens.listSurface,
+    borderRadius: "6px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 5px 10px 0 rgba(0, 0, 0, 0.12)`,
+    boxSizing: "border-box",
+    color: tokens.listOptionText,
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% - 4px)",
+    insetInlineStart: "-12px",
+    lineHeight: tokens.lineHeight,
+    overflow: "hidden",
+    position: "absolute",
+    textAlign: "start",
+    width: "calc(100% + 22px)",
+    zIndex: 20,
+  },
+  listPopoverSelect: {
+    width: "max(322px, calc(100% + 22px))",
+  },
+  listScroller: {
+    maxHeight: "264px",
+    overflowY: "auto",
+    paddingBlock: tokens.space3,
+    willChange: "transform",
+  },
+  listOption: {
+    alignItems: "center",
+    color: tokens.listOptionText,
+    cursor: "pointer",
+    display: "flex",
+    height: "28px",
+    paddingInline: "24px",
+    position: "relative",
+  },
+  listOptionActive: {
+    backgroundColor: tokens.listActiveSurface,
+    color: "#ffffff",
+  },
+  listOptionActiveMulti: {
+    backgroundColor: tokens.listActiveMultiSurface,
+  },
+  listOptionSelected: {
+    color: tokens.listSelectedText,
+  },
+  listOptionMuted: {
+    color: tokens.listMutedText,
+  },
+  listOptionCheck: {
+    display: "flex",
+    height: "16px",
+    insetInlineStart: "6px",
+    position: "absolute",
+    width: "16px",
+  },
+  listOptionLabel: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  listOptionText: {
+    alignItems: "center",
+    display: "flex",
+  },
+  listOptionDescription: {
+    color: tokens.listMutedText,
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    lineHeight: tokens.smallLineHeight,
+    marginInlineStart: tokens.space1,
+  },
+  listGroupHeader: {
+    color: tokens.textSecondary,
+    cursor: "default",
+  },
+  listGroupOption: {
+    paddingInlineStart: "32px",
+  },
+  listDivider: {
+    alignItems: "center",
+    display: "flex",
+    height: "16px",
+  },
+  listDividerRule: {
+    borderBlockEndStyle: "none",
+    borderBlockStartColor: tokens.border,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    borderInlineStyle: "none",
+    height: 0,
+    marginBlock: "5px",
+    marginInline: 0,
+    width: "100%",
+  },
+  keyboardKey: {
+    alignItems: "center",
+    backgroundColor: tokens.keyboardKeySurface,
+    borderRadius: tokens.radiusSmall,
+    boxShadow: tokens.keyboardKeyShadow,
+    color: tokens.keyboardKeyText,
+    display: "inline-grid",
+    flexShrink: 0,
+    fontSize: tokens.smallFontSize,
+    height: "20px",
+    lineHeight: "13px",
+    paddingInline: tokens.space1,
+  },
+  listOptionShortcut: {
+    display: "block",
+    flexShrink: 0,
+    marginInlineStart: tokens.space4,
+  },
+  menuPopover: {
+    backgroundColor: tokens.menuSurface,
+    borderRadius: tokens.radiusSmall,
+    paddingBlock: "0.1px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, ${tokens.menuShadow}`,
+    boxSizing: "border-box",
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% + 4px)",
+    insetInlineStart: 0,
+    lineHeight: tokens.lineHeight,
+    minWidth: "200px",
+    position: "absolute",
+    textAlign: "start",
+    width: "250px",
+    zIndex: 20,
+  },
+  menuItems: {
+    paddingBlock: tokens.space3,
+  },
+  menuItem: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.listActiveSurface,
+      ":focus-visible": tokens.listActiveSurface,
+    },
+    borderStyle: "none",
+    color: {
+      default: tokens.menuItemText,
+      ":hover": "#ffffff",
+      ":focus-visible": "#ffffff",
+    },
+    cursor: "pointer",
+    display: "flex",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 400,
+    height: "28px",
+    lineHeight: "28px",
+    margin: 0,
+    outlineStyle: "none",
+    overflowX: "hidden",
+    overflowY: "hidden",
+    paddingBlock: 0,
+    paddingInline: "24px",
+    textAlign: "start",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    width: "100%",
+  },
+  pickerWrap: {
+    display: "inline-flex",
+    position: "relative",
+    verticalAlign: "top",
+  },
+  pickerWrapFull: {
+    width: "100%",
+  },
+  pickerFace: {
+    borderColor: {
+      default: "transparent",
+      ":hover": "transparent",
+    },
+    boxSizing: "border-box",
+  },
+  pickerFaceOpen: {
+    boxShadow: {
+      default: "none",
+      ":hover": "none",
+    },
+  },
+  timeInput: {
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    height: "28px",
+    insetBlockEnd: "auto",
+    insetBlockStart: "-1px",
+    insetInlineEnd: "-1px",
+    insetInlineStart: "-1px",
+    lineHeight: tokens.smallLineHeight,
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
+  },
+  timeInputMedium: {
+    fontSize: tokens.fontSize,
+    height: "36px",
+    lineHeight: "22.5px",
+    paddingBlock: "5.75px",
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
+  menuItemLabel: {
+    display: "block",
+    insetBlockStart: "-1px",
+    lineHeight: "28px",
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    position: "relative",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  selectInput: {
+    appearance: "none",
+    backgroundColor: "transparent",
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus": tokens.focusRing,
+    },
+    boxSizing: "border-box",
+    color: "transparent",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.smallFontSize,
+    insetBlockEnd: 0,
+    insetBlockStart: 0,
+    insetInlineEnd: 0,
+    insetInlineStart: 0,
+    lineHeight: "18px",
+    margin: 0,
+    outlineStyle: "none",
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: tokens.space2,
+    position: "absolute",
+    zIndex: 1,
+    "::placeholder": {
+      color: "transparent",
+    },
+  },
+  selectInputSummary: {
+    borderStyle: "none",
+    boxShadow: {
+      default: "none",
+      ":focus": "none",
+    },
+  },
+  selectInputMedium: {
+    fontSize: tokens.fontSize,
+    paddingInlineEnd: "44px",
+    paddingInlineStart: tokens.space3,
+  },
+  selectInputOpen: {
+    color: tokens.text,
+    cursor: "text",
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
+  multiSearchInput: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    flexGrow: 1,
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    margin: 0,
+    minWidth: "40px",
+    outlineStyle: "none",
+    padding: 0,
+    "::placeholder": {
+      color: tokens.textTertiary,
+    },
+  },
   selectWrap: {
     display: "inline-flex",
     maxWidth: "100%",
@@ -1290,38 +1621,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   selectWrapAuto: {
     width: "auto",
   },
-  selectNative: {
-    appearance: "none",
-    backgroundColor: "transparent",
-    borderColor: {
-      default: tokens.controlBorder,
-      ":focus-visible": "transparent",
-    },
-    borderRadius: tokens.radiusMedium,
-    borderStyle: "solid",
-    borderWidth: "1px",
-    boxShadow: {
-      default: "none",
-      ":focus-visible": tokens.focusRing,
-    },
-    color: "transparent",
-    cursor: "pointer",
-    fontFamily: tokens.fontFamily,
-    fontSize: tokens.smallFontSize,
-    insetBlockEnd: 0,
-    insetBlockStart: 0,
-    insetInlineEnd: 0,
-    insetInlineStart: 0,
-    margin: 0,
-    outlineStyle: "none",
-    padding: 0,
-    position: "absolute",
-    zIndex: 1,
-  },
-  selectNativeMulti: {
-    opacity: 0,
-    pointerEvents: "none",
-  },
   selectFace: {
     alignItems: "center",
     backgroundColor: tokens.surfaceRaised,
@@ -1337,6 +1636,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space2,
     position: "relative",
     width: "100%",
+  },
+  selectValueOpen: {
+    visibility: "hidden",
   },
   selectValue: {
     flexGrow: 1,

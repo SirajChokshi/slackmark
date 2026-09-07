@@ -108,14 +108,53 @@ test("markdown blockquote paragraphs space labels without changing nested geomet
 });
 
 test("empty select uses body text color after a pick", async ({ page }) => {
-  const select = page
-    .locator('[data-fixture="single-selects-light"]')
-    .getByRole("combobox", { name: "Person" });
+  const fixture = page.locator('[data-fixture="single-selects-light"]');
+  const select = fixture.getByRole("combobox", { name: "Person" });
   const face = select.locator("xpath=..").locator("[data-select-value]");
   await expect(face).toHaveCSS("color", "rgb(94, 93, 96)");
-  await select.selectOption("preview");
+  await select.locator("xpath=..").click();
+  await fixture.getByRole("option", { name: "Preview option" }).click();
   await expect(face).toHaveCSS("color", "rgb(29, 28, 29)");
   await expect(face).toHaveText("Preview option");
+});
+
+test("select lists follow the keyboard, not the pointer", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="single-selects-light"]');
+  const select = fixture.getByRole("combobox", { name: "Static" });
+  await select.locator("xpath=..").click();
+  const options = fixture.getByRole("option");
+  await expect(options).toHaveCount(2);
+  await expect(options.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await options.nth(1).hover();
+  await expect(options.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(options.nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await select.press("ArrowDown");
+  await expect(options.nth(1)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(select).toHaveAttribute(
+    "aria-activedescendant",
+    (await options.nth(1).getAttribute("id")) ?? "",
+  );
+  await select.press("Escape");
+  await expect(fixture.getByRole("listbox")).toHaveCount(0);
+});
+
+test("overflow menu items fill link-blue on hover", async ({ page }) => {
+  const fixture = page.locator('[data-fixture="overflow-light"]');
+  await fixture.getByRole("button", { name: "More options" }).first().click();
+  const items = fixture.getByRole("menuitem");
+  await expect(items).toHaveCount(2);
+  await items.nth(0).evaluate((element) => {
+    element.blur();
+  });
+  await page.mouse.move(0, 0);
+  await expect(items.nth(0)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await items.nth(0).hover();
+  await expect(items.nth(0)).toHaveCSS("background-color", "rgb(18, 100, 163)");
+  await expect(items.nth(0)).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(items.nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await items.nth(0).focus();
+  await page.keyboard.press("Escape");
+  await expect(fixture.getByRole("menu")).toHaveCount(0);
 });
 
 test("icon and feedback buttons do not inherit the 56px text-button floor", async ({ page }) => {
@@ -163,28 +202,27 @@ for (const fixture of VISUAL_FIXTURES) {
       const goldenPath = testInfo.snapshotPath(name);
       expect(existsSync(goldenPath), `Missing Builder golden: ${goldenPath}`).toBe(true);
       const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
-      await page.addStyleTag({
-        content: [
-          `.visual-suite { background: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
-          `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
-          ".visual-suite { padding-inline-start: 240px !important; }",
-          `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
-        ].join("\n"),
-      });
       await renderer.evaluate((element) => {
         element.scrollIntoView({ block: "center" });
       });
       await renderer.locator(popover.selector).first().click();
       const opened = renderer.locator("[data-popover], [data-dialog]").first();
-      const hasPopover = (await opened.count()) > 0;
-      if (hasPopover) {
+      const hasOverlay = (await opened.count()) > 0;
+      if (hasOverlay) {
         await expect(opened).toBeVisible();
       }
-      const isDialog = hasPopover && (await opened.getAttribute("data-dialog")) !== null;
+      await page.addStyleTag({
+        content: [
+          `.visual-suite { background: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
+          `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
+          `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
+        ].join("\n"),
+      });
+      const isDialog = hasOverlay && (await opened.getAttribute("data-dialog")) !== null;
       const boxes = (
         isDialog
           ? [await opened.boundingBox()]
-          : hasPopover
+          : hasOverlay
             ? [await renderer.boundingBox(), await opened.boundingBox()]
             : [await renderer.boundingBox()]
       ).filter((box): box is NonNullable<typeof box> => box !== null);

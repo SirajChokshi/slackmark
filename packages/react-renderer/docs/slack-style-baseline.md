@@ -209,8 +209,23 @@ The `overflow` golden matches the Builder except for 16 anti-aliased pixels of
 the ellipsis glyph. The 30px × 28px outline pill, its 13px filled-dot glyph
 centered at the same point as the renderer's 16px ellipsis, and its hover
 (shadow + sunken fill) and keyboard-focus (link ring) states all reproduce the
-Builder; the Builder's option menu opens in a popover the preview does not
-emulate.
+Builder. Its menu is measured below ("Popovers").
+
+### Popovers (measured September 6, 2026)
+
+Slack opens its option lists and menus in portalled popovers; the renderer
+draws them in place with the same geometry (goldens `*--open-*`).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Select / time list box | 4px into the control's bottom edge, 12px past its start edge; `max(322px, control + 22px)` wide for selects, `control + 22px` for time pickers; `#f8f8f8`, radius 6px, `0 0 0 1px rgba(29,28,29,.13), 0 5px 10px rgba(0,0,0,.12)`; list padded 12px top/bottom, scrolls past 240px (the list layer uses grayscale text anti-aliasing, as a compositing layer does) | `#1a1d21`, ring `rgba(232,232,232,.13)` |
+| List row | 28px, `padding: 0 24px`, 15px/22px text `#1d1c1d`; selected rows `#1264a3` with Slack's check glyph 18px before the label (ours: a 16px stroke check); single lists open with the first row active — `#1264a3` fill, white text — and the active row follows the keyboard only (hover changes nothing); time lists open with no active row | text `#d1d2d3`, selected `#1d9bd1`, active fill `#1264a3` |
+| Option groups and descriptions | Grouped lists add a 28px header row per group (`padding: 0 24px`, 15px `#454447`, not selectable), indent their options to 32px, and separate groups with a 16px row holding a 1px `#dddddd` rule (5px margins); grouped lists use the tinted active row with the Enter keycap, like multi lists. An option's `description` follows its label on the same line, 4px later, at 13px/18px in `rgba(29,28,29,.7)` — unchanged even on the link-blue active row. Single selects in input blocks lead the list with a muted "Clear selection" row (28px, `rgba(29,28,29,.7)`) while they hold a value; the cursor opens on the first real option | headers `#b9babd`, rule `#35373b`, descriptions and Clear selection `rgba(232,232,232,.7)` |
+| Multi-select active row | `rgba(29,28,29,.06)` tint plus an "Enter" keycap at the end: 20px tall, `padding: 0 4px`, radius 4px, `#eaeaea`, `13px/13px`, inset shadow `rgba(94,93,96,.13) 0 -1px`, in a block wrapper 16px after the label whose baseline puts it 3.2px into the 22px line | tint `rgba(248,248,248,.06)`, keycap `#212428` / `#f8f8f8`, shadow `rgba(121,124,129,.3)` |
+| Open select control | The pill's hidden search input surfaces: value text hidden, placeholder in the tertiary tone, `padding: 4px 8px 4px 8px` on an 18px line, focus ring `0 0 0 1px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` replacing the border; the chevron stays | same |
+| Open time picker | The input shows the current value fully selected (browser selection colours) or the placeholder; `padding: 4px 28px`, 18px line, same ring; the 24 hourly options read `12:00 AM` … `11:00 PM` | same |
+| Overflow menu | 4px below the button, aligned to its start; 250px wide (min 200px), `#ffffff`, radius 4px, `0 0 0 1px rgba(29,28,29,.13), 0 4px 12px rgba(0,0,0,.12)`, `padding: 0.1px 0`; items 28px, `padding: 0 24px`, 15px/28px `#1d1c1d` with the label block 1px above centre; hover/focus fill `#1264a3` with white text | `#212428`, ring `rgba(232,232,232,.13)`, item text `#f8f8f8` |
+| Date picker calendar | Measured, not yet rendered (see Open questions): 349×372 popover 4px under the field, `#ffffff`, radius 6px, 16px padding around an 8px-padded calendar; 32px nav buttons (double and single chevrons) around a 15px/700 month title; 13px/700 weekday headings in `#454447`; 44×42 day buttons with 1px `#dddddd` borders and 4px corner radii, the picked day filled `#1264a3` | — |
 
 ### Card and carousel (measured September 5, 2026)
 
@@ -628,6 +643,10 @@ Additional observations from the same captures:
   control to `video_url` instead of embedding third-party frames.
 
 ### Open questions (not measurable in this pass)
+
+- Date picker and datetimepicker popovers: the calendar (measured above) and
+  the datetimepicker's medium time list are not rendered yet; the pickers
+  stay display-only buttons there.
 
 - `container` block: the Builder preview fails to mount for any payload
   containing `type: "container"` (renderer never appears). Container chrome
