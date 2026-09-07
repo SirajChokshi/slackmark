@@ -18,17 +18,19 @@ type StyleKey =
   | "block"
   | "bold"
   | "button"
+  | "buttonCompact"
   | "buttonDanger"
   | "buttonPrimary"
   | "card"
   | "cardActions"
   | "cardContent"
   | "cardHeading"
-  | "cardHeadingWithIcon"
-  | "cardFrame"
   | "cardHero"
   | "cardIcon"
-  | "cardMeta"
+  | "cardIconSlot"
+  | "cardStandalone"
+  | "cardSubtext"
+  | "cardSubtitle"
   | "cardTitle"
   | "carousel"
   | "carouselCard"
@@ -649,13 +651,26 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     alignItems: "center",
     backgroundColor: {
       default: tokens.surfaceRaised,
-      ":hover": tokens.surfaceSunken,
+      ":hover": tokens.buttonHoverSurface,
+      ":active": tokens.buttonHoverSurface,
     },
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusSmall,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: {
+      default: tokens.radiusSmall,
+      ":focus-visible": tokens.radiusMedium,
+    },
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.text,
+    boxShadow: {
+      default: "none",
+      ":hover": tokens.controlHoverShadow,
+      ":active": "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    color: tokens.controlText,
     cursor: "pointer",
     display: "inline-flex",
     fontFamily: tokens.fontFamily,
@@ -669,26 +684,24 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     // "Open" renders 56px wide while padding-driven buttons measure 9px
     // insets).
     minWidth: "56px",
+    outlineStyle: "none",
     paddingBlockEnd: "1px",
     paddingBlockStart: 0,
     paddingInline: tokens.space2,
     textDecorationLine: "none",
     whiteSpace: "nowrap",
   },
+  buttonCompact: {
+    minWidth: 0,
+  },
   buttonPrimary: {
-    backgroundColor: {
-      default: tokens.primary,
-      ":hover": tokens.primaryHover,
-    },
+    backgroundColor: tokens.buttonPrimarySurface,
     borderWidth: 0,
     color: "#ffffff",
   },
   buttonDanger: {
-    backgroundColor: {
-      default: tokens.danger,
-      ":hover": tokens.dangerHover,
-    },
-    borderColor: tokens.danger,
+    backgroundColor: tokens.buttonDangerSurface,
+    borderWidth: 0,
     color: "#ffffff",
   },
   overflowButton: {
@@ -1035,6 +1048,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
+    color: tokens.controlText,
     display: "flex",
     flexDirection: "column",
     maxWidth: "100%",
@@ -1042,9 +1056,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflow: "hidden",
     width: "340px",
   },
-  // Card and carousel blocks stack on a 20px rhythm (8px own margin on each
-  // side of the shared 4px block frame), like alert chips.
-  cardFrame: {
+  cardStandalone: {
     marginBlock: tokens.space2,
   },
   cardHero: {
@@ -1061,14 +1073,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   cardHeading: {
     alignItems: "center",
+    columnGap: tokens.space3,
     display: "flex",
   },
-  // Measured: the 24px glyph inks 19px in and the label column sits at 62px.
-  // Without an icon the title starts flush with the body, so the indent only
-  // exists on icon headings.
-  cardHeadingWithIcon: {
-    columnGap: "19px",
-    paddingInlineStart: "6px",
+  cardIconSlot: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "36px",
+    justifyContent: "center",
+    width: "36px",
   },
   cardIcon: {
     borderRadius: tokens.radiusSmall,
@@ -1079,27 +1093,28 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   cardTitle: {
     color: tokens.controlText,
     fontWeight: 700,
-    lineHeight: tokens.smallLineHeight,
+    lineHeight: "22.5px",
   },
-  // Subtitle and subtext use the 13px context gray (measured #616061 /
-  // #ababad), not the darker secondary text color.
-  cardMeta: {
-    color: tokens.contextText,
+  cardSubtitle: {
+    color: tokens.textTertiary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "16.25px",
+  },
+  cardSubtext: {
+    color: tokens.fadedText,
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
   cardActions: {
     columnGap: tokens.space2,
     display: "flex",
+    justifyContent: "flex-end",
   },
-  // The rail carries 8px vertical padding (pager/shadow clearance), which is
-  // why the Builder shows a 20px gap above a carousel and 12px below it.
   carousel: {
     columnGap: tokens.space4,
     display: "flex",
     maxWidth: "100%",
     overflowX: "auto",
-    paddingBlock: tokens.space2,
     scrollbarWidth: "none",
     scrollSnapType: "x mandatory",
   },
@@ -1111,19 +1126,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     flexShrink: 0,
     scrollSnapAlign: "start",
   },
-  // Floating 32px scroll pager: raised circle, soft shadow, context-gray
-  // chevron, centered on the rail 12px from the edge.
   carouselNav: {
     alignItems: "center",
     backgroundColor: tokens.surfaceRaised,
     borderRadius: "50%",
     borderStyle: "none",
-    boxShadow: tokens.shadow,
-    color: tokens.contextText,
+    boxShadow: tokens.controlHoverShadow,
+    color: tokens.textSecondary,
     cursor: "pointer",
     display: "flex",
     height: "32px",
-    insetBlockStart: "50%",
+    insetBlockStart: "calc(50% - 4px)",
     justifyContent: "center",
     padding: 0,
     position: "absolute",

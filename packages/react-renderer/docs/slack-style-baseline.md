@@ -41,6 +41,36 @@ The renderer root itself is transparent inside Slack's message preview card.
 | Foreground | `rgb(29, 28, 29)` | `rgb(248, 248, 248)` |
 | Border | `rgba(94, 93, 96, 0.45)` | `rgba(121, 124, 129, 0.5)` |
 
+### Button styles and states (measured September 5, 2026)
+
+Re-harvested from the signed-in Builder (Chrome 148, DPR 1) with the
+`capture:builder --state` tooling; the `buttons` goldens are now pixel-exact
+in both themes, and every state below was verified against a matching
+renderer capture.
+
+| Button | Light | Dark |
+| --- | --- | --- |
+| Primary fill | `rgb(0, 122, 90)`, no border | `rgb(23, 126, 86)`, no border |
+| Danger fill | `rgb(224, 30, 90)`, **no border** (the renderer previously drew a 1px border and was 2px too wide) | `rgb(211, 48, 93)`, no border |
+| Hover (all styles) | `box-shadow: 0 1px 3px 0 rgba(0,0,0,.098), 0 1px 2px -1px rgba(0,0,0,.098)`; outline fill → `rgb(248, 248, 248)`; filled buttons keep their fill | same shadow; outline fill unchanged (`rgb(26, 29, 33)`) |
+| Active (mouse down) | outline fill `rgb(248, 248, 248)`, no shadow; filled unchanged | no fill change, no shadow |
+| Keyboard focus (`:focus-visible`) | border transparent, radius `8px`, `box-shadow: 0 0 0 1px #1264a3, 0 0 0 5px rgba(18,100,163,.3)` | ring `#2ba5ce` / `rgba(43,165,206,.3)` |
+| URL buttons | rendered as `<button>` in the Builder; the renderer keeps `<a>` with identical box metrics | same |
+| `workflow_button` | the Builder rejects every synthetic `workflow.trigger.url` ("Invalid trigger url"); it validates the trigger against the workspace, so the element cannot be previewed without a real workflow. The renderer keeps outline-button chrome. | same |
+
+### Card and carousel (measured September 5, 2026)
+
+The `cards` golden matches except for the rocket and pager glyphs (and, in
+dark, one anti-aliased text row at Slack's fractional card offsets).
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| Card | `340px`, `1px` `rgba(94,93,96,.13)` border, radius `12px`, `margin: 8px 0` on the card itself; content `padding: 12px`, `gap: 12px` | border `rgba(121,124,129,.3)`, text `#f8f8f8` |
+| Header | `36px` icon slot (`24px` glyph centred) then `12px` to the text column; title `15px/700` on a `22.5px` line; subtitle `13px` on a `16.25px` line in `#5e5d60` | subtitle `#9a9b9e` |
+| Body / subtext | `15px/22px`; subtext `13px/18px` at `rgba(29,28,29,.7)` | subtext `rgba(232,232,232,.7)` |
+| Actions | end-aligned, `8px` apart, outline buttons without the `56px` floor | same |
+| Carousel | rail of `340px` cards `16px` apart, `margin: 8px 0`; `32px` white pager circle with the control shadow, `20px` `#454447` caret, `12px` from the edge, centred `4px` above the rail's midline (Slack reserves 8px above the rail). The pagers are "Scroll left" / "Scroll right"; each press moves the rail one card (`356px`, verified 2026-09-06), and the left pager appears once the rail has scrolled | pager `#1a1d21` / `#b9babd` |
+
 ## Builder design tokens
 
 Relevant computed CSS custom properties:

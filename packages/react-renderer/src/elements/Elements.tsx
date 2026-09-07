@@ -324,10 +324,16 @@ interface ActionElementProps {
 }
 
 export interface ButtonElementProps extends ActionElementProps {
+  readonly compact?: boolean | undefined;
   readonly element: ButtonElementData;
 }
 
-export function ButtonElement({ blockId, className, element }: ButtonElementProps): ReactElement {
+export function ButtonElement({
+  blockId,
+  className,
+  compact = false,
+  element,
+}: ButtonElementProps): ReactElement {
   const { onAction } = useBlockKitContext();
   if (!isRenderableButton(element)) {
     return <UnhandledElement className={className} element={element} />;
@@ -336,6 +342,7 @@ export function ButtonElement({ blockId, className, element }: ButtonElementProp
     styles.button,
     element.style === "primary" && styles.buttonPrimary,
     element.style === "danger" && styles.buttonDanger,
+    compact && styles.buttonCompact,
   );
   const action = (): void => {
     if (element.action_id !== undefined) {

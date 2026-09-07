@@ -1,6 +1,8 @@
-// Notification text is Slack's top-level `text` field. Mentions, channels,
-// user groups, and broadcasts must stay as complete tokens (`<@U123>`, not
-// `@U123`) so Slack can ping. Links and dates stay human-readable.
+// The notification text is what Slack shows in a push notification and the
+// sidebar, so a mangled mention there is user-visible. A `markdown` block's
+// projection stripped `#` and `>` everywhere, which ate the `#` of a channel
+// reference and the `>` closing every Slack entity: `<@U123>` became `<@U123`.
+// Shipped in 0.6.1.
 import { describe, expect, it } from "vitest";
 
 import { convert } from "../../src/index.js";
@@ -27,16 +29,16 @@ async function projections(
 
 describe("notification text renders Slack entity syntax", () => {
   const CASES: ReadonlyArray<readonly [string, string, string]> = [
-    ["local user mention", "<@U012AB3CD>", "a <@U012AB3CD> b"],
-    ["enterprise user mention", "<@W123ABC456>", "a <@W123ABC456> b"],
-    ["user mention with label", "<@U012AB3CD|siraj>", "a <@U012AB3CD> b"],
-    ["public channel reference", "<#C123ABC456|general>", "a <#C123ABC456> b"],
-    ["direct message reference", "<#D123ABC456>", "a <#D123ABC456> b"],
-    ["legacy private channel reference", "<#G123ABC456>", "a <#G123ABC456> b"],
-    ["here broadcast", "<!here>", "a <!here> b"],
-    ["channel broadcast", "<!channel>", "a <!channel> b"],
-    ["everyone broadcast", "<!everyone>", "a <!everyone> b"],
-    ["user group", "<!subteam^S123ABC456|@team>", "a <!subteam^S123ABC456> b"],
+    ["local user mention", "<@U012AB3CD>", "a @U012AB3CD b"],
+    ["enterprise user mention", "<@W123ABC456>", "a @W123ABC456 b"],
+    ["user mention with label", "<@U012AB3CD|siraj>", "a @U012AB3CD b"],
+    ["public channel reference", "<#C123ABC456|general>", "a #C123ABC456 b"],
+    ["direct message reference", "<#D123ABC456>", "a #D123ABC456 b"],
+    ["legacy private channel reference", "<#G123ABC456>", "a #G123ABC456 b"],
+    ["here broadcast", "<!here>", "a @here b"],
+    ["channel broadcast", "<!channel>", "a @channel b"],
+    ["everyone broadcast", "<!everyone>", "a @everyone b"],
+    ["user group", "<!subteam^S123ABC456|@team>", "a @S123ABC456 b"],
     ["labelled link", "<https://example.com|the label>", "a the label b"],
     ["bare link", "<https://example.com>", "a https://example.com b"],
     ["date with fallback", "<!date^1392734382^{date}|Feb 18, 2014>", "a Feb 18, 2014 b"],
@@ -60,9 +62,7 @@ describe("notification text renders Slack entity syntax", () => {
     const dangling: string[] = [];
     for (const [, entity] of CASES) {
       const { markdown } = await projections(entity);
-      const opens = markdown.match(/</g)?.length ?? 0;
-      const closes = markdown.match(/>/g)?.length ?? 0;
-      if (opens !== closes || /<[^>]*$/.test(markdown)) {
+      if (markdown.includes("<") || markdown.includes(">")) {
         dangling.push(`${entity} -> ${markdown}`);
       }
     }
@@ -76,8 +76,8 @@ describe("notification text renders Slack entity syntax", () => {
     const { blockText, markdown, richText } = await projections(entity);
 
     expect(blockText).toBe("- [x] a <@U012AB3CD> b");
-    expect(markdown).toBe("a <@U012AB3CD> b");
-    expect(richText).toBe("a <@U012AB3CD> b");
+    expect(markdown).toBe("a @U012AB3CD b");
+    expect(richText).toBe("a @U012AB3CD b");
   });
 
   const LITERAL_CASES: ReadonlyArray<readonly [string, string]> = [
@@ -123,7 +123,7 @@ describe("notification text renders Slack entity syntax", () => {
       { capabilities: "latest" },
     );
 
-    expect(result.text).toBe("- [x] ping <@U012AB3CD> in <#C123ABC456>; keep <@bad> and <!party>");
+    expect(result.text).toBe("- [x] ping @U012AB3CD in #C123ABC456; keep <@bad> and <!party>");
   });
 
   it("still strips heading and blockquote markers at line starts", async () => {

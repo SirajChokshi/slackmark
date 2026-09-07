@@ -1,13 +1,5 @@
 # @slackmark/site
 
-## 0.1.12
-
-### Patch Changes
-
-- Updated dependencies [[`70381ae`](https://github.com/SirajChokshi/slackmark/commit/70381ae0290931a7794f16bfd279f8eb4bf019d1), [`3af2d09`](https://github.com/SirajChokshi/slackmark/commit/3af2d09c25fef31cb5c7ba647fb06b6a799bfb94), [`d27c5dc`](https://github.com/SirajChokshi/slackmark/commit/d27c5dc8d9f7765fb067d8d2a6feb66732ff64e7), [`3e42e32`](https://github.com/SirajChokshi/slackmark/commit/3e42e320d2bbdb9a28fe6c6cf4191b1ab85c86f9), [`33d51e7`](https://github.com/SirajChokshi/slackmark/commit/33d51e7b2b6275caa43243ec4106d6d37dfd36e9), [`158474e`](https://github.com/SirajChokshi/slackmark/commit/158474e18ec1311911d369fb9bca8ccafbd97a64), [`be898ab`](https://github.com/SirajChokshi/slackmark/commit/be898abec238c183c06c3e1d535acbd3a41524a9), [`dc3ad9f`](https://github.com/SirajChokshi/slackmark/commit/dc3ad9f062366acdd0c272bc0d6df88a6467c31c), [`7c29018`](https://github.com/SirajChokshi/slackmark/commit/7c29018d9da8f6a716633924a325b583e7e1f3a0), [`6d9a0d3`](https://github.com/SirajChokshi/slackmark/commit/6d9a0d3ba1ee3f1004afe3aca1b7f1e8dda2d5ec), [`f1346ec`](https://github.com/SirajChokshi/slackmark/commit/f1346ec387590b926570bb5b2b584773d2a33961)]:
-  - react-blockkit@0.6.0
-  - slackmark@0.6.6
-
 ## 0.1.11
 
 ### Patch Changes

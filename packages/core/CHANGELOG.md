@@ -1,23 +1,5 @@
 # slackmark
 
-## 0.6.6
-
-### Patch Changes
-
-- [#210](https://github.com/SirajChokshi/slackmark/pull/210) [`3af2d09`](https://github.com/SirajChokshi/slackmark/commit/3af2d09c25fef31cb5c7ba647fb06b6a799bfb94) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Omit empty rich_text text runs (including empty styled quote/code) with a degradation, and reject `text: ""` in `validateBlocks` so Slack-bound output cannot carry empty inline text.
-
-- [#185](https://github.com/SirajChokshi/slackmark/pull/185) [`d27c5dc`](https://github.com/SirajChokshi/slackmark/commit/d27c5dc8d9f7765fb067d8d2a6feb66732ff64e7) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Reject non-finite Mermaid numeric tokens before chart emission so outbound JSON remains finite. Oversized numbers fall back to source instead of serializing as `null`, and unsafe integer x-axis ranges are rejected before category generation.
-
-- [#203](https://github.com/SirajChokshi/slackmark/pull/203) [`3e42e32`](https://github.com/SirajChokshi/slackmark/commit/3e42e320d2bbdb9a28fe6c6cf4191b1ab85c86f9) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Keep footnote markers in heading header text, and in data_table captions and mermaid titles copied from that heading.
-
-- [#207](https://github.com/SirajChokshi/slackmark/pull/207) [`33d51e7`](https://github.com/SirajChokshi/slackmark/commit/33d51e7b2b6275caa43243ec4106d6d37dfd36e9) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Resolve link and image references case-insensitively when flattening phrasing to markdown, matching rich-text emission. Empty-label invalid markdown links now degrade to the URL the same way empty HTML anchors already did.
-
-- [#202](https://github.com/SirajChokshi/slackmark/pull/202) [`158474e`](https://github.com/SirajChokshi/slackmark/commit/158474e18ec1311911d369fb9bca8ccafbd97a64) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Reject Mermaid pie/xychart tokens that would JSON-mutate (`-0`, integers outside the safe range) and stop `validateBlocks` from branding Slack-invalid `-0` numbers or empty `container.child_blocks`.
-
-- [#218](https://github.com/SirajChokshi/slackmark/pull/218) [`be898ab`](https://github.com/SirajChokshi/slackmark/commit/be898abec238c183c06c3e1d535acbd3a41524a9) Thanks [@daniel-melanson](https://github.com/daniel-melanson)! - Keep Slack mention tokens (`<@U…>`, `<#C…>`, `<!subteam^S…>`, `<!here>`) in notification text so the chat.postMessage fallback actually pings.
-
-- [#204](https://github.com/SirajChokshi/slackmark/pull/204) [`f1346ec`](https://github.com/SirajChokshi/slackmark/commit/f1346ec387590b926570bb5b2b584773d2a33961) Thanks [@SirajChokshi](https://github.com/SirajChokshi)! - Bound GFM table parser work when a fenced block ends with its list or blockquote container, so mixed-container tables can no longer skip the complexity pre-scan.
-
 ## 0.6.5
 
 ### Patch Changes
