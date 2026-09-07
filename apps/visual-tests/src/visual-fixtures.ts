@@ -1562,6 +1562,14 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "image",
+    popovers: [
+      {
+        id: "actions",
+        builderSelector: "button[aria-label='More actions']",
+        selector: "button[aria-label='More actions']",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
     title: "Image block",
     surface: "message",
     data: {

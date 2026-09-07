@@ -397,6 +397,16 @@ export function PackageIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+export function OpenInWindowIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="open-in-window" size={size}>
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </IconSvg>
+  );
+}
+
 export function PaperclipIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="paperclip" size={size}>
