@@ -845,8 +845,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Table",
     surface: "message",
     data: {
@@ -862,7 +860,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             ],
             [
               { type: "raw_text", text: "Ada Lovelace" },
-              { type: "raw_number", value: 98, text: "98" },
+              { type: "raw_text", text: "98" },
               {
                 type: "rich_text",
                 elements: [
@@ -875,7 +873,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             ],
             [
               { type: "raw_text", text: "Grace Hopper" },
-              { type: "raw_number", value: 95, text: "95" },
+              { type: "raw_text", text: "95" },
               { type: "raw_text", text: "Review" },
             ],
           ],
@@ -2200,8 +2198,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "table-align-wrap-w580",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     title: "Table alignment and wrapping",
     surface: "message",
     width: 580,

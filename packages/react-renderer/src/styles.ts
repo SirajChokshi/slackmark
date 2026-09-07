@@ -176,9 +176,12 @@ type StyleKey =
   | "strike"
   | "table"
   | "tableCell"
-  | "tableCellLastColumn"
-  | "tableCellLastRow"
+  | "tableCellFirstColumn"
   | "tableCellWrapped"
+  | "tableCornerBottomEnd"
+  | "tableCornerBottomStart"
+  | "tableCornerTopEnd"
+  | "tableCornerTopStart"
   | "tableHeader"
   | "tableScroller"
   | "task"
@@ -1011,31 +1014,24 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     overflowX: "auto",
     scrollbarWidth: "none",
   },
-  // Slack tables (measured): content-sized auto layout, 15px/22px text, no
-  // header fill, no striping. The outer hairline is the table's own rounded
-  // border (both table goldens show ~4px corners); cells only draw the inner
-  // dividers so edges never double up.
   table: {
     borderCollapse: "separate",
-    borderColor: tokens.outlineFaint,
-    borderRadius: tokens.radiusSmall,
     borderSpacing: 0,
-    borderStyle: "solid",
-    borderWidth: "1px",
     fontSize: tokens.fontSize,
     lineHeight: tokens.lineHeight,
-    marginBlock: tokens.space1,
+    marginBlock: 0,
+    paddingBlock: tokens.space1,
   },
   tableCell: {
-    borderInlineEndColor: tokens.outlineFaint,
-    borderInlineEndStyle: "solid",
-    borderInlineEndWidth: "1px",
     borderBlockEndColor: tokens.outlineFaint,
     borderBlockEndStyle: "solid",
     borderBlockEndWidth: "1px",
+    borderInlineEndColor: tokens.outlineFaint,
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: "1px",
     fontWeight: 400,
-    // Acts as min-height on table cells; single-line cells render 28px tall.
     height: "28px",
+    overflowWrap: "normal",
     paddingBlockEnd: 0,
     paddingBlockStart: "2px",
     paddingInline: tokens.space3,
@@ -1044,17 +1040,27 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "nowrap",
   },
   tableHeader: {
+    borderBlockStartColor: tokens.outlineFaint,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
     fontWeight: 700,
-    // Builder rows pitch 28px but the header pitch is 27px.
-    height: "27px",
   },
-  tableCellLastColumn: {
-    borderInlineEndWidth: 0,
+  tableCellFirstColumn: {
+    borderInlineStartColor: tokens.outlineFaint,
+    borderInlineStartStyle: "solid",
+    borderInlineStartWidth: "1px",
   },
-  tableCellLastRow: {
-    borderBlockEndWidth: 0,
-    // Keep the 27px content height of bordered rows after dropping the divider.
-    height: "27px",
+  tableCornerTopStart: {
+    borderStartStartRadius: tokens.radiusSmall,
+  },
+  tableCornerTopEnd: {
+    borderStartEndRadius: tokens.radiusSmall,
+  },
+  tableCornerBottomStart: {
+    borderEndStartRadius: tokens.radiusSmall,
+  },
+  tableCornerBottomEnd: {
+    borderEndEndRadius: tokens.radiusSmall,
   },
   tableCellWrapped: {
     whiteSpace: "normal",
