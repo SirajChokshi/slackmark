@@ -367,6 +367,7 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
 }
 
 interface RichContainerProps {
+  readonly compact?: boolean | undefined;
   readonly element: unknown;
   readonly path: string;
 }
@@ -449,7 +450,7 @@ function bulletGlyphStyle(indent: number): stylex.StyleXStyles {
       : styles.listBullet;
 }
 
-function RichContainer({ element, path }: RichContainerProps): ReactElement {
+function RichContainer({ compact, element, path }: RichContainerProps): ReactElement {
   if (!isKnownContainerElement(element)) {
     return (
       <div
@@ -463,7 +464,10 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
   switch (element.type) {
     case "rich_text_section":
       return (
-        <div {...stylex.props(styles.richSection)} data-rich-text-section>
+        <div
+          {...stylex.props(styles.richSection, compact && styles.richSectionCompact)}
+          data-rich-text-section
+        >
           {element.elements.map((inline, index) => (
             <InlineElement
               key={`${discriminator(inline) ?? "unknown"}-${String(index)}`}
@@ -566,11 +570,17 @@ function RichContainer({ element, path }: RichContainerProps): ReactElement {
 export interface RichTextProps {
   readonly block: RichTextBlockData;
   readonly className?: string | undefined;
+  readonly compact?: boolean | undefined;
   readonly path?: string | undefined;
 }
 
-export function RichText({ block, className, path = "block" }: RichTextProps): ReactElement {
-  const sx = stylex.props(styles.richText);
+export function RichText({
+  block,
+  className,
+  compact,
+  path = "block",
+}: RichTextProps): ReactElement {
+  const sx = stylex.props(styles.richText, compact && styles.richTextCompact);
   const value: unknown = block;
   const elements: unknown = isRecord(value) ? value["elements"] : undefined;
   return (
@@ -578,6 +588,7 @@ export function RichText({ block, className, path = "block" }: RichTextProps): R
       {Array.isArray(elements) ? (
         elements.map((element, index) => (
           <RichContainer
+            compact={compact}
             key={`${discriminator(element) ?? "unknown"}-${String(index)}`}
             element={element}
             path={`${path}.elements[${String(index)}]`}

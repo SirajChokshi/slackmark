@@ -1,10 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { assertNever } from "../assert-never.js";
 import { ButtonElement, ImageElement } from "../elements/Elements.js";
 import {
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleAlertIcon,
+  CircleCheckFilledIcon,
   CircleCheckIcon,
   CircleIcon,
   EllipsisVerticalIcon,
@@ -635,69 +638,259 @@ export function AlertBlock({
   );
 }
 
+type TaskStatus = "complete" | "error" | "in_progress" | "pending" | "unknown";
+
+function taskStatus(value: unknown): TaskStatus {
+  switch (value) {
+    case "complete":
+    case "error":
+    case "in_progress":
+    case "pending":
+      return value;
+    default:
+      return "unknown";
+  }
+}
+
+function TaskStatusGlyph({ status }: { readonly status: TaskStatus }): ReactElement {
+  switch (status) {
+    case "complete":
+      return (
+        <span
+          {...stylex.props(styles.toggleBarIcon, styles.toggleBarIconComplete)}
+          aria-hidden="true"
+        >
+          <CircleCheckFilledIcon size={12} />
+        </span>
+      );
+    case "error":
+      return (
+        <span
+          {...stylex.props(styles.toggleBarIcon, styles.toggleBarIconComplete)}
+          aria-hidden="true"
+        >
+          <CircleAlertIcon size={13} />
+        </span>
+      );
+    case "in_progress":
+      return (
+        <span
+          {...stylex.props(styles.toggleBarIcon, styles.toggleBarIconSpinner)}
+          aria-hidden="true"
+        >
+          <LoaderCircleIcon size={12} />
+        </span>
+      );
+    case "pending":
+    case "unknown":
+      return (
+        <span {...stylex.props(styles.toggleBarIcon)} aria-hidden="true">
+          <CircleIcon size={12} />
+        </span>
+      );
+    default:
+      return assertNever(status);
+  }
+}
+
+function ToggleBar({
+  children,
+  status,
+  title,
+}: {
+  readonly children?: ReactNode;
+  readonly status: TaskStatus;
+  readonly title: string;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+  const bar = (
+    <>
+      <TaskStatusGlyph status={status} />
+      <span {...stylex.props(styles.toggleBarTitle)}>
+        <span {...stylex.props(styles.toggleBarTitleText)}>{title}</span>
+        {children === undefined ? null : (
+          <span {...stylex.props(styles.toggleBarCaret)} aria-hidden="true">
+            {open ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return (
+    <div {...stylex.props(styles.toggleBarHost)}>
+      {children === undefined ? (
+        <div {...stylex.props(styles.toggleBar)}>{bar}</div>
+      ) : (
+        <>
+          <button
+            {...stylex.props(styles.toggleBar, styles.toggleBarButton)}
+            aria-controls={open ? contentId : undefined}
+            aria-expanded={open}
+            onClick={() => {
+              setOpen((current) => !current);
+            }}
+            type="button"
+          >
+            {bar}
+          </button>
+          <div {...stylex.props(styles.toggleBarContent)} hidden={!open} id={contentId}>
+            {children}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TaskSources({ sources }: { readonly sources: readonly unknown[] }): ReactElement {
+  return (
+    <div {...stylex.props(styles.taskSources)}>
+      {sources.map((source, index) => {
+        if (!isRecord(source)) {
+          return (
+            <span {...stylex.props(styles.unhandled)} key={`unknown-${String(index)}`}>
+              {fallbackLabel(source, "task source")}
+            </span>
+          );
+        }
+        const href = safeHref(typeof source["url"] === "string" ? source["url"] : undefined);
+        const text =
+          typeof source["text"] === "string"
+            ? source["text"]
+            : fallbackLabel(source, "task source");
+        const key = typeof source["url"] === "string" ? source["url"] : `source-${String(index)}`;
+        const reactKey = `${key}-${String(index)}`;
+        return href === undefined ? (
+          <span key={reactKey}>{text}</span>
+        ) : (
+          <a {...stylex.props(styles.link)} href={href} key={reactKey} rel="noreferrer">
+            {text}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+function taskHasContent(block: TaskCardBlockData): boolean {
+  const sources: unknown = block.sources;
+  return (
+    block.details !== undefined ||
+    block.output !== undefined ||
+    (Array.isArray(sources) && sources.length > 0)
+  );
+}
+
+function PlanTask({
+  block,
+  first,
+  path,
+}: {
+  readonly block: TaskCardBlockData;
+  readonly first: boolean;
+  readonly path: string;
+}): ReactElement {
+  const [open, setOpen] = useState(true);
+  const contentId = useId();
+  const status = taskStatus(block.status);
+  const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "task");
+  const collapsible = taskHasContent(block);
+  const sources: unknown = block.sources;
+  const header = (
+    <>
+      <span {...stylex.props(styles.planTaskTitle)}>{title}</span>
+      {collapsible ? (
+        <span {...stylex.props(styles.planTaskCaret)} aria-hidden="true">
+          {open ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
+        </span>
+      ) : null}
+    </>
+  );
+  return (
+    <div {...stylex.props(styles.planTask)}>
+      <div {...stylex.props(styles.planTaskIndicator)} aria-hidden="true">
+        <span {...stylex.props(styles.planTaskLine, first && styles.planTaskLineFirst)} />
+        <span {...stylex.props(styles.planTaskIcon)}>
+          {status === "in_progress" ? (
+            <span {...stylex.props(styles.planTaskSpinner)}>
+              <LoaderCircleIcon size={12} />
+            </span>
+          ) : (
+            <span
+              {...stylex.props(
+                styles.planTaskDot,
+                (status === "complete" || status === "error") && styles.planTaskDotDone,
+              )}
+            />
+          )}
+        </span>
+        <span {...stylex.props(styles.planTaskLine, styles.planTaskLineTail)} />
+      </div>
+      <div {...stylex.props(styles.planTaskBody, first && styles.planTaskBodyFirst)}>
+        {collapsible ? (
+          <button
+            {...stylex.props(styles.planTaskHeader, styles.planTaskHeaderButton)}
+            aria-controls={open ? contentId : undefined}
+            aria-expanded={open}
+            onClick={() => {
+              setOpen((current) => !current);
+            }}
+            type="button"
+          >
+            {header}
+          </button>
+        ) : (
+          <div {...stylex.props(styles.planTaskHeader)}>{header}</div>
+        )}
+        {collapsible ? (
+          <div {...stylex.props(styles.planTaskContent)} hidden={!open} id={contentId}>
+            {block.details === undefined ? null : (
+              <RichText block={block.details} compact path={`${path}.details`} />
+            )}
+            {block.output === undefined ? null : (
+              <RichText block={block.output} compact path={`${path}.output`} />
+            )}
+            {Array.isArray(sources) && sources.length > 0 ? (
+              <TaskSources sources={sources} />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function TaskCardBlock({
   block,
   className,
   path = "block",
 }: BlockComponentProps<TaskCardBlockData>): ReactElement {
   const sources: unknown = block.sources;
-  const status = typeof block.status === "string" ? block.status : "unknown";
   const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "task");
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.task)}>
-        <div {...stylex.props(styles.taskHeading)}>
-          {/* Agent blocks never mount in the Builder (baseline open
-              questions); 16px matches the 15px heading cap height. */}
-          <span {...stylex.props(styles.iconSlot)} aria-hidden="true">
-            {status === "complete" ? (
-              <CircleCheckIcon size={16} />
-            ) : status === "error" ? (
-              <CircleAlertIcon size={16} />
-            ) : status === "in_progress" ? (
-              <LoaderCircleIcon size={16} />
-            ) : (
-              <CircleIcon size={16} />
+      <ToggleBar status={taskStatus(block.status)} title={title}>
+        {taskHasContent(block) ? (
+          <>
+            {block.details === undefined ? null : (
+              <div {...stylex.props(styles.taskContentSection)}>
+                <RichText block={block.details} compact path={`${path}.details`} />
+              </div>
             )}
-          </span>
-          <span>{title}</span>
-          <span {...stylex.props(styles.taskStatus)}>{status}</span>
-        </div>
-        {block.details === undefined ? null : (
-          <RichText block={block.details} path={`${path}.details`} />
-        )}
-        {block.output === undefined ? null : (
-          <RichText block={block.output} path={`${path}.output`} />
-        )}
-        {Array.isArray(sources) ? (
-          <div {...stylex.props(styles.context)}>
-            {sources.map((source, index) => {
-              if (!isRecord(source)) {
-                return (
-                  <span {...stylex.props(styles.unhandled)} key={`unknown-${String(index)}`}>
-                    {fallbackLabel(source, "task source")}
-                  </span>
-                );
-              }
-              const href = safeHref(typeof source["url"] === "string" ? source["url"] : undefined);
-              const text =
-                typeof source["text"] === "string"
-                  ? source["text"]
-                  : fallbackLabel(source, "task source");
-              const key =
-                typeof source["url"] === "string" ? source["url"] : `source-${String(index)}`;
-              const reactKey = `${key}-${String(index)}`;
-              return href === undefined ? (
-                <span key={reactKey}>{text}</span>
-              ) : (
-                <a {...stylex.props(styles.link)} href={href} key={reactKey} rel="noreferrer">
-                  {text}
-                </a>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
+            {block.output === undefined ? null : (
+              <div {...stylex.props(styles.taskContentSection)}>
+                <RichText block={block.output} compact path={`${path}.output`} />
+              </div>
+            )}
+            {Array.isArray(sources) && sources.length > 0 ? (
+              <div {...stylex.props(styles.taskContentSection, styles.taskContentSources)}>
+                <TaskSources sources={sources} />
+              </div>
+            ) : null}
+          </>
+        ) : undefined}
+      </ToggleBar>
     </Frame>
   );
 }
@@ -713,15 +906,23 @@ export function PlanBlock({
 }: BlockComponentProps<PlanBlockData>): ReactElement {
   const tasks: unknown = block.tasks;
   const title = typeof block.title === "string" ? block.title : fallbackLabel(block, "plan");
+  const taskList = Array.isArray(tasks) ? tasks : [];
+  const statuses = taskList.filter(isTaskCardBlockData).map((task) => taskStatus(task.status));
+  const status: TaskStatus = statuses.includes("in_progress")
+    ? "in_progress"
+    : statuses.length > 0 && statuses.every((entry) => entry === "complete")
+      ? "complete"
+      : "pending";
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      <div {...stylex.props(styles.plan)}>
-        <strong>{title}</strong>
-        {Array.isArray(tasks)
-          ? tasks.map((task, index) =>
+      <ToggleBar status={status} title={title}>
+        {taskList.length === 0 ? undefined : (
+          <div {...stylex.props(styles.plan)}>
+            {taskList.map((task, index) =>
               isTaskCardBlockData(task) ? (
-                <TaskCardBlock
+                <PlanTask
                   block={task}
+                  first={index === 0}
                   key={`${
                     typeof task["task_id"] === "string" ? task["task_id"] : "task"
                   }-${String(index)}`}
@@ -734,9 +935,10 @@ export function PlanBlock({
                   value={task}
                 />
               ),
-            )
-          : null}
-      </div>
+            )}
+          </div>
+        )}
+      </ToggleBar>
     </Frame>
   );
 }

@@ -131,6 +131,20 @@ false). The `container` golden is exact except for the collapse caret glyph.
 | Header divider | `1px` bottom hairline plus `12px` before the children | same |
 | Children | inset `12px` with `12px` below; the child renderer is pulled up `4px` so the first block's frame padding lands flush under the header (collapsible bodies keep their box height for the animation; static bodies shrink by the same 4px) | same |
 | Collapsed | header only (`64.75px` with a subtitle) | same |
+### Agent blocks: context_actions, task_card, plan (measured September 5, 2026)
+
+The Builder mounts these once `plan` and `task_card` are not mixed in one
+message (its validation: "Plan block and task blocks are mutually exclusive").
+The collapsed and expanded goldens (`plan`, `plan-review`, `task-card` and
+their `--open-expanded` states, verified 2026-09-06) match except for glyphs.
+
+| Target | Light | Dark |
+| --- | --- | --- |
+| context_actions | a row of adjacent `32px` unstyled icon buttons (radius `8px`, `18px` glyph in `#454447`, hover `#eaeaea` with body-tone glyph); no block margins beyond the frame, so the row sits `4px` under the previous block | glyph `#b9babd`, hover `#212428` / `#f8f8f8` |
+| Toggle bar (task_card, plan) | `22.5px` fit-content button (`aria-expanded`): `12px` glyph slot `6px` down and `8px` before the title; title `13px` on Slack's `19.5px` line in `#5e5d60`; `13px` caret `4px` after the title when there is content to reveal — Slack's `caret-right` while collapsed (the default), `caret-down` once expanded; bars stack `8px` apart (the first block drops its top margin) | title/caret `#9a9b9e`, complete glyph `#b9babd` |
+| Status glyph | `in_progress` → 12px blue spinner; `complete` → 12px filled check circle in `#454447` (no caret when nothing expands); `pending` → ring | same |
+| task_card expanded | Content runs at `13px/19.07` in `#5e5d60`, indented `20px`: details (and output) as rich text, then a sources row `4px` lower (Slack keeps the empty output slot's `4px` margin) whose links are `13px` `#1264a3` | text `#9a9b9e`, links `#2ba5ce` |
+| plan expanded | The tasks form a timeline directly under the bar (`blockContent`, `13px/19.07` in `#5e5d60`): each task is a flex row with an `8px` gap between a `12px` indicator column and its content. The indicator stacks (gap `4px`, centred) a `1px` hairline `#eaeaea` — `12px` tall on the first task, `6px` after — then a `12×8` icon slot with `2px` block margins holding a `5px` dot (`#5e5d60` pending, `#454447` complete) or the `12px` spinner, then the hairline again filling to the row's end. The content (first task padded `6px` on top) starts with a `31px` header (`4px` block padding, `13px/19.07` title with `2px` margins, a `13px` caret `6px` down when the task has details/sources) and, expanded by default, a `4px`-gapped column of details rich text and the sources row. The block keeps its `8px` bottom margin | hairline `#212428`, dots `#9a9b9e` / `#b9babd`, text `#9a9b9e` |
 
 ### Card and carousel (measured September 5, 2026)
 

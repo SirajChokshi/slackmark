@@ -152,6 +152,12 @@
   margin-block-start: 4px;
 }
 
+[data-block-kit-root]
+  > :is([data-block-type="task_card"], [data-block-type="plan"]):first-child
+  > div {
+  margin-block-start: 0;
+}
+
 /* Collapsible containers draw their own chevron; hide the native <summary>
    triangle and rotate the glyph with the open state. Open/closed is a native
    <details> toggle (no React re-render), so this lives in CSS — StyleX has no

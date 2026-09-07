@@ -1097,8 +1097,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "context-actions",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    maxDiffPixelRatio: 0.007,
     title: "Context actions",
     surface: "message",
     data: {
@@ -1135,8 +1134,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "task-card",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "[class*='toggleBarButton']",
+        selector: "button[aria-expanded]",
+        maxDiffPixelRatio: 0.002,
+      },
+    ],
+    maxDiffPixelRatio: 0.003,
     // Plan and task_card blocks are mutually exclusive in one message.
     title: "Task card",
     surface: "message",
@@ -1175,8 +1181,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "plan",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "[aria-label^='Tasks performed']",
+        selector: "button[aria-expanded]",
+        maxDiffPixelRatio: 0.004,
+      },
+    ],
+    maxDiffPixelRatio: 0.002,
     title: "Plan",
     surface: "message",
     data: {
@@ -1202,6 +1215,74 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               task_id: "task-4",
               title: "Collect sources",
               status: "complete",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "plan-review",
+    popovers: [
+      {
+        id: "expanded",
+        builderSelector: "[aria-label^='Tasks performed']",
+        selector: "button[aria-expanded]",
+        maxDiffPixelRatio: 0.004,
+      },
+    ],
+    maxDiffPixelRatio: 0.008,
+    title: "Plan with task details, sources and context actions",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "plan",
+          title: "Research competitor pricing",
+          tasks: [
+            {
+              type: "task_card",
+              task_id: "collect",
+              title: "Collect public pricing pages",
+              status: "complete",
+            },
+            {
+              type: "task_card",
+              task_id: "compare",
+              title: "Compare plan limits",
+              status: "in_progress",
+              details: {
+                type: "rich_text",
+                elements: [
+                  {
+                    type: "rich_text_section",
+                    elements: [
+                      { type: "text", text: "Reviewing enterprise tiers and usage limits." },
+                    ],
+                  },
+                ],
+              },
+              sources: [{ type: "url", url: "https://slack.com", text: "Slack" }],
+            },
+          ],
+        },
+        {
+          type: "context_actions",
+          elements: [
+            {
+              type: "feedback_buttons",
+              action_id: "research_feedback",
+              positive_button: { text: { type: "plain_text", text: "Helpful" }, value: "positive" },
+              negative_button: {
+                text: { type: "plain_text", text: "Not helpful" },
+                value: "negative",
+              },
+            },
+            {
+              type: "icon_button",
+              action_id: "delete_research",
+              icon: "trash",
+              text: { type: "plain_text", text: "Delete" },
             },
           ],
         },
