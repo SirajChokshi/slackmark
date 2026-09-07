@@ -103,6 +103,7 @@ type StyleKey =
   | "dataTableTh"
   | "dataTableTitle"
   | "dateTimeColumn"
+  | "dateTimeDateField"
   | "dateTimeNote"
   | "dateTimeRow"
   | "divider"
@@ -154,9 +155,14 @@ type StyleKey =
   | "pickerChevron"
   | "pickerChevronLarge"
   | "pickerChevronLargeTime"
+  | "pickerChevronTime"
   | "pickerIcon"
   | "pickerIconLarge"
+  | "pickerLabel"
+  | "pickerLabelDate"
+  | "pickerLabelTime"
   | "pickerLarge"
+  | "pickerPlaceholder"
   | "pickerTime"
   | "pieSlice"
   | "plan"
@@ -750,11 +756,14 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   picker: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusControl,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
-    color: tokens.controlText,
+    color: tokens.text,
     cursor: "pointer",
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
@@ -762,82 +771,103 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     height: "28px",
     justifyContent: "flex-start",
     lineHeight: tokens.smallLineHeight,
-    paddingInline: "28px",
+    minWidth: 0,
+    paddingBlock: 0,
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "28px",
     position: "relative",
-    width: "195px",
+    textAlign: "start",
+    width: "220px",
   },
-  // Builder golden (choices-pickers): the standalone timepicker pill is
-  // 190px, the datepicker 195px.
   pickerTime: {
     width: "190px",
   },
-  // Datetimepicker pills (Builder golden): 229x36, 15px text 34px from the
-  // left border, 18px glyphs (calendar/clock 10px in, chevron 12px in).
   pickerLarge: {
     fontSize: tokens.fontSize,
     height: "36px",
-    lineHeight: tokens.lineHeight,
-    paddingInlineStart: "34px",
-    width: "229px",
+    lineHeight: "22.5px",
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+    width: "100%",
   },
-  // Picker glyph offsets measured from the choices-pickers golden: icon ink
-  // starts 8px inside the 28px pills (12px in the 36px pills) and chevron
-  // ink always ends 13px before the right border.
+  pickerPlaceholder: {
+    color: tokens.textTertiary,
+  },
+  pickerLabel: {
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    position: "relative",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  pickerLabelDate: {
+    insetBlockStart: "1px",
+  },
+  pickerLabelTime: {
+    insetBlockStart: "-1px",
+  },
   pickerIcon: {
+    alignItems: "center",
     color: tokens.contextText,
     display: "flex",
-    insetBlockStart: "50%",
+    insetBlockStart: 0,
+    insetBlockEnd: 0,
     insetInlineStart: "7px",
     position: "absolute",
-    transform: "translateY(-50%)",
   },
   pickerIconLarge: {
     insetInlineStart: "11px",
   },
-  // Small pill chevrons take the label color; the 36px datetimepicker pills
-  // grey theirs down to the icon color (both measured from the golden).
   pickerChevron: {
-    color: tokens.controlText,
+    alignItems: "center",
+    color: tokens.textSecondary,
     display: "flex",
+    height: "20px",
     insetBlockStart: "50%",
-    insetInlineEnd: "10px",
+    insetInlineEnd: "3px",
+    justifyContent: "center",
     pointerEvents: "none",
     position: "absolute",
     transform: "translateY(-50%)",
+    width: "20px",
+  },
+  pickerChevronTime: {
+    color: tokens.text,
+    insetInlineEnd: "7px",
   },
   pickerChevronLarge: {
-    color: tokens.contextText,
-    insetInlineEnd: "9px",
+    insetInlineEnd: "7px",
   },
-  // The datetimepicker's time pill pulls its chevron 4px further in than the
-  // date pill (both themes of the Builder golden).
   pickerChevronLargeTime: {
-    insetInlineEnd: "13px",
+    color: tokens.text,
+    insetInlineEnd: "11px",
   },
-  // The datetimepicker renders a date pill plus a time-pill column whose
-  // timezone note hangs under the time pill and wraps at its width.
   dateTimeRow: {
     alignItems: "flex-start",
     display: "inline-flex",
     gap: tokens.space2,
+    maxWidth: "100%",
   },
   dateTimeColumn: {
-    display: "inline-flex",
+    display: "flex",
+    flexBasis: 0,
     flexDirection: "column",
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: "min(200px, 100%)",
   },
-  // Note metrics from the choices-pickers golden: 13px/18px #616061 text in
-  // a box 4px under the pill, spanning the time pill (min-content +
-  // minWidth) and wrapping "(US and / Canada)" — the golden wrap point
-  // falls between 186px and 223px of text width, so the end padding pins it
-  // below both bounds.
+  dateTimeDateField: {
+    maxWidth: "100%",
+    paddingInlineEnd: "36px",
+    width: "256px",
+  },
   dateTimeNote: {
     color: tokens.contextText,
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
     marginBlockStart: tokens.space1,
-    minWidth: "100%",
-    paddingInlineEnd: tokens.space2,
-    width: "min-content",
+    whiteSpace: "nowrap",
   },
   iconButton: {
     borderRadius: tokens.radiusSmall,
