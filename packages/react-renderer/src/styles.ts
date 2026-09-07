@@ -1258,32 +1258,41 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   inputHint: {
     color: tokens.textTertiary,
   },
-  // Builder golden (text-inputs): 28px single-line pill, 13px/18px value
-  // text, 8px inline padding, 6px control radius, same translucent control
-  // border as the select pills. No required asterisk anywhere.
   input: {
+    "::placeholder": {
+      color: tokens.textTertiary,
+      opacity: 1,
+    },
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.controlBorder,
-    borderRadius: tokens.radiusControl,
+    borderColor: {
+      default: tokens.controlBorder,
+      ":focus-visible": "transparent",
+    },
+    borderRadius: tokens.radiusMedium,
     borderStyle: "solid",
     borderWidth: "1px",
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
     color: tokens.text,
     fontFamily: tokens.fontFamily,
     fontSize: tokens.smallFontSize,
     height: "28px",
     lineHeight: tokens.smallLineHeight,
-    paddingBlock: "4px",
+    outlineStyle: "none",
+    paddingBlockEnd: "7px",
+    paddingBlockStart: tokens.space2,
     paddingInline: tokens.space2,
     width: "100%",
   },
-  // Multiline keeps the 15px/22px message type on a 104px field with wider
-  // 12px inline padding (both measured from the Builder golden).
   inputMultiline: {
     fontSize: tokens.fontSize,
     height: "auto",
     lineHeight: tokens.lineHeight,
     minHeight: "104px",
-    paddingBlock: tokens.space2,
+    paddingBlockEnd: tokens.space1,
+    paddingBlockStart: tokens.space2,
     paddingInline: tokens.space3,
     resize: "vertical",
   },

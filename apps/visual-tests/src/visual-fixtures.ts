@@ -530,8 +530,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "text-inputs",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    maxDiffPixelRatio: 0.001,
     title: "Text inputs",
     surface: "modal",
     data: {
@@ -582,6 +581,16 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
             action_id: "number",
             is_decimal_allowed: true,
             initial_value: "42.5",
+          },
+        },
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Placeholder" },
+          optional: true,
+          element: {
+            type: "plain_text_input",
+            action_id: "placeholder",
+            placeholder: { type: "plain_text", text: "Type something" },
           },
         },
       ],
