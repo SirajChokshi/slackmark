@@ -9,9 +9,19 @@ import { joinClassNames, styles } from "../styles.js";
 import type {
   RichTextBlockData,
   RichTextBlockElementData,
+  RichTextCitationElementData,
   RichTextInlineElementData,
   RichTextReferenceElementData,
 } from "../types.js";
+import {
+  FileTextIcon,
+  LinkIcon,
+  ListIcon,
+  MessageSquareIcon,
+  NotebookTextIcon,
+  PackageIcon,
+  WorkflowIcon,
+} from "../icons.js";
 import { CodePanel } from "./CodePanel.js";
 import { formatSlackDate } from "./date.js";
 import { coreEmojiGlyph, unicodeEmoji } from "./emoji.js";
@@ -50,6 +60,7 @@ const CONTAINER_ELEMENT_TYPES = {
 
 const REFERENCE_LABEL_FIELDS = [
   "text",
+  "url",
   "id",
   "user_id",
   "channel_id",
@@ -147,7 +158,11 @@ function isKnownInlineElement(value: unknown): value is RichTextInlineElementDat
     case "color":
       return isSlackRichTextColor(value["value"]);
     case "citation":
-      return hasOptionalFiniteNumberField(value, "index") && isOptionalString(value["text"]);
+      return (
+        hasOptionalFiniteNumberField(value, "index") &&
+        isOptionalString(value["text"]) &&
+        isOptionalString(value["url"])
+      );
     case "attachment_mention":
     case "canvas":
     case "canvas_message_unfurl":
@@ -233,6 +248,115 @@ function referenceLabel(element: RichTextReferenceElementData): string {
     element.message_ts ??
     element.workflow_id ??
     element.type
+  );
+}
+
+const SLUG_ICONS: Readonly<
+  Record<RichTextReferenceElementData["type"], (props: { size: number }) => ReactElement>
+> = {
+  attachment_mention: FileTextIcon,
+  canvas: NotebookTextIcon,
+  canvas_message_unfurl: MessageSquareIcon,
+  canvas_user_mention: NotebookTextIcon,
+  file: FileTextIcon,
+  list_record: ListIcon,
+  message_mention: MessageSquareIcon,
+  salesforce_data_field: PackageIcon,
+  tag: PackageIcon,
+  work_object_mention: PackageIcon,
+  workflow_mention: WorkflowIcon,
+};
+
+function EntitySlug({ element }: { readonly element: RichTextReferenceElementData }): ReactElement {
+  const href = element.url === undefined ? undefined : safeHref(element.url);
+  const Icon = SLUG_ICONS[element.type];
+  const appIcon = element.type === "work_object_mention";
+  const body = (
+    <>
+      <span {...stylex.props(styles.slugIcon, appIcon && styles.slugAppIcon)} aria-hidden="true">
+        <Icon size={appIcon ? 16 : 15} />
+      </span>
+      <span>{referenceLabel(element)}</span>
+    </>
+  );
+  const sx = stylex.props(styles.slug, href !== undefined && styles.mention);
+  return href === undefined ? (
+    <span {...sx} data-reference={element.type}>
+      {body}
+    </span>
+  ) : (
+    <a {...sx} data-reference={element.type} href={href} rel="noreferrer">
+      {body}
+    </a>
+  );
+}
+
+function Citation({ element }: { readonly element: RichTextCitationElementData }): ReactElement {
+  const details: Readonly<Record<string, unknown>> = isRecord(element.details)
+    ? element.details
+    : {};
+  const citationType = details["citation_type"];
+  const kind = typeof citationType === "string" && citationType !== "" ? citationType : undefined;
+  let label: string | undefined;
+  for (const key of ["display_name", "title", "app_name", "descriptor"] as const) {
+    const value = details[key];
+    if (typeof value === "string" && value !== "") {
+      label = value;
+      break;
+    }
+  }
+  label ??= element.text;
+  const href = element.url === undefined ? undefined : safeHref(element.url);
+  const index = element.index === undefined ? undefined : String(element.index);
+  let contents: ReactNode;
+  if (label === undefined) {
+    contents = <b {...stylex.props(styles.bold)}>{index ?? "•"}</b>;
+  } else if (kind === "memory") {
+    contents = (
+      <>
+        <b {...stylex.props(styles.bold)}>{index}</b>
+        {`· ${label}`}
+      </>
+    );
+  } else {
+    contents = (
+      <>
+        <b {...stylex.props(styles.bold)}>{index}</b>
+        {"·"}
+        <span {...stylex.props(styles.citationGlyph)} aria-hidden="true">
+          {kind === "web" || kind === undefined ? (
+            <LinkIcon size={12} />
+          ) : kind === "message" ? (
+            <MessageSquareIcon size={12} />
+          ) : (
+            <FileTextIcon size={12} />
+          )}
+        </span>
+        {label}
+      </>
+    );
+  }
+  const chip =
+    href === undefined ? (
+      <span {...stylex.props(styles.citation)} data-citation={kind ?? "source"}>
+        {contents}
+      </span>
+    ) : (
+      <a
+        {...stylex.props(styles.citation)}
+        data-citation={kind ?? "source"}
+        href={href}
+        rel="noreferrer"
+      >
+        {contents}
+      </a>
+    );
+  return kind === "memory" ? (
+    <span {...stylex.props(styles.citationButton)}>
+      <span {...stylex.props(styles.citationLink)}>{chip}</span>
+    </span>
+  ) : (
+    <span {...stylex.props(styles.citationLinkInline)}>{chip}</span>
   );
 }
 
@@ -345,23 +469,47 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
         </span>
       );
     case "citation":
+      return <Citation element={element} />;
+    case "attachment_mention": {
+      const href = element.url === undefined ? undefined : safeHref(element.url);
+      const label = element.text ?? element.url ?? referenceLabel(element);
+      return href === undefined ? (
+        <span data-reference={element.type}>{label}</span>
+      ) : (
+        <a
+          {...stylex.props(styles.link)}
+          data-reference={element.type}
+          href={href}
+          rel="noreferrer"
+        >
+          {label}
+        </a>
+      );
+    }
+    case "canvas_user_mention":
       return (
-        <span {...stylex.props(styles.reference)}>
-          [{element.index ?? element.text ?? "source"}]
+        <span {...stylex.props(styles.mention, styles.mentionMuted)} data-mention="canvas_user">
+          @
+          {element.user_id === undefined
+            ? referenceLabel(element)
+            : (resolvers.user?.(element.user_id) ?? element.user_id)}
         </span>
       );
-    case "attachment_mention":
+    case "tag":
+      return (
+        <span {...stylex.props(styles.tag)} data-reference={element.type}>
+          {referenceLabel(element)}
+        </span>
+      );
     case "canvas":
     case "canvas_message_unfurl":
-    case "canvas_user_mention":
     case "file":
     case "list_record":
     case "message_mention":
     case "salesforce_data_field":
-    case "tag":
     case "work_object_mention":
     case "workflow_mention":
-      return <span {...stylex.props(styles.reference)}>{referenceLabel(element)}</span>;
+      return <EntitySlug element={element} />;
   }
   return assertNever(element);
 }

@@ -1112,6 +1112,102 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "rich-references",
+    maxDiffPixelRatio: 0.016,
+    title: "Rich text references and citations",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "text", text: "Cited " },
+                {
+                  type: "citation",
+                  index: 1,
+                  text: "Source title",
+                  url: "https://example.com/source",
+                  details: {
+                    citation_type: "web",
+                    display_name: "example.com",
+                    title: "Source title",
+                  },
+                },
+                { type: "text", text: " and " },
+                {
+                  type: "citation",
+                  index: 2,
+                  text: "Memory",
+                  url: "https://example.com/memory",
+                  from_llm: true,
+                  details: { citation_type: "memory", memory_id: "M0123456789" },
+                },
+                { type: "text", text: " tagged " },
+                { type: "tag", text: "urgent" },
+                { type: "text", text: "." },
+              ],
+            },
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "text", text: "Slugs " },
+                { type: "canvas", file_id: "F0123456780", text: "Deleted canvas" },
+                { type: "text", text: " " },
+                {
+                  type: "list_record",
+                  file_id: "F0123456789",
+                  record_id: "Rec0123456789",
+                  text: "Deleted list",
+                },
+                { type: "text", text: " " },
+                {
+                  type: "message_mention",
+                  channel_id: MENTION_CHANNEL_ID,
+                  message_ts: "1700000000.000100",
+                  text: "Private message",
+                },
+                { type: "text", text: " " },
+                {
+                  type: "workflow_mention",
+                  workflow_id: "Wf0123456789",
+                  function_trigger_id: "Ft0123456789",
+                  text: "Deleted workflow",
+                },
+              ],
+            },
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "text", text: "Linked " },
+                {
+                  type: "work_object_mention",
+                  app_id: "A0123456789",
+                  entity_id: "E0123456789",
+                  url: "https://example.com/issue/1",
+                  text: "PROJ-1",
+                },
+                { type: "text", text: " " },
+                { type: "file", file_id: "F0123456781", text: "Deleted file" },
+                { type: "text", text: " " },
+                { type: "canvas_user_mention", user_id: MENTION_USER_ID },
+                { type: "text", text: " " },
+                {
+                  type: "attachment_mention",
+                  url: "https://example.com/file.pdf",
+                  text: "file.pdf",
+                },
+                { type: "text", text: "." },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     id: "rich-containers",
     maxDiffPixelRatio: 0.0015,
     title: "Rich text containers",

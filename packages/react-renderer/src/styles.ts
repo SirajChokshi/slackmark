@@ -207,6 +207,16 @@ type StyleKey =
   | "pre"
   | "quote"
   | "reference"
+  | "slug"
+  | "slugAppIcon"
+  | "slugIcon"
+  | "mentionMuted"
+  | "tag"
+  | "citation"
+  | "citationButton"
+  | "citationGlyph"
+  | "citationLink"
+  | "citationLinkInline"
   | "richBorder"
   | "richSection"
   | "richSectionCompact"
@@ -2315,6 +2325,85 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     color: tokens.textSecondary,
     fontSize: tokens.smallFontSize,
     paddingInline: tokens.space1,
+  },
+  slug: {
+    backgroundColor: tokens.slugSurface,
+    borderRadius: "3px",
+    color: tokens.slugText,
+    paddingBlock: "1px",
+    paddingInline: "2px",
+    textDecorationLine: "none",
+  },
+  slugIcon: {
+    display: "inline-block",
+    height: "15px",
+    marginInlineEnd: tokens.space1,
+    verticalAlign: "-1.875px",
+    width: "15px",
+  },
+  slugAppIcon: {
+    borderRadius: "2px",
+    height: "16px",
+    width: "16px",
+  },
+  mentionMuted: {
+    backgroundColor: {
+      default: tokens.slugSurface,
+      ":hover": tokens.slugSurface,
+    },
+    color: {
+      default: tokens.slugText,
+      ":hover": tokens.slugText,
+    },
+  },
+  tag: {
+    alignItems: "center",
+    backgroundColor: tokens.tagSurface,
+    borderRadius: "4px",
+    color: tokens.slugText,
+    columnGap: tokens.space1,
+    display: "inline-flex",
+    height: "24px",
+    paddingInline: tokens.space1,
+  },
+  citation: {
+    alignItems: "center",
+    backgroundColor: {
+      default: tokens.mentionSurface,
+      ":hover": tokens.mentionHoverSurface,
+    },
+    borderRadius: "3px",
+    color: {
+      default: tokens.link,
+      ":hover": tokens.mentionHoverText,
+    },
+    columnGap: tokens.space1,
+    display: "inline-flex",
+    fontSize: "12px",
+    lineHeight: "17.6px",
+    marginBlockEnd: tokens.space1,
+    paddingBlock: "1px",
+    paddingInline: "2px",
+    textDecorationLine: "none",
+    verticalAlign: "middle",
+  },
+  citationGlyph: {
+    display: "block",
+    height: "12px",
+    width: "12px",
+  },
+  citationButton: {
+    alignItems: "center",
+    borderRadius: "2px",
+    display: "inline-flex",
+    paddingInline: tokens.space1,
+    verticalAlign: "middle",
+  },
+  citationLink: {
+    display: "block",
+  },
+  citationLinkInline: {
+    display: "inline",
   },
   unhandled: {
     backgroundColor: tokens.surfaceSunken,
