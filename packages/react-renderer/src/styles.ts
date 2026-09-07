@@ -131,8 +131,6 @@ type StyleKey =
   | "imageBlockMedia"
   | "imageBlockSize"
   | "imageBlockTitle"
-  | "imageBlockToggle"
-  | "imageBlockToggleGlyph"
   | "imagePlaceholder"
   | "inlineCode"
   | "input"
@@ -163,6 +161,8 @@ type StyleKey =
   | "markdown"
   | "mdBlockGap"
   | "mdHeadingFirst"
+  | "mediaToggle"
+  | "mediaToggleGlyph"
   | "mention"
   | "overflowButton"
   | "picker"
@@ -256,8 +256,24 @@ type StyleKey =
   | "toggleBarTitleText"
   | "unhandled"
   | "underline"
-  | "videoPlayBadge"
-  | "videoThumbnail"
+  | "video"
+  | "videoAuthor"
+  | "videoByline"
+  | "videoControls"
+  | "videoDescription"
+  | "videoFrame"
+  | "videoOverlay"
+  | "videoPlayHit"
+  | "videoPlayLabel"
+  | "videoPlayPill"
+  | "videoPoster"
+  | "videoProvider"
+  | "videoProviderIcon"
+  | "videoProviderName"
+  | "videoRow"
+  | "videoTitle"
+  | "videoTitleRow"
+  | "videoTrigger"
   | "visuallyHidden";
 
 export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.create({
@@ -696,7 +712,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fontSize: tokens.smallFontSize,
     lineHeight: tokens.smallLineHeight,
   },
-  imageBlockToggle: {
+  mediaToggle: {
     backgroundColor: "transparent",
     borderRadius: tokens.radiusMedium,
     borderStyle: "none",
@@ -715,10 +731,10 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     verticalAlign: "baseline",
     width: "15px",
   },
-  imageBlockToggleGlyph: {
+  mediaToggleGlyph: {
     display: "inline-flex",
     height: "18px",
-    insetBlockStart: "2px",
+    insetBlockStart: "1.7px",
     position: "relative",
     verticalAlign: "top",
     width: "15px",
@@ -2135,27 +2151,107 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: tokens.space2,
     paddingInline: tokens.space3,
   },
-  // Video thumbnails carry a centered play badge. The Builder cannot mount
-  // video payloads (baseline open questions), so the 48px scrim + 20px glyph
-  // is inferred from the Slack client's player affordance.
-  videoThumbnail: {
-    display: "block",
+  video: {
+    paddingBlock: tokens.space2,
+  },
+  videoByline: {
+    color: tokens.border,
+    lineHeight: tokens.lineHeight,
+  },
+  videoProvider: {
+    color: tokens.contextText,
+  },
+  videoProviderIcon: {
+    borderRadius: "2px",
+    height: "16px",
+    marginBlockEnd: "3px",
+    marginInlineEnd: tokens.space2,
+    verticalAlign: "middle",
+    width: "16px",
+  },
+  videoProviderName: {
+    color: tokens.text,
+    fontWeight: 900,
+  },
+  videoAuthor: {
+    color: tokens.contextText,
+  },
+  videoDescription: {
+    color: tokens.text,
+    lineHeight: tokens.lineHeight,
+  },
+  videoTitleRow: {
+    color: tokens.text,
+    lineHeight: tokens.lineHeight,
+  },
+  videoTitle: {
+    color: tokens.text,
+  },
+  videoTrigger: {
+    whiteSpace: "pre",
+  },
+  videoRow: {
+    paddingInlineEnd: "24px",
+  },
+  videoFrame: {
+    aspectRatio: "360 / 283",
+    backgroundColor: tokens.posterBacking,
+    maxWidth: "100%",
+    position: "relative",
+    width: "360px",
+  },
+  videoPoster: {
+    height: "100%",
+    inset: 0,
+    objectFit: "contain",
+    position: "absolute",
+    width: "100%",
+  },
+  videoOverlay: {
+    color: tokens.posterInk,
+    display: "flex",
+    flexDirection: "column",
+    inset: 0,
+    justifyContent: "flex-end",
+    position: "absolute",
+  },
+  videoPlayHit: {
+    backgroundImage: {
+      default: "none",
+      ":hover": tokens.posterShade,
+    },
+    borderRadius: {
+      default: "4px",
+      ":focus-visible": tokens.radiusMedium,
+    },
+    boxShadow: {
+      default: "none",
+      ":focus-visible": tokens.focusRing,
+    },
+    inset: 0,
+    outlineStyle: "none",
+    position: "absolute",
+  },
+  videoControls: {
+    padding: "16px",
+    pointerEvents: "none",
     position: "relative",
   },
-  videoPlayBadge: {
+  videoPlayPill: {
     alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.7)",
-    borderRadius: "9999px",
-    color: "#ffffff",
-    display: "flex",
-    height: "48px",
-    insetBlockStart: "50%",
-    insetInlineStart: "50%",
-    justifyContent: "center",
-    pointerEvents: "none",
-    position: "absolute",
-    transform: "translate(-50%, -50%)",
-    width: "48px",
+    backgroundColor: tokens.posterScrim,
+    borderRadius: "4px",
+    color: tokens.posterInk,
+    display: "inline-flex",
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    lineHeight: tokens.lineHeight,
+    paddingBlock: tokens.space1,
+    paddingInlineEnd: tokens.space2,
+    paddingInlineStart: "6px",
+  },
+  videoPlayLabel: {
+    marginInlineStart: tokens.space2,
   },
   visuallyHidden: {
     clip: "rect(0 0 0 0)",

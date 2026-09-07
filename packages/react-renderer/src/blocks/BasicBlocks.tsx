@@ -190,6 +190,30 @@ function imagePreviewBox(image: HTMLImageElement): { height: number; width: numb
   };
 }
 
+function MediaToggle({
+  expanded,
+  label,
+  onClick,
+}: {
+  readonly expanded: boolean;
+  readonly label: string;
+  readonly onClick: () => void;
+}): ReactElement {
+  return (
+    <button
+      {...stylex.props(styles.mediaToggle)}
+      aria-expanded={expanded}
+      aria-label={label}
+      onClick={onClick}
+      type="button"
+    >
+      <span {...stylex.props(styles.mediaToggleGlyph)} aria-hidden="true">
+        {expanded ? <CaretDownIcon size={15} /> : <CaretRightIcon size={15} />}
+      </span>
+    </button>
+  );
+}
+
 export function ImageBlock({
   block,
   className,
@@ -228,19 +252,13 @@ export function ImageBlock({
               {block.title === undefined ? "" : " "}({formatImageSize(size)})
             </span>
           )}
-          <button
-            {...stylex.props(styles.imageBlockToggle)}
-            aria-expanded={expanded}
-            aria-label={expanded ? "Hide image" : "Show image"}
+          <MediaToggle
+            expanded={expanded}
+            label={expanded ? "Hide image" : "Show image"}
             onClick={() => {
               setExpanded((open) => !open);
             }}
-            type="button"
-          >
-            <span {...stylex.props(styles.imageBlockToggleGlyph)} aria-hidden="true">
-              {expanded ? <CaretDownIcon size={15} /> : <CaretRightIcon size={15} />}
-            </span>
-          </button>
+          />
         </div>
         {expanded ? (
           <div {...stylex.props(styles.imageBlockMedia)}>
@@ -384,13 +402,9 @@ export function VideoBlock({
   block,
   className,
 }: BlockComponentProps<VideoBlockData>): ReactElement {
-  const href = safeHref(
-    typeof block.title_url === "string"
-      ? block.title_url
-      : typeof block.video_url === "string"
-        ? block.video_url
-        : undefined,
-  );
+  const [expanded, setExpanded] = useState(true);
+  const titleHref = safeHref(typeof block.title_url === "string" ? block.title_url : undefined);
+  const videoHref = safeHref(typeof block.video_url === "string" ? block.video_url : undefined);
   const title: unknown = block.title;
   const titleText =
     isRecord(title) && typeof title["text"] === "string"
@@ -401,40 +415,82 @@ export function VideoBlock({
     isRecord(description) && typeof description["text"] === "string"
       ? description["text"]
       : undefined;
+  const providerName = typeof block.provider_name === "string" ? block.provider_name : undefined;
+  const providerIcon = safeImageSrc(
+    typeof block.provider_icon_url === "string" ? block.provider_icon_url : undefined,
+  );
+  const authorName = typeof block.author_name === "string" ? block.author_name : undefined;
   const altText = imageAccessibleName(block) ?? IMAGE_FALLBACK_LABEL;
   const thumbnailUrl = safeImageSrc(
     typeof block.thumbnail_url === "string" ? block.thumbnail_url : undefined,
   );
-  const content: ReactNode = (
-    <>
-      {thumbnailUrl === undefined ? null : (
-        <span {...stylex.props(styles.videoThumbnail)}>
-          <img {...stylex.props(styles.image, styles.cardHero)} alt={altText} src={thumbnailUrl} />
-          <span {...stylex.props(styles.videoPlayBadge)} aria-hidden="true">
-            <PlayIcon size={20} />
-          </span>
-        </span>
-      )}
-      <div {...stylex.props(styles.cardContent)}>
-        <strong>{titleText}</strong>
-        {descriptionText}
-        {typeof block.provider_name !== "string" ? null : (
-          <span {...stylex.props(styles.smallText)}>{block.provider_name}</span>
-        )}
-      </div>
-    </>
-  );
   return (
     <Frame blockId={block.block_id} blockType={block.type} className={className}>
-      {href === undefined ? (
-        <div {...stylex.props(styles.card)} aria-label={altText}>
-          {content}
+      <div {...stylex.props(styles.video)}>
+        {providerName === undefined && authorName === undefined ? null : (
+          <div {...stylex.props(styles.videoByline)}>
+            {providerName === undefined ? null : (
+              <span {...stylex.props(styles.videoProvider)}>
+                {providerIcon === undefined ? null : (
+                  <img {...stylex.props(styles.videoProviderIcon)} alt="" src={providerIcon} />
+                )}
+                <span {...stylex.props(styles.videoProviderName)}>{providerName}</span>
+              </span>
+            )}
+            {providerName === undefined || authorName === undefined ? null : " | "}
+            {authorName === undefined ? null : (
+              <span {...stylex.props(styles.videoAuthor)}>{authorName}</span>
+            )}
+          </div>
+        )}
+        {descriptionText === undefined ? null : (
+          <div {...stylex.props(styles.videoDescription)}>{descriptionText}</div>
+        )}
+        <div {...stylex.props(styles.videoTitleRow)}>
+          {titleHref === undefined ? (
+            <span {...stylex.props(styles.videoTitle)}>{titleText}</span>
+          ) : (
+            <a {...stylex.props(styles.link)} href={titleHref} rel="noreferrer">
+              {titleText}
+            </a>
+          )}
+          <span {...stylex.props(styles.videoTrigger)}>
+            {" "}
+            <MediaToggle
+              expanded={expanded}
+              label={expanded ? "Hide video" : "Show video"}
+              onClick={() => {
+                setExpanded((open) => !open);
+              }}
+            />
+          </span>
         </div>
-      ) : (
-        <a {...stylex.props(styles.card)} aria-label={altText} href={href} rel="noreferrer">
-          {content}
-        </a>
-      )}
+        {expanded ? (
+          <div {...stylex.props(styles.videoRow)}>
+            <div {...stylex.props(styles.videoFrame)}>
+              {thumbnailUrl === undefined ? null : (
+                <img {...stylex.props(styles.videoPoster)} alt={altText} src={thumbnailUrl} />
+              )}
+              <div {...stylex.props(styles.videoOverlay)}>
+                {videoHref === undefined ? null : (
+                  <a
+                    {...stylex.props(styles.videoPlayHit)}
+                    aria-label={`Play ${titleText}`}
+                    href={videoHref}
+                    rel="noreferrer"
+                  />
+                )}
+                <div {...stylex.props(styles.videoControls)}>
+                  <span {...stylex.props(styles.videoPlayPill)}>
+                    <PlayIcon size={20} />
+                    <span {...stylex.props(styles.videoPlayLabel)}>Video</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </Frame>
   );
 }
