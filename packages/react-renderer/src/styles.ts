@@ -75,9 +75,13 @@ type StyleKey =
   | "colorSwatch"
   | "container"
   | "containerBody"
+  | "containerBodyStatic"
   | "containerChevron"
   | "containerHeader"
   | "containerHeaderDivider"
+  | "containerSubtitle"
+  | "containerTitle"
+  | "containerTitleGroup"
   | "context"
   | "contextElement"
   | "contextImage"
@@ -1420,37 +1424,65 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   },
   container: {
     backgroundColor: tokens.surfaceRaised,
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusMedium,
+    borderColor: tokens.outlineFaint,
+    borderRadius: tokens.radiusLarge,
     borderStyle: "solid",
     borderWidth: "1px",
+    display: "flex",
+    flexDirection: "column",
+    marginBlockStart: tokens.space4,
+    maxWidth: "100%",
     overflow: "hidden",
+    width: "480px",
   },
   containerHeader: {
     alignItems: "center",
+    color: tokens.text,
     display: "flex",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space4,
+    gap: tokens.space3,
+    padding: tokens.space3,
   },
-  // Collapsible marker; base.css hides the native <summary> triangle and
-  // rotates this chevron when the <details> host is open.
+  containerTitleGroup: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  containerTitle: {
+    color: tokens.controlText,
+    fontWeight: 700,
+    lineHeight: "22.5px",
+  },
+  containerSubtitle: {
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "16.25px",
+  },
   containerChevron: {
     alignItems: "center",
-    color: tokens.textSecondary,
+    color: tokens.text,
     display: "flex",
     flexShrink: 0,
+    marginInlineStart: tokens.space2,
   },
   containerHeaderDivider: {
-    borderBlockEndColor: tokens.border,
+    borderBlockEndColor: tokens.outlineFaint,
     borderBlockEndStyle: "solid",
     borderBlockEndWidth: "1px",
+    marginBlockEnd: tokens.space3,
   },
   containerBody: {
     display: "flex",
     flexDirection: "column",
-    paddingBlock: tokens.space2,
-    paddingInline: tokens.space4,
+    insetBlockStart: "-4px",
+    paddingBlockEnd: tokens.space3,
+    paddingBlockStart: 0,
+    paddingInline: tokens.space3,
+    position: "relative",
+  },
+  containerBodyStatic: {
+    insetBlockStart: 0,
+    marginBlockStart: "-4px",
   },
   task: {
     borderColor: tokens.border,

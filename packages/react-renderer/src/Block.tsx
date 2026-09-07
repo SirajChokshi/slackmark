@@ -151,26 +151,26 @@ function ContainerHeaderContents({
   return (
     <>
       {block.icon === undefined ? null : <ImageElement element={block.icon} variant="cardIcon" />}
-      <div>
+      <span {...stylex.props(styles.containerTitleGroup)}>
         {block.rich_text_title === undefined ? (
           block.title === undefined ? null : (
-            <strong>
+            <span {...stylex.props(styles.containerTitle)}>
               {isRecord(title) && typeof title["text"] === "string"
                 ? title["text"]
                 : fallbackLabel(title, "container title")}
-            </strong>
+            </span>
           )
         ) : (
           <RichText block={block.rich_text_title} path={`${path}.rich_text_title`} />
         )}
         {block.subtitle === undefined ? null : (
-          <div {...stylex.props(styles.smallText)}>
+          <span {...stylex.props(styles.containerSubtitle)}>
             {isRecord(subtitle) && typeof subtitle["text"] === "string"
               ? subtitle["text"]
               : fallbackLabel(subtitle, "container subtitle")}
-          </div>
+          </span>
         )}
-      </div>
+      </span>
     </>
   );
 }
@@ -185,7 +185,13 @@ function ContainerBody({
   const children: unknown = block.child_blocks;
   const keys = Array.isArray(children) ? blockKeys(children) : [];
   return (
-    <div {...stylex.props(styles.containerBody)}>
+    <div
+      {...stylex.props(
+        styles.containerBody,
+        block.is_collapsible !== true && styles.containerBodyStatic,
+      )}
+      data-container-body
+    >
       {Array.isArray(children)
         ? children.map((child, index) =>
             isContainerChildBlock(child) ? (
@@ -218,18 +224,14 @@ export function ContainerBlock({
               block.has_header_divider === true && styles.containerHeaderDivider,
             )}
           >
-            {/* Replaces the browser's <summary> triangle; base.css rotates it
-                90° while the host <details> is open. The Builder cannot mount
-                container payloads (baseline open questions), so the chevron
-                follows the Slack client's collapsible-header affordance. */}
+            <ContainerHeaderContents block={block} path={path} />
             <span
               {...stylex.props(styles.containerChevron)}
               aria-hidden="true"
               data-container-chevron
             >
-              <ChevronRightIcon size={16} />
+              <ChevronRightIcon size={15} />
             </span>
-            <ContainerHeaderContents block={block} path={path} />
           </summary>
           <ContainerBody block={block} path={path} />
         </details>

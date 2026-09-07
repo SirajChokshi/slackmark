@@ -154,6 +154,58 @@ test("Chrome names blank inputs and only image-shaped future fallbacks", async (
 });
 
 for (const fixture of VISUAL_FIXTURES) {
+  for (const popover of fixture.popovers ?? []) {
+    test(`${fixture.id} opens ${popover.id}`, async ({ page }, testInfo) => {
+      if (fixture.pendingParity !== undefined) {
+        testInfo.fixme(true, `Pending parity: ${fixture.pendingParity}`);
+      }
+      const name = `${fixture.id}--open-${popover.id}.png`;
+      const goldenPath = testInfo.snapshotPath(name);
+      expect(existsSync(goldenPath), `Missing Builder golden: ${goldenPath}`).toBe(true);
+      const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
+      await page.addStyleTag({
+        content: [
+          `.visual-suite { background: ${fixture.theme === "dark" ? "#1a1d21" : "#ffffff"} !important; }`,
+          `.visual-fixture:not([data-fixture="${fixture.id}"]) { visibility: hidden; }`,
+          ".visual-suite { padding-inline-start: 240px !important; }",
+          `.visual-fixture[data-fixture="${fixture.id}"] { overflow: visible; }`,
+        ].join("\n"),
+      });
+      await renderer.evaluate((element) => {
+        element.scrollIntoView({ block: "center" });
+      });
+      await renderer.locator(popover.selector).first().click();
+      const box = await renderer.boundingBox();
+      expect(box).not.toBeNull();
+      if (box === null) {
+        return;
+      }
+      const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      const x = Math.floor(box.x + scroll.x);
+      const y = Math.floor(box.y + scroll.y);
+      const shot = await page.screenshot({
+        animations: "disabled",
+        caret: "hide",
+        clip: {
+          x,
+          y,
+          width: Math.ceil(box.x + box.width + scroll.x) - x,
+          height: Math.ceil(box.y + box.height + scroll.y) - y,
+        },
+        fullPage: true,
+        scale: "css",
+      });
+      expect(shot).toMatchSnapshot(name, {
+        threshold: 0.2,
+        ...(popover.maxDiffPixelRatio === undefined
+          ? { maxDiffPixels: 0 }
+          : { maxDiffPixelRatio: popover.maxDiffPixelRatio }),
+      });
+    });
+  }
+}
+
+for (const fixture of VISUAL_FIXTURES) {
   test(fixture.id, async ({ page }, testInfo) => {
     if (fixture.pendingParity !== undefined) {
       testInfo.fixme(true, `Pending parity: ${fixture.pendingParity}`);
