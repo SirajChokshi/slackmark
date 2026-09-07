@@ -175,23 +175,28 @@ for (const fixture of VISUAL_FIXTURES) {
         element.scrollIntoView({ block: "center" });
       });
       await renderer.locator(popover.selector).first().click();
-      const box = await renderer.boundingBox();
-      expect(box).not.toBeNull();
-      if (box === null) {
-        return;
+      const opened = renderer.locator("[data-popover], [data-dialog]").first();
+      const hasPopover = (await opened.count()) > 0;
+      if (hasPopover) {
+        await expect(opened).toBeVisible();
       }
+      const isDialog = hasPopover && (await opened.getAttribute("data-dialog")) !== null;
+      const boxes = (
+        isDialog
+          ? [await opened.boundingBox()]
+          : hasPopover
+            ? [await renderer.boundingBox(), await opened.boundingBox()]
+            : [await renderer.boundingBox()]
+      ).filter((box): box is NonNullable<typeof box> => box !== null);
       const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
-      const x = Math.floor(box.x + scroll.x);
-      const y = Math.floor(box.y + scroll.y);
+      const x = Math.floor(Math.min(...boxes.map((box) => box.x)) + scroll.x);
+      const y = Math.floor(Math.min(...boxes.map((box) => box.y)) + scroll.y);
+      const right = Math.ceil(Math.max(...boxes.map((box) => box.x + box.width)) + scroll.x);
+      const bottom = Math.ceil(Math.max(...boxes.map((box) => box.y + box.height)) + scroll.y);
       const shot = await page.screenshot({
         animations: "disabled",
         caret: "hide",
-        clip: {
-          x,
-          y,
-          width: Math.ceil(box.x + box.width + scroll.x) - x,
-          height: Math.ceil(box.y + box.height + scroll.y) - y,
-        },
+        clip: { x, y, width: right - x, height: bottom - y },
         fullPage: true,
         scale: "css",
       });

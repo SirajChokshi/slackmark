@@ -425,11 +425,27 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "plan-dark--open-expanded.png": {
+      "fixture": "plan-dark--open-expanded",
+      "rendererWidth": 580,
+      "sha256": "18178715787c5df2164a5a23682b86d712b7b0cf8527f7f24a60da5dacdd13b0",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "plan-dark.png": {
       "fixture": "plan-dark",
       "rendererWidth": 580,
       "sha256": "844ccc1f584868f82f8be3ee34abb128b86cb9587732afcf2087a7f879c9fc1b",
-      "capturedAt": "2026-09-05",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "plan-light--open-expanded.png": {
+      "fixture": "plan-light--open-expanded",
+      "rendererWidth": 580,
+      "sha256": "ea8ba85a499a80925a30707423022090ef7b0786985a694bcae32d43fefd7546",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
@@ -437,7 +453,39 @@
       "fixture": "plan-light",
       "rendererWidth": 580,
       "sha256": "9bfde3bb8343c4ed0325cf9e17aef07034ec1510404c3bb51b267d5c0f498a9a",
-      "capturedAt": "2026-09-05",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "plan-review-dark--open-expanded.png": {
+      "fixture": "plan-review-dark--open-expanded",
+      "rendererWidth": 580,
+      "sha256": "39832de7454e096286790f8fda1427f6f30d6f6a010a3d9874978f8e3502a5e1",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "plan-review-dark.png": {
+      "fixture": "plan-review-dark",
+      "rendererWidth": 580,
+      "sha256": "4d5ef48fed4c30f97b06118b59537af81ba39b501223bdf62b25f434a1fe443d",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "plan-review-light--open-expanded.png": {
+      "fixture": "plan-review-light--open-expanded",
+      "rendererWidth": 580,
+      "sha256": "4e23554f1b8ab0c52f629c076f2c7409ca684868da9fe588c4f9fa6aebc80b12",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "plan-review-light.png": {
+      "fixture": "plan-review-light",
+      "rendererWidth": 580,
+      "sha256": "a480151d3020076a33c396114652cb4f311feb37dca8eab97e9168c36211b622",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
@@ -633,11 +681,27 @@
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
+    "task-card-dark--open-expanded.png": {
+      "fixture": "task-card-dark--open-expanded",
+      "rendererWidth": 580,
+      "sha256": "5ffb91b7ebb8fea6be52627228c1d4662623438c48c711d38c77fe8399681561",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
     "task-card-dark.png": {
       "fixture": "task-card-dark",
       "rendererWidth": 580,
       "sha256": "c6c7f7070e63968ae7ad523972afc294fe73e3c92e4e04eb50a4a005dabdd24e",
-      "capturedAt": "2026-09-05",
+      "capturedAt": "2026-09-06",
+      "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
+      "surface": "message"
+    },
+    "task-card-light--open-expanded.png": {
+      "fixture": "task-card-light--open-expanded",
+      "rendererWidth": 580,
+      "sha256": "c9c2e9df9e7cd06e0b0f4eea50ce40f76378790a635793044c5ecc007b0a583a",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },
@@ -645,7 +709,7 @@
       "fixture": "task-card-light",
       "rendererWidth": 580,
       "sha256": "5ca8ce47bd0bbdd8ec6dda9574eac8651fca673f111aac2e281caf7d4c426bbc",
-      "capturedAt": "2026-09-05",
+      "capturedAt": "2026-09-06",
       "browser": "Google Chrome 148 (signed-in window over CDP, deviceScaleFactor 1)",
       "surface": "message"
     },

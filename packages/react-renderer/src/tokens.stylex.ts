@@ -65,6 +65,7 @@ type TokenName =
   | "largeLineHeight"
   | "lineHeight"
   | "link"
+  | "planLine"
   | "linkHover"
   | "mentionSurface"
   | "monoFamily"
@@ -106,6 +107,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
+  planLine: "#eaeaea",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -207,6 +209,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   fadedText: "rgba(29, 28, 29, 0.7)",
   contextText: "#616061",
   link: "#1264a3",
+  planLine: "#eaeaea",
   linkHover: "#0b4c8c",
   border: "#dddddd",
   borderStrong: "#b7b7b7",
@@ -310,6 +313,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   fadedText: "rgba(232, 232, 232, 0.7)",
   contextText: "#ababad",
   link: "#2ba5ce",
+  planLine: "#212428",
   linkHover: "#36c5f0",
   border: "#35373b",
   borderStrong: "#5b5e62",

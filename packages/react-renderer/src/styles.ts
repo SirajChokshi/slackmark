@@ -83,6 +83,8 @@ type StyleKey =
   | "containerTitle"
   | "containerTitleGroup"
   | "context"
+  | "contextActionButton"
+  | "contextActions"
   | "contextElement"
   | "contextImage"
   | "contextText"
@@ -120,7 +122,6 @@ type StyleKey =
   | "heading2"
   | "heading3"
   | "heading4"
-  | "iconButton"
   | "iconSlot"
   | "image"
   | "imagePlaceholder"
@@ -175,7 +176,9 @@ type StyleKey =
   | "reference"
   | "richBorder"
   | "richSection"
+  | "richSectionCompact"
   | "richText"
+  | "richTextCompact"
   | "root"
   | "rootDark"
   | "rootLight"
@@ -210,12 +213,38 @@ type StyleKey =
   | "tableCornerTopStart"
   | "tableHeader"
   | "tableScroller"
-  | "task"
   | "taskCheckboxBox"
   | "taskCheckboxBoxChecked"
-  | "taskHeading"
-  | "taskStatus"
   | "text"
+  | "toggleBar"
+  | "toggleBarCaret"
+  | "toggleBarContent"
+  | "planTaskContent"
+  | "planTaskCaret"
+  | "planTaskTitle"
+  | "planTaskHeaderButton"
+  | "planTaskHeader"
+  | "planTaskBodyFirst"
+  | "planTaskBody"
+  | "planTaskSpinner"
+  | "planTaskDotDone"
+  | "planTaskDot"
+  | "planTaskIcon"
+  | "planTaskLineTail"
+  | "planTaskLineFirst"
+  | "planTaskLine"
+  | "planTaskIndicator"
+  | "planTask"
+  | "taskSources"
+  | "taskContentSources"
+  | "taskContentSection"
+  | "toggleBarButton"
+  | "toggleBarHost"
+  | "toggleBarIcon"
+  | "toggleBarIconComplete"
+  | "toggleBarIconSpinner"
+  | "toggleBarTitle"
+  | "toggleBarTitleText"
   | "unhandled"
   | "underline"
   | "videoPlayBadge"
@@ -376,6 +405,13 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
   richSection: {
     minHeight: tokens.lineHeight,
     whiteSpace: "pre-wrap",
+  },
+  richTextCompact: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.0668px",
+  },
+  richSectionCompact: {
+    minHeight: "19.0668px",
   },
   // Slack list geometry (measured): lists carry no padding; each bullet item
   // indents 28px, each ordered item 20px margin + 8px padding. Slack draws
@@ -872,14 +908,6 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     lineHeight: tokens.smallLineHeight,
     marginBlockStart: tokens.space1,
     whiteSpace: "nowrap",
-  },
-  iconButton: {
-    borderRadius: tokens.radiusSmall,
-    height: "32px",
-    // Icon-only controls must not inherit the 56px text-button floor
-    // (overflowButton already resets to 30px).
-    minWidth: 0,
-    paddingInline: tokens.space2,
   },
   // Flex slot that keeps a decorative icon glyph centered and unsquished.
   iconSlot: {
@@ -1484,35 +1512,203 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     insetBlockStart: 0,
     marginBlockStart: "-4px",
   },
-  task: {
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusSmall,
-    borderStyle: "solid",
-    borderWidth: "1px",
-    display: "flex",
-    flexDirection: "column",
-    gap: tokens.space2,
-    paddingBlock: tokens.space3,
-    paddingInline: tokens.space3,
+  toggleBarHost: {
+    marginBlock: tokens.space2,
   },
-  taskHeading: {
+  toggleBar: {
+    alignItems: "flex-start",
+    backgroundColor: "transparent",
+    borderRadius: tokens.radiusLarge,
+    color: tokens.text,
+    display: "flex",
+    height: "22.5px",
+    padding: 0,
+    width: "fit-content",
+  },
+  toggleBarIcon: {
+    alignItems: "center",
+    color: tokens.textTertiary,
+    display: "flex",
+    flexShrink: 0,
+    height: "12px",
+    justifyContent: "center",
+    marginBlockStart: "6px",
+    marginInlineEnd: tokens.space2,
+    width: "12px",
+  },
+  toggleBarIconComplete: {
+    color: tokens.textSecondary,
+  },
+  toggleBarIconSpinner: {
+    color: tokens.link,
+  },
+  toggleBarTitle: {
+    color: tokens.textTertiary,
+    height: "22.5px",
+    lineHeight: tokens.lineHeight,
+    whiteSpace: "nowrap",
+  },
+  toggleBarTitleText: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.5px",
+  },
+  toggleBarCaret: {
+    alignItems: "center",
+    display: "inline-flex",
+    height: "13px",
+    marginInlineStart: tokens.space1,
+    verticalAlign: "-2px",
+    width: "13px",
+  },
+  toggleBarButton: {
+    borderStyle: "none",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    margin: 0,
+    outlineStyle: "none",
+    textAlign: "start",
+  },
+  toggleBarContent: {
+    color: tokens.textTertiary,
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.0668px",
+  },
+  taskContentSection: {
+    paddingInlineStart: "20px",
+  },
+  taskContentSources: {
+    paddingBlockStart: tokens.space1,
+  },
+  taskSources: {
     alignItems: "center",
     display: "flex",
-    fontWeight: 700,
+    flexWrap: "wrap",
     gap: tokens.space2,
-  },
-  taskStatus: {
-    borderRadius: "999px",
-    fontSize: "11px",
-    fontWeight: 700,
-    lineHeight: "18px",
-    paddingInline: tokens.space2,
-    textTransform: "uppercase",
+    minHeight: "19.0668px",
   },
   plan: {
     display: "flex",
     flexDirection: "column",
+  },
+  planTask: {
+    display: "flex",
     gap: tokens.space2,
+  },
+  planTaskIndicator: {
+    alignItems: "center",
+    display: "flex",
+    flexDirection: "column",
+    flexShrink: 0,
+    gap: tokens.space1,
+    width: "12px",
+  },
+  planTaskLine: {
+    backgroundColor: tokens.planLine,
+    flexShrink: 0,
+    height: "6px",
+    width: "1px",
+  },
+  planTaskLineFirst: {
+    height: "12px",
+  },
+  planTaskLineTail: {
+    flexGrow: 1,
+    height: "auto",
+  },
+  planTaskIcon: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    height: "8px",
+    justifyContent: "center",
+    marginBlock: "2px",
+    width: "12px",
+  },
+  planTaskDot: {
+    backgroundColor: tokens.textTertiary,
+    borderRadius: "50%",
+    display: "block",
+    height: "5px",
+    width: "5px",
+  },
+  planTaskDotDone: {
+    backgroundColor: tokens.textSecondary,
+  },
+  planTaskSpinner: {
+    color: tokens.textTertiary,
+    display: "flex",
+    flexShrink: 0,
+    height: "12px",
+    width: "12px",
+  },
+  planTaskBody: {
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  planTaskBodyFirst: {
+    paddingBlockStart: "6px",
+  },
+  planTaskHeader: {
+    alignItems: "center",
+    color: tokens.textTertiary,
+    display: "flex",
+    gap: tokens.space1,
+    paddingBlock: tokens.space1,
+    width: "fit-content",
+  },
+  planTaskHeaderButton: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    cursor: "pointer",
+    fontFamily: tokens.fontFamily,
+    margin: 0,
+    outlineStyle: "none",
+    paddingInline: 0,
+    textAlign: "start",
+  },
+  planTaskTitle: {
+    fontSize: tokens.smallFontSize,
+    lineHeight: "19.0668px",
+    marginBlock: "2px",
+  },
+  planTaskCaret: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    display: "flex",
+    height: "13px",
+    marginBlockStart: "6px",
+    width: "13px",
+  },
+  planTaskContent: {
+    display: {
+      default: "flex",
+      ":is([hidden])": "none",
+    },
+    flexDirection: "column",
+    gap: tokens.space1,
+  },
+  contextActions: {
+    alignItems: "flex-end",
+    display: "flex",
+  },
+  contextActionButton: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.iconButtonHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: {
+      default: tokens.textSecondary,
+      ":hover": tokens.controlText,
+    },
+    cursor: "pointer",
+    display: "flex",
+    height: "32px",
+    justifyContent: "center",
+    padding: 0,
+    width: "32px",
   },
   file: {
     alignItems: "center",

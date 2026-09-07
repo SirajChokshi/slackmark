@@ -152,6 +152,15 @@ export function CircleAlertIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+export function CircleCheckFilledIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="circle-check-filled" size={size}>
+      <circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" />
+      <path d="m7.5 12.5 3 3 6-7" stroke="#ffffff" strokeWidth={2.6} />
+    </IconSvg>
+  );
+}
+
 export function CircleCheckIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="circle-check" size={size}>
