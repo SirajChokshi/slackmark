@@ -156,6 +156,7 @@ their `--open-expanded` states, verified 2026-09-06) match except for glyphs.
 | Target | Light | Dark |
 | --- | --- | --- |
 | context_actions | a row of adjacent `32px` unstyled icon buttons (radius `8px`, `18px` glyph in `#454447`, hover `#eaeaea` with body-tone glyph); no block margins beyond the frame, so the row sits `4px` under the previous block | glyph `#b9babd`, hover `#212428` / `#f8f8f8` |
+| context_actions tooltips (measured September 6, 2026) | Hovering a feedback or icon button shows its label as Slack's tooltip after ~150ms: `13px/700` white on `#1d1c1d`, `8px/12px` padding, radius `8px`, centred `8px` above the button with a `9px` diamond arrow. No other Builder control (buttons, overflow, pickers, data-table toolbar, carousel pagers) shows a tooltip | `#f8f8f8` on `#212428` |
 | Toggle bar (task_card, plan) | `22.5px` fit-content button (`aria-expanded`): `12px` glyph slot `6px` down and `8px` before the title; title `13px` on Slack's `19.5px` line in `#5e5d60`; `13px` caret `4px` after the title when there is content to reveal — Slack's `caret-right` while collapsed (the default), `caret-down` once expanded; bars stack `8px` apart (the first block drops its top margin) | title/caret `#9a9b9e`, complete glyph `#b9babd` |
 | Status glyph | `in_progress` → 12px blue spinner; `complete` → 12px filled check circle in `#454447` (no caret when nothing expands); `pending` → ring | same |
 | task_card expanded | Content runs at `13px/19.07` in `#5e5d60`, indented `20px`: details (and output) as rich text, then a sources row `4px` lower (Slack keeps the empty output slot's `4px` margin) whose links are `13px` `#1264a3` | text `#9a9b9e`, links `#2ba5ce` |
@@ -562,6 +563,16 @@ falls back to the stroke color at low opacity for those indices (inferred).
 | Search | the search button becomes a `256px` c-filter_input in place (`28px`, radius `8px`, control border, `4px` insets, a `20px` search glyph then a `13px` input with placeholder "Filter table…"); focused, the link-blue ring replaces the border. Text adds an underlined `13px` "Clear" link `8px` from the field's end in `#5e5d60`; matches wear `rgba(255,198,0,.18)` | Clear `#9a9b9e`; highlight `rgba(160,115,0,.18)` with `#dea700` text |
 | More actions | a `300px` c-menu flush under the button: "Copy table" (tab-separated rows to the clipboard) and "Download table" (CSV), each with a `16px` glyph | same chrome as the sort menu |
 | "View <caption>" | a viewport-centred dialog inset `28px` on every side (at most `1280px` wide): `70px` title bar (`20px/28px` padding, `22px/900` caption, `36px` close button `20px` from the end), the filter field stretched across a `36px` row, then every row without paging. Its header row is a `50px` box of its own — the band tint, a control-border hairline all round, radius `8px` — and the body card hangs off it without a top border, rows parted by `1px rgba(94,93,96,.13)` dividers (rows `49px`, the last `50px` with its bottom border) | `#1a1d21`; dividers `rgba(121,124,129,.3)` |
+
+### Id-only rich text elements (measured September 6, 2026)
+
+`team` mentions, `canvas_message_unfurl` (accepting only `root_message_ts` and
+`root_message_channel`) and `salesforce_data_field` (accepting only
+`salesforce_record_id`) render nothing in the Builder: the client fetches what
+to show and the payload carries no text. The renderer prints nothing for them
+(a `team` mention appears only when the host's `team` resolver names it).
+Synthetic `usergroup` ids are rejected by the Builder, so that chip remains
+unmeasured.
 
 ### Inter-block spacing rhythm
 

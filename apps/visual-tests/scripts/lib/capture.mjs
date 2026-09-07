@@ -44,6 +44,7 @@ export async function applyState(page, renderer, state, dialogSelector) {
   switch (state.kind) {
     case "hover":
       await target.hover();
+      await page.waitForTimeout(600);
       return async () => {};
     case "focus":
       await keyboardFocus(page, target);
@@ -104,7 +105,7 @@ export async function waitForImages(renderer) {
 
 export function popoverStates(popover, selectorKey) {
   return [
-    { kind: "open", selector: popover[selectorKey] },
+    { kind: popover.kind ?? "open", selector: popover[selectorKey] },
     ...(popover.followUp === undefined
       ? []
       : [{ kind: "open", selector: popover.followUp[selectorKey] }]),

@@ -69,6 +69,9 @@ const REFERENCE_LABEL_FIELDS = [
   "canvas_id",
   "record_id",
   "message_ts",
+  "root_message_channel",
+  "root_message_ts",
+  "salesforce_record_id",
   "workflow_id",
 ] as const satisfies readonly (keyof RichTextReferenceElementData)[];
 
@@ -432,12 +435,17 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
           )}
         </span>
       );
-    case "team":
+    case "team": {
+      const teamName = resolvers.team?.(element.team_id);
+      if (teamName === undefined) {
+        return null;
+      }
       return (
         <span {...stylex.props(styles.mention)} data-mention={element.type}>
-          {styledInline(<>@{resolvers.team?.(element.team_id) ?? element.team_id}</>, richStyle)}
+          {styledInline(<>@{teamName}</>, richStyle)}
         </span>
       );
+    }
     case "broadcast":
       return (
         <span {...stylex.props(styles.broadcastMention)}>
@@ -505,12 +513,13 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
           {referenceLabel(element)}
         </span>
       );
-    case "canvas":
     case "canvas_message_unfurl":
+    case "salesforce_data_field":
+      return null;
+    case "canvas":
     case "file":
     case "list_record":
     case "message_mention":
-    case "salesforce_data_field":
     case "work_object_mention":
     case "workflow_mention":
       return <EntitySlug element={element} />;
@@ -549,8 +558,10 @@ function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
         return <>@{resolvers.usergroup?.(element.usergroup_id) ?? element.usergroup_id}</>;
       case "channel":
         return <>#{resolvers.channel?.(element.channel_id) ?? element.channel_id}</>;
-      case "team":
-        return <>@{resolvers.team?.(element.team_id) ?? element.team_id}</>;
+      case "team": {
+        const teamName = resolvers.team?.(element.team_id);
+        return teamName === undefined ? null : <>@{teamName}</>;
+      }
       case "broadcast":
         return `@${element.range}`;
       case "emoji":
@@ -567,14 +578,15 @@ function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
         return element.value;
       case "citation":
         return `[${element.index ?? element.text ?? "source"}]`;
+      case "canvas_message_unfurl":
+      case "salesforce_data_field":
+        return null;
       case "attachment_mention":
       case "canvas":
-      case "canvas_message_unfurl":
       case "canvas_user_mention":
       case "file":
       case "list_record":
       case "message_mention":
-      case "salesforce_data_field":
       case "tag":
       case "work_object_mention":
       case "workflow_mention":
