@@ -69,6 +69,8 @@ type TokenName =
   | "link"
   | "planLine"
   | "linkHover"
+  | "mentionHoverSurface"
+  | "mentionHoverText"
   | "mentionSurface"
   | "monoFamily"
   | "outlineFaint"
@@ -167,7 +169,9 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   // amber text on a dim amber well in dark (measured rich-inline golden).
   broadcastSurface: "#fff5d1",
   broadcastText: "#1d1c1d",
-  mentionSurface: "#e8f5fa",
+  mentionSurface: "rgba(54, 197, 240, 0.13)",
+  mentionHoverSurface: "rgba(29, 155, 209, 0.2)",
+  mentionHoverText: "#0b4c8c",
   selectionSurface: "#f1f2f3",
   tokenSurface: "rgba(54, 197, 240, 0.13)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -275,7 +279,9 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   // amber text on a dim amber well in dark (measured rich-inline golden).
   broadcastSurface: "#fff5d1",
   broadcastText: "#1d1c1d",
-  mentionSurface: "#e8f5fa",
+  mentionSurface: "rgba(54, 197, 240, 0.13)",
+  mentionHoverSurface: "rgba(29, 155, 209, 0.2)",
+  mentionHoverText: "#0b4c8c",
   selectionSurface: "#f1f2f3",
   tokenSurface: "rgba(54, 197, 240, 0.13)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.08)",
@@ -382,7 +388,9 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   alertWarningSurface: "#322d1b",
   broadcastSurface: "#322d1b",
   broadcastText: "#dea700",
-  mentionSurface: "#1b3947",
+  mentionSurface: "rgba(3, 102, 150, 0.25)",
+  mentionHoverSurface: "rgba(29, 155, 209, 0.2)",
+  mentionHoverText: "#40b3e4",
   selectionSurface: "#35373b",
   tokenSurface: "rgba(3, 102, 150, 0.25)",
   shadow: "0 1px 3px rgb(0 0 0 / 0.28)",

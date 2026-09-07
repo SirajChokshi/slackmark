@@ -392,9 +392,16 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     },
   },
   mention: {
-    backgroundColor: tokens.mentionSurface,
+    backgroundColor: {
+      default: tokens.mentionSurface,
+      ":hover": tokens.mentionHoverSurface,
+    },
     borderRadius: "3px",
-    color: tokens.link,
+    color: {
+      default: tokens.link,
+      ":hover": tokens.mentionHoverText,
+    },
+    paddingBlock: "1px",
     paddingInline: "2px",
   },
   // Builder golden (rich-inline): broadcast mentions are bold on the yellow
