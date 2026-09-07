@@ -1,13 +1,24 @@
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   CHART_CARD_MAX_WIDTH,
   CHART_CARD_MIN_WIDTH,
+  CHART_LAST_LABEL_MARGIN,
   CHART_PLOT_BOTTOM,
   CHART_PLOT_GUTTER,
   CHART_PLOT_TOP,
   CHART_SVG_HEIGHT,
   CHART_SVG_INSET,
+  CHART_TICK_MEASURE_FONT,
+  CHART_TICK_GLYPH_ESTIMATE,
   PIE_CENTER_Y,
   PIE_RADIUS,
 } from "../constants.js";
@@ -104,20 +115,41 @@ function niceTicks(dataMin: number, dataMax: number): readonly number[] {
   return ticks;
 }
 
-/** Slack rounds gridlines half-down to a crisp half-pixel. */
 function crisp(y: number): number {
-  return Math.ceil(y - 0.5) + 0.5;
+  return Math.floor(y + 0.25) + 0.5;
 }
 
 interface CartesianGeometry {
   readonly plotLeft: number;
   readonly plotRight: number;
-  readonly svgWidth: number;
   readonly ticks: readonly number[];
   readonly y: (value: number) => number;
 }
 
-function cartesianGeometry(svgWidth: number, values: readonly number[]): CartesianGeometry {
+function useTickLabelWidth(text: string): number {
+  const [width, setWidth] = useState(text.length * CHART_TICK_GLYPH_ESTIMATE);
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const apply = (): void => {
+      const context = document.createElement("canvas").getContext("2d");
+      if (cancelled || context === null) {
+        return;
+      }
+      context.font = CHART_TICK_MEASURE_FONT;
+      setWidth(context.measureText(text).width);
+    };
+    apply();
+    if ("fonts" in document) {
+      void document.fonts.ready.then(apply);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [text]);
+  return width;
+}
+
+function cartesianGeometry(values: readonly number[], plotRight: number): CartesianGeometry {
   let dataMin = 0;
   let dataMax = 0;
   for (const value of values) {
@@ -130,8 +162,7 @@ function cartesianGeometry(svgWidth: number, values: readonly number[]): Cartesi
   const range = domainMax - domainMin || 1;
   return {
     plotLeft: CHART_PLOT_GUTTER,
-    plotRight: svgWidth,
-    svgWidth,
+    plotRight,
     ticks,
     y: (value: number) =>
       CHART_PLOT_BOTTOM - ((value - domainMin) / range) * (CHART_PLOT_BOTTOM - CHART_PLOT_TOP),
@@ -178,50 +209,66 @@ interface XY {
   readonly y: number;
 }
 
-/**
- * Smooth curve through the points with zeroed end tangents, approximating
- * Slack's spline (exact algorithm unidentified — see baseline doc open
- * questions). Interior tangents follow centripetal Catmull-Rom.
- */
+const CURVE_TENSION = 0.5;
+
+function curveControls(
+  points: readonly XY[],
+): readonly { readonly before: XY; readonly after: XY }[] {
+  return points.map((point, index) => {
+    const previous = points[index - 1];
+    const next = points[index + 1];
+    if (previous === undefined || next === undefined) {
+      return { before: point, after: point };
+    }
+    const toPoint = Math.hypot(point.x - previous.x, point.y - previous.y);
+    const fromPoint = Math.hypot(next.x - point.x, next.y - point.y);
+    const total = toPoint + fromPoint;
+    if (total === 0) {
+      return { before: point, after: point };
+    }
+    const chordX = next.x - previous.x;
+    const chordY = next.y - previous.y;
+    const beforeWeight = CURVE_TENSION * (toPoint / total);
+    const afterWeight = CURVE_TENSION * (fromPoint / total);
+    const extremum = (point.y - previous.y) * (next.y - point.y) < 0;
+    return {
+      before: {
+        x: point.x - beforeWeight * chordX,
+        y: extremum ? point.y : point.y - beforeWeight * chordY,
+      },
+      after: {
+        x: point.x + afterWeight * chordX,
+        y: extremum ? point.y : point.y + afterWeight * chordY,
+      },
+    };
+  });
+}
+
+function coordinate(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
 function curvePath(points: readonly XY[]): string {
-  if (points.length === 0) {
-    return "";
-  }
   const first = points[0];
   if (first === undefined) {
     return "";
   }
   if (points.length === 1) {
-    return `M${String(first.x)} ${String(first.y)}`;
+    return `M${coordinate(first.x)} ${coordinate(first.y)}`;
   }
-  const tangents: XY[] = points.map((_, index) => {
-    if (index === 0 || index === points.length - 1) {
-      return { x: 0, y: 0 };
-    }
-    const previous = points[index - 1];
-    const next = points[index + 1];
-    if (previous === undefined || next === undefined) {
-      return { x: 0, y: 0 };
-    }
-    return { x: (next.x - previous.x) * 0.29, y: (next.y - previous.y) * 0.29 };
-  });
-  const parts: string[] = [`M${String(first.x)} ${String(first.y)}`];
+  const controls = curveControls(points);
+  const parts: string[] = [`M${coordinate(first.x)} ${coordinate(first.y)}`];
   for (let index = 0; index < points.length - 1; index += 1) {
-    const p0 = points[index];
     const p1 = points[index + 1];
-    const t0 = tangents[index];
-    const t1 = tangents[index + 1];
-    if (p0 === undefined || p1 === undefined || t0 === undefined || t1 === undefined) {
+    const from = controls[index];
+    const to = controls[index + 1];
+    if (p1 === undefined || from === undefined || to === undefined) {
       continue;
     }
-    const c1x = p0.x + t0.x;
-    const c1y = p0.y + t0.y;
-    const c2x = p1.x - t1.x;
-    const c2y = p1.y - t1.y;
     parts.push(
-      `C${String(c1x)} ${String(c1y)} ${String(c2x)} ${String(c2y)} ${String(p1.x)} ${String(
-        p1.y,
-      )}`,
+      `C${coordinate(from.after.x)} ${coordinate(from.after.y)} ${coordinate(to.before.x)} ${coordinate(
+        to.before.y,
+      )} ${coordinate(p1.x)} ${coordinate(p1.y)}`,
     );
   }
   return parts.join("");
@@ -246,10 +293,17 @@ function CartesianAxes({ geometry }: AxisTextProps): ReactElement {
           />
         );
       })}
+      <path
+        {...stylex.props(styles.chartGridline)}
+        d={`M${String(plotLeft)} ${String(crisp(CHART_PLOT_BOTTOM))}L${String(plotRight)} ${String(
+          crisp(CHART_PLOT_BOTTOM),
+        )}`}
+        fill="none"
+      />
       {ticks.map((tick) => (
         <text
           {...stylex.props(styles.chartTickText)}
-          dy="0.32em"
+          dominantBaseline="central"
           key={`tick-${String(tick)}`}
           textAnchor="end"
           x={plotLeft - 8}
@@ -277,6 +331,7 @@ function CategoryTicks({ categories, tickX }: CategoryTicksProps): ReactElement 
       {categories.map((category, index) => (
         <text
           {...stylex.props(styles.chartTickText)}
+          dominantBaseline="central"
           key={`${category}-${String(index)}`}
           textAnchor="middle"
           x={tickX(index)}
@@ -320,7 +375,11 @@ function CartesianChart({ chart, svgWidth, title }: CartesianChartProps): ReactE
   const values = orderedSeries.flatMap(({ points }) =>
     points.flatMap((point) => (point === undefined ? [] : [point.value])),
   );
-  const geometry = cartesianGeometry(svgWidth, values);
+  const lastLabelWidth = useTickLabelWidth(categories[categories.length - 1] ?? "");
+  const geometry = cartesianGeometry(
+    values,
+    chart.type === "bar" ? svgWidth : svgWidth - CHART_LAST_LABEL_MARGIN - lastLabelWidth / 2,
+  );
   const { plotLeft, plotRight, y } = geometry;
 
   let seriesShapes: ReactNode;
@@ -347,46 +406,66 @@ function CartesianChart({ chart, svgWidth, title }: CartesianChartProps): ReactE
       }),
     );
   } else {
-    const innerRight = plotRight - 13;
     const pointX = (index: number): number =>
       categories.length <= 1
-        ? (plotLeft + innerRight) / 2
-        : plotLeft + (index * (innerRight - plotLeft)) / (categories.length - 1);
+        ? (plotLeft + plotRight) / 2
+        : plotLeft + (index * (plotRight - plotLeft)) / (categories.length - 1);
     tickX = pointX;
-    seriesShapes = orderedSeries.map(({ points, series }, seriesIndex) => {
+    const curves = orderedSeries.map(({ points, series }, seriesIndex) => {
       const xy = points.flatMap((point, categoryIndex) =>
         point === undefined ? [] : [{ x: pointX(categoryIndex), y: y(point.value) }],
       );
-      const path = curvePath(xy);
-      if (path === "") {
-        return null;
-      }
-      const lastPoint = xy[xy.length - 1];
-      const firstPoint = xy[0];
-      return (
-        <g key={`${series.name}-${String(seriesIndex)}`}>
-          {chart.type === "area" && firstPoint !== undefined && lastPoint !== undefined ? (
-            <path
-              {...stylex.props(
-                seriesEntry(seriesIndex).tint,
-                styles.chartAreaFill,
-                seriesIndex >= 6 && styles.chartAreaFallbackFill,
-              )}
-              d={`${path}L${String(lastPoint.x)} ${String(CHART_PLOT_BOTTOM)}L${String(
-                firstPoint.x,
-              )} ${String(CHART_PLOT_BOTTOM)}Z`}
-              data-series-area={series.name}
-            />
-          ) : null}
-          <path
-            {...stylex.props(seriesEntry(seriesIndex).stroke, styles.chartLinePath)}
-            d={path}
-            data-series={series.name}
-            fill="none"
-          />
-        </g>
-      );
+      return {
+        path: curvePath(xy),
+        peak: Math.max(...xy.map((point) => -point.y)),
+        series,
+        seriesIndex,
+        xy,
+      };
     });
+    const layered =
+      chart.type === "area"
+        ? curves.toSorted((a, b) =>
+            b.peak === a.peak ? a.seriesIndex - b.seriesIndex : b.peak - a.peak,
+          )
+        : curves;
+    seriesShapes = (
+      <>
+        {chart.type === "area"
+          ? layered.map(({ path, series, seriesIndex, xy }) => {
+              if (path === "") {
+                return null;
+              }
+              return (
+                <path
+                  {...stylex.props(
+                    seriesEntry(seriesIndex).tint,
+                    styles.chartAreaFill,
+                    seriesIndex >= 6 && styles.chartAreaFallbackFill,
+                  )}
+                  d={`${path}${xy
+                    .toReversed()
+                    .map((point) => `L${coordinate(point.x)} ${String(CHART_PLOT_BOTTOM)}`)
+                    .join("")}Z`}
+                  data-series-area={series.name}
+                  key={`area-${series.name}-${String(seriesIndex)}`}
+                />
+              );
+            })
+          : null}
+        {layered.map(({ path, series, seriesIndex }) =>
+          path === "" ? null : (
+            <path
+              {...stylex.props(seriesEntry(seriesIndex).stroke, styles.chartLinePath)}
+              d={path}
+              data-series={series.name}
+              fill="none"
+              key={`line-${series.name}-${String(seriesIndex)}`}
+            />
+          ),
+        )}
+      </>
+    );
   }
 
   return (

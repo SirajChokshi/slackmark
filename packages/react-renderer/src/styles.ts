@@ -1309,7 +1309,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInline: tokens.space3,
   },
   chartTitle: {
-    color: tokens.text,
+    color: tokens.chartText,
     fontSize: tokens.largeFontSize,
     fontWeight: 900,
     lineHeight: tokens.largeLineHeight,
@@ -1323,6 +1323,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "relative",
   },
   chartSvg: {
+    color: tokens.chartText,
     display: "block",
     userSelect: "none",
   },
@@ -1333,6 +1334,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     fill: tokens.chartTickText,
     fontFamily: tokens.chartTickFontFamily,
     fontSize: tokens.smallFontSize,
+    textRendering: "optimizeLegibility",
   },
   chartLinePath: {
     strokeLinejoin: "bevel",
@@ -1352,7 +1354,7 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     strokeWidth: "2px",
   },
   chartXAxisLabel: {
-    color: tokens.text,
+    color: tokens.chartText,
     fontSize: tokens.smallFontSize,
     fontWeight: 700,
     lineHeight: tokens.smallLineHeight,
@@ -1371,15 +1373,17 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     width: "18px",
   },
   chartYAxisLabelText: {
-    color: tokens.text,
+    color: tokens.chartText,
+    flexShrink: 0,
     fontSize: tokens.smallFontSize,
     fontWeight: 700,
     lineHeight: tokens.smallLineHeight,
+    rotate: "-90deg",
     whiteSpace: "nowrap",
-    writingMode: "sideways-lr",
   },
   chartLegend: {
     alignItems: "center",
+    color: tokens.chartText,
     display: "flex",
     flexWrap: "wrap",
     fontSize: tokens.smallFontSize,

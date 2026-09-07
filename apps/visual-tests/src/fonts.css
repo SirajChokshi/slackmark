@@ -40,6 +40,13 @@
 }
 
 @font-face {
+  font-family: Lato;
+  font-style: normal;
+  font-weight: 400;
+  src: url("/fonts/lato-latin-latin-ext-bff7dd0.woff2") format("woff2");
+}
+
+@font-face {
   font-family: Slack-Roboto-Mono;
   font-style: normal;
   font-weight: 400;
