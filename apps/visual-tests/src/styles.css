@@ -30,6 +30,15 @@ body {
   width: var(--fixture-width, 580px);
   min-height: 1px;
   overflow: hidden;
+  padding-bottom: 1px;
+}
+
+.visual-fixture-light {
+  background: #ffffff;
+}
+
+.visual-fixture-dark {
+  background: #1a1d21;
 }
 
 .visual-fixture > [data-block-kit-root] {
