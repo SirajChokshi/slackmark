@@ -29,6 +29,9 @@
 //   --state <kind>:<selector>  hover | focus | active | open — applied inside the
 //                            Builder preview before the screenshot; repeatable.
 //                            Output ids get a `--<kind>` suffix.
+//   --image-base <url>       rewrite remaining harness image origins
+//                            (http://127.0.0.1:3011/img/) to <url> after the
+//                            BUILDER_IMAGE_SOURCES table is applied
 //
 // Harness-served fixture images (HARNESS_IMAGE_ORIGIN) are rewritten to the
 // public originals in BUILDER_IMAGE_SOURCES, because Slack's servers download
@@ -42,7 +45,8 @@ import { dumpDom } from "./lib/dom-dump.mjs";
 
 const { VISUAL_FIXTURES } = fixtures;
 // The image table is exported by the fixture module once the goldens hub
-// lands; fixture modules that predate it are treated as having none.
+// lands. Until then, map this branch's harness-served thai-food.png to the
+// public original Slack's servers can fetch.
 function optionalFixtureExport(name, fallback) {
   return name in fixtures ? Reflect.get(fixtures, name) : fallback;
 }
@@ -50,7 +54,9 @@ const HARNESS_IMAGE_ORIGIN = optionalFixtureExport(
   "HARNESS_IMAGE_ORIGIN",
   "http://127.0.0.1:3011/img/",
 );
-const BUILDER_IMAGE_SOURCES = optionalFixtureExport("BUILDER_IMAGE_SOURCES", {});
+const BUILDER_IMAGE_SOURCES = optionalFixtureExport("BUILDER_IMAGE_SOURCES", {
+  "thai-food.png": "https://s3-media3.fl.yelpcdn.com/bphoto/c7ed05m9lC2EmA3Aruue7A/o.jpg",
+});
 
 const BUILDER_PATH = "/block-kit-builder/";
 const RENDERER_SELECTOR = ".p-block_kit_renderer";
@@ -88,6 +94,7 @@ const timezoneId = process.env["BKB_TIMEZONE"] ?? "America/Los_Angeles";
 function parseArgs(argv) {
   const options = {
     id: undefined,
+    imageBase: undefined,
     json: undefined,
     states: [],
     surface: "message",
@@ -120,6 +127,9 @@ function parseArgs(argv) {
         break;
       case "--surface":
         options.surface = next();
+        break;
+      case "--image-base":
+        options.imageBase = next();
         break;
       case "--state": {
         const value = next();
@@ -191,9 +201,12 @@ function rewriteImages(value) {
   for (const [file, publicUrl] of Object.entries(BUILDER_IMAGE_SOURCES)) {
     json = json.replaceAll(`${HARNESS_IMAGE_ORIGIN}${file}`, publicUrl);
   }
+  if (options.imageBase !== undefined) {
+    json = json.replaceAll(HARNESS_IMAGE_ORIGIN, options.imageBase);
+  }
   if (json.includes(HARNESS_IMAGE_ORIGIN)) {
     throw new Error(
-      `payload still references ${HARNESS_IMAGE_ORIGIN}; add the image to BUILDER_IMAGE_SOURCES`,
+      `payload still references ${HARNESS_IMAGE_ORIGIN}; add the image to BUILDER_IMAGE_SOURCES or pass --image-base`,
     );
   }
   return JSON.parse(json);
@@ -227,21 +240,48 @@ function builderPayload(fixture) {
   return { blocks };
 }
 
-const MAX_TAB_PRESSES = 200;
-
-/** Tabs through the page until `target` owns focus (falls back to element.focus()). */
+/** Keyboard focus so `:focus-visible` rings render the way a user sees them. */
 async function keyboardFocus(page, target) {
-  await page.evaluate(() => {
-    document.activeElement?.blur?.();
+  await target.evaluate((element) => {
+    element.focus({ focusVisible: true });
   });
-  for (let press = 0; press < MAX_TAB_PRESSES; press += 1) {
-    await page.keyboard.press("Tab");
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return;
-    }
+  if (
+    await target.evaluate(
+      (element) => element === document.activeElement && element.matches(":focus-visible"),
+    )
+  ) {
+    return;
+  }
+  // Tab onto the target from the previous stop when FocusOptions.focusVisible
+  // is unavailable. Tabbing from document start is trapped by Builder chrome.
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("Tab");
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Tab");
+  if (await target.evaluate((element) => element === document.activeElement)) {
+    return;
   }
   process.stderr.write("warning: Tab never reached the focus target; using element.focus()\n");
   await target.focus();
+}
+
+async function waitVisible(locator, timeout) {
+  try {
+    await locator.waitFor({ state: "visible", timeout });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Park the pointer once a dialog has mounted, so the shot has no opener hover. */
+async function parkPointerIfDialog(page) {
+  const dialog = page.locator(DIALOG_SELECTOR).first();
+  const popover = page.locator(POPOVER_SELECTOR).first();
+  await Promise.race([waitVisible(dialog, 5_000), waitVisible(popover, 5_000)]);
+  if (await dialog.isVisible().catch(() => false)) {
+    await page.mouse.move(0, 0);
+  }
 }
 
 /**
@@ -284,9 +324,7 @@ async function applyState(page, renderer, state) {
       await target.click();
       // A dialog covers the pointer's spot; park the pointer so the shot has
       // no incidental hover under it. Popovers keep it (their hover is data).
-      if ((await page.locator(DIALOG_SELECTOR).count()) > 0) {
-        await page.mouse.move(0, 0);
-      }
+      await parkPointerIfDialog(page);
       return async () => {
         await page.keyboard.press("Escape");
       };
@@ -411,6 +449,10 @@ async function installCaptureCss(page) {
       // Playwright suite) never paints scrollbars, so hide the Builder's.
       ".c-popover__content *::-webkit-scrollbar { display: none; }",
       ".c-popover__content * { scrollbar-width: none; }",
+      // Dialog picker lists and the full-screen table view scroll too; headed
+      // Builder Chrome paints those bars while headless harness Chrome does not.
+      ".c-dialog__content *::-webkit-scrollbar, .ReactModal__Content *::-webkit-scrollbar { display: none; }",
+      ".c-dialog__content *, .ReactModal__Content * { scrollbar-width: none; }",
       // The modal preview body overflows its 640px card by a few pixels for
       // some payloads; its scrollbar would otherwise steal 8px of the 472px
       // column that the goldens are measured at.

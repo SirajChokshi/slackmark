@@ -49,25 +49,72 @@ function parseArgs(argv) {
 
 const { ids: requested, states } = parseArgs(process.argv.slice(2));
 
-const MAX_TAB_PRESSES = 200;
+/** Our dialogs (multi-select picker, confirm, data table view) are viewport-centred. */
+const DIALOG_SELECTOR = "[data-dialog]";
+const POPOVER_SELECTOR = "[data-popover]";
 
-/** Tabs through the page until `target` owns focus (falls back to element.focus()). */
+/** Keyboard focus so `:focus-visible` rings render the way a user sees them. */
 async function keyboardFocus(page, target) {
-  await page.evaluate(() => {
-    document.activeElement?.blur?.();
+  await target.evaluate((element) => {
+    element.focus({ focusVisible: true });
   });
-  for (let press = 0; press < MAX_TAB_PRESSES; press += 1) {
-    await page.keyboard.press("Tab");
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return;
-    }
+  if (
+    await target.evaluate(
+      (element) => element === document.activeElement && element.matches(":focus-visible"),
+    )
+  ) {
+    return;
+  }
+  // Tab onto the target from the previous stop when FocusOptions.focusVisible
+  // is unavailable. Starting from document start cannot reach later fixtures
+  // on the shared harness page.
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("Tab");
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Tab");
+  if (await target.evaluate((element) => element === document.activeElement)) {
+    return;
   }
   process.stderr.write("warning: Tab never reached the focus target; using element.focus()\n");
   await target.focus();
 }
 
-/** Our dialogs (multi-select picker, confirm, data table view) are viewport-centred. */
-const DIALOG_SELECTOR = "[data-dialog]";
+async function waitForFixtureImages(renderer) {
+  await renderer.locator("img").evaluateAll(async (images) => {
+    await Promise.all(
+      images.map(
+        (image) =>
+          new Promise((resolve) => {
+            if (image.complete) {
+              resolve(undefined);
+              return;
+            }
+            image.addEventListener("load", () => resolve(undefined), { once: true });
+            image.addEventListener("error", () => resolve(undefined), { once: true });
+          }),
+      ),
+    );
+  });
+}
+
+async function waitVisible(locator, timeout) {
+  try {
+    await locator.waitFor({ state: "visible", timeout });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Park the pointer once a dialog has mounted, so the shot has no opener hover. */
+async function parkPointerIfDialog(page) {
+  const dialog = page.locator(DIALOG_SELECTOR).first();
+  const popover = page.locator(POPOVER_SELECTOR).first();
+  await Promise.race([waitVisible(dialog, 5_000), waitVisible(popover, 5_000)]);
+  if (await dialog.isVisible().catch(() => false)) {
+    await page.mouse.move(0, 0);
+  }
+}
 
 /** Integer-aligned box covering the renderer and, when open, its popover. */
 async function unionClip(page, renderer, popoverSelector, dialogSelector) {
@@ -125,9 +172,7 @@ async function applyState(page, renderer, state) {
       await target.click();
       // A dialog covers the pointer's spot; park the pointer so the shot has
       // no incidental hover under it. Popovers keep it (their hover is data).
-      if ((await page.locator(DIALOG_SELECTOR).count()) > 0) {
-        await page.mouse.move(0, 0);
-      }
+      await parkPointerIfDialog(page);
       return async () => {
         await page.keyboard.press("Escape");
       };
@@ -182,21 +227,7 @@ async function main() {
     await page.evaluate(() => document.fonts.ready);
     for (const fixture of fixtures) {
       const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
-      await renderer.locator("img").evaluateAll(async (images) => {
-        await Promise.all(
-          images.map(
-            (image) =>
-              new Promise((resolve) => {
-                if (image.complete) {
-                  resolve(undefined);
-                  return;
-                }
-                image.addEventListener("load", () => resolve(undefined), { once: true });
-                image.addEventListener("error", () => resolve(undefined), { once: true });
-              }),
-          ),
-        );
-      });
+      await waitForFixtureImages(renderer);
       // Centre the fixture so a fractional last row is still inside the
       // viewport (an element flush with the viewport edge captures that row
       // as white) — before any state is applied, since scrolling afterwards
@@ -218,14 +249,16 @@ async function main() {
               })),
             ];
       for (const [runIndex, run] of runs.entries()) {
+        // Reset every run so a previous popover's custom viewport cannot leak
+        // into a later fixture's closed capture.
+        await page.setViewportSize(run.viewport ?? DEFAULT_VIEWPORT);
         if (runIndex > 0 && run.states.length > 0) {
           // Each interaction run starts from a fresh page, as in the Builder:
           // a previous run's page, filter or sort must not leak into this one.
-          // A viewport-sized dialog asks for the Builder's viewport.
-          await page.setViewportSize(run.viewport ?? DEFAULT_VIEWPORT);
           await page.goto(harnessUrl);
           await page.locator("[data-visual-ready='true']").waitFor();
           await page.evaluate(() => document.fonts.ready);
+          await waitForFixtureImages(renderer);
         }
         const opened = run.states.some((state) => state.kind === "open");
         // Match the Builder capture: the union of the renderer and its popover
@@ -258,7 +291,7 @@ async function main() {
         const outputId = `${fixture.id}${run.suffix}`;
         const path = `${outDir}/${outputId}.png`;
         if (opened) {
-          const clip = await unionClip(page, renderer, "[data-popover]", "[data-dialog]");
+          const clip = await unionClip(page, renderer, POPOVER_SELECTOR, DIALOG_SELECTOR);
           await page.screenshot({
             path,
             animations: "disabled",
