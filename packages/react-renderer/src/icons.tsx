@@ -285,6 +285,65 @@ export function MailIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
+export function FileTextIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="file-text" size={size}>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M10 9H8" />
+      <path d="M16 13H8" />
+      <path d="M16 17H8" />
+    </IconSvg>
+  );
+}
+
+export function ListIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="list" size={size}>
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+      <path d="M3 6h.01" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M8 6h13" />
+    </IconSvg>
+  );
+}
+
+export function MessageSquareIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="message-square" size={size}>
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </IconSvg>
+  );
+}
+
+export function NotebookTextIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="notebook-text" size={size}>
+      <path d="M2 6h4" />
+      <path d="M2 10h4" />
+      <path d="M2 14h4" />
+      <path d="M2 18h4" />
+      <rect height="20" rx="2" width="16" x="4" y="2" />
+      <path d="M9.5 8h5" />
+      <path d="M9.5 12H16" />
+      <path d="M9.5 16H14" />
+    </IconSvg>
+  );
+}
+
+export function PackageIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="package" size={size}>
+      <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+      <path d="M12 22V12" />
+      <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" />
+      <path d="m7.5 4.27 9 5.15" />
+    </IconSvg>
+  );
+}
+
 export function PaperclipIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <IconSvg name="paperclip" size={size}>
@@ -339,6 +398,16 @@ export function SlackMarkIcon({ size = 16 }: IconProps): ReactElement {
         <path d="M15.17 18.96c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52-2.52-1.13-2.52-2.52v-2.52h2.52z" />
         <path d="M15.17 17.69c-1.39 0-2.52-1.13-2.52-2.52s1.13-2.52 2.52-2.52h6.31c1.39 0 2.52 1.13 2.52 2.52s-1.13 2.52-2.52 2.52h-6.31z" />
       </g>
+    </IconSvg>
+  );
+}
+
+export function WorkflowIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <IconSvg name="workflow" size={size}>
+      <rect height="8" rx="2" width="8" x="3" y="3" />
+      <path d="M7 11v4a2 2 0 0 0 2 2h4" />
+      <rect height="8" rx="2" width="8" x="13" y="13" />
     </IconSvg>
   );
 }
