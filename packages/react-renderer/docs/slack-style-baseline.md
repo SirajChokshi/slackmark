@@ -161,6 +161,16 @@ an optional placeholder field) is exact except for the mail and link glyphs.
 | Hint | `13px/18px` `#5e5d60` inline text on a `22px` body line directly under the field | `#9a9b9e` |
 | Keyboard focus | `1px + 5px` link ring replaces the border | same |
 
+### Section block and accessories (verified September 5, 2026)
+
+`text-layout` (header, mrkdwn section, context, divider, two-column fields)
+and `section-accessories` (image, button, overflow, and datepicker
+accessories) reproduce the re-harvested Builder goldens pixel for pixel; the
+accessory fixture differs only in the vendored overflow, calendar, and caret
+glyphs. The 88px image accessory is byte-identical because both sides load
+the same Slack-hosted PNG (the Builder as a `background-image`, the renderer
+as an `<img>`), and the accessory column keeps Slack's `margin: 0 0 4px 8px`.
+
 ### Card and carousel (measured September 5, 2026)
 
 The `cards` golden matches except for the rocket and pager glyphs (and, in
