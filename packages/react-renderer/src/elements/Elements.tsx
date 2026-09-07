@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -55,6 +56,15 @@ import {
 } from "../runtime.js";
 import type { UnknownRecord } from "../runtime.js";
 import { safeHref, safeImageSrc } from "../safe-url.js";
+import {
+  addDays,
+  addMonths,
+  Calendar,
+  isoDate,
+  longDateLabel,
+  parseIsoDate,
+  type CalendarDate,
+} from "./Calendar.js";
 import {
   ActionMenu,
   OptionList,
@@ -669,8 +679,6 @@ function selectionOptions(
   return element.option_groups?.flatMap((group) => group.options) ?? [];
 }
 
-type SelectChoice = MenuChoice;
-
 type SelectElementData = Extract<
   InteractiveElementData,
   {
@@ -688,7 +696,7 @@ type SelectElementData = Extract<
   }
 >;
 
-function optionChoice(option: OptionData, index: number): SelectChoice {
+function optionChoice(option: OptionData, index: number): MenuChoice {
   return {
     description: option.description?.text,
     label: option.text.text,
@@ -696,7 +704,7 @@ function optionChoice(option: OptionData, index: number): SelectChoice {
   };
 }
 
-function optionChoices(options: readonly OptionData[]): readonly SelectChoice[] {
+function optionChoices(options: readonly OptionData[]): readonly MenuChoice[] {
   return options.map(optionChoice);
 }
 
@@ -705,7 +713,7 @@ function selectionChoices(
     InteractiveElementData,
     { readonly type: "multi_static_select" | "static_select" }
   >,
-): readonly SelectChoice[] {
+): readonly MenuChoice[] {
   if (element.options !== undefined) {
     return optionChoices(element.options);
   }
@@ -720,7 +728,7 @@ function selectionChoices(
   });
 }
 
-function identifierChoices(identifiers: readonly string[]): readonly SelectChoice[] {
+function identifierChoices(identifiers: readonly string[]): readonly MenuChoice[] {
   return identifiers.map((identifier) => ({
     label: identifier,
     value: identifier,
@@ -760,7 +768,7 @@ function selectLabel(element: SelectElementData): string {
 }
 
 interface SelectRenderModel {
-  readonly choices: readonly SelectChoice[];
+  readonly choices: readonly MenuChoice[];
   readonly initialValues: readonly string[];
   readonly label: string;
   readonly multiple: boolean;
@@ -896,8 +904,304 @@ export interface SelectElementProps extends ActionElementProps {
   readonly size?: ControlSize | undefined;
 }
 
-const PREVIEW_CHOICE: SelectChoice = { label: "Preview option", value: "preview" };
+const PREVIEW_CHOICE: MenuChoice = { label: "Preview option", value: "preview" };
 const CLEAR_SELECTION_VALUE = "";
+
+interface MultiSelectFieldProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly choices: readonly MenuChoice[];
+  readonly className?: string | undefined;
+  readonly label: string;
+  readonly onChange: (values: readonly string[]) => void;
+  readonly selected: readonly string[];
+  readonly type?: string | undefined;
+}
+
+function MultiSelectField({
+  "aria-labelledby": ariaLabelledBy,
+  choices,
+  className,
+  label,
+  onChange,
+  selected,
+  type,
+}: MultiSelectFieldProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+    setQuery("");
+  }, []);
+  useDismissOnOutsidePress(open, wrapRef, close);
+  const needle = query.trim().toLowerCase();
+  const visibleChoices =
+    needle === ""
+      ? choices
+      : choices.filter((choice) => choice.label.toLowerCase().includes(needle));
+  const selectedChoices = choices.filter((choice) => selected.includes(choice.value));
+  const openList = (): void => {
+    setActiveIndex(0);
+    setOpen(true);
+  };
+  const toggle = (choice: MenuChoice): void => {
+    onChange(
+      selected.includes(choice.value)
+        ? selected.filter((value) => value !== choice.value)
+        : [...selected, choice.value],
+    );
+    setQuery("");
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.min(index + 1, Math.max(visibleChoices.length - 1, 0)));
+        } else {
+          openList();
+        }
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        if (open) {
+          setActiveIndex((index) => Math.max(index - 1, 0));
+        }
+        break;
+      case "Home":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(0);
+        }
+        break;
+      case "End":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(Math.max(visibleChoices.length - 1, 0));
+        }
+        break;
+      case "Enter": {
+        event.preventDefault();
+        if (!open) {
+          openList();
+          break;
+        }
+        const choice = visibleChoices[activeIndex];
+        if (choice !== undefined) {
+          toggle(choice);
+        }
+        break;
+      }
+      case " ":
+        if (!open && query === "") {
+          event.preventDefault();
+          openList();
+        }
+        break;
+      case "Escape":
+        if (open) {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
+        break;
+      case "Tab":
+        close();
+        break;
+      case "Backspace":
+        if (query === "" && selected.length > 0) {
+          onChange(selected.slice(0, -1));
+        }
+        break;
+      default:
+        break;
+    }
+  };
+  const activeChoice = open ? visibleChoices[activeIndex] : undefined;
+  const wrapSx = stylex.props(styles.selectWrap, styles.selectWrapFull);
+  return (
+    <span
+      {...wrapSx}
+      className={joinClassNames(wrapSx.className, className)}
+      data-select={type}
+      ref={wrapRef}
+    >
+      <span
+        {...stylex.props(
+          styles.multiField,
+          selectedChoices.length > 0 && styles.multiFieldWithTokens,
+        )}
+        data-select-face
+        onMouseDown={(event) => {
+          if (event.target !== inputRef.current) {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }
+          if (open) {
+            close();
+          } else {
+            openList();
+          }
+        }}
+      >
+        <span {...stylex.props(styles.multiTokenRow)}>
+          {selectedChoices.map((choice) => (
+            <Fragment key={choice.value}>
+              <span {...stylex.props(styles.multiToken)} aria-hidden="true">
+                <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
+                <span {...stylex.props(styles.multiTokenRemove)}>
+                  <XIcon size={18} />
+                </span>
+              </span>
+              {"\u00A0"}
+            </Fragment>
+          ))}
+          <input
+            {...stylex.props(styles.multiSearchInput)}
+            aria-activedescendant={
+              activeChoice === undefined ? undefined : optionId(listId, activeIndex)
+            }
+            aria-autocomplete="list"
+            aria-controls={open ? listId : undefined}
+            aria-expanded={open}
+            aria-haspopup="listbox"
+            aria-label={label}
+            aria-labelledby={ariaLabelledBy}
+            autoComplete="off"
+            onBlur={(event) => {
+              if (
+                !(
+                  event.relatedTarget instanceof Node &&
+                  wrapRef.current?.contains(event.relatedTarget)
+                )
+              ) {
+                close();
+              }
+            }}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              setActiveIndex(0);
+              if (!open) {
+                setOpen(true);
+              }
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={selectedChoices.length === 0 ? label : undefined}
+            ref={inputRef}
+            role="combobox"
+            type="text"
+            value={query}
+          />
+        </span>
+      </span>
+      {open ? (
+        <OptionList
+          activeIndex={activeIndex}
+          choices={visibleChoices}
+          id={listId}
+          label={label}
+          multiple
+          onPick={toggle}
+          selected={selected}
+          variant="select"
+        />
+      ) : null}
+    </span>
+  );
+}
+
+interface MultiSelectDialogProps {
+  readonly choices: readonly MenuChoice[];
+  readonly label: string;
+  readonly onCancel: () => void;
+  readonly onConfirm: (values: readonly string[]) => void;
+  readonly selected: readonly string[];
+}
+
+function MultiSelectDialog({
+  choices,
+  label,
+  onCancel,
+  onConfirm,
+  selected,
+}: MultiSelectDialogProps): ReactElement {
+  const [draft, setDraft] = useState<readonly string[]>(selected);
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+  return (
+    <div
+      {...stylex.props(styles.dialogScrim)}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
+      <div
+        {...stylex.props(styles.dialog)}
+        aria-labelledby={titleId}
+        aria-modal="true"
+        data-dialog
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+          }
+        }}
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <div {...stylex.props(styles.dialogHeader)}>
+          <h1 {...stylex.props(styles.dialogTitle)} id={titleId}>
+            {label}
+          </h1>
+          <button
+            {...stylex.props(styles.dialogClose)}
+            aria-label="Close"
+            onClick={onCancel}
+            type="button"
+          >
+            <XIcon size={20} />
+          </button>
+        </div>
+        <div {...stylex.props(styles.dialogBody)}>
+          <MultiSelectField choices={choices} label={label} onChange={setDraft} selected={draft} />
+        </div>
+        <div {...stylex.props(styles.dialogFooter)}>
+          <button
+            {...stylex.props(styles.button, styles.buttonMedium, styles.dialogButton)}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            {...stylex.props(
+              styles.button,
+              styles.buttonMedium,
+              styles.buttonPrimary,
+              styles.dialogButton,
+              styles.dialogConfirm,
+            )}
+            onClick={() => {
+              onConfirm(draft);
+            }}
+            type="button"
+          >
+            Confirm
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function SelectElement({
   "aria-labelledby": ariaLabelledBy,
@@ -915,6 +1219,7 @@ export function SelectElement({
   const [activeIndex, setActiveIndex] = useState(0);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const summaryRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const close = useCallback((): void => {
     setOpen(false);
@@ -930,7 +1235,7 @@ export function SelectElement({
   const selectedChoices = effectiveChoices.filter((choice) =>
     selectedValues.includes(choice.value),
   );
-  const listChoices: readonly SelectChoice[] =
+  const listChoices: readonly MenuChoice[] =
     !multiple && placement === "input" && selectedChoices.length > 0
       ? [
           { label: "Clear selection", muted: true, value: CLEAR_SELECTION_VALUE },
@@ -959,7 +1264,7 @@ export function SelectElement({
     setActiveIndex(Math.max(firstOptionIndex, 0));
     setOpen(true);
   };
-  const pick = (choice: SelectChoice): void => {
+  const pick = (choice: MenuChoice): void => {
     if (multiple) {
       const next = selectedValues.includes(choice.value)
         ? selectedValues.filter((value) => value !== choice.value)
@@ -1095,14 +1400,22 @@ export function SelectElement({
   ) : null;
 
   if (multiple) {
-    const tokens = placement === "input";
-    const wrapSx = stylex.props(
-      styles.selectWrap,
-      tokens ? styles.selectWrapFull : styles.selectWrapAuto,
-    );
-    const faceSx = tokens
-      ? stylex.props(styles.multiField, selectedChoices.length > 0 && styles.multiFieldWithTokens)
-      : stylex.props(styles.button, styles.multiSummaryButton);
+    if (placement === "input") {
+      return (
+        <MultiSelectField
+          aria-labelledby={ariaLabelledBy}
+          choices={effectiveChoices}
+          className={className}
+          label={label}
+          onChange={(values) => {
+            commit(values, values[values.length - 1] ?? "");
+          }}
+          selected={selectedValues}
+          type={element.type}
+        />
+      );
+    }
+    const wrapSx = stylex.props(styles.selectWrap, styles.selectWrapAuto);
     return (
       <span
         {...wrapSx}
@@ -1110,41 +1423,39 @@ export function SelectElement({
         data-select={element.type}
         ref={wrapRef}
       >
-        <span {...faceSx} data-select-face onMouseDown={onFacePointerDown}>
-          {tokens ? (
-            <span {...stylex.props(styles.multiTokenRow)}>
-              {selectedChoices.map((choice) => (
-                <Fragment key={choice.value}>
-                  <span {...stylex.props(styles.multiToken)} aria-hidden="true">
-                    <span {...stylex.props(styles.multiTokenLabel)}>{choice.label}</span>
-                    <span {...stylex.props(styles.multiTokenRemove)}>
-                      <XIcon size={18} />
-                    </span>
-                  </span>
-                  {"\u00A0"}
-                </Fragment>
-              ))}
-              <input
-                {...comboboxProps}
-                {...stylex.props(styles.multiSearchInput)}
-                placeholder={selectedChoices.length === 0 ? label : undefined}
-              />
-            </span>
-          ) : (
-            <>
-              <input
-                {...comboboxProps}
-                {...stylex.props(styles.selectInput, styles.selectInputSummary)}
-              />
-              <span aria-hidden="true" data-select-value>
-                {selectedChoices.length === 0
-                  ? label
-                  : `${String(selectedChoices.length)} selected`}
-              </span>
-            </>
-          )}
-        </span>
-        {list}
+        <button
+          {...stylex.props(styles.button, styles.multiSummaryButton)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={label}
+          aria-labelledby={ariaLabelledBy}
+          data-select-face
+          onClick={() => {
+            setOpen(true);
+          }}
+          ref={summaryRef}
+          type="button"
+        >
+          <span data-select-value>
+            {selectedChoices.length === 0 ? label : `${String(selectedChoices.length)} selected`}
+          </span>
+        </button>
+        {open ? (
+          <MultiSelectDialog
+            choices={effectiveChoices}
+            label={label}
+            onCancel={() => {
+              close();
+              summaryRef.current?.focus();
+            }}
+            onConfirm={(values) => {
+              commit(values, values[values.length - 1] ?? "");
+              close();
+              summaryRef.current?.focus();
+            }}
+            selected={selectedValues}
+          />
+        ) : null}
       </span>
     );
   }
@@ -1290,6 +1601,295 @@ function dateTimePickerLabels(timestamp: number, zone: string): { date: string; 
   };
 }
 
+function parseDateInput(text: string): CalendarDate | undefined {
+  const slash = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(text);
+  if (slash !== null) {
+    return parseIsoDate(
+      `${slash[3] ?? ""}-${(slash[1] ?? "").padStart(2, "0")}-${(slash[2] ?? "").padStart(2, "0")}`,
+    );
+  }
+  return parseIsoDate(text.trim());
+}
+
+interface DatePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  readonly label?: string | undefined;
+  readonly onClear?: (() => void) | undefined;
+  readonly onPick: (date: CalendarDate) => void;
+  readonly placeholder: string;
+  readonly stretch: boolean;
+  readonly value: CalendarDate | undefined;
+  readonly variant: PickerVariant;
+}
+
+function DatePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  label,
+  onClear,
+  onPick,
+  placeholder,
+  stretch,
+  value,
+  variant,
+}: DatePickerProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [month, setMonth] = useState<CalendarDate>(() => value ?? { day: 1, month: 1, year: 1970 });
+  const [active, setActive] = useState<CalendarDate | undefined>(undefined);
+  const [today, setToday] = useState<CalendarDate>(() => value ?? { day: 1, month: 1, year: 1970 });
+  const [above, setAbove] = useState(false);
+  const [fromTrigger, setFromTrigger] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const calendarId = useId();
+  const close = useCallback((): void => {
+    setOpen(false);
+    setQuery("");
+    if (fromTrigger) {
+      setFromTrigger(false);
+      inputRef.current?.focus();
+    }
+  }, [fromTrigger]);
+  useDismissOnOutsidePress(open, wrapRef, close);
+  useLayoutEffect(() => {
+    if (!open) {
+      setAbove(false);
+      return;
+    }
+    const popover = wrapRef.current?.querySelector<HTMLElement>("[data-popover='calendar']");
+    const field = wrapRef.current?.getBoundingClientRect();
+    if (popover !== null && popover !== undefined && field !== undefined) {
+      const size = popover.getBoundingClientRect();
+      setAbove(
+        field.bottom - 4 + size.height > window.innerHeight && field.top + 4 - size.height >= 0,
+      );
+    }
+  }, [open, month]);
+  const fieldText =
+    label ??
+    (value === undefined
+      ? undefined
+      : `${String(value.month).padStart(2, "0")}/${String(value.day).padStart(2, "0")}/${String(value.year)}`);
+  const openCalendar = (viaTrigger: boolean): void => {
+    const now = new Date();
+    const todayValue: CalendarDate = {
+      day: now.getDate(),
+      month: now.getMonth() + 1,
+      year: now.getFullYear(),
+    };
+    setToday(todayValue);
+    setMonth(value ?? todayValue);
+    setActive(value ?? todayValue);
+    setQuery(fieldText ?? "");
+    setFromTrigger(viaTrigger);
+    setOpen(true);
+  };
+  const pick = (date: CalendarDate): void => {
+    onPick(date);
+    close();
+  };
+  const moveActive = (next: CalendarDate): void => {
+    setActive(next);
+    if (next.month !== month.month || next.year !== month.year) {
+      setMonth(next);
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (!open) {
+      if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openCalendar(false);
+      }
+      return;
+    }
+    const cursor = active ?? value ?? today;
+    switch (event.key) {
+      case "ArrowLeft":
+        event.preventDefault();
+        moveActive(addDays(cursor, -1));
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        moveActive(addDays(cursor, 1));
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        moveActive(addDays(cursor, -7));
+        break;
+      case "ArrowDown":
+        event.preventDefault();
+        moveActive(addDays(cursor, 7));
+        break;
+      case "PageUp":
+        event.preventDefault();
+        moveActive(addMonths(cursor, event.shiftKey ? -12 : -1));
+        break;
+      case "PageDown":
+        event.preventDefault();
+        moveActive(addMonths(cursor, event.shiftKey ? 12 : 1));
+        break;
+      case "Enter": {
+        event.preventDefault();
+        const typed = parseDateInput(query);
+        if (typed !== undefined && query.trim() !== (fieldText ?? "")) {
+          pick(typed);
+        } else {
+          pick(cursor);
+        }
+        break;
+      }
+      case "Escape":
+        event.preventDefault();
+        close();
+        break;
+      case "Tab":
+        close();
+        break;
+      default:
+        break;
+    }
+  };
+  const medium = variant !== "small";
+  const wrapSx = stylex.props(styles.pickerWrap, stretch && styles.pickerWrapFull);
+  return (
+    <span
+      {...wrapSx}
+      className={joinClassNames(wrapSx.className, className)}
+      data-picker="date"
+      ref={wrapRef}
+    >
+      <span
+        {...stylex.props(
+          styles.button,
+          styles.picker,
+          variant === "medium" && styles.pickerMedium,
+          variant === "large" && styles.pickerLarge,
+          variant === "large" && styles.dateTimeDateField,
+          stretch && styles.pickerFull,
+          stretch && variant === "large" && styles.controlFill,
+          styles.pickerFace,
+          open && styles.pickerFaceOpen,
+        )}
+        onMouseDown={(event) => {
+          if (event.target !== inputRef.current) {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }
+          if (open) {
+            close();
+          } else {
+            openCalendar(false);
+          }
+        }}
+      >
+        <input
+          {...stylex.props(
+            styles.selectInput,
+            styles.timeInput,
+            styles.dateInput,
+            medium && styles.timeInputMedium,
+            medium && styles.dateInputMedium,
+            open && !fromTrigger && styles.selectInputOpen,
+          )}
+          aria-controls={open ? calendarId : undefined}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label="Select a date"
+          aria-labelledby={ariaLabelledBy}
+          autoComplete="off"
+          onBlur={(event) => {
+            if (
+              !(
+                event.relatedTarget instanceof Node &&
+                wrapRef.current?.contains(event.relatedTarget)
+              )
+            ) {
+              close();
+            }
+          }}
+          onChange={(event) => {
+            if (!open) {
+              openCalendar(false);
+            }
+            setQuery(event.currentTarget.value);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          ref={inputRef}
+          role="combobox"
+          type="text"
+          value={open && !fromTrigger ? query : ""}
+        />
+        <span
+          {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
+          aria-hidden="true"
+        >
+          <CalendarIcon size={medium ? 15 : 13} />
+        </span>
+        <span
+          {...stylex.props(
+            styles.pickerLabel,
+            styles.pickerLabelDate,
+            fieldText === undefined && styles.pickerPlaceholder,
+            open && !fromTrigger && styles.selectValueOpen,
+          )}
+          aria-hidden="true"
+          data-picker-value
+        >
+          {fieldText ?? placeholder}
+        </span>
+        <button
+          {...stylex.props(
+            styles.pickerChevron,
+            medium && styles.pickerChevronLarge,
+            styles.pickerTrigger,
+            medium && styles.pickerTriggerLarge,
+          )}
+          aria-controls={open ? calendarId : undefined}
+          aria-expanded={open}
+          aria-label="Open calendar"
+          onClick={() => {
+            if (open) {
+              close();
+            } else {
+              openCalendar(true);
+            }
+          }}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          tabIndex={-1}
+          type="button"
+        >
+          <ChevronDownIcon size={16} />
+        </button>
+      </span>
+      {open ? (
+        <Calendar
+          above={above}
+          active={active}
+          id={calendarId}
+          inset={medium}
+          month={month}
+          onClear={onClear}
+          onClose={close}
+          onKeyDown={onKeyDown}
+          onMonthChange={(delta) => {
+            setMonth((current) => addMonths(current, delta));
+          }}
+          onPick={pick}
+          selected={value}
+          takeFocus={fromTrigger}
+          today={today}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 interface DateTimePickerProps {
   readonly "aria-labelledby"?: string | undefined;
   readonly className: string | undefined;
@@ -1298,7 +1898,7 @@ interface DateTimePickerProps {
   readonly stretch: boolean;
 }
 
-const HOURLY_TIMES: readonly SelectChoice[] = Array.from({ length: 24 }, (_, hour) => {
+const HOURLY_TIMES: readonly MenuChoice[] = Array.from({ length: 24 }, (_, hour) => {
   const value = `${String(hour).padStart(2, "0")}:00`;
   return { label: timePickerLabel(value), value };
 });
@@ -1325,24 +1925,32 @@ function parseTimeInput(text: string): string | undefined {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
+type PickerVariant = "large" | "medium" | "small";
+
 interface TimePickerProps {
   readonly "aria-labelledby"?: string | undefined;
   readonly className?: string | undefined;
-  readonly element: Extract<InputElementData, { readonly type: "timepicker" }>;
   readonly full: boolean;
-  readonly medium: boolean;
+  readonly label?: string | undefined;
+  readonly onClear?: (() => void) | undefined;
   readonly onPick: (value: string) => void;
+  readonly placeholder: string;
+  readonly value: string | undefined;
+  readonly variant: PickerVariant;
 }
 
 function TimePicker({
   "aria-labelledby": ariaLabelledBy,
   className,
-  element,
   full,
-  medium,
+  label: labelOverride,
+  onClear,
   onPick,
+  placeholder,
+  value,
+  variant,
 }: TimePickerProps): ReactElement {
-  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const medium = variant !== "small";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -1367,14 +1975,16 @@ function TimePicker({
       cancelAnimationFrame(frame);
     };
   }, [open]);
-  const value = picked ?? element.initial_time;
-  const label = value === undefined ? undefined : timePickerLabel(value);
-  const placeholder = element.placeholder?.text ?? "Select a time";
+  const label = labelOverride ?? (value === undefined ? undefined : timePickerLabel(value));
   const needle = query.trim().toLowerCase();
+  const allChoices: readonly MenuChoice[] =
+    onClear === undefined || value === undefined
+      ? HOURLY_TIMES
+      : [{ label: "Clear selection", muted: true, value: CLEAR_SELECTION_VALUE }, ...HOURLY_TIMES];
   const visibleChoices =
     needle === "" || needle === label?.toLowerCase()
-      ? HOURLY_TIMES
-      : HOURLY_TIMES.filter((choice) => choice.label.toLowerCase().includes(needle));
+      ? allChoices
+      : allChoices.filter((choice) => choice.label.toLowerCase().includes(needle));
   const openList = (): void => {
     setActiveIndex(-1);
     setQuery(label ?? "");
@@ -1382,8 +1992,11 @@ function TimePicker({
     setOpen(true);
   };
   const pick = (next: string): void => {
-    setPicked(next);
-    onPick(next);
+    if (next === CLEAR_SELECTION_VALUE) {
+      onClear?.();
+    } else {
+      onPick(next);
+    }
     close();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -1441,8 +2054,9 @@ function TimePicker({
     styles.button,
     styles.picker,
     styles.pickerTime,
-    medium && styles.pickerMedium,
-    medium && styles.pickerMediumTime,
+    variant === "medium" && styles.pickerMedium,
+    variant === "medium" && styles.pickerMediumTime,
+    variant === "large" && styles.pickerLarge,
     full && styles.pickerFull,
     styles.pickerFace,
     open && styles.pickerFaceOpen,
@@ -1474,6 +2088,7 @@ function TimePicker({
             styles.selectInput,
             styles.timeInput,
             medium && styles.timeInputMedium,
+            variant === "large" && styles.timeInputLarge,
             open && styles.selectInputOpen,
           )}
           aria-activedescendant={
@@ -1561,6 +2176,53 @@ function TimePicker({
   );
 }
 
+interface ZonedParts extends CalendarDate {
+  readonly hour: number;
+  readonly minute: number;
+}
+
+function zonedParts(timestamp: number, zone: string): ZonedParts {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    timeZone: zone,
+    year: "numeric",
+  }).formatToParts(new Date(timestamp * 1000));
+  const read = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((candidate) => candidate.type === type)?.value ?? "0");
+  return {
+    day: read("day"),
+    hour: read("hour") % 24,
+    minute: read("minute"),
+    month: read("month"),
+    year: read("year"),
+  };
+}
+
+function wallSeconds(parts: ZonedParts): number {
+  const date = new Date(0);
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day);
+  date.setUTCHours(parts.hour, parts.minute, 0, 0);
+  return date.getTime() / 1000;
+}
+
+function zonedInstant(wall: ZonedParts, zone: string): number {
+  const target = wallSeconds(wall);
+  let timestamp = target;
+  let drift = 0;
+  for (let pass = 0; pass < 3; pass += 1) {
+    drift = wallSeconds(zonedParts(timestamp, zone)) - target;
+    if (drift === 0) {
+      return timestamp;
+    }
+    timestamp -= drift;
+  }
+  return Math.max(timestamp, timestamp + drift);
+}
+
 /**
  * Builder golden (choices-pickers): two 229x36 pills (date, time) and a
  * "Time zone: ..." note that hangs under the time pill and wraps at its
@@ -1581,18 +2243,32 @@ function DateTimePicker({
   useEffect(() => {
     setZone(new Intl.DateTimeFormat().resolvedOptions().timeZone);
   }, []);
+  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  const instant = picked === undefined ? initialDateTime : (picked ?? undefined);
+  const parts = instant === undefined ? undefined : zonedParts(instant, zone);
   const labels =
-    initialDateTime === undefined
+    instant === undefined
       ? { date: "Select a date", time: "Select a time" }
-      : dateTimePickerLabels(initialDateTime, zone);
-  const value = initialDateTime === undefined ? "" : String(initialDateTime);
+      : dateTimePickerLabels(instant, zone);
+  const commit = (next: number): void => {
+    setPicked(next);
+    onSelect(String(next));
+  };
+  const pickDate = (date: CalendarDate): void => {
+    const time = parts ?? { hour: 12, minute: 0 };
+    commit(zonedInstant({ ...date, hour: time.hour, minute: time.minute }, zone));
+  };
+  const pickTime = (value: string): void => {
+    const hour = Number(value.slice(0, 2));
+    const minute = Number(value.slice(3, 5));
+    const day = parts ?? zonedParts(Math.floor(Date.now() / 1000), zone);
+    commit(zonedInstant({ day: day.day, hour, minute, month: day.month, year: day.year }, zone));
+  };
+  const clear = (): void => {
+    setPicked(null);
+    onSelect("");
+  };
   const rowSx = stylex.props(styles.dateTimeRow, stretch && styles.dateTimeRowFull);
-  const iconSx = stylex.props(styles.pickerIcon, styles.pickerIconLarge);
-  const labelSx = stylex.props(
-    styles.pickerLabel,
-    styles.pickerLabelDate,
-    initialDateTime === undefined && styles.pickerPlaceholder,
-  );
   return (
     <span
       {...rowSx}
@@ -1600,60 +2276,121 @@ function DateTimePicker({
       className={joinClassNames(rowSx.className, className)}
       role="group"
     >
-      <span {...stylex.props(styles.dateTimeColumn)}>
-        <button
-          {...stylex.props(
-            styles.button,
-            styles.picker,
-            styles.pickerLarge,
-            styles.dateTimeDateField,
-            stretch && styles.controlFill,
-          )}
-          aria-label="Select a date"
-          onClick={() => {
-            onSelect(value);
-          }}
-          suppressHydrationWarning
-          type="button"
-        >
-          <span {...iconSx} aria-hidden="true">
-            <CalendarIcon size={15} />
-          </span>
-          <span {...labelSx}>{labels.date}</span>
-          <span
-            {...stylex.props(styles.pickerChevron, styles.pickerChevronLarge)}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+      <span {...stylex.props(styles.dateTimeColumn)} suppressHydrationWarning>
+        <DatePicker
+          label={instant === undefined ? undefined : labels.date}
+          onClear={instant === undefined ? undefined : clear}
+          onPick={pickDate}
+          placeholder="Select a date"
+          stretch={stretch}
+          value={
+            parts === undefined
+              ? undefined
+              : { day: parts.day, month: parts.month, year: parts.year }
+          }
+          variant="large"
+        />
       </span>
       <span {...stylex.props(styles.dateTimeColumn)}>
-        <button
-          {...stylex.props(styles.button, styles.picker, styles.pickerLarge)}
-          aria-label="Select a time"
-          onClick={() => {
-            onSelect(value);
-          }}
-          suppressHydrationWarning
-          type="button"
-        >
-          <span {...iconSx} aria-hidden="true">
-            <ClockIcon size={15} />
-          </span>
-          <span {...labelSx}>{labels.time}</span>
-          <span
-            {...stylex.props(styles.pickerChevron, styles.pickerChevronLargeTime)}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+        <TimePicker
+          full={false}
+          label={instant === undefined ? undefined : labels.time}
+          onClear={clear}
+          onPick={pickTime}
+          placeholder="Select a time"
+          value={
+            parts === undefined
+              ? undefined
+              : `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
+          }
+          variant="large"
+        />
         <span {...stylex.props(styles.dateTimeNote)} suppressHydrationWarning>
           Time zone: {timeZoneLabel(zone)}
         </span>
       </span>
     </span>
+  );
+}
+
+interface StandaloneTimePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  readonly element: Extract<InputElementData, { readonly type: "timepicker" }>;
+  readonly medium: boolean;
+  readonly onPick: (value: string) => void;
+  readonly stretch: boolean;
+}
+
+function StandaloneTimePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  element,
+  medium,
+  onPick,
+  stretch,
+}: StandaloneTimePickerProps): ReactElement {
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  return (
+    <TimePicker
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+      full={stretch}
+      onPick={(value) => {
+        setPicked(value);
+        onPick(value);
+      }}
+      placeholder={element.placeholder?.text ?? "Select a time"}
+      value={picked ?? element.initial_time}
+      variant={medium ? "medium" : "small"}
+    />
+  );
+}
+
+interface StandaloneDatePickerProps {
+  readonly "aria-labelledby"?: string | undefined;
+  readonly className?: string | undefined;
+  readonly element: Extract<InputElementData, { readonly type: "datepicker" }>;
+  readonly inInput: boolean;
+  readonly medium: boolean;
+  readonly onPick: (value: string) => void;
+  readonly stretch: boolean;
+}
+
+function StandaloneDatePicker({
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  element,
+  inInput,
+  medium,
+  onPick,
+  stretch,
+}: StandaloneDatePickerProps): ReactElement {
+  const [picked, setPicked] = useState<CalendarDate | null | undefined>(undefined);
+  const value = picked === undefined ? parseIsoDate(element.initial_date) : (picked ?? undefined);
+  const long = medium && inInput && value !== undefined;
+  return (
+    <DatePicker
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+      label={long ? longDateLabel(value) : undefined}
+      onClear={
+        long
+          ? () => {
+              setPicked(null);
+              onPick("");
+            }
+          : undefined
+      }
+      onPick={(date) => {
+        setPicked(date);
+        onPick(isoDate(date));
+      }}
+      placeholder={element.placeholder?.text ?? "Select a date"}
+      stretch={stretch}
+      value={value}
+      variant={medium ? "medium" : "small"}
+    />
   );
 }
 
@@ -1778,50 +2515,18 @@ export function InputElement({
           type="number"
         />
       );
-    case "datepicker": {
-      const pickerSx = stylex.props(
-        styles.button,
-        styles.picker,
-        medium && styles.pickerMedium,
-        (fill || placement === "input") && styles.pickerFull,
-      );
+    case "datepicker":
       return (
-        <button
-          {...pickerSx}
-          aria-label="Select a date"
+        <StandaloneDatePicker
           aria-labelledby={ariaLabelledBy}
-          className={joinClassNames(pickerSx.className, className)}
-          onClick={() => {
-            emit(element.initial_date ?? "");
-          }}
-          type="button"
-        >
-          <span
-            {...stylex.props(styles.pickerIcon, medium && styles.pickerIconLarge)}
-            aria-hidden="true"
-          >
-            <CalendarIcon size={medium ? 15 : 13} />
-          </span>
-          <span
-            {...stylex.props(
-              styles.pickerLabel,
-              styles.pickerLabelDate,
-              element.initial_date === undefined && styles.pickerPlaceholder,
-            )}
-          >
-            {element.initial_date === undefined
-              ? (element.placeholder?.text ?? "Select a date")
-              : `${element.initial_date.slice(5, 7)}/${element.initial_date.slice(8, 10)}/${element.initial_date.slice(0, 4)}`}
-          </span>
-          <span
-            {...stylex.props(styles.pickerChevron, medium && styles.pickerChevronLarge)}
-            aria-hidden="true"
-          >
-            <ChevronDownIcon size={16} />
-          </span>
-        </button>
+          className={className}
+          element={element}
+          inInput={placement === "input"}
+          medium={medium}
+          onPick={emit}
+          stretch={fill || placement === "input"}
+        />
       );
-    }
     case "datetimepicker":
       return (
         <DateTimePicker
@@ -1834,13 +2539,13 @@ export function InputElement({
       );
     case "timepicker":
       return (
-        <TimePicker
+        <StandaloneTimePicker
           aria-labelledby={ariaLabelledBy}
           className={className}
           element={element}
-          full={fill || placement === "input"}
           medium={medium}
           onPick={emit}
+          stretch={fill || placement === "input"}
         />
       );
     case "file_input":

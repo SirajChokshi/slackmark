@@ -42,8 +42,8 @@ function datetimeLabels(timestamp: unknown): { date: string | null; time: string
 
   expect(warnings).toEqual([]);
   return {
-    date: container.querySelector('button[aria-label="Select a date"]')?.textContent ?? null,
-    time: container.querySelector('button[aria-label="Select a time"]')?.textContent ?? null,
+    date: container.querySelector('[data-picker="date"] [data-picker-value]')?.textContent ?? null,
+    time: container.querySelector('[data-picker="time"] [data-picker-value]')?.textContent ?? null,
   };
 }
 
@@ -328,19 +328,21 @@ describe("date and time rendering", () => {
       />,
     );
 
-    // Buttons in DOM order: datepicker, datetimepicker date+time pills,
+    // Fields in DOM order: datepicker, datetimepicker date+time pills,
     // timepicker. SSR shows the UTC sentinel for the absolute instant
     // (2024-03-10T10:00Z) until hydration resolves the viewer zone.
-    const dateButtons = within(container).getAllByRole("button", { name: "Select a date" });
-    const timeButtons = within(container).getAllByRole("button", { name: "Select a time" });
-    expect(dateButtons.map((button) => button.textContent)).toEqual([
-      "03/10/2024",
-      "March 10th, 2024",
-    ]);
-    expect(timeButtons.map((button) => button.textContent)).toEqual(["10:00 AM"]);
-    const timeCombobox = within(container).getByRole("combobox", { name: "Select a time" });
-    expect(timeCombobox.getAttribute("aria-expanded")).toBe("false");
-    expect(container.querySelector("[data-picker-value]")?.textContent).toBe("3:00 AM");
+    const faceText = (picker: string): (string | null)[] =>
+      Array.from(
+        container.querySelectorAll(`[data-picker="${picker}"] [data-picker-value]`),
+        (face) => face.textContent,
+      );
+    expect(faceText("date")).toEqual(["03/10/2024", "March 10th, 2024"]);
+    expect(faceText("time")).toEqual(["10:00 AM", "3:00 AM"]);
+    for (const combobox of within(container).getAllByRole("combobox")) {
+      expect(combobox.getAttribute("aria-expanded")).toBe("false");
+    }
+    expect(within(container).getAllByRole("combobox", { name: "Select a date" })).toHaveLength(2);
+    expect(within(container).getAllByRole("combobox", { name: "Select a time" })).toHaveLength(2);
   });
 
   it("reconciles server and viewer timezones after hydration across DST boundaries", async () => {
@@ -387,7 +389,7 @@ describe("date and time rendering", () => {
       );
       const container = document.createElement("div");
       container.innerHTML = renderToString(element);
-      const timePill = container.querySelector('button[aria-label="Select a time"]');
+      const timePill = container.querySelector('[data-picker="time"] [data-picker-value]');
       const recoverableErrors: unknown[] = [];
       const consoleErrors: unknown[][] = [];
 

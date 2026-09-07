@@ -42,9 +42,18 @@ describe("select and interactive dispatch", () => {
         }}
       />,
     );
-    const control = screen.getByRole("combobox", { name: testCase.label });
-    expect(control.getAttribute("aria-haspopup")).toBe("listbox");
-    fireEvent.mouseDown(control.parentElement as HTMLElement);
+    if (testCase.multiple) {
+      const summary = screen.getByRole("button", { name: testCase.label });
+      expect(summary.getAttribute("aria-haspopup")).toBe("dialog");
+      fireEvent.click(summary);
+      fireEvent.mouseDown(
+        screen.getByRole("dialog").querySelector("[data-select-face]") as HTMLElement,
+      );
+    } else {
+      const control = screen.getByRole("combobox", { name: testCase.label });
+      expect(control.getAttribute("aria-haspopup")).toBe("listbox");
+      fireEvent.mouseDown(control.parentElement as HTMLElement);
+    }
     const list = screen.getByRole("listbox", { name: testCase.label });
     expect(list.getAttribute("aria-multiselectable")).toBe(testCase.multiple ? "true" : null);
     const selected = screen

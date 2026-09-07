@@ -780,13 +780,17 @@ describe("<BlockKit />", () => {
       />,
     );
     const single = screen.getByRole("combobox", { name: "Pick one" });
-    const multi = screen.getByRole("combobox", { name: "Pick many" });
+    const multi = screen.getByRole("button", { name: "Pick many" });
 
     expect(single.parentElement?.querySelector("[data-select-value]")?.textContent).toBe("Beta");
     expect(single.getAttribute("aria-expanded")).toBe("false");
+    expect(multi.textContent).toBe("1 selected");
+    expect(multi.getAttribute("aria-haspopup")).toBe("dialog");
     expect(screen.queryByRole("listbox")).toBeNull();
 
-    fireEvent.mouseDown(multi.parentElement as HTMLElement);
+    fireEvent.click(multi);
+    const dialog = screen.getByRole("dialog", { name: "Pick many" });
+    fireEvent.mouseDown(dialog.querySelector("[data-select-face]") as HTMLElement);
     const list = screen.getByRole("listbox", { name: "Pick many" });
     expect(list.getAttribute("aria-multiselectable")).toBe("true");
     const options = screen.getAllByRole("option");
@@ -796,15 +800,19 @@ describe("<BlockKit />", () => {
     ]);
 
     fireEvent.click(options[0] as HTMLElement);
+    expect(actions).toEqual([]);
+    expect(
+      screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected")),
+    ).toEqual(["true", "true"]);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
 
     expect(actions.at(-1)).toEqual({
       actionId: "multi",
       type: "multi_static_select",
       values: ["beta", "alpha"],
     });
-    expect(
-      screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected")),
-    ).toEqual(["true", "true"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(multi.textContent).toBe("2 selected");
   });
 
   it("emits the complete checked option set", () => {
@@ -903,7 +911,9 @@ describe("<BlockKit />", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Select a time" }).textContent).toBe(expectedTime);
+    expect(document.querySelector('[data-picker="time"] [data-picker-value]')?.textContent).toBe(
+      expectedTime,
+    );
     const editor = screen.getByRole("textbox");
     editor.textContent = "Edited";
     fireEvent.input(editor);

@@ -69,6 +69,7 @@ type TokenName =
   | "largeFontSize"
   | "largeLineHeight"
   | "lineHeight"
+  | "dialogCloseHoverSurface"
   | "keyboardKeyShadow"
   | "keyboardKeySurface"
   | "keyboardKeyText"
@@ -141,6 +142,7 @@ export const tokens: stylex.VarGroup<TokenValues> = stylex.defineVars({
   contextText: "#616061",
   link: "#1264a3",
   planLine: "#eaeaea",
+  dialogCloseHoverSurface: "#eaeaea",
   keyboardKeyShadow: "rgba(94, 93, 96, 0.13) 0 -1px 0 0 inset",
   keyboardKeySurface: "#eaeaea",
   keyboardKeyText: "#1d1c1d",
@@ -270,6 +272,7 @@ export const lightTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens
   contextText: "#616061",
   link: "#1264a3",
   planLine: "#eaeaea",
+  dialogCloseHoverSurface: "#eaeaea",
   keyboardKeyShadow: "rgba(94, 93, 96, 0.13) 0 -1px 0 0 inset",
   keyboardKeySurface: "#eaeaea",
   keyboardKeyText: "#1d1c1d",
@@ -401,6 +404,7 @@ export const darkTheme: stylex.Theme<typeof tokens> = stylex.createTheme(tokens,
   contextText: "#ababad",
   link: "#2ba5ce",
   planLine: "#212428",
+  dialogCloseHoverSurface: "rgba(232, 232, 232, 0.13)",
   keyboardKeyShadow: "rgba(121, 124, 129, 0.3) 0 -1px 0 0 inset",
   keyboardKeySurface: "#212428",
   keyboardKeyText: "#f8f8f8",

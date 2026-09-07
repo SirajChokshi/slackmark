@@ -214,8 +214,13 @@ type StyleKey =
   | "pickerLarge"
   | "pickerPlaceholder"
   | "pickerTime"
+  | "pickerTrigger"
+  | "pickerTriggerLarge"
   | "timeInputMedium"
+  | "dateInput"
+  | "dateInputMedium"
   | "timeInput"
+  | "timeInputLarge"
   | "pickerFaceOpen"
   | "pickerFace"
   | "pickerWrapFull"
@@ -264,6 +269,35 @@ type StyleKey =
   | "selectValue"
   | "selectValueOpen"
   | "selectValueMedium"
+  | "calendarPopover"
+  | "calendarPopoverAbove"
+  | "calendarPopoverInset"
+  | "calendar"
+  | "calendarHeader"
+  | "calendarNav"
+  | "calendarTitle"
+  | "calendarTable"
+  | "calendarWeekday"
+  | "calendarCell"
+  | "calendarDay"
+  | "calendarDayTopStart"
+  | "calendarDayTopEnd"
+  | "calendarDayBottomStart"
+  | "calendarDayBottomEnd"
+  | "calendarDayToday"
+  | "calendarDayActive"
+  | "calendarDaySelected"
+  | "calendarClear"
+  | "calendarClearButton"
+  | "dialog"
+  | "dialogBody"
+  | "dialogButton"
+  | "dialogClose"
+  | "dialogConfirm"
+  | "dialogFooter"
+  | "dialogHeader"
+  | "dialogScrim"
+  | "dialogTitle"
   | "keyboardKey"
   | "listOption"
   | "listOptionActive"
@@ -1516,6 +1550,36 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingInlineEnd: "28px",
     paddingInlineStart: "28px",
   },
+  pickerTrigger: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    cursor: "pointer",
+    height: "28px",
+    insetBlockStart: "-1px",
+    insetInlineEnd: "-1px",
+    margin: 0,
+    outlineStyle: "none",
+    padding: 0,
+    pointerEvents: "auto",
+    transform: "none",
+    width: "28px",
+    zIndex: 2,
+  },
+  pickerTriggerLarge: {
+    height: "36px",
+    width: "36px",
+  },
+  dateInput: {
+    paddingInlineEnd: "24px",
+  },
+  dateInputMedium: {
+    paddingInlineEnd: "36px",
+    paddingInlineStart: "32px",
+  },
+  timeInputLarge: {
+    paddingInlineEnd: "32px",
+    paddingInlineStart: "32px",
+  },
   timeInputMedium: {
     fontSize: tokens.fontSize,
     height: "36px",
@@ -1523,6 +1587,194 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     paddingBlock: "5.75px",
     paddingInlineEnd: "32px",
     paddingInlineStart: "32px",
+  },
+  calendarPopover: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: "6px",
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 4px 12px 0 rgba(0, 0, 0, 0.08)`,
+    boxSizing: "border-box",
+    color: tokens.text,
+    fontSize: tokens.fontSize,
+    insetBlockStart: "calc(100% - 4px)",
+    insetInlineEnd: 0,
+    lineHeight: tokens.lineHeight,
+    outlineStyle: "none",
+    padding: tokens.space4,
+    position: "absolute",
+    textAlign: "start",
+    width: "349px",
+    willChange: "transform",
+    zIndex: 20,
+  },
+  calendarPopoverAbove: {
+    insetBlockEnd: "calc(100% - 4px)",
+    insetBlockStart: "auto",
+  },
+  calendarPopoverInset: {
+    insetInlineEnd: tokens.space1,
+  },
+  calendar: {
+    boxSizing: "border-box",
+    minHeight: "340px",
+    padding: tokens.space2,
+  },
+  calendarHeader: {
+    alignItems: "center",
+    display: "flex",
+    height: "32px",
+    justifyContent: "space-between",
+  },
+  calendarNav: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": "rgba(29, 155, 209, 0.1)",
+    },
+    borderRadius: tokens.radiusSmall,
+    borderStyle: "none",
+    color: tokens.controlText,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "32px",
+    justifyContent: "center",
+    margin: 0,
+    padding: tokens.space1,
+    width: "32px",
+  },
+  calendarTitle: {
+    color: tokens.controlText,
+    flexGrow: 1,
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    lineHeight: tokens.lineHeight,
+    paddingInline: "10px",
+    textAlign: "center",
+  },
+  calendarTable: {
+    borderBlockWidth: 0,
+    borderCollapse: "collapse",
+    borderColor: "transparent",
+    borderInlineWidth: "1px",
+    borderStyle: "solid",
+    marginBlockStart: tokens.space4,
+    tableLayout: "fixed",
+    width: "302px",
+  },
+  calendarWeekday: {
+    color: tokens.textSecondary,
+    fontSize: tokens.smallFontSize,
+    fontWeight: 700,
+    lineHeight: "19.0668px",
+    paddingBlockEnd: "6px",
+    paddingBlockStart: tokens.space1,
+    paddingInline: 0,
+    textAlign: "center",
+    width: "43px",
+  },
+  calendarCell: {
+    borderColor: "transparent",
+    borderStyle: "solid",
+    borderWidth: "1px",
+    height: "41px",
+    padding: 0,
+    verticalAlign: "middle",
+    width: "43px",
+  },
+  calendarDay: {
+    backgroundColor: {
+      default: "transparent",
+      ":hover": "rgba(29, 155, 209, 0.2)",
+    },
+    borderColor: {
+      default: tokens.border,
+      ":hover": "rgba(29, 155, 209, 0.3)",
+    },
+    borderStyle: "solid",
+    borderWidth: "1px",
+    boxSizing: "border-box",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "inline-block",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 400,
+    height: "42px",
+    lineHeight: "20px",
+    margin: "-1px",
+    padding: "10px",
+    position: "relative",
+    textAlign: "center",
+    width: "44px",
+    zIndex: {
+      default: 0,
+      ":hover": 1,
+    },
+  },
+  calendarDayTopStart: {
+    borderStartStartRadius: tokens.radiusSmall,
+  },
+  calendarDayTopEnd: {
+    borderStartEndRadius: tokens.radiusSmall,
+  },
+  calendarDayBottomStart: {
+    borderEndStartRadius: tokens.radiusSmall,
+  },
+  calendarDayBottomEnd: {
+    borderEndEndRadius: tokens.radiusSmall,
+  },
+  calendarDayToday: {
+    color: tokens.listSelectedText,
+    "::after": {
+      borderColor: tokens.listSelectedText,
+      borderRadius: "50%",
+      borderStyle: "solid",
+      borderWidth: "1px",
+      boxSizing: "border-box",
+      content: '""',
+      height: "32px",
+      insetBlockStart: "50%",
+      insetInlineStart: "50%",
+      position: "absolute",
+      transform: "translate(-50%, -50%)",
+      width: "32px",
+    },
+  },
+  calendarDayActive: {
+    backgroundColor: "rgba(29, 155, 209, 0.2)",
+    borderColor: "rgba(29, 155, 209, 0.3)",
+  },
+  calendarDaySelected: {
+    backgroundColor: {
+      default: tokens.listActiveSurface,
+      ":hover": tokens.listActiveSurface,
+    },
+    borderRadius: tokens.radiusSmall,
+    color: "#ffffff",
+  },
+  calendarClear: {
+    borderBlockStartColor: tokens.popoverRing,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: "1px",
+    marginBlockEnd: "-16px",
+    marginBlockStart: tokens.space4,
+    marginInline: "-16px",
+  },
+  calendarClearButton: {
+    backgroundColor: "transparent",
+    borderStyle: "none",
+    color: tokens.text,
+    cursor: "pointer",
+    display: "block",
+    fontFamily: tokens.fontFamily,
+    fontSize: tokens.fontSize,
+    fontWeight: 700,
+    height: "44px",
+    lineHeight: tokens.lineHeight,
+    margin: 0,
+    padding: 0,
+    textAlign: "center",
+    width: "100%",
   },
   menuItemLabel: {
     display: "block",
@@ -1534,6 +1786,91 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     position: "relative",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  dialogScrim: {
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    display: "flex",
+    inset: 0,
+    justifyContent: "center",
+    position: "fixed",
+    zIndex: 100,
+  },
+  dialog: {
+    backgroundColor: tokens.surfaceRaised,
+    borderRadius: tokens.radiusMedium,
+    boxShadow: `0 0 0 1px ${tokens.popoverRing}, 0 18px 48px 0 rgba(0, 0, 0, 0.35)`,
+    boxSizing: "border-box",
+    color: tokens.text,
+    display: "flex",
+    flexDirection: "column",
+    fontSize: tokens.fontSize,
+    lineHeight: tokens.lineHeight,
+    maxWidth: "calc(100% - 32px)",
+    outlineStyle: "none",
+    textAlign: "start",
+    width: "520px",
+  },
+  dialogHeader: {
+    alignItems: "center",
+    boxSizing: "border-box",
+    display: "flex",
+    gap: "6px",
+    height: "68px",
+    justifyContent: "space-between",
+    paddingBlock: tokens.space4,
+    paddingInline: "24px",
+  },
+  dialogTitle: {
+    color: tokens.text,
+    flexGrow: 1,
+    fontSize: "22px",
+    fontWeight: 900,
+    lineHeight: "30px",
+    margin: 0,
+    minWidth: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  dialogClose: {
+    alignItems: "center",
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.dialogCloseHoverSurface,
+    },
+    borderRadius: tokens.radiusMedium,
+    borderStyle: "none",
+    color: tokens.textSecondary,
+    cursor: "pointer",
+    display: "flex",
+    flexShrink: 0,
+    height: "36px",
+    justifyContent: "center",
+    margin: 0,
+    padding: 0,
+    width: "36px",
+  },
+  dialogBody: {
+    paddingBlock: "14px",
+    paddingInlineEnd: "28px",
+    paddingInlineStart: "24px",
+  },
+  dialogFooter: {
+    alignItems: "center",
+    boxSizing: "border-box",
+    display: "flex",
+    height: "76px",
+    justifyContent: "flex-end",
+    paddingBlock: "20px",
+    paddingInline: "24px",
+  },
+  dialogButton: {
+    flexShrink: 0,
+  },
+  dialogConfirm: {
+    marginInlineStart: tokens.space3,
   },
   selectInput: {
     appearance: "none",

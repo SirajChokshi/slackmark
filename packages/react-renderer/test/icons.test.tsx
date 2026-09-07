@@ -84,7 +84,7 @@ describe("icon glyphs", () => {
 
     render(<BlockKit data={data} />);
     const single = screen.getByRole("combobox", { name: "Pick one" });
-    const multi = screen.getByRole("combobox", { name: "Pick many" });
+    const multi = screen.getByRole("button", { name: "Pick many" });
 
     expect(single.parentElement?.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
     expect(
@@ -101,10 +101,14 @@ describe("icon glyphs", () => {
     ];
 
     render(<BlockKit data={data} />);
-    const button = screen.getByRole("button", { name: "Select a date" });
+    const field = screen.getByRole("combobox", { name: "Select a date" }).closest("[data-picker]");
 
-    expect(button.querySelector('svg[data-icon="calendar"]')).toBeTruthy();
-    expect(button.querySelector('svg[data-icon="chevron-down"]')).toBeTruthy();
+    expect(field?.querySelector('svg[data-icon="calendar"]')).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "Open calendar" })
+        .querySelector('svg[data-icon="chevron-down"]'),
+    ).toBeTruthy();
   });
 
   it("renders data_table chrome glyphs including pagination chevrons", () => {
