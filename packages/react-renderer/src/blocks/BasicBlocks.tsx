@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useBlockKitContext } from "../context.js";
 import {
   ImageElement,
@@ -7,7 +7,15 @@ import {
   UnhandledElement,
   imageSource,
 } from "../elements/Elements.js";
-import { CaretDownIcon, CaretRightIcon, PaperclipIcon, PlayIcon } from "../icons.js";
+import { ActionMenu, useDismissOnOutsidePress } from "../elements/Menu.js";
+import {
+  CaretDownIcon,
+  CaretRightIcon,
+  EllipsisVerticalIcon,
+  OpenInWindowIcon,
+  PaperclipIcon,
+  PlayIcon,
+} from "../icons.js";
 import {
   blockIdentifier,
   discriminator,
@@ -235,6 +243,123 @@ function MediaToggle({
   );
 }
 
+const IMAGE_TOOLTIP_DELAY_MS = 300;
+
+interface ImageHoverChromeProps {
+  readonly alt: string;
+  readonly children: ReactNode;
+  readonly href: string | undefined;
+  readonly onHide: () => void;
+}
+
+function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps): ReactElement {
+  const [hovered, setHovered] = useState(false);
+  const [tooltip, setTooltip] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreWrapRef = useRef<HTMLSpanElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useDismissOnOutsidePress(moreOpen, moreWrapRef, () => {
+    setMoreOpen(false);
+  });
+  useEffect(() => {
+    if (!hovered) {
+      setTooltip(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setTooltip(true);
+    }, IMAGE_TOOLTIP_DELAY_MS);
+    return (): void => {
+      clearTimeout(timer);
+    };
+  }, [hovered]);
+  const showChrome = hovered || moreOpen;
+  return (
+    <div
+      {...stylex.props(styles.imageBlockMedia, styles.imageHoverHost)}
+      onMouseEnter={() => {
+        setHovered(true);
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+      }}
+    >
+      {children}
+      {tooltip && alt !== "" ? (
+        <div {...stylex.props(styles.imageTooltip)} role="tooltip">
+          {alt}
+          <span {...stylex.props(styles.imageTooltipArrow)} aria-hidden="true" />
+        </div>
+      ) : null}
+      <div
+        {...stylex.props(styles.imageActions, showChrome && styles.imageActionsVisible)}
+        data-image-actions
+        onFocus={() => {
+          setHovered(true);
+        }}
+      >
+        {href === undefined ? null : (
+          <a
+            {...stylex.props(styles.imageActionButton)}
+            aria-label="Open in new window"
+            href={href}
+            rel="noreferrer"
+            tabIndex={showChrome ? undefined : -1}
+            target="_blank"
+          >
+            <OpenInWindowIcon size={20} />
+          </a>
+        )}
+        <span {...stylex.props(styles.imageActionMenuWrap)} ref={moreWrapRef}>
+          <button
+            {...stylex.props(styles.imageActionButton)}
+            aria-controls={moreOpen ? menuId : undefined}
+            aria-expanded={moreOpen}
+            aria-haspopup="menu"
+            aria-label="More actions"
+            onClick={() => {
+              setMoreOpen((open) => !open);
+            }}
+            ref={moreButtonRef}
+            tabIndex={showChrome ? undefined : -1}
+            type="button"
+          >
+            <EllipsisVerticalIcon size={20} />
+          </button>
+          {moreOpen ? (
+            <ActionMenu
+              id={menuId}
+              items={[
+                { label: "Copy link", value: "copy" },
+                { label: "Hide image", value: "hide" },
+              ]}
+              label="More actions"
+              onClose={() => {
+                setMoreOpen(false);
+                moreButtonRef.current?.focus();
+              }}
+              onPick={(item) => {
+                setMoreOpen(false);
+                if (item.value === "copy") {
+                  if (href !== undefined) {
+                    void navigator.clipboard?.writeText(href);
+                  }
+                  moreButtonRef.current?.focus();
+                } else {
+                  onHide();
+                }
+              }}
+              placement="beside"
+              width="wide"
+            />
+          ) : null}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function ImageBlock({
   block,
   className,
@@ -317,7 +442,17 @@ export function ImageBlock({
             }}
           />
         </div>
-        {expanded ? <div {...stylex.props(styles.imageBlockMedia)}>{image}</div> : null}
+        {expanded ? (
+          <ImageHoverChrome
+            alt={typeof block.alt_text === "string" ? block.alt_text : ""}
+            href={safeImageSrc(source) === undefined ? undefined : safeHref(source)}
+            onHide={() => {
+              setExpanded(false);
+            }}
+          >
+            {image}
+          </ImageHoverChrome>
+        ) : null}
       </div>
     </Frame>
   );
