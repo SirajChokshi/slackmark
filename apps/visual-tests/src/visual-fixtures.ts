@@ -1,11 +1,6 @@
 import type { BlockKitInput, BlockKitSurface, BlockKitTheme } from "react-blockkit";
 
 export interface VisualFixture {
-  /**
-   * Builder view the payload is legal in when it is not a plain message
-   * (file_input is modal-only). The capture tooling wraps the blocks in that
-   * view; the harness renders the fixture at the view's content width.
-   */
   readonly builderView?: "home" | "modal" | undefined;
   readonly data: BlockKitInput;
   readonly id: string;
@@ -29,28 +24,9 @@ export interface VisualFixture {
   readonly width?: number | undefined;
 }
 
-interface BaseFixture {
-  readonly builderView?: "home" | "modal" | undefined;
-  readonly data: BlockKitInput;
-  readonly id: string;
-  readonly maxDiffPixelRatio?: number | undefined;
-  readonly pendingParity?: string | undefined;
-  readonly surface: BlockKitSurface;
-  readonly title: string;
-  readonly width?: number | undefined;
-}
-
-/**
- * Fixture images are served from public/img so the harness never depends on
- * the network, while the Builder (whose servers download every image URL)
- * gets the public Slack-hosted original with identical bytes. The capture
- * tooling (scripts/capture-builder.mjs) rewrites the harness origin through
- * this table.
- *
- * @public
- */
+/** @public */
 export const HARNESS_IMAGE_ORIGIN = "http://127.0.0.1:3011/img/";
-/** Consumed by scripts/capture-builder.mjs (the Builder capture tooling). @public */
+/** @public */
 export const BUILDER_IMAGE_SOURCES: Readonly<Record<string, string>> = {
   "new-device.png": "https://api.slack.com/img/blocks/bkb_template_images/approvalsNewDevice.png",
   "notifications.png": "https://api.slack.com/img/blocks/bkb_template_images/notifications.png",
@@ -60,7 +36,7 @@ const IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}new-device.png`;
 const CONTEXT_IMAGE_URL = `${HARNESS_IMAGE_ORIGIN}notifications.png`;
 const VIDEO_THUMBNAIL_URL = `${HARNESS_IMAGE_ORIGIN}video-thumb.jpg`;
 
-const BASE_FIXTURES: readonly BaseFixture[] = [
+const BASE_FIXTURES: readonly Omit<VisualFixture, "theme">[] = [
   {
     id: "text-layout",
     title: "Text and layout",
@@ -290,8 +266,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "multi-selects",
     pendingParity:
       "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
-    // Slack only allows multi selects as section accessories and input
-    // elements (the Builder rejects them inside actions blocks).
     title: "Multi selects",
     surface: "message",
     data: {
@@ -610,9 +584,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "special-inputs",
     pendingParity:
       "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
-    // file_input is modal-only ("File_input block element allowed for modals
-    // only"), so this fixture is captured inside the Builder's modal view at
-    // its 472px content width.
     builderView: "modal",
     title: "Special inputs",
     surface: "modal",
@@ -1082,7 +1053,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           ],
         },
         {
-          // has_header_divider is only legal on non-collapsible containers.
           type: "container",
           title: { type: "plain_text", text: "Static container" },
           subtitle: { type: "plain_text", text: "With header divider" },
@@ -1139,7 +1109,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "task-card",
     pendingParity:
       "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
-    // Plan and task_card blocks are mutually exclusive in one message.
     title: "Task card",
     surface: "message",
     data: {

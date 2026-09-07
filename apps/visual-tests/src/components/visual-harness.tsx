@@ -4,48 +4,37 @@ import { BlockKit } from "react-blockkit";
 import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
 import { VISUAL_FIXTURES } from "../visual-fixtures.js";
 
-async function waitForDocumentImages(): Promise<void> {
-  await Promise.all(
-    Array.from(document.images, (image) => {
-      if (image.complete) {
-        return Promise.resolve();
-      }
-      return new Promise<void>((resolve) => {
-        image.addEventListener("load", () => resolve(), { once: true });
-        image.addEventListener("error", () => resolve(), { once: true });
-      });
-    }),
-  );
-}
-
 export function VisualHarness(): ReactElement {
   // Ready flips in an effect so screenshots wait for hydration: child effects
   // (the datetimepicker's viewer-zone swap) run before this one, and their
   // state lands in the same commit as the ready flag.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    // Slack's fractional line heights (22.5px titles, 16.25px subtitles) give
-    // some fixtures fractional heights; rounding each wrapper up keeps every
-    // following fixture on an integer page offset like a standalone Builder
-    // capture, so element screenshots never blend a row with the canvas.
-    // Image blocks size with height:auto, so lock only after imgs have loaded
-    // (or failed); otherwise overflow:hidden clips the grown renderer.
     let cancelled = false;
-    const settle = async (): Promise<void> => {
+    void (async () => {
       await document.fonts.ready;
       if (cancelled) {
         return;
       }
-      await waitForDocumentImages();
+      await Promise.all(
+        Array.from(document.images, (image) => {
+          if (image.complete) {
+            return;
+          }
+          return new Promise<void>((resolve) => {
+            image.addEventListener("load", () => resolve(), { once: true });
+            image.addEventListener("error", () => resolve(), { once: true });
+          });
+        }),
+      );
       if (cancelled) {
         return;
       }
       for (const wrapper of document.querySelectorAll<HTMLElement>(".visual-fixture")) {
-        wrapper.style.height = `${String(Math.ceil(wrapper.getBoundingClientRect().height))}px`;
+        wrapper.style.height = `${Math.ceil(wrapper.getBoundingClientRect().height)}px`;
       }
       setReady(true);
-    };
-    void settle();
+    })();
     return () => {
       cancelled = true;
     };

@@ -30,16 +30,9 @@ body {
   width: var(--fixture-width, 580px);
   min-height: 1px;
   overflow: hidden;
-  /* Element screenshots round a fractional height up; keep that last row on
-     the surface instead of the canvas. */
   padding-bottom: 1px;
 }
 
-/*
- * The Builder's preview sits on the message surface, so a fixture whose height
- * is fractional (cards: 22.5px + 16.25px header lines) blends its last row
- * with that surface, not with the harness canvas.
- */
 .visual-fixture-light {
   background: #ffffff;
 }

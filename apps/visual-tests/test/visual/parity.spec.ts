@@ -175,8 +175,6 @@ for (const fixture of VISUAL_FIXTURES) {
         ),
       );
     });
-    // Centre the fixture: a fractional-height fixture flush with the viewport
-    // edge would capture its last row as white instead of the surface.
     await renderer.evaluate((element) => {
       element.scrollIntoView({ block: "center" });
     });
