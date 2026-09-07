@@ -213,8 +213,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "single-selects",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    maxDiffPixelRatio: 0.001,
     title: "Single selects",
     surface: "message",
     data: {
@@ -286,8 +285,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "multi-selects",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
     // Slack only allows multi selects as section accessories and input
     // elements (the Builder rejects them inside actions blocks).
     title: "Multi selects",

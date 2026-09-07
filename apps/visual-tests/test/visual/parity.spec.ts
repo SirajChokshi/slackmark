@@ -111,9 +111,11 @@ test("empty select uses body text color after a pick", async ({ page }) => {
   const select = page
     .locator('[data-fixture="single-selects-light"]')
     .getByRole("combobox", { name: "Person" });
-  await expect(select).toHaveCSS("color", "rgba(29, 28, 29, 0.7)");
+  const face = select.locator("xpath=..").locator("[data-select-value]");
+  await expect(face).toHaveCSS("color", "rgb(94, 93, 96)");
   await select.selectOption("preview");
-  await expect(select).toHaveCSS("color", "rgb(29, 28, 29)");
+  await expect(face).toHaveCSS("color", "rgb(29, 28, 29)");
+  await expect(face).toHaveText("Preview option");
 });
 
 test("icon and feedback buttons do not inherit the 56px text-button floor", async ({ page }) => {
