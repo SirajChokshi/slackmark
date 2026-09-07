@@ -579,8 +579,8 @@ describe("renderer hardening", () => {
 
     const { container } = render(<BlockKit data={data} />);
 
-    expect(screen.getByText(/Posted 2020-01-02 at 03:04:05/)).toBeTruthy();
-    expect(container.textContent).toContain("some time ago");
+    expect(screen.getByText(/Posted 2020-01-02 at 3:04:05 AM/)).toBeTruthy();
+    expect(container.textContent).toMatch(/\d+ years ago/);
     expect(screen.getByRole("img", { name: ":rocket:" }).textContent).toBe("🚀");
     expect(screen.getByRole("img", { name: ":workspace_custom:" }).textContent).toBe(
       ":workspace_custom:",

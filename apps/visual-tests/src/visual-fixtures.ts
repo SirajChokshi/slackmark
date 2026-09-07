@@ -1111,6 +1111,77 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     },
   },
   {
+    id: "rich-dates",
+    title: "Rich text dates and colors",
+    surface: "message",
+    data: {
+      blocks: [
+        {
+          type: "rich_text",
+          elements: [
+            {
+              type: "rich_text_section",
+              elements: [
+                { type: "text", text: "Posted " },
+                {
+                  type: "date",
+                  timestamp: 1_720_000_000,
+                  format: "{date_long} at {time}",
+                  fallback: "July 3rd 2024",
+                },
+                { type: "text", text: " · " },
+                {
+                  type: "date",
+                  timestamp: 1_720_000_000,
+                  format: "{date_short_pretty} {time_secs}",
+                  fallback: "Jul 3",
+                },
+                { type: "text", text: " · " },
+                {
+                  type: "date",
+                  timestamp: 1_720_000_000,
+                  format: "{date_num}",
+                  fallback: "2024-07-03",
+                  url: "https://example.com/when",
+                },
+              ],
+            },
+            {
+              type: "rich_text_section",
+              elements: [
+                {
+                  type: "date",
+                  timestamp: 1_392_734_382,
+                  format: "{date} · {date_pretty} · {date_long_pretty} · {date_slash}",
+                  fallback: "February 18th, 2014",
+                },
+                { type: "text", text: " · " },
+                {
+                  type: "date",
+                  timestamp: 1_392_734_382,
+                  format: "{date_short}",
+                  fallback: "Feb 18",
+                },
+                { type: "text", text: " · " },
+                {
+                  type: "date",
+                  timestamp: 1_392_734_382,
+                  format: "{date_long_full} {time}",
+                  fallback: "February 18, 2014",
+                  style: { bold: true },
+                },
+                { type: "text", text: " · " },
+                { type: "color", value: "#1264a3" },
+                { type: "text", text: " " },
+                { type: "color", value: "#e01e5a" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     id: "rich-references",
     maxDiffPixelRatio: 0.016,
     title: "Rich text references and citations",

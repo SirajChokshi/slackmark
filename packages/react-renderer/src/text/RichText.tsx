@@ -23,8 +23,8 @@ import {
   WorkflowIcon,
 } from "../icons.js";
 import { CodePanel } from "./CodePanel.js";
-import { formatSlackDate } from "./date.js";
 import { coreEmojiGlyph, unicodeEmoji } from "./emoji.js";
+import { ViewerDate } from "./viewer-date.js";
 
 const INLINE_ELEMENT_TYPES = {
   attachment_mention: true,
@@ -445,14 +445,18 @@ function InlineElement({ element }: InlineElementProps): ReactNode {
         </span>
       );
     case "date": {
-      const content =
-        resolvers.date?.(element.timestamp, element.format) ??
-        formatSlackDate(element.timestamp, element.format, element.fallback);
+      const content = (
+        <ViewerDate
+          fallback={element.fallback}
+          format={element.format}
+          timestamp={element.timestamp}
+        />
+      );
       const href = safeHref(element.url);
       return href === undefined ? (
-        styledInline(content, richStyle)
+        <span suppressHydrationWarning>{styledInline(content, richStyle)}</span>
       ) : (
-        <a {...stylex.props(styles.link)} href={href} rel="noreferrer">
+        <a {...stylex.props(styles.link)} href={href} rel="noreferrer" suppressHydrationWarning>
           {styledInline(content, richStyle)}
         </a>
       );
@@ -553,8 +557,11 @@ function PreformattedInline({ element }: PreformattedInlineProps): ReactNode {
         return `:${element.name}:`;
       case "date":
         return (
-          resolvers.date?.(element.timestamp, element.format) ??
-          formatSlackDate(element.timestamp, element.format, element.fallback)
+          <ViewerDate
+            fallback={element.fallback}
+            format={element.format}
+            timestamp={element.timestamp}
+          />
         );
       case "color":
         return element.value;
