@@ -1,20 +1,41 @@
 import { describe, expect, it } from "vitest";
 
-import type { Block } from "../../src/blocks/types.js";
+import type { Block, RichTextInline } from "../../src/blocks/types.js";
 import { DeterministicPlainTextRenderer } from "../../src/assemble/text-fallback.js";
 import { convert } from "../../src/index.js";
 
-function dateBlock(timestamp: number, format: string, fallback?: string): Block {
+function richTextBlock(elements: ReadonlyArray<RichTextInline>): Block {
   return {
     type: "rich_text",
-    elements: [
-      {
-        type: "rich_text_section",
-        elements: [{ type: "date", timestamp, format, url: undefined, fallback, style: undefined }],
-      },
-    ],
+    elements: [{ type: "rich_text_section", elements }],
   };
 }
+
+function dateBlock(timestamp: number, format: string, fallback?: string): Block {
+  return richTextBlock([
+    { type: "date", timestamp, format, url: undefined, fallback, style: undefined },
+  ]);
+}
+
+describe("mention inlines in notification text", () => {
+  const renderer = new DeterministicPlainTextRenderer();
+
+  it("emits Slack tokens for user, channel, usergroup, and broadcast inlines", () => {
+    expect(
+      renderer.renderFromBlocks([
+        richTextBlock([
+          { type: "user", user_id: "U012AB3CD" },
+          { type: "text", text: " " },
+          { type: "channel", channel_id: "C123ABC456" },
+          { type: "text", text: " " },
+          { type: "usergroup", usergroup_id: "S123ABC456" },
+          { type: "text", text: " " },
+          { type: "broadcast", range: "here" },
+        ]),
+      ]),
+    ).toBe("<@U012AB3CD> <#C123ABC456> <!subteam^S123ABC456> <!here>");
+  });
+});
 
 describe("date inline in notification text", () => {
   const renderer = new DeterministicPlainTextRenderer();

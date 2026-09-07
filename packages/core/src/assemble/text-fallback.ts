@@ -306,16 +306,16 @@ function inlinesToPlain(elements: ReadonlyArray<RichTextInline>): string {
         parts.push(`:${element.name}:`);
         break;
       case "user":
-        parts.push(`@${element.user_id}`);
+        parts.push(`<@${element.user_id}>`);
         break;
       case "channel":
-        parts.push(`#${element.channel_id}`);
+        parts.push(`<#${element.channel_id}>`);
         break;
       case "usergroup":
-        parts.push(`@${element.usergroup_id}`);
+        parts.push(`<!subteam^${element.usergroup_id}>`);
         break;
       case "broadcast":
-        parts.push(`@${element.range}`);
+        parts.push(`<!${element.range}>`);
         break;
       case "date":
         parts.push(element.fallback ?? formatDateTokensUtc(element.timestamp, element.format));

@@ -1,10 +1,1 @@
-# Default owner for the whole repository
 * @SirajChokshi
-
-# Release / CI surfaces
-/.github/ @SirajChokshi
-/.changeset/ @SirajChokshi
-/renovate.json @SirajChokshi
-/zizmor.yml @SirajChokshi
-/SECURITY.md @SirajChokshi
-/CONTRIBUTING.md @SirajChokshi
