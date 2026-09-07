@@ -20,7 +20,7 @@ describe("notification source fallback", () => {
 > quote *styled* \*literal\* [label](https://e.test) <@U012AB3CD>`;
 
     expect(renderer.render(source)).toBe(
-      "Heading quote styled *literal* [label](https://e.test) @U012AB3CD",
+      "Heading quote styled *literal* [label](https://e.test) <@U012AB3CD>",
     );
     expect(renderer.render("[".repeat(20_000))).toBe("[".repeat(20_000));
   });
@@ -44,7 +44,7 @@ describe("notification source fallback", () => {
 
     expect(parser.calls).toBe(0);
     expect(result.blocks).toEqual([{ type: "markdown", text: source }]);
-    expect(result.text).toBe(`- [ ] *literal* @U012AB3CD`);
+    expect(result.text).toBe(`- [ ] *literal* <@U012AB3CD>`);
   });
 
   it("does not retry parsing after parser-safety refusal", async () => {

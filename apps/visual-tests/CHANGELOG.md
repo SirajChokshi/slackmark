@@ -1,5 +1,12 @@
 # @slackmark/visual-tests
 
+## 0.0.6
+
+### Patch Changes
+
+- Updated dependencies [[`70381ae`](https://github.com/SirajChokshi/slackmark/commit/70381ae0290931a7794f16bfd279f8eb4bf019d1), [`dc3ad9f`](https://github.com/SirajChokshi/slackmark/commit/dc3ad9f062366acdd0c272bc0d6df88a6467c31c), [`7c29018`](https://github.com/SirajChokshi/slackmark/commit/7c29018d9da8f6a716633924a325b583e7e1f3a0), [`6d9a0d3`](https://github.com/SirajChokshi/slackmark/commit/6d9a0d3ba1ee3f1004afe3aca1b7f1e8dda2d5ec)]:
+  - react-blockkit@0.6.0
+
 ## 0.0.5
 
 ### Patch Changes

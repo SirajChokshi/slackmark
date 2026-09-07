@@ -339,6 +339,7 @@ describe("core adapters", () => {
     expect(section.elements.some((e) => e.type === "channel" && e.channel_id === "C456")).toBe(
       true,
     );
+    expect(result.text).toBe("Hi <@U123> and <#C456>");
   });
 
   it("resolves mentions in headings via rich_text (header is plain_text only)", async () => {
@@ -790,7 +791,7 @@ describe("raw Slack entity syntax", () => {
     const section = rich.elements[0];
     if (section?.type !== "rich_text_section") throw new Error("expected section");
     expect(section.elements).toContainEqual({ type: "broadcast", range: "here", style: undefined });
-    expect(result.text).toContain("@here");
+    expect(result.text).toContain("<!here>");
   });
 
   it("converts <!date^…> with format, url, and fallback", async () => {
@@ -905,9 +906,9 @@ describe("raw Slack entity syntax", () => {
     ).toBe(true);
   });
 
-  it("notification fallback renders entities readably", async () => {
+  it("notification fallback keeps Slack mention tokens", async () => {
     const result = await convert("cc <!here> and <@U123ABC>");
-    expect(result.text).toContain("@here");
-    expect(result.text).toContain("@U123ABC");
+    expect(result.text).toContain("<!here>");
+    expect(result.text).toContain("<@U123ABC>");
   });
 });
