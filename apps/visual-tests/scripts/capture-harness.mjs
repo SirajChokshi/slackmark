@@ -109,9 +109,7 @@ async function waitVisible(locator, timeout) {
 /** Park the pointer once a dialog has mounted, so the shot has no opener hover. */
 async function parkPointerIfDialog(page) {
   const dialog = page.locator(DIALOG_SELECTOR).first();
-  const popover = page.locator(POPOVER_SELECTOR).first();
-  await Promise.race([waitVisible(dialog, 5_000), waitVisible(popover, 5_000)]);
-  if (await dialog.isVisible().catch(() => false)) {
+  if (await waitVisible(dialog, 2_000)) {
     await page.mouse.move(0, 0);
   }
 }
@@ -228,13 +226,6 @@ async function main() {
     for (const fixture of fixtures) {
       const renderer = page.locator(`[data-fixture="${fixture.id}"] > [data-block-kit-root]`);
       await waitForFixtureImages(renderer);
-      // Centre the fixture so a fractional last row is still inside the
-      // viewport (an element flush with the viewport edge captures that row
-      // as white) — before any state is applied, since scrolling afterwards
-      // would move a hovered element out from under the pointer.
-      await renderer.evaluate((element) => {
-        element.scrollIntoView({ block: "center" });
-      });
       // The CLI `--state` list, or the closed render plus one `open` run per
       // popover the fixture declares (mirroring capture-builder.mjs).
       const runs =
@@ -279,11 +270,11 @@ async function main() {
               ].join("\n"),
             })
           : null;
-        if (opened) {
-          await renderer.evaluate((element) => {
-            element.scrollIntoView({ block: "center" });
-          });
-        }
+        // Centre after viewport (and open-state padding) so a fractional last
+        // row stays inside the frame; an edge-flush row captures as white.
+        await renderer.evaluate((element) => {
+          element.scrollIntoView({ block: "center" });
+        });
         const releases = [];
         for (const state of run.states) {
           releases.push(await applyState(page, renderer, state));

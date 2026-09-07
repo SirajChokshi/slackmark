@@ -277,9 +277,7 @@ async function waitVisible(locator, timeout) {
 /** Park the pointer once a dialog has mounted, so the shot has no opener hover. */
 async function parkPointerIfDialog(page) {
   const dialog = page.locator(DIALOG_SELECTOR).first();
-  const popover = page.locator(POPOVER_SELECTOR).first();
-  await Promise.race([waitVisible(dialog, 5_000), waitVisible(popover, 5_000)]);
-  if (await dialog.isVisible().catch(() => false)) {
+  if (await waitVisible(dialog, 2_000)) {
     await page.mouse.move(0, 0);
   }
 }
