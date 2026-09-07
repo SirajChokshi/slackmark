@@ -22,11 +22,19 @@ export interface VisualFixture {
    * the payload at all).
    */
   readonly pendingParity?: string | undefined;
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly theme: BlockKitTheme;
   readonly title: string;
   /** Renderer width in px; defaults to the 580px Builder message column. */
   readonly width?: number | undefined;
+}
+
+interface PopoverState {
+  readonly builderSelector: string;
+  readonly id: string;
+  readonly maxDiffPixelRatio?: number | undefined;
+  readonly selector: string;
 }
 
 interface BaseFixture {
@@ -35,6 +43,7 @@ interface BaseFixture {
   readonly id: string;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly pendingParity?: string | undefined;
+  readonly popovers?: readonly PopoverState[] | undefined;
   readonly surface: BlockKitSurface;
   readonly title: string;
   readonly width?: number | undefined;
@@ -1035,8 +1044,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "container",
-    pendingParity:
-      "renderer parity pending: the Builder golden was re-harvested on 2026-09-05 and the renderer does not match it yet (fixed in its component spoke)",
+    popovers: [
+      {
+        id: "collapsed",
+        builderSelector: "button[aria-expanded]",
+        selector: "summary",
+        maxDiffPixelRatio: 0.0005,
+      },
+    ],
+    maxDiffPixelRatio: 0.0005,
     title: "Container",
     surface: "message",
     data: {
@@ -1065,7 +1081,6 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
           ],
         },
         {
-          // has_header_divider is only legal on non-collapsible containers.
           type: "container",
           title: { type: "plain_text", text: "Static container" },
           subtitle: { type: "plain_text", text: "With header divider" },
