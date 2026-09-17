@@ -3,7 +3,7 @@ import type {
   Block,
   DataTableBlock,
   RichTextBlock,
-  RichTextElement,
+  RichTextSection,
   TableBlock,
 } from "../blocks/types.js";
 import { tableCellCharCount } from "../blocks/table-cell.js";
@@ -535,7 +535,7 @@ function mergesIntoTail(tail: Block | undefined, next: Block): boolean {
 
 function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   const out: Block[] = [];
-  let pending: RichTextElement[] | undefined;
+  let pending: RichTextSection[] | undefined;
 
   const flushPending = (): void => {
     if (pending === undefined || pending.length === 0) {
@@ -565,23 +565,25 @@ function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
 }
 
 // Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
-function appendCoalescedSectionBreak(elements: RichTextElement[]): void {
-  const lastIndex = elements.length - 1;
-  const last = elements[lastIndex];
-  if (last === undefined || last.type !== "rich_text_section") {
+function appendCoalescedSectionBreak(sections: RichTextSection[]): void {
+  const lastIndex = sections.length - 1;
+  const last = sections[lastIndex];
+  if (last === undefined) {
     return;
   }
   const lastInline = last.elements[last.elements.length - 1];
   if (lastInline?.type === "text" && lastInline.text.endsWith("\n")) {
     return;
   }
-  elements[lastIndex] = {
+  sections[lastIndex] = {
     type: "rich_text_section",
     elements: [...last.elements, { type: "text", text: "\n", style: undefined }],
   };
 }
 
-function isCoalescable(block: RichTextBlock): boolean {
+function isCoalescable(
+  block: RichTextBlock,
+): block is RichTextBlock & { readonly elements: ReadonlyArray<RichTextSection> } {
   // Only coalesce pure section flow; leave lists/quotes/preformatted alone as unit
-  return block.elements.every((e) => e.type === "rich_text_section");
+  return block.elements.every((e): e is RichTextSection => e.type === "rich_text_section");
 }
