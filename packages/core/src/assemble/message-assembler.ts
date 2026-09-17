@@ -4,6 +4,8 @@ import type {
   DataTableBlock,
   RichTextBlock,
   RichTextElement,
+  RichTextInline,
+  RichTextSection,
   TableBlock,
 } from "../blocks/types.js";
 import { tableCellCharCount } from "../blocks/table-cell.js";
@@ -552,6 +554,7 @@ function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
       if (pending === undefined) {
         pending = [...block.elements];
       } else {
+        appendCoalescedSectionBreak(pending);
         pending.push(...block.elements);
       }
     } else {
@@ -561,6 +564,34 @@ function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   }
   flushPending();
   return out;
+}
+
+/**
+ * Slack draws adjacent `rich_text_section` siblings on one line. Coalescing
+ * consecutive paragraph blocks would otherwise drop the CommonMark blank-line
+ * break; a trailing `\n` on the previous section is the same signal a soft
+ * break already uses inside a single section.
+ */
+const RICH_TEXT_SECTION_BREAK: RichTextInline = { type: "text", text: "\n", style: undefined };
+
+function appendCoalescedSectionBreak(elements: RichTextElement[]): void {
+  const lastIndex = elements.length - 1;
+  const last = elements[lastIndex];
+  if (last === undefined || last.type !== "rich_text_section") {
+    return;
+  }
+  if (sectionEndsWithNewline(last)) {
+    return;
+  }
+  elements[lastIndex] = {
+    type: "rich_text_section",
+    elements: [...last.elements, RICH_TEXT_SECTION_BREAK],
+  };
+}
+
+function sectionEndsWithNewline(section: RichTextSection): boolean {
+  const lastInline = section.elements[section.elements.length - 1];
+  return lastInline?.type === "text" && lastInline.text.endsWith("\n");
 }
 
 function isCoalescable(block: RichTextBlock): boolean {
