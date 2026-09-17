@@ -564,10 +564,13 @@ function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   return out;
 }
 
+type CoalescableRichText = RichTextBlock & {
+  readonly elements: ReadonlyArray<RichTextSection>;
+};
+
 // Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
 function appendCoalescedSectionBreak(sections: RichTextSection[]): void {
-  const lastIndex = sections.length - 1;
-  const last = sections[lastIndex];
+  const last = sections[sections.length - 1];
   if (last === undefined) {
     return;
   }
@@ -575,15 +578,15 @@ function appendCoalescedSectionBreak(sections: RichTextSection[]): void {
   if (lastInline?.type === "text" && lastInline.text.endsWith("\n")) {
     return;
   }
-  sections[lastIndex] = {
+  sections[sections.length - 1] = {
     type: "rich_text_section",
     elements: [...last.elements, { type: "text", text: "\n", style: undefined }],
   };
 }
 
-function isCoalescable(
-  block: RichTextBlock,
-): block is RichTextBlock & { readonly elements: ReadonlyArray<RichTextSection> } {
+function isCoalescable(block: RichTextBlock): block is CoalescableRichText {
   // Only coalesce pure section flow; leave lists/quotes/preformatted alone as unit
-  return block.elements.every((e): e is RichTextSection => e.type === "rich_text_section");
+  return block.elements.every(
+    (element): element is RichTextSection => element.type === "rich_text_section",
+  );
 }
