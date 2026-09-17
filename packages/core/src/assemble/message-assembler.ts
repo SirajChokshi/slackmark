@@ -535,26 +535,20 @@ function mergesIntoTail(tail: Block | undefined, next: Block): boolean {
 
 function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   const out: Block[] = [];
-  let pending: RichTextSection[] | undefined;
+  let pending: RichTextSection[] = [];
 
   const flushPending = (): void => {
-    if (pending === undefined || pending.length === 0) {
-      pending = undefined;
+    if (pending.length === 0) {
       return;
     }
     const block: RichTextBlock = { type: "rich_text", elements: pending };
     out.push(block);
-    pending = undefined;
+    pending = [];
   };
 
   for (const block of blocks) {
     if (block.type === "rich_text" && isCoalescable(block)) {
-      if (pending === undefined) {
-        pending = [...block.elements];
-      } else {
-        appendCoalescedSectionBreak(pending);
-        pending.push(...block.elements);
-      }
+      pending = mergeCoalescableSections(pending, block.elements);
     } else {
       flushPending();
       out.push(block);
@@ -568,19 +562,26 @@ type CoalescableRichText = RichTextBlock & {
   readonly elements: ReadonlyArray<RichTextSection>;
 };
 
-// Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
-function appendCoalescedSectionBreak(sections: RichTextSection[]): void {
-  const last = sections[sections.length - 1];
+function mergeCoalescableSections(
+  pending: ReadonlyArray<RichTextSection>,
+  incoming: ReadonlyArray<RichTextSection>,
+): RichTextSection[] {
+  const last = pending[pending.length - 1];
   if (last === undefined) {
-    return;
+    return [...incoming];
   }
-  const lastInline = last.elements[last.elements.length - 1];
+  return [...pending.slice(0, -1), withTrailingSectionBreak(last), ...incoming];
+}
+
+// Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
+function withTrailingSectionBreak(section: RichTextSection): RichTextSection {
+  const lastInline = section.elements[section.elements.length - 1];
   if (lastInline?.type === "text" && lastInline.text.endsWith("\n")) {
-    return;
+    return section;
   }
-  sections[sections.length - 1] = {
+  return {
     type: "rich_text_section",
-    elements: [...last.elements, { type: "text", text: "\n", style: undefined }],
+    elements: [...section.elements, { type: "text", text: "\n", style: undefined }],
   };
 }
 
