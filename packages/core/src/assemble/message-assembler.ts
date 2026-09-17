@@ -570,19 +570,19 @@ function mergeCoalescableSections(
   if (last === undefined) {
     return [...incoming];
   }
-  return [...pending.slice(0, -1), withTrailingSectionBreak(last), ...incoming];
-}
-
-// Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
-function withTrailingSectionBreak(section: RichTextSection): RichTextSection {
-  const lastInline = section.elements[section.elements.length - 1];
+  // Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
+  const lastInline = last.elements[last.elements.length - 1];
   if (lastInline?.type === "text" && lastInline.text.endsWith("\n")) {
-    return section;
+    return [...pending, ...incoming];
   }
-  return {
-    type: "rich_text_section",
-    elements: [...section.elements, { type: "text", text: "\n", style: undefined }],
-  };
+  return [
+    ...pending.slice(0, -1),
+    {
+      type: "rich_text_section",
+      elements: [...last.elements, { type: "text", text: "\n", style: undefined }],
+    },
+    ...incoming,
+  ];
 }
 
 function isCoalescable(block: RichTextBlock): block is CoalescableRichText {
