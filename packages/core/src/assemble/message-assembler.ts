@@ -3,7 +3,7 @@ import type {
   Block,
   DataTableBlock,
   RichTextBlock,
-  RichTextElement,
+  RichTextSection,
   TableBlock,
 } from "../blocks/types.js";
 import { tableCellCharCount } from "../blocks/table-cell.js";
@@ -535,25 +535,20 @@ function mergesIntoTail(tail: Block | undefined, next: Block): boolean {
 
 function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   const out: Block[] = [];
-  let pending: RichTextElement[] | undefined;
+  let pending: RichTextSection[] = [];
 
   const flushPending = (): void => {
-    if (pending === undefined || pending.length === 0) {
-      pending = undefined;
+    if (pending.length === 0) {
       return;
     }
     const block: RichTextBlock = { type: "rich_text", elements: pending };
     out.push(block);
-    pending = undefined;
+    pending = [];
   };
 
   for (const block of blocks) {
     if (block.type === "rich_text" && isCoalescable(block)) {
-      if (pending === undefined) {
-        pending = [...block.elements];
-      } else {
-        pending.push(...block.elements);
-      }
+      pending = mergeCoalescableSections(pending, block.elements);
     } else {
       flushPending();
       out.push(block);
@@ -563,7 +558,36 @@ function coalesceRichText(blocks: ReadonlyArray<Block>): Block[] {
   return out;
 }
 
-function isCoalescable(block: RichTextBlock): boolean {
+type CoalescableRichText = RichTextBlock & {
+  readonly elements: ReadonlyArray<RichTextSection>;
+};
+
+function mergeCoalescableSections(
+  pending: ReadonlyArray<RichTextSection>,
+  incoming: ReadonlyArray<RichTextSection>,
+): RichTextSection[] {
+  const last = pending[pending.length - 1];
+  if (last === undefined) {
+    return [...incoming];
+  }
+  // Slack concatenates adjacent sections; keep the paragraph break as a trailing `\n`.
+  const lastInline = last.elements[last.elements.length - 1];
+  if (lastInline?.type === "text" && lastInline.text.endsWith("\n")) {
+    return [...pending, ...incoming];
+  }
+  return [
+    ...pending.slice(0, -1),
+    {
+      type: "rich_text_section",
+      elements: [...last.elements, { type: "text", text: "\n", style: undefined }],
+    },
+    ...incoming,
+  ];
+}
+
+function isCoalescable(block: RichTextBlock): block is CoalescableRichText {
   // Only coalesce pure section flow; leave lists/quotes/preformatted alone as unit
-  return block.elements.every((e) => e.type === "rich_text_section");
+  return block.elements.every(
+    (element): element is RichTextSection => element.type === "rich_text_section",
+  );
 }
