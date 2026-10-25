@@ -13,21 +13,19 @@ async function convertValidated(markdown: string) {
 }
 
 function allRichTextLists(blocks: ReadonlyArray<Block>): RichTextList[] {
-  return blocks.flatMap((block) =>
-    block.type === "rich_text"
-      ? block.elements.filter((el): el is RichTextList => el.type === "rich_text_list")
+  return blocks.flatMap((b) =>
+    b.type === "rich_text"
+      ? b.elements.filter((el): el is RichTextList => el.type === "rich_text_list")
       : [],
   );
 }
 
 function listSummary(blocks: ReadonlyArray<Block>) {
-  return allRichTextLists(blocks).map((list) => ({
-    style: list.style,
-    indent: list.indent,
-    offset: list.offset,
-    items: list.elements.map((s) =>
-      s.elements.map((e) => (e.type === "text" ? e.text : "")).join(""),
-    ),
+  return allRichTextLists(blocks).map((l) => ({
+    style: l.style,
+    indent: l.indent,
+    offset: l.offset,
+    items: l.elements.map((s) => s.elements.map((e) => (e.type === "text" ? e.text : "")).join("")),
   }));
 }
 
@@ -75,36 +73,34 @@ describe("numbered labels vs ordered lists", () => {
   it.each([
     [
       "- 968. Dentistry of Mountain View\n- 1064. Orcutt Hills Dental Studio",
-      ["968. Dentistry of Mountain View", "1064. Orcutt Hills Dental Studio"],
+      [bullet(["968. Dentistry of Mountain View", "1064. Orcutt Hills Dental Studio"])],
     ],
     [
       "Header line\n\n- 968. Dentistry of Mountain View\n- 1064. Orcutt Hills Dental Studio",
-      ["968. Dentistry of Mountain View", "1064. Orcutt Hills Dental Studio"],
+      [bullet(["968. Dentistry of Mountain View", "1064. Orcutt Hills Dental Studio"])],
     ],
-    ["- 1. First\n- 2. Second", ["1. First", "2. Second"]],
-    ["- 968) Label\n- 1064) Second label", ["968) Label", "1064) Second label"]],
-    ["- 968. Parent\n  1064. Continuation", ["968. Parent\n1064. Continuation"]],
-    ["- 1. First\n  2. Second\n  3. Third", ["1. First\n2. Second\n3. Third"]],
-    ["- 968. [ ] Dentistry\n- 1064. [x] Orcutt", ["968. [ ] Dentistry", "1064. [x] Orcutt"]],
-  ])("keeps same-line numbered bullet items flat for %j", async (markdown, items) => {
+    ["- 1. First\n- 2. Second", [bullet(["1. First", "2. Second"])]],
+    ["- 968) Label\n- 1064) Second label", [bullet(["968) Label", "1064) Second label"])]],
+    ["- 968. Parent\n  1064. Continuation", [bullet(["968. Parent\n1064. Continuation"])]],
+    ["- 1. First\n  2. Second\n  3. Third", [bullet(["1. First\n2. Second\n3. Third"])]],
+    ["- 968. [ ] A\n- 1064. [x] B", [bullet(["968. [ ] A", "1064. [x] B"])]],
+    ["- 968. Parent\n  1. a\n  2. b", [bullet(["968. Parent"]), ordered(["a", "b"], 1)]],
+    [
+      "- group\n  - 968. Dentistry\n  - 1. First",
+      [bullet(["group"]), bullet(["968. Dentistry", "1. First"], 1)],
+    ],
+    ["1. First\n2. Second\n3. Third", [ordered(["First", "Second", "Third"])]],
+    ["1. First\n1. Second", [ordered(["First", "Second"])]],
+    ["1. Single item", [ordered(["Single item"])]],
+    [
+      "3. alpha\n   1. nested\n4. beta",
+      [ordered(["alpha"], 0, 2), ordered(["nested"], 1), ordered(["beta"], 0, 3)],
+    ],
+    ["- parent\n  1. child", [bullet(["parent"]), ordered(["child"], 1)]],
+    ["-\n  1. child", [bullet([" "]), ordered(["child"], 1)]],
+  ])("formats list structure for %j", async (markdown, expected) => {
     const result = await convertValidated(markdown);
-    expect(listSummary(result.blocks)).toEqual([bullet(items)]);
-  });
-
-  it("peels a same-line bullet label while keeping an indented ordered sublist on the next line", async () => {
-    const result = await convertValidated("- 968. Parent\n  1. child one\n  2. child two");
-    expect(listSummary(result.blocks)).toEqual([
-      bullet(["968. Parent"]),
-      ordered(["child one", "child two"], 1),
-    ]);
-  });
-
-  it("keeps nested bullet items with same-line numbered labels at their bullet indent", async () => {
-    const result = await convertValidated("- group\n  - 968. Dentistry\n  - 1. First");
-    expect(listSummary(result.blocks)).toEqual([
-      bullet(["group"]),
-      bullet(["968. Dentistry", "1. First"], 1),
-    ]);
+    expect(listSummary(result.blocks)).toEqual(expected);
   });
 
   it.each([
@@ -131,7 +127,7 @@ describe("numbered labels vs ordered lists", () => {
     );
   });
 
-  it("keeps quoted numbered labels and admonitions as quote text without list degradation", async () => {
+  it("keeps quoted numbered labels, admonitions, and labeled links intact", async () => {
     const quoted = await convertValidated("> 968. Dentistry\n> 1064. Orcutt");
     expect(quoted.text).toBe("968. Dentistry\n1064. Orcutt");
     expect(quoted.degradations).toEqual([]);
@@ -139,13 +135,11 @@ describe("numbered labels vs ordered lists", () => {
     const note = await convertValidated("> [!NOTE]\n> 1. Dentistry\n> 1064. Orcutt");
     expect(note.text).toBe("📝Note\n\n1. Dentistry\n1064. Orcutt");
     expect(note.degradations).toEqual([]);
-  });
 
-  it("preserves leading zeros and Slack labeled links inside demoted numbered labels", async () => {
-    const result = await convertValidated(
+    const linked = await convertValidated(
       "007. <https://example.com|Dentistry of Mountain View>\n1064. Orcutt Hills",
     );
-    expect(firstRichTextBlock(result.blocks).elements).toEqual([
+    expect(firstRichTextBlock(linked.blocks).elements).toEqual([
       {
         type: "rich_text_section",
         elements: [
@@ -160,20 +154,5 @@ describe("numbered labels vs ordered lists", () => {
         ],
       },
     ]);
-  });
-
-  it.each([
-    ["1. First\n2. Second\n3. Third", [ordered(["First", "Second", "Third"])]],
-    ["1. First\n1. Second", [ordered(["First", "Second"])]],
-    ["1. Single item", [ordered(["Single item"])]],
-    [
-      "3. alpha\n   1. nested\n4. beta",
-      [ordered(["alpha"], 0, 2), ordered(["nested"], 1), ordered(["beta"], 0, 3)],
-    ],
-    ["- parent\n  1. child", [bullet(["parent"]), ordered(["child"], 1)]],
-    ["-\n  1. child", [bullet([" "]), ordered(["child"], 1)]],
-  ])("preserves valid ordered list %j", async (markdown, expected) => {
-    const result = await convertValidated(markdown);
-    expect(listSummary(result.blocks)).toEqual(expected);
   });
 });

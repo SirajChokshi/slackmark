@@ -9,7 +9,6 @@ import { GfmTableParseComplexityError } from "../errors.js";
 import type { MarkdownParser, ParserOptions } from "../types.js";
 
 import { findGfmTableComplexityRisk } from "./gfm-table-complexity.js";
-import { reinterpretNumberedLabels } from "./numbered-labels.js";
 
 /**
  * Default markdown parser wrapping the unified/remark pipeline.
@@ -19,11 +18,6 @@ import { reinterpretNumberedLabels } from "./numbered-labels.js";
  * its opening blockquote or list/footnote container continues, so mixed
  * containers cannot skip the bound. The caller still owns the unchanged
  * source; `SlackMarkConverter` catches this error and emits its source fallback.
- *
- * Ordered `list` nodes in the returned tree always use lazy `1.` numbering or
- * sequential `start, start + 1, ...` numbering that Slack can reproduce without
- * altering the author's numbers. Non-sequential or same-line numbered labels
- * are rewritten into paragraph text.
  */
 export class RemarkMarkdownParser implements MarkdownParser {
   async parse(markdown: string, options: ParserOptions): Promise<Root> {
@@ -44,6 +38,6 @@ export class RemarkMarkdownParser implements MarkdownParser {
     if (options.enableMath) {
       processor.use(remarkMath, { singleDollarTextMath: options.enableInlineMath });
     }
-    return reinterpretNumberedLabels(processor.parse(markdown) as Root, markdown);
+    return processor.parse(markdown) as Root;
   }
 }
