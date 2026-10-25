@@ -260,13 +260,18 @@ function serializeTaskList(list: List, ctx: ConversionContext): string {
   return lines.join("\n");
 }
 
+const LEADING_ORDERED_MARKER_RE = /^(\d{1,9})\.(?=[ \t]|$)/;
+
 /**
  * Keep every mdast child attached to its list item. Continuation indentation is
  * based on the list marker width; the task checkbox belongs to the first
  * paragraph and does not change GFM's container indentation.
  */
 function serializeTaskItem(item: ListItem, marker: string, ctx: ConversionContext): string {
-  const blocks = item.children.map((child) => taskBlockToMarkdown(child, ctx));
+  const hasCheckbox = item.checked === true || item.checked === false;
+  const blocks = item.children.map((child, index) =>
+    taskBlockToMarkdown(child, ctx, index === 0 && hasCheckbox),
+  );
   const first = blocks[0] ?? "";
   const checkbox = taskCheckbox(item.checked);
   const continuationPad = " ".repeat(marker.length);
@@ -313,14 +318,18 @@ function escapeLeadingCheckbox(checked: boolean | null | undefined, text: string
 /**
  * Standard Markdown block forms supported by Slack's markdown block.
  */
-function taskBlockToMarkdown(node: RootContent, ctx: ConversionContext): string {
+function taskBlockToMarkdown(
+  node: RootContent,
+  ctx: ConversionContext,
+  hasLeadingCheckbox = false,
+): string {
   const type = readSafeString(node, "type");
   if (type === "paragraph") {
-    return phrasingToMarkdown(
-      (node as Extract<RootContent, { type: "paragraph" }>).children,
-      ctx.definitions,
-      ctx.footnoteNumbers,
-    );
+    const paragraph = node as Extract<RootContent, { type: "paragraph" }>;
+    const serialized = phrasingToMarkdown(paragraph.children, ctx.definitions, ctx.footnoteNumbers);
+    return !hasLeadingCheckbox && paragraph.children[0]?.type === "text"
+      ? serialized.replace(LEADING_ORDERED_MARKER_RE, "$1\\.")
+      : serialized;
   }
   if (type === "heading") {
     const heading = node as Extract<RootContent, { type: "heading" }>;
