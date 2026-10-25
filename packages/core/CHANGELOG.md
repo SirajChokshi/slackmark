@@ -1,5 +1,13 @@
 # slackmark
 
+## 0.6.7
+
+### Patch Changes
+
+- [#251](https://github.com/SirajChokshi/slackmark/pull/251) [`ee9e78b`](https://github.com/SirajChokshi/slackmark/commit/ee9e78bb4568db29e0ed62deabdd5728048c652e) Thanks [@daniel-melanson](https://github.com/daniel-melanson)! - Keep a visible line break between coalesced Markdown paragraphs in Slack. Adjacent `rich_text_section`s were concatenated with no `\n`, so a blank line in the source rendered as one glued line.
+
+- [#253](https://github.com/SirajChokshi/slackmark/pull/253) [`986e911`](https://github.com/SirajChokshi/slackmark/commit/986e9118375a89036a8df2b8ad4b35b86fdc24b0) Thanks [@daniel-melanson](https://github.com/daniel-melanson)! - Keep numbered labels such as `- 968. Dentistry of Mountain View` and non-sequential numbered lines as literal text instead of renumbering or nesting them as ordered lists.
+
 ## 0.6.6
 
 ### Patch Changes
