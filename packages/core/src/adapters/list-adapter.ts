@@ -1,6 +1,12 @@
 import type { List, ListItem, PhrasingContent, RootContent } from "mdast";
 
-import type { Block, RichTextBlock, RichTextList, RichTextSection } from "../blocks/types.js";
+import type {
+  Block,
+  RichTextBlock,
+  RichTextElement,
+  RichTextList,
+  RichTextSection,
+} from "../blocks/types.js";
 import type { ConversionContext } from "../budget/conversion-context.js";
 import { RICH_TEXT_LIST_INDENT_MAX } from "../constants.js";
 
@@ -16,16 +22,17 @@ import {
   type HoistedImage,
 } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { expandDirectChildren, isFaithfulOrderedList } from "./numbered-labels.js";
 
 /**
  * Non-task lists → rich_text_list with sibling-indent nesting.
  */
 export class ListAdapter implements NodeAdapter {
-  match(node: RootContent, _ctx: ConversionContext): boolean {
+  match(node: RootContent, ctx: ConversionContext): boolean {
     if (node.type !== "list") {
       return false;
     }
-    return !isTaskList(node);
+    return !isTaskList(node, ctx.source);
   }
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
@@ -63,7 +70,9 @@ function emitListBlocks(
   emitCtx: ConversionContext,
   hoistImages: boolean,
 ): ReadonlyArray<Block> {
-  const { elements, hoistedImages } = emitListTree(list, 0, emitCtx);
+  const { elements, hoistedImages } = isFaithfulOrderedList(list, emitCtx.source)
+    ? emitListTree(list, 0, emitCtx)
+    : emitUnfaithfulList(list, emitCtx);
   const block: RichTextBlock = { type: "rich_text", elements };
   const blocks: Block[] = [block];
   if (!hoistImages) {
@@ -75,8 +84,28 @@ function emitListBlocks(
   return blocks;
 }
 
-export function isTaskList(list: List): boolean {
-  return list.children.some((item) => item.checked === true || item.checked === false);
+function emitUnfaithfulList(
+  list: List,
+  ctx: ConversionContext,
+): { elements: RichTextElement[]; hoistedImages: HoistedImage[] } {
+  const { section, childLists, hoistedImages } = emitListItem(
+    { type: "listItem", children: expandDirectChildren([list], ctx.source) },
+    ctx,
+  );
+  const elements: RichTextElement[] = [section];
+  for (const child of childLists) {
+    const nested = emitListTree(child, 0, ctx);
+    elements.push(...nested.elements);
+    hoistedImages.push(...nested.hoistedImages);
+  }
+  return { elements, hoistedImages };
+}
+
+export function isTaskList(list: List, markdown = ""): boolean {
+  return (
+    list.children.some((item) => item.checked === true || item.checked === false) &&
+    isFaithfulOrderedList(list, markdown)
+  );
 }
 
 function countHoistableImagesInList(list: List, ctx: ConversionContext): number {
@@ -196,7 +225,7 @@ function emitListItem(
   const childLists: List[] = [];
   let sawBlock = false;
 
-  for (const child of item.children) {
+  for (const child of expandDirectChildren(item.children, ctx.source, item.position?.start.line)) {
     if (child.type === "paragraph") {
       if (sawBlock) {
         phrasing.push({ type: "text", value: "\n" });

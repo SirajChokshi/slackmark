@@ -40,6 +40,7 @@ export interface ConversionContextDeps {
   readonly footnoteNumbers?: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
+  readonly source?: string | undefined;
   readonly markdownSourceNodes?: Map<MarkdownBlock, RootContent>;
 }
 
@@ -55,6 +56,7 @@ export class ConversionContext {
   readonly footnoteNumbers: ReadonlyMap<string, number>;
   readonly precedingHeading: string | undefined;
   readonly path: string;
+  readonly source: string;
   private readonly mutableMarkdownSourceNodes: Map<MarkdownBlock, RootContent>;
   readonly markdownSourceNodes: ReadonlyMap<MarkdownBlock, RootContent>;
 
@@ -69,6 +71,7 @@ export class ConversionContext {
       new Map((deps.footnoteOrder ?? []).map((identifier, index) => [identifier, index + 1]));
     this.precedingHeading = deps.precedingHeading;
     this.path = deps.path;
+    this.source = deps.source ?? "";
     this.mutableMarkdownSourceNodes =
       deps.markdownSourceNodes ?? new Map<MarkdownBlock, RootContent>();
     this.markdownSourceNodes = this.mutableMarkdownSourceNodes;
@@ -94,6 +97,7 @@ export class ConversionContext {
       footnoteNumbers: this.footnoteNumbers,
       precedingHeading: this.precedingHeading,
       path: this.path,
+      source: this.source,
       markdownSourceNodes: this.mutableMarkdownSourceNodes,
     });
   }

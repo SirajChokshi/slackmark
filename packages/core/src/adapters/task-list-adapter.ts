@@ -24,6 +24,7 @@ import {
 } from "./inline.js";
 import { isTaskList } from "./list-adapter.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { normalizeTaskList } from "./numbered-labels.js";
 import { inertTextToMarkdown, phrasingToMarkdown } from "./phrasing-to-markdown.js";
 import { readSafeString } from "./safe-ast.js";
 import { serializeTableToMarkdown } from "./table-to-markdown.js";
@@ -37,12 +38,12 @@ import { serializeTableToMarkdown } from "./table-to-markdown.js";
  * fallback discloses block children it has to flatten.
  */
 export class TaskListAdapter implements NodeAdapter {
-  match(node: RootContent, _ctx: ConversionContext): boolean {
-    return node.type === "list" && isTaskList(node);
+  match(node: RootContent, ctx: ConversionContext): boolean {
+    return node.type === "list" && isTaskList(node, ctx.source);
   }
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
-    const list = node as List;
+    const list = normalizeTaskList(node as List, ctx.source);
     const md = serializeTaskList(list, ctx);
     const hoistCount = countHoistableImagesInTaskList(list, ctx);
     const unicodeReason = ctx.config.capabilities.markdownBlock
@@ -260,6 +261,8 @@ function serializeTaskList(list: List, ctx: ConversionContext): string {
   return lines.join("\n");
 }
 
+const LEADING_ORDERED_MARKER_RE = /^(\d{1,9})\.(?=[ \t]|$)/;
+
 /**
  * Keep every mdast child attached to its list item. Continuation indentation is
  * based on the list marker width; the task checkbox belongs to the first
@@ -307,7 +310,7 @@ function escapeLeadingCheckbox(checked: boolean | null | undefined, text: string
   if (checked !== undefined && checked !== null) {
     return text;
   }
-  return /^\[[ xX]\]/.test(text) ? `\\${text}` : text;
+  return /^\[[ xX]\]/.test(text) ? `\\${text}` : text.replace(LEADING_ORDERED_MARKER_RE, "$1\\.");
 }
 
 /**

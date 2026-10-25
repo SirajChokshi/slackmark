@@ -264,6 +264,7 @@ export class SlackMarkConverter {
           footnoteNumbers,
           precedingHeading,
           path: `root[${String(index)}]`,
+          source: markdown,
           markdownSourceNodes,
         });
 

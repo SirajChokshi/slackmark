@@ -4,6 +4,7 @@ import { toString } from "mdast-util-to-string";
 import { unknownNodeToPlainText } from "./block-to-plain-text.js";
 
 const MARKDOWN_PUNCTUATION_RE = /[\\`*_[\]()~]/g;
+const CONTINUATION_ORDERED_MARKER_RE = /\n(\d{1,9})\.(?=[ \t]|$)/g;
 const CODE_NON_SPACE_RE = /[^ \r\n]/;
 
 /**
@@ -136,7 +137,7 @@ function escapeMarkdownText(value: string): string {
     parts.push(value.slice(opening, closing + 1));
     cursor = closing + 1;
   }
-  return parts.join("");
+  return parts.join("").replace(CONTINUATION_ORDERED_MARKER_RE, "\n$1\\.");
 }
 
 export function inertTextToMarkdown(value: string): string {

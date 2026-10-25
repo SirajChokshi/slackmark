@@ -10,6 +10,7 @@ import {
 } from "./block-to-plain-text.js";
 import { emitPhrasing } from "./inline.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { expandDirectChildren } from "./numbered-labels.js";
 
 const ADMONITION_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i;
 
@@ -51,7 +52,7 @@ function flattenQuote(quote: Blockquote, ctx: ConversionContext): RichTextInline
   const parts: RichTextInline[] = [];
   let first = true;
 
-  for (const child of quote.children) {
+  for (const child of expandDirectChildren(quote.children, ctx.source)) {
     if (child.type === "paragraph") {
       let children = child.children;
       if (first && children[0]?.type === "text") {

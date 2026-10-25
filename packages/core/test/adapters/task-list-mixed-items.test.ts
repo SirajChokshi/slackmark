@@ -1,9 +1,11 @@
 // A mixed list holds checked, unchecked and plain items. `checked` therefore has
 // three states, and squeezing them into two rendered a plain bullet as unfinished
 // work the author never wrote. Found by converting a mixed list; shipped in 0.6.1.
+import { toString } from "mdast-util-to-string";
 import { describe, expect, it } from "vitest";
 
 import { convert } from "../../src/index.js";
+import { emittedTaskList } from "../helpers/emitted-task-list.js";
 
 // `- [x] ` with a trailing space is a plain item whose literal text is "[x]",
 // not a task: GFM requires content after the checkbox.
@@ -56,5 +58,21 @@ describe("mixed task lists keep each item's own state", () => {
 
     expect(markdownTasks).toEqual([true, false, false, true]);
     expect(richTextTasks).toEqual(markdownTasks);
+  });
+
+  it("keeps plain numbered items on both rungs without escaping inline code", async () => {
+    const source = "- [ ] 968. Done\n- 1064. Pending";
+    const latest = await convert(source, { capabilities: "latest" });
+    const conservative = await convert(source, { capabilities: "conservative" });
+    const codeTask = await convert("- [ ] Check `a\n  2. b`", { capabilities: "latest" });
+
+    expect(latest.blocks).toEqual([
+      { type: "markdown", text: "- [ ] 968. Done\n- 1064\\. Pending" },
+    ]);
+    const secondChild = (await emittedTaskList(source)).children[1]?.children[0];
+    expect(secondChild?.type).toBe("paragraph");
+    expect(secondChild !== undefined ? toString(secondChild) : "").toBe("1064. Pending");
+    expect(conservative.text).toBe("• ☐ 968. Done\n• 1064. Pending");
+    expect(codeTask.blocks).toEqual([{ type: "markdown", text: "- [ ] Check `a\n2. b`" }]);
   });
 });
