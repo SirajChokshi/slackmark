@@ -24,6 +24,7 @@ import {
 } from "./inline.js";
 import { isTaskList } from "./list-adapter.js";
 import type { Candidate, NodeAdapter } from "./node-adapter.js";
+import { normalizeTaskList } from "./numbered-labels.js";
 import { inertTextToMarkdown, phrasingToMarkdown } from "./phrasing-to-markdown.js";
 import { readSafeString } from "./safe-ast.js";
 import { serializeTableToMarkdown } from "./table-to-markdown.js";
@@ -37,12 +38,12 @@ import { serializeTableToMarkdown } from "./table-to-markdown.js";
  * fallback discloses block children it has to flatten.
  */
 export class TaskListAdapter implements NodeAdapter {
-  match(node: RootContent, _ctx: ConversionContext): boolean {
-    return node.type === "list" && isTaskList(node);
+  match(node: RootContent, ctx: ConversionContext): boolean {
+    return node.type === "list" && isTaskList(node, ctx.source);
   }
 
   plan(node: RootContent, ctx: ConversionContext): ReadonlyArray<Candidate> {
-    const list = node as List;
+    const list = normalizeTaskList(node as List, ctx.source);
     const md = serializeTaskList(list, ctx);
     const hoistCount = countHoistableImagesInTaskList(list, ctx);
     const unicodeReason = ctx.config.capabilities.markdownBlock
@@ -268,10 +269,7 @@ const LEADING_ORDERED_MARKER_RE = /^(\d{1,9})\.(?=[ \t]|$)/;
  * paragraph and does not change GFM's container indentation.
  */
 function serializeTaskItem(item: ListItem, marker: string, ctx: ConversionContext): string {
-  const hasCheckbox = item.checked === true || item.checked === false;
-  const blocks = item.children.map((child, index) =>
-    taskBlockToMarkdown(child, ctx, index === 0 && hasCheckbox),
-  );
+  const blocks = item.children.map((child) => taskBlockToMarkdown(child, ctx));
   const first = blocks[0] ?? "";
   const checkbox = taskCheckbox(item.checked);
   const continuationPad = " ".repeat(marker.length);
@@ -312,24 +310,20 @@ function escapeLeadingCheckbox(checked: boolean | null | undefined, text: string
   if (checked !== undefined && checked !== null) {
     return text;
   }
-  return /^\[[ xX]\]/.test(text) ? `\\${text}` : text;
+  return /^\[[ xX]\]/.test(text) ? `\\${text}` : text.replace(LEADING_ORDERED_MARKER_RE, "$1\\.");
 }
 
 /**
  * Standard Markdown block forms supported by Slack's markdown block.
  */
-function taskBlockToMarkdown(
-  node: RootContent,
-  ctx: ConversionContext,
-  hasLeadingCheckbox = false,
-): string {
+function taskBlockToMarkdown(node: RootContent, ctx: ConversionContext): string {
   const type = readSafeString(node, "type");
   if (type === "paragraph") {
-    const paragraph = node as Extract<RootContent, { type: "paragraph" }>;
-    const serialized = phrasingToMarkdown(paragraph.children, ctx.definitions, ctx.footnoteNumbers);
-    return !hasLeadingCheckbox && paragraph.children[0]?.type === "text"
-      ? serialized.replace(LEADING_ORDERED_MARKER_RE, "$1\\.")
-      : serialized;
+    return phrasingToMarkdown(
+      (node as Extract<RootContent, { type: "paragraph" }>).children,
+      ctx.definitions,
+      ctx.footnoteNumbers,
+    );
   }
   if (type === "heading") {
     const heading = node as Extract<RootContent, { type: "heading" }>;

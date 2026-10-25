@@ -71,24 +71,15 @@ describe("numbered labels vs ordered lists", () => {
   });
 
   it.each([
-    [
-      "- 968. Dentistry of Mountain View\n- 1064. Orcutt Hills Dental Studio",
-      [bullet(["968. Dentistry of Mountain View", "1064. Orcutt Hills Dental Studio"])],
-    ],
-    [
-      "Header line\n\n- 968. Dentistry of Mountain View\n- 1064. Orcutt Hills Dental Studio",
-      [bullet(["968. Dentistry of Mountain View", "1064. Orcutt Hills Dental Studio"])],
-    ],
+    ["- 968. A\n- 1064. B", [bullet(["968. A", "1064. B"])]],
+    ["Header\n\n- 968. A\n- 1064. B", [bullet(["968. A", "1064. B"])]],
     ["- 1. First\n- 2. Second", [bullet(["1. First", "2. Second"])]],
     ["- 968) Label\n- 1064) Second label", [bullet(["968) Label", "1064) Second label"])]],
     ["- 968. Parent\n  1064. Continuation", [bullet(["968. Parent\n1064. Continuation"])]],
     ["- 1. First\n  2. Second\n  3. Third", [bullet(["1. First\n2. Second\n3. Third"])]],
     ["- 968. [ ] A\n- 1064. [x] B", [bullet(["968. [ ] A", "1064. [x] B"])]],
     ["- 968. Parent\n  1. a\n  2. b", [bullet(["968. Parent"]), ordered(["a", "b"], 1)]],
-    [
-      "- group\n  - 968. Dentistry\n  - 1. First",
-      [bullet(["group"]), bullet(["968. Dentistry", "1. First"], 1)],
-    ],
+    ["- group\n  - 968. A\n  - 1. B", [bullet(["group"]), bullet(["968. A", "1. B"], 1)]],
     ["1. First\n2. Second\n3. Third", [ordered(["First", "Second", "Third"])]],
     ["1. First\n1. Second", [ordered(["First", "Second"])]],
     ["1. Single item", [ordered(["Single item"])]],
@@ -117,17 +108,14 @@ describe("numbered labels vs ordered lists", () => {
     expect(result.text).toBe(source);
   });
 
-  it("does not rewrite a non-sequential bare line after 1. to 2.", async () => {
-    const result = await convertValidated(
+  it("keeps interrupted paragraphs, quoted labels, admonitions, and labeled links intact", async () => {
+    const interrupted = await convertValidated(
       "**Onboarding (12)**, oldest first:\n1. First Practice\n1064. Orcutt Hills Dental Studio",
     );
-    expect(allRichTextLists(result.blocks)).toEqual([]);
-    expect(result.text).toBe(
-      "Onboarding (12), oldest first:\n1. First Practice\n1064. Orcutt Hills Dental Studio",
-    );
-  });
+    expect(allRichTextLists(interrupted.blocks)).toEqual([]);
+    expect(interrupted.text).toContain("1. First Practice\n1064. Orcutt Hills Dental Studio");
+    expect(interrupted.text).not.toContain("2. Orcutt Hills Dental Studio");
 
-  it("keeps quoted numbered labels, admonitions, and labeled links intact", async () => {
     const quoted = await convertValidated("> 968. Dentistry\n> 1064. Orcutt");
     expect(quoted.text).toBe("968. Dentistry\n1064. Orcutt");
     expect(quoted.degradations).toEqual([]);

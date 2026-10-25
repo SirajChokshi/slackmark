@@ -1,8 +1,6 @@
 import type {
   BlockContent,
-  Blockquote,
   DefinitionContent,
-  FootnoteDefinition,
   List,
   ListItem,
   Paragraph,
@@ -14,7 +12,6 @@ import type {
 
 import { readSafeString } from "./safe-ast.js";
 
-type ListParent = Root | Blockquote | ListItem | FootnoteDefinition;
 type FlowChild = BlockContent | DefinitionContent;
 type SourcePoint = NonNullable<Root["position"]>["start"];
 
@@ -29,134 +26,117 @@ interface SourceMarker {
 const ORDERED_MARKER_SLICE_MAX = 16;
 const ORDERED_MARKER_RE = /^([ \t]{0,4})(\d{1,9})([.)])/;
 
-export function reinterpretNumberedLabels(
-  rootChildren: ReadonlyArray<RootContent>,
-  markdown: string,
-): ReadonlyArray<RootContent> {
-  if (markdown.length === 0) {
-    return rootChildren;
+export function isFaithfulOrderedList(list: List, markdown: string): boolean {
+  if (list.ordered !== true || markdown.length === 0) {
+    return true;
   }
-  const root: Root = { type: "root", children: [...rootChildren] };
-  const pending: Array<{ readonly parent: ListParent; readonly expanded: boolean }> = [
-    { parent: root, expanded: false },
-  ];
-  while (pending.length > 0) {
-    const frame = pending.pop();
-    if (frame === undefined) {
-      break;
-    }
-    if (frame.expanded) {
-      if (readSafeString(frame.parent, "type") === "root") {
-        const parent = frame.parent as Root;
-        parent.children = expandChildren(parent.children, parent, markdown);
-      } else {
-        const parent = frame.parent as Exclude<ListParent, Root>;
-        parent.children = expandChildren(parent.children, parent, markdown);
-      }
-      continue;
-    }
-    const children = readSafeArray(frame.parent);
-    if (children === undefined) {
-      continue;
-    }
-    pending.push({ parent: frame.parent, expanded: true });
-    for (const child of children) {
-      const childType = readSafeString(child, "type");
-      if (childType === "list") {
-        for (const item of readSafeArray(child) ?? []) {
-          if (readSafeString(item, "type") === "listItem" && readSafeArray(item) !== undefined) {
-            pending.push({ parent: item as ListItem, expanded: false });
+  const markers = readAllMarkers(list.children, markdown);
+  return markers === undefined || isFaithfulMarkers(list.children, markers);
+}
+
+export function normalizeTaskList(list: List, markdown: string): List {
+  if (markdown.length === 0 || !Array.isArray(list.children)) {
+    return list;
+  }
+  return {
+    ...list,
+    children: list.children.map((item) =>
+      readSafeString(item, "type") === "listItem" && Array.isArray(item.children)
+        ? {
+            ...item,
+            children: expandDirectChildren(item.children, markdown, item.position?.start.line).map(
+              (child) =>
+                readSafeString(child, "type") === "list"
+                  ? normalizeTaskList(child as List, markdown)
+                  : child,
+            ),
           }
-        }
-      } else if (
-        (childType === "blockquote" || childType === "footnoteDefinition") &&
-        readSafeArray(child) !== undefined
-      ) {
-        pending.push({ parent: child as Blockquote | FootnoteDefinition, expanded: false });
-      }
-    }
-  }
-  return root.children;
+        : item,
+    ),
+  };
 }
 
-function readSafeArray(node: unknown): ReadonlyArray<unknown> | undefined {
-  if (typeof node !== "object" || node === null) {
-    return undefined;
-  }
-  try {
-    const value = Reflect.get(node, "children");
-    return Array.isArray(value) ? (value as ReadonlyArray<unknown>) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function expandChildren<TChild extends RootContent>(
-  children: ReadonlyArray<TChild>,
-  parent: ListParent,
+export function expandDirectChildren(
+  children: ReadonlyArray<RootContent>,
   markdown: string,
-): Array<TChild | FlowChild> {
-  const out: Array<TChild | FlowChild> = [];
-  for (const child of children) {
+  parentStartLine?: number,
+): FlowChild[] {
+  if (markdown.length === 0) {
+    return [...(children as ReadonlyArray<FlowChild>)];
+  }
+  const out: FlowChild[] = [];
+  for (const [index, child] of children.entries()) {
     if (readSafeString(child, "type") !== "list") {
-      out.push(child);
+      out.push(child as FlowChild);
       continue;
     }
     const list = child as List;
-    if (list.ordered !== true || readSafeArray(list) === undefined) {
-      out.push(child);
+    if (list.ordered !== true || !Array.isArray(list.children)) {
+      out.push(list);
       continue;
     }
-    out.push(...expandOrderedList(list, parent, out.at(-1), markdown));
+    const opensOnParentMarkerLine =
+      index === 0 &&
+      parentStartLine !== undefined &&
+      list.position?.start.line !== undefined &&
+      list.position.start.line === parentStartLine;
+    appendExpandedOrderedList(out, list, opensOnParentMarkerLine, markdown);
   }
   return out;
 }
 
-function expandOrderedList(
+function appendExpandedOrderedList(
+  out: FlowChild[],
   list: List,
-  parent: ListParent,
-  previous: RootContent | undefined,
+  opensOnParentMarkerLine: boolean,
   markdown: string,
-): FlowChild[] {
+): void {
   const markers = readAllMarkers(list.children, markdown);
   if (markers === undefined) {
-    return [list];
+    out.push(list);
+    return;
   }
-
-  const opensOnParentMarkerLine =
-    readSafeString(parent, "type") === "listItem" &&
-    parent.children[0] === list &&
-    list.position?.start.line !== undefined &&
-    list.position.start.line === parent.position?.start.line;
-
   if (!opensOnParentMarkerLine) {
-    const first = markers[0];
-    const singleTask =
-      list.children.length === 1 &&
-      (list.children[0]?.checked === true || list.children[0]?.checked === false) &&
-      first !== undefined &&
-      first.literalDigits === String(first.value) &&
-      first.value >= 1;
-    if (isFaithfulOrderedSequence(markers) || singleTask) {
-      return [list];
+    if (isFaithfulMarkers(list.children, markers)) {
+      out.push(list);
+    } else {
+      appendLabelBlocks(out, list.children, markers);
     }
-    return appendLabelBlocks(previous, list.children, markers);
+    return;
   }
 
   const remainingItems = list.children.slice(1);
   const remainingMarkers = markers.slice(1);
   const firstRemaining = remainingMarkers[0];
   if (firstRemaining?.value === 1 && isFaithfulOrderedSequence(remainingMarkers)) {
-    const peeled = appendLabelBlocks(previous, list.children.slice(0, 1), markers.slice(0, 1));
-    list.children = remainingItems;
-    list.start = firstRemaining.value;
-    const firstRemainingStart = remainingItems[0]?.position?.start;
-    if (list.position !== undefined && firstRemainingStart !== undefined) {
-      list.position = { start: firstRemainingStart, end: list.position.end };
-    }
-    return [...peeled, list];
+    appendLabelBlocks(out, list.children.slice(0, 1), markers.slice(0, 1));
+    const firstStart = remainingItems[0]?.position?.start;
+    out.push({
+      ...list,
+      children: remainingItems,
+      start: firstRemaining.value,
+      position:
+        list.position !== undefined && firstStart !== undefined
+          ? { start: firstStart, end: list.position.end }
+          : list.position,
+    });
+    return;
   }
-  return appendLabelBlocks(previous, list.children, markers);
+  appendLabelBlocks(out, list.children, markers);
+}
+
+function isFaithfulMarkers(
+  items: ReadonlyArray<ListItem>,
+  markers: ReadonlyArray<SourceMarker>,
+): boolean {
+  const first = markers[0];
+  const singleTask =
+    items.length === 1 &&
+    (items[0]?.checked === true || items[0]?.checked === false) &&
+    first !== undefined &&
+    first.literalDigits === String(first.value) &&
+    first.value >= 1;
+  return singleTask || isFaithfulOrderedSequence(markers);
 }
 
 function isFaithfulOrderedSequence(markers: ReadonlyArray<SourceMarker>): boolean {
@@ -183,7 +163,7 @@ function readAllMarkers(
 ): ReadonlyArray<SourceMarker> | undefined {
   const markers: SourceMarker[] = [];
   for (const item of items) {
-    if (readSafeString(item, "type") !== "listItem" || readSafeArray(item) === undefined) {
+    if (readSafeString(item, "type") !== "listItem" || !Array.isArray(item.children)) {
       return undefined;
     }
     const at = item.position?.start;
@@ -217,23 +197,10 @@ function readAllMarkers(
 }
 
 function appendLabelBlocks(
-  previous: RootContent | undefined,
+  out: FlowChild[],
   items: ReadonlyArray<ListItem>,
   markers: ReadonlyArray<SourceMarker>,
-): FlowChild[] {
-  const out: FlowChild[] = [];
-  const firstMarker = markers[0];
-  if (firstMarker === undefined) {
-    return out;
-  }
-  // CommonMark lets `1.` interrupt a paragraph without a blank line. When the
-  // list turns out to be labels, those lines belong to the interrupted paragraph.
-  let run: Paragraph | undefined =
-    readSafeString(previous, "type") === "paragraph" &&
-    isLineAdjacent(previous as Paragraph, firstMarker.start.line)
-      ? (previous as Paragraph)
-      : undefined;
-
+): void {
   for (const [index, item] of items.entries()) {
     const marker = markers[index];
     if (marker === undefined) {
@@ -250,30 +217,38 @@ function appendLabelBlocks(
     };
     const phrasing: PhrasingContent[] = [markerText, ...(lead?.children ?? [])];
 
-    if (run !== undefined && isLineAdjacent(run, marker.start.line)) {
-      const breakStart = run.position?.end ?? marker.start;
-      appendPhrasing(run.children, [
+    const previous = out.at(-1);
+    const prevPara =
+      readSafeString(previous, "type") === "paragraph" &&
+      (previous as Paragraph).position?.end?.line === marker.start.line - 1
+        ? (previous as Paragraph)
+        : undefined;
+    if (prevPara !== undefined) {
+      const breakStart = prevPara.position?.end ?? marker.start;
+      const merged: PhrasingContent[] = [...prevPara.children];
+      appendPhrasing(merged, [
         { type: "text", value: "\n", position: { start: breakStart, end: marker.start } },
         ...phrasing,
       ]);
-      if (run.position !== undefined) {
-        run.position = { start: run.position.start, end: endPoint };
-      }
+      out[out.length - 1] = {
+        type: "paragraph",
+        children: merged,
+        position:
+          prevPara.position !== undefined
+            ? { start: prevPara.position.start, end: endPoint }
+            : undefined,
+      };
     } else {
       const children: PhrasingContent[] = [];
       appendPhrasing(children, phrasing);
-      run = { type: "paragraph", children, position: { start: marker.start, end: endPoint } };
-      out.push(run);
+      out.push({ type: "paragraph", children, position: { start: marker.start, end: endPoint } });
     }
 
     const trailing = lead === undefined ? item.children : rest;
     if (trailing.length > 0) {
       out.push(...trailing);
-      const last = trailing.at(-1);
-      run = readSafeString(last, "type") === "paragraph" ? (last as Paragraph) : undefined;
     }
   }
-  return out;
 }
 
 function appendPhrasing(target: PhrasingContent[], nodes: ReadonlyArray<PhrasingContent>): void {
@@ -289,9 +264,4 @@ function appendPhrasing(target: PhrasingContent[], nodes: ReadonlyArray<Phrasing
       target.push(next);
     }
   }
-}
-
-function isLineAdjacent(paragraph: Paragraph, nextStartLine: number): boolean {
-  const endLine = paragraph.position?.end?.line;
-  return endLine !== undefined && endLine + 1 === nextStartLine;
 }

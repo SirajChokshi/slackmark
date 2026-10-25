@@ -5,7 +5,6 @@ import {
   collectFlattenedUrls,
   type FlattenedUrl,
 } from "../adapters/block-to-plain-text.js";
-import { reinterpretNumberedLabels } from "../adapters/numbered-labels.js";
 import { escapeSlackMrkdwnControlText } from "../adapters/phrasing-to-markdown.js";
 import { walkSafeAst } from "../adapters/safe-ast.js";
 import type { Block, MarkdownBlock } from "../blocks/types.js";
@@ -230,7 +229,6 @@ export class SlackMarkConverter {
         return this.emitAsMarkdownBlocks(markdown, config, degradations, receipts, budget);
       }
       const { definitions, footnotes, footnoteOrder, footnoteAliases, rootChildren } = refs;
-      const emissionRoots = reinterpretNumberedLabels(rootChildren, markdown);
       const footnoteNumbers = new Map<string, number>();
       footnoteOrder.forEach((id, index) => footnoteNumbers.set(id, index + 1));
       for (const [alias, normalized] of footnoteAliases) {
@@ -248,7 +246,7 @@ export class SlackMarkConverter {
       };
 
       let index = 0;
-      for (const node of emissionRoots) {
+      for (const node of rootChildren) {
         throwIfOperationEnded(operation, "conversion");
         // Message boundaries are chosen after emission. In split mode, validate
         // each semantic unit against an empty message, then let the assembler
@@ -266,6 +264,7 @@ export class SlackMarkConverter {
           footnoteNumbers,
           precedingHeading,
           path: `root[${String(index)}]`,
+          source: markdown,
           markdownSourceNodes,
         });
 
