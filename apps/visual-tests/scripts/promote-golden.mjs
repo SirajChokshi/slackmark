@@ -31,7 +31,9 @@ async function main() {
       /--open-[a-z0-9-]+$/.test(id) &&
       Array.isArray(meta.states) &&
       meta.states.length > 0 &&
-      meta.states.every((state) => state.kind === "open" || state.kind === "type");
+      meta.states.every((state) =>
+        ["open", "hover", "focus", "active", "type"].includes(state.kind),
+      );
     if (Array.isArray(meta.states) && meta.states.length > 0 && !declaredPopover) {
       throw new Error(`${id}: state captures are evidence, not goldens`);
     }

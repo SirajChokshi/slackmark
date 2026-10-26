@@ -103,6 +103,7 @@ async function main() {
         await renderer.evaluate((element) => {
           element.scrollIntoView({ block: "center" });
         });
+        await page.mouse.move(0, 0);
         const releases = [];
         for (const state of run.states) {
           releases.push(await applyState(page, renderer, state, DIALOG_SELECTOR));

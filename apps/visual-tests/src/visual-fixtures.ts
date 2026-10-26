@@ -33,6 +33,7 @@ export interface VisualFixture {
 interface PopoverState {
   readonly builderSelector: string;
   readonly id: string;
+  readonly kind?: "active" | "focus" | "hover" | "open" | undefined;
   readonly maxDiffPixelRatio?: number | undefined;
   readonly selector: string;
   readonly followUp?: { readonly builderSelector: string; readonly selector: string } | undefined;
@@ -560,6 +561,43 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "buttons",
+    popovers: [
+      {
+        id: "hover-default",
+        kind: "hover",
+        builderSelector: "button:has-text('Default')",
+        selector: "button:has-text('Default')",
+        maxDiffPixelRatio: 0.001,
+      },
+      {
+        id: "active-default",
+        kind: "active",
+        builderSelector: "button:has-text('Default')",
+        selector: "button:has-text('Default')",
+        maxDiffPixelRatio: 0.001,
+      },
+      {
+        id: "focus-default",
+        kind: "focus",
+        builderSelector: "button:has-text('Default')",
+        selector: "button:has-text('Default')",
+        maxDiffPixelRatio: 0.001,
+      },
+      {
+        id: "hover-primary",
+        kind: "hover",
+        builderSelector: "button:has-text('Primary')",
+        selector: "button:has-text('Primary')",
+        maxDiffPixelRatio: 0.001,
+      },
+      {
+        id: "hover-danger",
+        kind: "hover",
+        builderSelector: "button:has-text('Danger')",
+        selector: "button:has-text('Danger')",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
     title: "Buttons",
     surface: "message",
     data: {
@@ -623,6 +661,21 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "single-selects",
     popovers: [
+      {
+        id: "hover-static",
+        kind: "hover",
+        builderSelector: "[data-qa='static-wrapper']",
+        selector: "[data-select='static_select'] [data-select-face]",
+        maxDiffPixelRatio: 0.001,
+      },
+      {
+        id: "focus-static",
+        kind: "focus",
+        builderSelector:
+          "[data-qa='static-wrapper'] [role='combobox'], [data-qa='static-wrapper'] input, [data-qa='static-wrapper'] button",
+        selector: "[data-select='static_select'] [role='combobox']",
+        maxDiffPixelRatio: 0.001,
+      },
       {
         id: "static",
         builderSelector: "[data-qa='static-wrapper']",
@@ -960,6 +1013,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "choices",
+    popovers: [
+      {
+        id: "hover-check",
+        kind: "hover",
+        builderSelector: ".p-checkboxes_element__label",
+        selector: "[data-element-type='checkboxes'] label",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
     maxDiffPixelRatio: 0.0001,
     title: "Checkboxes and radio buttons",
     surface: "message",
@@ -1090,6 +1152,13 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
     id: "overflow",
     popovers: [
       {
+        id: "hover-button",
+        kind: "hover",
+        builderSelector: "button[aria-label='More options']",
+        selector: "[data-block-type='actions'] button[aria-haspopup='menu']",
+        maxDiffPixelRatio: 0.001,
+      },
+      {
         id: "menu",
         builderSelector: ".p-block_kit_overflow_element__button",
         selector: "button[aria-haspopup='menu']",
@@ -1124,6 +1193,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "text-inputs",
+    popovers: [
+      {
+        id: "focus-single",
+        kind: "focus",
+        builderSelector: "input[placeholder='Write something']",
+        selector: "input[type='text']",
+        maxDiffPixelRatio: 0.001,
+      },
+    ],
     maxDiffPixelRatio: 0.001,
     title: "Text inputs",
     surface: "message",
@@ -1279,6 +1357,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "rich-inline",
+    popovers: [
+      {
+        id: "hover-link",
+        kind: "hover",
+        builderSelector: "a.c-link",
+        selector: "a[href]",
+        maxDiffPixelRatio: 0.004,
+      },
+    ],
     maxDiffPixelRatio: 0.004,
     title: "Rich text inline elements",
     surface: "message",
@@ -1326,6 +1413,7 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
               elements: [
                 { type: "text", text: "Ping " },
                 { type: "user", user_id: MENTION_USER_ID },
+                { type: "team", team_id: "T03DB59AR8T" },
                 { type: "text", text: " in " },
                 { type: "channel", channel_id: MENTION_CHANNEL_ID },
                 { type: "text", text: " and " },
@@ -1499,6 +1587,12 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
                   url: "https://example.com/file.pdf",
                   text: "file.pdf",
                 },
+                {
+                  type: "canvas_message_unfurl",
+                  root_message_channel: MENTION_CHANNEL_ID,
+                  root_message_ts: "1700000000.000100",
+                },
+                { type: "salesforce_data_field", salesforce_record_id: "001xx000003DGbYAAW" },
                 { type: "text", text: "." },
               ],
             },
@@ -1563,6 +1657,13 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   {
     id: "image",
     popovers: [
+      {
+        id: "hover",
+        kind: "hover",
+        builderSelector: "a.c-message_attachment__image",
+        selector: "img",
+        maxDiffPixelRatio: 0.001,
+      },
       {
         id: "actions",
         builderSelector: "button[aria-label='More actions']",
@@ -1981,6 +2082,15 @@ const BASE_FIXTURES: readonly BaseFixture[] = [
   },
   {
     id: "context-actions",
+    popovers: [
+      {
+        id: "hover-thumb",
+        kind: "hover",
+        builderSelector: "button[aria-label='Helpful']",
+        selector: "button[aria-label='Helpful']",
+        maxDiffPixelRatio: 0.008,
+      },
+    ],
     maxDiffPixelRatio: 0.007,
     title: "Context actions",
     surface: "message",

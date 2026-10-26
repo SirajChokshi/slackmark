@@ -182,8 +182,6 @@ type StyleKey =
   | "imageBlockCaption"
   | "imageBlockImage"
   | "imageBlockMedia"
-  | "imageTooltipArrow"
-  | "imageTooltip"
   | "imageActionMenuWrap"
   | "imageActionButton"
   | "imageActionsVisible"
@@ -414,6 +412,9 @@ type StyleKey =
   | "toggleBarIconSpinner"
   | "toggleBarTitle"
   | "toggleBarTitleText"
+  | "tooltip"
+  | "tooltipArrow"
+  | "tooltipHost"
   | "unhandled"
   | "underline"
   | "video"
@@ -974,10 +975,15 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     display: "inline-flex",
     position: "relative",
   },
-  imageTooltip: {
+  tooltipHost: {
+    display: "inline-flex",
+    position: "relative",
+  },
+  tooltip: {
     backgroundColor: tokens.tooltipSurface,
     borderRadius: tokens.radiusMedium,
     color: tokens.tooltipText,
+    display: "block",
     fontSize: tokens.smallFontSize,
     fontWeight: 700,
     insetBlockEnd: "calc(100% + 8px)",
@@ -991,8 +997,9 @@ export const styles: Readonly<Record<StyleKey, stylex.StyleXStyles>> = stylex.cr
     whiteSpace: "nowrap",
     zIndex: 6,
   },
-  imageTooltipArrow: {
+  tooltipArrow: {
     backgroundColor: tokens.tooltipSurface,
+    display: "block",
     height: "9px",
     insetBlockEnd: "-4.5px",
     insetInlineStart: "calc(50% - 4.5px)",

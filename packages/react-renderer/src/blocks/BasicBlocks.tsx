@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useBlockKitContext } from "../context.js";
 import {
   ImageElement,
@@ -8,6 +8,7 @@ import {
   imageSource,
 } from "../elements/Elements.js";
 import { ActionMenu, useDismissOnOutsidePress } from "../elements/Menu.js";
+import { TooltipBubble, useDelayedTooltip } from "../elements/Tooltip.js";
 import {
   CaretDownIcon,
   CaretRightIcon,
@@ -243,8 +244,6 @@ function MediaToggle({
   );
 }
 
-const IMAGE_TOOLTIP_DELAY_MS = 300;
-
 interface ImageHoverChromeProps {
   readonly alt: string;
   readonly children: ReactNode;
@@ -254,7 +253,7 @@ interface ImageHoverChromeProps {
 
 function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps): ReactElement {
   const [hovered, setHovered] = useState(false);
-  const [tooltip, setTooltip] = useState(false);
+  const tooltip = useDelayedTooltip(hovered);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreWrapRef = useRef<HTMLSpanElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -262,18 +261,6 @@ function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps
   useDismissOnOutsidePress(moreOpen, moreWrapRef, () => {
     setMoreOpen(false);
   });
-  useEffect(() => {
-    if (!hovered) {
-      setTooltip(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      setTooltip(true);
-    }, IMAGE_TOOLTIP_DELAY_MS);
-    return (): void => {
-      clearTimeout(timer);
-    };
-  }, [hovered]);
   const showChrome = hovered || moreOpen;
   return (
     <div
@@ -286,12 +273,7 @@ function ImageHoverChrome({ alt, children, href, onHide }: ImageHoverChromeProps
       }}
     >
       {children}
-      {tooltip && alt !== "" ? (
-        <div {...stylex.props(styles.imageTooltip)} role="tooltip">
-          {alt}
-          <span {...stylex.props(styles.imageTooltipArrow)} aria-hidden="true" />
-        </div>
-      ) : null}
+      {tooltip && alt !== "" ? <TooltipBubble label={alt} /> : null}
       <div
         {...stylex.props(styles.imageActions, showChrome && styles.imageActionsVisible)}
         data-image-actions

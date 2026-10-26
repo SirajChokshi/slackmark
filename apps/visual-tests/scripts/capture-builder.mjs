@@ -293,6 +293,7 @@ async function captureFixture(page, base, fixture, run) {
       `warning: ${fixture.id} renderer width ${String(observedWidth)}px (wanted ${String(rendererWidth)}px)\n`,
     );
   }
+  await page.mouse.move(0, 0);
   const releases = [];
   for (const state of run.states) {
     releases.push(await applyState(page, renderer, state, DIALOG_SELECTOR));

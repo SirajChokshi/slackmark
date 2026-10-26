@@ -1069,6 +1069,13 @@ describe("<BlockKit />", () => {
                   url: "https://example.com/file.pdf",
                   text: "file.pdf",
                 },
+                {
+                  type: "canvas_message_unfurl",
+                  root_message_channel: "C1",
+                  root_message_ts: "1700000000.000100",
+                },
+                { type: "salesforce_data_field", salesforce_record_id: "001xx000003DGbYAAW" },
+                { type: "team", team_id: "T1" },
               ],
             },
           ],
@@ -1079,6 +1086,12 @@ describe("<BlockKit />", () => {
     const { container } = render(
       <BlockKit data={data} resolvers={{ user: (id) => (id === "U1" ? "Ada" : id) }} />,
     );
+    expect(container.querySelector('[data-reference="canvas_message_unfurl"]')).toBeNull();
+    expect(container.querySelector('[data-reference="salesforce_data_field"]')).toBeNull();
+    expect(container.querySelector('[data-mention="team"]')).toBeNull();
+    expect(container.textContent).not.toContain("1700000000");
+    expect(container.textContent).not.toContain("001xx");
+    expect(container.textContent).not.toContain("T1");
 
     const web = container.querySelector('a[data-citation="web"]');
     expect(web?.getAttribute("href")).toBe("https://example.com/source");

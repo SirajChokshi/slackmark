@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { VISUAL_FIXTURES } from "../../src/visual-fixtures.js";
 
@@ -192,6 +192,19 @@ test("Chrome names blank inputs and only image-shaped future fallbacks", async (
   await expect(unrelated).not.toHaveAttribute("aria-label");
 });
 
+async function keyboardFocus(page: Page, target: Locator): Promise<void> {
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  for (let press = 0; press < 200; press += 1) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return;
+    }
+  }
+  await target.focus();
+}
+
 for (const fixture of VISUAL_FIXTURES) {
   for (const popover of fixture.popovers ?? []) {
     test(`${fixture.id} opens ${popover.id}`, async ({ page }, testInfo) => {
@@ -216,7 +229,26 @@ for (const fixture of VISUAL_FIXTURES) {
       await renderer.evaluate((element) => {
         element.scrollIntoView({ block: "center" });
       });
-      await renderer.locator(popover.selector).first().click();
+      await page.mouse.move(0, 0);
+      const target = renderer.locator(popover.selector).first();
+      switch (popover.kind ?? "open") {
+        case "open":
+          await target.click();
+          break;
+        case "hover":
+          await target.hover();
+          await page.waitForTimeout(600);
+          break;
+        case "active":
+          await target.hover();
+          await page.mouse.down();
+          break;
+        case "focus":
+          await keyboardFocus(page, target);
+          break;
+        default:
+          throw new Error(`Unknown state kind ${String(popover.kind)}`);
+      }
       if (popover.followUp !== undefined) {
         const follow = renderer.locator(popover.followUp.selector);
         const target =
